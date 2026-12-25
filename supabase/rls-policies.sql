@@ -472,15 +472,25 @@ USING (
   )
 );
 
--- INVITATIONS: Team can create
-CREATE POLICY "Team can create invitations"
-ON invitations FOR INSERT
+-- Only organization administrators can issue invitations to a client record.
+DROP POLICY IF EXISTS "Team can create invitations" ON public.invitations;
+DROP POLICY IF EXISTS "Organization admins can create invitations" ON public.invitations;
+CREATE POLICY "Organization admins can create invitations"
+ON public.invitations FOR INSERT TO authenticated
 WITH CHECK (
   EXISTS (
-    SELECT 1 FROM org_memberships
-    WHERE org_memberships.org_id = invitations.org_id
-    AND org_memberships.user_id = auth.uid()
-    AND org_memberships.role IN ('owner', 'admin', 'member')
+    SELECT 1 FROM public.org_memberships AS membership
+    WHERE membership.org_id = invitations.org_id
+      AND membership.user_id = auth.uid()
+      AND membership.role IN ('owner', 'admin')
+  )
+  AND (
+    invitations.type <> 'client' OR EXISTS (
+      SELECT 1 FROM public.clients AS client
+      WHERE client.id = invitations.client_id
+        AND client.org_id = invitations.org_id
+        AND lower(client.email) = lower(invitations.email)
+    )
   )
 );
 

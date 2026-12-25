@@ -187,3 +187,22 @@ describe("Phase 11 access restrictions", () => {
     },
   );
 });
+
+it.each([basePolicies, "supabase/migrations/phase11-v2-rls-completeness.sql"])(
+  "requires matching client invitation provenance and an organization admin in %s",
+  (file) => {
+    const source = read(file);
+    const policy = policyBody(
+      source,
+      "Organization admins can create invitations",
+    );
+    expect(policy).toContain("FOR INSERT TO authenticated");
+    expect(policy).toContain("membership.org_id = invitations.org_id");
+    expect(policy).toContain("membership.user_id = auth.uid()");
+    expect(policy).toContain(adminRoles);
+    expect(policy).toContain("client.id = invitations.client_id");
+    expect(policy).toContain("client.org_id = invitations.org_id");
+    expect(policy).toContain("lower(client.email) = lower(invitations.email)");
+    expect(source).not.toContain('CREATE POLICY "Team can create invitations"');
+  },
+);

@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import { clients, invitations } from "@/db/schema";
 import { getSessionContext } from "@/lib/auth/session";
@@ -17,7 +17,10 @@ import {
   type AcceptInviteSignUpInput,
   type AcceptInviteSignInInput,
 } from "../schemas";
-import { reserveInvitationByToken } from "./queries";
+import {
+  reserveInvitationByToken,
+  type ClientInvitationReservation,
+} from "./queries";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { orgMemberships, organizations } from "@/db/schema";
@@ -25,15 +28,15 @@ import { redirect } from "next/navigation";
 import { pool } from "@/db/pool";
 
 async function rollbackInvitationToPending(
-  invitationId: string,
-  _orgId: string,
-  _userId = "SYSTEM",
+  invitation: ClientInvitationReservation,
 ) {
   try {
     await pool`
       UPDATE invitations
       SET status = 'pending'
-      WHERE id = ${invitationId}
+      WHERE id = ${invitation.id}
+        AND org_id = ${invitation.orgId}
+        AND xmin::text = ${invitation.reservationVersion}
         AND status = 'in_use'
     `;
   } catch (rollbackError) {
@@ -46,7 +49,7 @@ async function rollbackInvitationToPending(
 
 // The caller has verified the invite token and authenticated the invited email.
 async function acceptReservedClientInvitation(
-  invitation: NonNullable<Awaited<ReturnType<typeof reserveInvitationByToken>>>,
+  invitation: ClientInvitationReservation,
   token: string,
   userId: string,
 ) {
@@ -64,6 +67,7 @@ async function acceptReservedClientInvitation(
           eq(invitations.tokenHash, tokenHash),
           eq(invitations.type, "client"),
           eq(invitations.status, "in_use"),
+          sql`${invitations}.xmin::text = ${invitation.reservationVersion}`,
           gt(invitations.expiresAt, new Date()),
         ),
       )
@@ -77,6 +81,7 @@ async function acceptReservedClientInvitation(
         and(
           eq(clients.id, invitation.clientId),
           eq(clients.orgId, invitation.orgId),
+          sql`lower(${clients.email}) = lower(${invitation.email})`,
           or(isNull(clients.userId), eq(clients.userId, userId)),
         ),
       )
@@ -415,7 +420,7 @@ export async function acceptInviteSignUpAction(
   }
 
   // 1. Validate invitation
-  const invitation = await reserveInvitationByToken(token);
+  const invitation = await reserveInvitationByToken(token, email);
   if (!invitation) {
     return {
       error:
@@ -425,125 +430,45 @@ export async function acceptInviteSignUpAction(
 
   // 2. Verify email matches invitation
   if (invitation.email.toLowerCase() !== email.toLowerCase()) {
-    await rollbackInvitationToPending(invitation.id, invitation.orgId);
+    await rollbackInvitationToPending(invitation);
     return {
       error: "Email address does not match the invitation.",
     };
   }
 
-  // 3. Create Supabase auth account with email auto-confirmed (using admin API)
-  // Since this is an invited client, we bypass email verification
   const adminClient = createAdminClient();
   const supabase = await createClient();
-  const { data: authData, error: authError } =
-    await adminClient.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true, // Auto-confirm email for invited users
-      user_metadata: { name },
-    });
+  const { error: createError } = await adminClient.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { name },
+  });
 
-  let userId: string;
-
-  if (authError || !authData.user) {
-    if (authError?.code === "email_exists") {
-      let { data: existingAuthData, error: existingSignInError } =
-        await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-
-      if (existingSignInError || !existingAuthData.user) {
-        const existingAuthUsers = await pool`
-          SELECT id
-          FROM auth.users
-          WHERE lower(email) = lower(${email})
-          LIMIT 1
-        `;
-
-        const existingAuthUserId = existingAuthUsers[0]?.id as
-          | string
-          | undefined;
-
-        if (existingAuthUserId) {
-          const { error: updateAuthUserError } =
-            await adminClient.auth.admin.updateUserById(existingAuthUserId, {
-              password,
-              email_confirm: true,
-              user_metadata: { name },
-            });
-
-          if (!updateAuthUserError) {
-            ({ data: existingAuthData, error: existingSignInError } =
-              await supabase.auth.signInWithPassword({
-                email,
-                password,
-              }));
-          }
-        }
-      }
-
-      if (existingSignInError || !existingAuthData.user) {
-        await rollbackInvitationToPending(invitation.id, invitation.orgId);
-        return {
-          error:
-            "An account with this email already exists. Please use the Sign In tab. If you do not remember your password, reset it and try again.",
-        };
-      }
-
-      userId = existingAuthData.user.id;
-      console.info(
-        "[acceptInviteSignUpAction] Existing user detected, continued with sign-in:",
-        {
-          userId,
-          email,
-          invitationId: invitation.id,
-          orgId: invitation.orgId,
-        },
-      );
-    } else {
-      console.error("[acceptInviteSignUpAction] Auth error:", authError);
-      await rollbackInvitationToPending(invitation.id, invitation.orgId);
-      return {
-        error:
-          authError?.message ||
-          "Failed to create account. Please try again or contact support.",
-      };
-    }
-  } else {
-    userId = authData.user.id;
-
-    // 3.5. Sign in the newly created user
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (signInError) {
-      console.error(
-        "[acceptInviteSignUpAction] Auto-signin failed after user creation:",
-        signInError,
-      );
-      await rollbackInvitationToPending(
-        invitation.id,
-        invitation.orgId,
-        userId,
-      );
-      return {
-        error:
-          "Account created but sign-in failed. Please try signing in manually from the Sign In tab.",
-      };
-    }
-
-    // DEBUG: Log auth state immediately after signup
-    console.info("[acceptInviteSignUpAction] User created in auth.users:", {
-      userId,
-      email,
-      emailConfirmed: authData.user.email_confirmed_at ? "yes" : "no",
-      invitationId: invitation.id,
-      orgId: invitation.orgId,
-    });
+  if (
+    createError &&
+    createError.code !== "email_exists" &&
+    createError.code !== "user_already_exists"
+  ) {
+    await rollbackInvitationToPending(invitation);
+    return {
+      error: "Failed to create account. Please try again or contact support.",
+    };
   }
+
+  const { data: authData, error: signInError } =
+    await supabase.auth.signInWithPassword({ email, password });
+  if (
+    signInError ||
+    authData.user?.email?.toLowerCase() !== invitation.email.toLowerCase()
+  ) {
+    await rollbackInvitationToPending(invitation);
+    return {
+      error:
+        "Sign-in failed. Use the Sign In tab or reset your password at /forgot-password.",
+    };
+  }
+  const userId = authData.user.id;
 
   // 4. Ensure the user exists in public.users before the RLS-scoped transaction.
   // withRLS switches to the 'authenticated' role, which is blocked by the RLS
@@ -560,7 +485,7 @@ export async function acceptInviteSignUpAction(
       "[acceptInviteSignUpAction] Failed to upsert user record:",
       userInsertErr,
     );
-    await rollbackInvitationToPending(invitation.id, invitation.orgId, userId);
+    await rollbackInvitationToPending(invitation);
     return {
       error:
         "Failed to create user profile. Please try again or contact support.",
@@ -586,7 +511,7 @@ export async function acceptInviteSignUpAction(
         manualInsertAttempted: true,
       },
     );
-    await rollbackInvitationToPending(invitation.id, invitation.orgId, userId);
+    await rollbackInvitationToPending(invitation);
     return {
       error:
         "Failed to create user profile. The account was created but profile setup failed. Please contact support.",
@@ -616,7 +541,7 @@ export async function acceptInviteSignUpAction(
       constraint: (err as any)?.constraint,
       table: (err as any)?.table_name,
     });
-    await rollbackInvitationToPending(invitation.id, invitation.orgId, userId);
+    await rollbackInvitationToPending(invitation);
 
     if (err instanceof Error && err.message === "CLIENT_ALREADY_LINKED") {
       return {
@@ -687,7 +612,7 @@ export async function acceptInviteSignInAction(
   }
 
   // 1. Validate invitation
-  const invitation = await reserveInvitationByToken(token);
+  const invitation = await reserveInvitationByToken(token, email);
   if (!invitation) {
     return {
       error:
@@ -697,7 +622,7 @@ export async function acceptInviteSignInAction(
 
   // 2. Verify email matches invitation
   if (invitation.email.toLowerCase() !== email.toLowerCase()) {
-    await rollbackInvitationToPending(invitation.id, invitation.orgId);
+    await rollbackInvitationToPending(invitation);
     return {
       error: "Email address does not match the invitation.",
     };
@@ -713,11 +638,11 @@ export async function acceptInviteSignInAction(
 
   if (authError || !authData.user) {
     console.error("[acceptInviteSignInAction] Auth error:", authError);
-    await rollbackInvitationToPending(invitation.id, invitation.orgId);
+    await rollbackInvitationToPending(invitation);
     return {
       error:
         authError?.message === "Invalid login credentials"
-          ? "Invalid password. Please try again or use the 'Create Account' option."
+          ? "Invalid password. Try again on the Sign In tab or reset your password at /forgot-password."
           : authError?.message || "Failed to sign in. Please try again.",
     };
   }
@@ -735,7 +660,7 @@ export async function acceptInviteSignInAction(
   // 4. Verify authenticated email matches invitation (security check)
   if (authData.user.email?.toLowerCase() !== email.toLowerCase()) {
     await supabase.auth.signOut();
-    await rollbackInvitationToPending(invitation.id, invitation.orgId, userId);
+    await rollbackInvitationToPending(invitation);
     return {
       error:
         "Authentication email mismatch. Please contact support for assistance.",
@@ -759,7 +684,7 @@ export async function acceptInviteSignInAction(
       constraint: (err as any)?.constraint,
       table: (err as any)?.table_name,
     });
-    await rollbackInvitationToPending(invitation.id, invitation.orgId, userId);
+    await rollbackInvitationToPending(invitation);
 
     if (err instanceof Error && err.message === "CLIENT_ALREADY_LINKED") {
       return {
