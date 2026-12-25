@@ -24,11 +24,11 @@ Orca item: `item:4`
 - Phase 0 base setup (`b9b794c`)
 - Phase 1 audit A (`audit-features`, `ctx_b9d9664f1660`, succeeded)
 - Phase 1 audit B (`audit-security`, `ctx_96f4090a55f2`, succeeded)
+- Phase 2 **P2-SEC-EDGE** merged into `v2.0.0` (`verify.sh PASSED`, 67 Vitest, 271 lint, build, 2 Playwright; 1 non-blocking low note: recheck Resend webhook `svix-timestamp` freshness after streaming body read)
 
 ## Running
 
-- `p2-db` (`fix/db-stripe-storage-signing-schema`, `gpt-6.2-sol` medium): Wave 2.1 DB/RLS/service-client/cycle/private-buckets
-- `p2-sec-edge` (`fix/security-proxy-csp-webhooks-resend`, `gpt-6.2-sol` medium): Wave 2.1 proxy/CSP/Resend webhook/lazy SDK/health/reset/Slack SSRF
+- `p2-db` (`fix/db-stripe-storage-signing-schema`, `ctx_173637f622cb`): fixing Blocker (`src/features/clients/server/actions.ts` admin password overwrite fallback), High (`invitations` INSERT policy + client email binding), and invite acceptance tests
 
 ## Blocked / Needs Owner Confirmation
 
