@@ -1,0 +1,4 @@
+scripts:
+  setup: |
+    bun install --frozen-lockfile
+setupAgentStartupPolicy: wait-for-setup

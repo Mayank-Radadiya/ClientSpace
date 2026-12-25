@@ -1,0 +1,9 @@
+#!/bin/sh
+# Blocks pushes to main unless the owner explicitly allows it.
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ] && [ "${ALLOW_MAIN_PUSH:-}" != "1" ]; then
+    echo "Blocked: only the owner pushes to main." >&2
+    exit 1
+  fi
+done
+exit 0
