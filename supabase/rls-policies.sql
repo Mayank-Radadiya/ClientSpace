@@ -537,6 +537,8 @@ USING (
 --         [2] = project_id
 --         [3] = subfolder name ("Client Uploads")
 
+-- Provision invoices-pdf, contracts-pdf, and signatures as private buckets with
+-- src/db/seed/setup-invoice-storage.ts. Document delivery uses authorized signed URLs.
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('project-files', 'project-files', false)
 ON CONFLICT DO NOTHING;
