@@ -165,6 +165,42 @@ export async function installStorageLock() {
   await applySql("supabase/migrations/phase12-lock-project-files-uploads.sql");
 }
 
+/** Restore the older upload and read policies and a stale project trigger. */
+export async function installLegacyStoragePoliciesAndTrigger() {
+  await isolationPool.unsafe(`
+    DROP POLICY "Project members can read files" ON storage.objects;
+    CREATE POLICY "Project members can read files" ON storage.objects
+      FOR SELECT USING (
+        bucket_id = 'project-files' AND EXISTS (
+          SELECT 1 FROM public.projects
+          WHERE projects.id::text = (storage.foldername(storage.objects.name))[2]
+        )
+      );
+    CREATE POLICY "Team can upload files" ON storage.objects FOR INSERT TO authenticated
+      WITH CHECK (bucket_id = 'project-files' AND EXISTS (
+        SELECT 1 FROM public.org_memberships
+        WHERE org_memberships.org_id::text = (storage.foldername(storage.objects.name))[1]
+          AND org_memberships.user_id = auth.uid()
+          AND org_memberships.role IN ('owner', 'admin', 'member')
+      ));
+    CREATE POLICY "Clients can upload to Client Uploads folder" ON storage.objects
+      FOR INSERT TO authenticated WITH CHECK (
+        bucket_id = 'project-files'
+        AND (storage.foldername(storage.objects.name))[3] = 'Client Uploads'
+        AND EXISTS (
+          SELECT 1 FROM public.org_memberships
+          WHERE org_memberships.org_id::text = (storage.foldername(storage.objects.name))[1]
+            AND org_memberships.user_id = auth.uid()
+            AND org_memberships.role = 'client'
+        )
+      );
+
+    DROP TRIGGER guard_project_terminal_status ON public.projects;
+    CREATE TRIGGER guard_project_terminal_status BEFORE UPDATE OF name ON public.projects
+      FOR EACH ROW EXECUTE FUNCTION public.guard_project_terminal_status();
+  `);
+}
+
 export async function stopIsolationDatabase() {
   try {
     await isolationPool.end({ timeout: 2 });
