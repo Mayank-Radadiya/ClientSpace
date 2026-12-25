@@ -7,10 +7,10 @@
 // signing page (Phase C). Here on the agency side, the agency created the HTML,
 // so XSS risk is lower, but we still display it safely with prose styling.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { trpc } from "@/lib/trpc/client";
-import { ContractEditor } from "@/features/contracts/components/ContractEditor";
+import { ContractEditor, type ContractEditorHandle } from "@/features/contracts/components/ContractEditor";
 import { ContractStatusBadge } from "@/features/contracts/components/ContractStatusBadge";
 import { AuditTrailCard } from "@/features/contracts/components/AuditTrailCard";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,9 @@ interface ContractDetailClientProps {
 export function ContractDetailClient({ contractId }: ContractDetailClientProps) {
   const router = useRouter();
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const editorRef = useRef<ContractEditorHandle>(null);
+  const [isSending, setIsSending] = useState(false);
+  const [saveError, setSaveError] = useState(false);
   const [signingUrl, setSigningUrl] = useState<string | null>(null);
 
   const utils = trpc.useUtils();
@@ -54,6 +57,33 @@ export function ContractDetailClient({ contractId }: ContractDetailClientProps) 
       utils.contracts.getById.invalidate({ contractId });
     },
   });
+
+  async function sendContract() {
+    const editor = editorRef.current;
+    if (!editor || isSending) return;
+
+    setSaveError(false);
+    sendMutation.reset();
+    setIsSending(true);
+    editor.setEditingLocked(true);
+    try {
+      await editor.flushPendingEdits();
+    } catch {
+      setSaveError(true);
+      setIsSending(false);
+      editor.setEditingLocked(false);
+      return;
+    }
+
+    try {
+      await sendMutation.mutateAsync({ contractId });
+    } catch {
+      // The mutation error is rendered beside the Send button.
+    } finally {
+      editor.setEditingLocked(false);
+      setIsSending(false);
+    }
+  }
 
   function copySigningUrl() {
     if (!signingUrl) return;
@@ -123,6 +153,8 @@ export function ContractDetailClient({ contractId }: ContractDetailClientProps) 
         <div className="flex-1 overflow-y-auto p-6">
           {isDraft ? (
             <ContractEditor
+              ref={editorRef}
+              readOnly={isSending}
               contractId={contractId}
               initialHtml={sanitizedBodyHtml}
               resolvedData={resolvedData}
@@ -181,12 +213,18 @@ export function ContractDetailClient({ contractId }: ContractDetailClientProps) 
               <Button
                 id="send-contract-btn"
                 className="w-full gap-2"
-                onClick={() => sendMutation.mutate({ contractId })}
-                disabled={sendMutation.isPending}
+                onClick={sendContract}
+                disabled={isSending}
               >
-                {sendMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                {isSending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                 Send to Client
               </Button>
+            )}
+
+            {saveError && (
+              <p role="alert" className="text-destructive text-sm">
+                Couldn’t save the latest edits. Try sending again.
+              </p>
             )}
 
             {/* Signing URL (after send) */}

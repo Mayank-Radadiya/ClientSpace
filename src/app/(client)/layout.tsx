@@ -1,8 +1,10 @@
 import type { CSSProperties } from "react";
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { eq } from "drizzle-orm";
-import { createClient } from "@/lib/supabase/server";
+import { and, eq } from "drizzle-orm";
+import { getSessionContext } from "@/lib/auth/session";
+import { getAppOrigin } from "@/lib/app-url";
 import { withRLS } from "@/db/createDrizzleClient";
 import { clients, organizations } from "@/db/schema";
 import { ClientHeader } from "@/features/portal/components/ClientHeader";
@@ -13,61 +15,55 @@ import "./portal.css";
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata(): Promise<Metadata> {
+  const customDomain = (await headers()).get("x-custom-domain");
+  return customDomain
+    ? { alternates: { canonical: `https://${customDomain}` } }
+    : {};
+}
+
 export default async function ClientLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  // Read the x-custom-domain header injected by middleware.
-  // When present, this portal is being accessed via a white-labeled domain.
   const requestHeaders = await headers();
   const customDomain = requestHeaders.get("x-custom-domain");
-  const isCustomDomain = !!customDomain;
+  const session = await getSessionContext();
+  if (!session) redirect("/login");
+  if (session.role !== "client") notFound();
 
-  const client = await withRLS(
-    { userId: user.id, orgId: "SYSTEM" },
-    async (tx) => {
-      return tx.query.clients.findFirst({
-        where: eq(clients.userId, user.id),
-        columns: { id: true, orgId: true, contactName: true, email: true },
-      });
-    },
+  const client = await withRLS(session, (tx) =>
+    tx.query.clients.findFirst({
+      where: and(
+        eq(clients.userId, session.userId),
+        eq(clients.orgId, session.orgId),
+        eq(clients.status, "active"),
+      ),
+      columns: { id: true, orgId: true, contactName: true, email: true },
+    }),
   );
 
-  if (!client) {
-    redirect("/login");
-  }
+  if (!client) notFound();
 
   // Fetch all white-label branding columns server-side to prevent FOUC.
   // This data is passed as a prop to PortalThemeProvider (not fetched client-side).
-  const org = await withRLS(
-    { userId: user.id, orgId: client.orgId },
-    async (tx) => {
-      return tx.query.organizations.findFirst({
-        where: eq(organizations.id, client.orgId),
-        columns: {
-          name: true,
-          plan: true,
-          logoUrl: true,
-          logoMarkUrl: true,
-          accentColor: true,
-          accentColorDark: true,
-          brandName: true,
-          faviconUrl: true,
-          poweredByHidden: true,
-        },
-      });
-    },
-  );
+  const org = await withRLS(session, async (tx) => {
+    return tx.query.organizations.findFirst({
+      where: eq(organizations.id, client.orgId),
+      columns: {
+        name: true,
+        plan: true,
+        logoUrl: true,
+        logoMarkUrl: true,
+        accentColor: true,
+        accentColorDark: true,
+        brandName: true,
+        faviconUrl: true,
+        poweredByHidden: true,
+      },
+    });
+  });
 
   if (!org) {
     redirect("/login");
@@ -96,20 +92,10 @@ export default async function ClientLayout({
 
   // Show "Powered by ClientSpace" only on starter plan, not hidden, and NOT on custom domains
   const showPoweredBy =
-    !org.poweredByHidden && org.plan === "starter" && !isCustomDomain;
-
-  // Canonical URL: on custom domains, point canonical to the custom domain URL
-  // to prevent duplicate-content SEO issues between the two portal URLs.
-  const canonicalUrl =
-    isCustomDomain && customDomain ? `https://${customDomain}` : undefined;
+    !org.poweredByHidden && org.plan === "starter" && !customDomain;
 
   return (
     <GlobalRealtimeProvider orgId={client.orgId}>
-      {canonicalUrl && (
-        <head>
-          <link rel="canonical" href={canonicalUrl} />
-        </head>
-      )}
       <PortalThemeProvider theme={theme}>
         <div
           className="bg-background flex min-h-screen flex-col"
@@ -130,7 +116,7 @@ export default async function ClientLayout({
           {showPoweredBy ? (
             <footer className="text-muted-foreground py-6 text-center text-xs">
               <a
-                href="https://clientspace.qzz.io?ref=powered-by"
+                href={new URL("/?ref=powered-by", getAppOrigin()).href}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:underline"

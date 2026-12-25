@@ -35,7 +35,6 @@ const CLIENT_VISIBLE_EVENTS = [
   "file_uploaded",
   "file_approved",
   "changes_requested",
-  "invoice_created",
   "invoice_status_changed",
   "milestone_completed",
 ] as const;

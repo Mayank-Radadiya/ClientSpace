@@ -62,6 +62,8 @@ export async function updateSession(
     console.error("[Supabase Middleware] Failed to reach auth server:", err);
   }
 
+  const customPortal = sanitizedHeaders.has("x-custom-domain");
+
   // 1. Protect Dashboard & Settings Routes — redirect unauthenticated users to login
   if (
     (request.nextUrl.pathname.startsWith("/dashboard") ||
@@ -79,7 +81,7 @@ export async function updateSession(
   }
 
   // 1c. Protect new portal route: unauthenticated users go to login with return path
-  if (request.nextUrl.pathname.startsWith("/portal") && !user) {
+  if (!customPortal && request.nextUrl.pathname.startsWith("/portal") && !user) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", request.nextUrl.pathname);
 
@@ -94,7 +96,7 @@ export async function updateSession(
   }
 
   // 1d. Portal role split: team users are redirected back to dashboard
-  if (request.nextUrl.pathname.startsWith("/portal") && user) {
+  if (!customPortal && request.nextUrl.pathname.startsWith("/portal") && user) {
     const orgRole = (user.app_metadata as Record<string, unknown> | undefined)
       ?.org_role;
 
@@ -149,6 +151,7 @@ export async function updateSession(
   // Exception: /client/auth is allowed even for authenticated users
   // (multi-org scenario: existing user accepting new client invitation)
   if (
+    !customPortal &&
     (request.nextUrl.pathname.startsWith("/login") ||
       request.nextUrl.pathname.startsWith("/signup") ||
       request.nextUrl.pathname.startsWith("/sign-up") ||

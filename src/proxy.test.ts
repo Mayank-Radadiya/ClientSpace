@@ -20,16 +20,12 @@ vi.mock("@supabase/ssr", () => ({
     },
   ) => ({
     auth: { getUser: () => getUser(cookies.setAll) },
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            eq: () => ({ limit: () => ({ maybeSingle: lookup }) }),
-          }),
-        }),
-      }),
-    }),
   }),
+}));
+
+vi.mock("@/db/createDrizzleClient", () => ({
+  withSystemRLS: (operation: (tx: unknown) => unknown) =>
+    operation({ query: { organizations: { findMany: lookup } } }),
 }));
 
 vi.mock("@upstash/redis", () => ({
@@ -46,7 +42,7 @@ beforeEach(() => {
   vi.stubEnv("UPSTASH_REDIS_REST_URL", undefined);
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", undefined);
   getUser.mockResolvedValue({ data: { user: null } });
-  lookup.mockResolvedValue({ data: null });
+  lookup.mockResolvedValue([]);
   redisGet.mockResolvedValue(null);
 });
 
@@ -137,14 +133,14 @@ describe("proxy request headers", () => {
   it("forwards verified tenant identity upstream on custom domain rewrites", async () => {
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example");
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
-    lookup.mockResolvedValueOnce({
-      data: { id: "verified-id", slug: "verified-slug" },
-    });
+    lookup.mockResolvedValueOnce([
+      { id: "verified-id", slug: "verified-slug" },
+    ]);
     const response = await proxy(request("portal.example:3100", "/work?tab=1"));
     const headers = forwardedHeaders(response);
 
     expect(response.headers.get("x-middleware-rewrite")).toBe(
-      "https://portal.example:3100/portal/verified-slug/work?tab=1",
+      "https://portal.example:3100/portal/work?tab=1",
     );
     expect(headers.get("x-org-id")).toBe("verified-id");
     expect(headers.get("x-org-slug")).toBe("verified-slug");
@@ -154,12 +150,26 @@ describe("proxy request headers", () => {
     expect(redisSet).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    "/portal",
+    "/portal/projects/project/files",
+    "/api/trpc/portal.recentActivity",
+    "/login",
+  ])("keeps the existing route %s on a verified host", async (path) => {
+    lookup.mockResolvedValueOnce([
+      { id: "verified-id", slug: "verified-slug" },
+    ]);
+    const result = await proxy(request("portal.example", path));
+    expect(result.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(forwardedHeaders(result).get("x-org-id")).toBe("verified-id");
+  });
+
   it.each(["invoices", "contracts"])(
     "preserves private %s PDF routes on a verified custom domain",
     async (type) => {
-      lookup.mockResolvedValueOnce({
-        data: { id: "verified-id", slug: "verified-slug" },
-      });
+      lookup.mockResolvedValueOnce([
+        { id: "verified-id", slug: "verified-slug" },
+      ]);
       const result = await proxy(
         request(`pdf-${type}.example`, `/api/${type}/record/pdf`),
       );
@@ -186,12 +196,12 @@ describe("proxy request headers", () => {
     expect(headers.get("x-request-test")).toBe("preserved");
   });
 
-  it("does not cache a domain that is invisible to the current session", async () => {
+  it("does not cache an unknown domain", async () => {
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example");
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
-    lookup.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({
-      data: { id: "verified-id", slug: "verified-slug" },
-    });
+    lookup
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "verified-id", slug: "verified-slug" }]);
 
     const first = await proxy(request("portal.example"));
     expect(first.headers.get("x-middleware-rewrite")).toBe(

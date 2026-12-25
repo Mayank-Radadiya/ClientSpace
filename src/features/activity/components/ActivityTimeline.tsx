@@ -6,9 +6,13 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { ActivityEventMetadata } from "@/db/schema";
 
+type TimelineMetadata =
+  | ActivityEventMetadata
+  | { event: "invoice.created"; invoiceNumber: number };
+
 type ActivityRow = {
   id: string;
-  metadata: ActivityEventMetadata;
+  metadata: TimelineMetadata;
   createdAt: Date | string;
   actor?: {
     id: string;
@@ -27,7 +31,7 @@ interface ActivityTimelineProps {
   maxHeight?: string;
 }
 
-function toLabel(metadata: ActivityEventMetadata): string {
+function toLabel(metadata: TimelineMetadata): string {
   switch (metadata.event) {
     case "project.created":
       return `created project "${metadata.projectName}"`;
@@ -39,6 +43,8 @@ function toLabel(metadata: ActivityEventMetadata): string {
       return `approved "${metadata.assetName}"`;
     case "asset.changes_requested":
       return `requested changes on "${metadata.assetName}"`;
+    case "invoice.created":
+      return `created invoice #${metadata.invoiceNumber}`;
     case "invoice.sent":
       return `sent invoice #${metadata.invoiceNumber}`;
     case "invoice.paid":
@@ -49,6 +55,8 @@ function toLabel(metadata: ActivityEventMetadata): string {
       return `invited ${metadata.email}`;
     case "milestone.completed":
       return `completed milestone "${metadata.title}"`;
+    case "contract.signed":
+      return `signed "${metadata.contractTitle}"`;
     default:
       return "performed an action";
   }
@@ -106,17 +114,25 @@ export function ActivityTimeline({
 
               <ul className="space-y-3">
                 {group.rows.map((item) => {
+                  const signer =
+                    item.metadata.event === "contract.signed"
+                      ? item.metadata.clientName
+                      : null;
                   const actorName =
-                    item.actor?.name ?? item.actor?.email ?? "Someone";
+                    signer ??
+                    item.actor?.name ??
+                    item.actor?.email ??
+                    "Someone";
                   const label = toLabel(item.metadata);
                   const isClientActor =
+                    signer !== null ||
                     item.actor?.role === "client" ||
                     item.actorRole === "client";
 
                   return (
                     <li key={item.id} className="flex items-start gap-3">
                       <Avatar className="h-8 w-8">
-                        {item.actor?.avatarUrl ? (
+                        {!signer && item.actor?.avatarUrl ? (
                           <AvatarImage
                             src={item.actor.avatarUrl}
                             alt={actorName}

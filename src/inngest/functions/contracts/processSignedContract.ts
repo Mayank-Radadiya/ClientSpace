@@ -3,7 +3,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { and, eq, isNull, or } from "drizzle-orm";
 import { inngest } from "@/inngest/client";
 import { withSystemRLS } from "@/db/createDrizzleClient";
-import { contracts, orgMemberships } from "@/db/schema";
+import { contracts, organizations, orgMemberships, users } from "@/db/schema";
 import { ContractPDF } from "@/features/contracts/components/ContractPDF";
 import { ContractSignedAgencyNotification } from "@/emails/ContractSignedAgencyNotification";
 import { ContractSignedClientCopy } from "@/emails/ContractSignedClientCopy";
@@ -213,21 +213,27 @@ export const processSignedContract = inngest.createFunction(
           throw new Error("Failed to email the signed contract to the client");
       }),
       step.run("send-agency-email", async () => {
-        const owner = await withSystemRLS((tx) =>
-          tx.query.orgMemberships.findFirst({
-            where: and(
-              eq(orgMemberships.orgId, orgId),
-              eq(orgMemberships.role, "owner"),
-            ),
-            columns: { userId: true },
-            with: { user: { columns: { email: true } } },
-          }),
+        const [owner] = await withSystemRLS((tx) =>
+          tx
+            .select({ email: users.email })
+            .from(organizations)
+            .innerJoin(
+              orgMemberships,
+              and(
+                eq(orgMemberships.orgId, organizations.id),
+                eq(orgMemberships.userId, organizations.ownerId),
+                eq(orgMemberships.role, "owner"),
+              ),
+            )
+            .innerJoin(users, eq(users.id, orgMemberships.userId))
+            .where(eq(organizations.id, orgId))
+            .limit(1),
         );
-        if (!owner?.user?.email) return;
+        if (!owner?.email) return;
         const { error } = await getResend().emails.send(
           {
             from,
-            to: owner.user.email,
+            to: owner.email,
             subject: `${contract.signerName ?? "Client"} signed: ${document.title}`,
             react: ContractSignedAgencyNotification({
               contractTitle: document.title,

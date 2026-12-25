@@ -16,10 +16,12 @@ export default async function NotificationsPage() {
     redirect("/login");
   }
 
-  const initialData = await caller.activity.getNotifications({
-    limit: 20,
-    offset: 0,
-  });
+  const initialData = await caller.activity
+    .getNotifications({
+      limit: 20,
+      offset: 0,
+    })
+    .catch(() => undefined);
 
   return <NotificationHistoryList initialData={initialData} />;
 }

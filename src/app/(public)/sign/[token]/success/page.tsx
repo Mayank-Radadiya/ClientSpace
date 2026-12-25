@@ -1,85 +1,84 @@
-// src/app/(public)/sign/[token]/success/page.tsx
-// Shown after the client successfully signs a contract.
-// Polls for pdfUrl once so the download link appears ASAP after Inngest finishes.
-
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import Link from "next/link";
+import { CheckCircle2 } from "lucide-react";
+import { signingTokenSchema } from "@/lib/contracts/signing-token";
+import { contractSignRateLimit } from "@/lib/rateLimit";
+import { getSigningStatus } from "./signing-status";
 
 export const metadata: Metadata = {
-  title: "Document Signed | ClientSpace",
+  title: "Signing status",
   robots: { index: false, follow: false },
+  referrer: "no-referrer",
 };
 
-export const dynamic = "force-dynamic";
-
-interface PageProps {
+export default async function SigningSuccessPage({
+  params,
+}: {
   params: Promise<{ token: string }>;
-}
-
-export default async function SigningSuccessPage({ params }: PageProps) {
+}) {
   const { token } = await params;
+  let status: Awaited<ReturnType<typeof getSigningStatus>> | "unavailable" =
+    "invalid";
+
+  if (signingTokenSchema.safeParse(token).success) {
+    try {
+      const requestHeaders = await headers();
+      const ip =
+        requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+        "unknown";
+      const { success } = await contractSignRateLimit.limit(`success:${ip}`);
+      status = success ? await getSigningStatus(token) : "unavailable";
+    } catch {
+      status = "unavailable";
+    }
+  }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-neutral-50 dark:bg-neutral-950 p-6">
-      <div className="max-w-md w-full text-center space-y-6">
-        {/* Animated checkmark */}
-        <div className="flex justify-center">
-          <div className="w-20 h-20 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center animate-[bounceIn_0.5s_ease-out]">
-            <svg
-              width="36"
-              height="36"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="text-emerald-600 dark:text-emerald-400"
-              style={{
-                strokeDasharray: 50,
-                strokeDashoffset: 0,
-                animation: "drawCheck 0.6s ease-out 0.2s both",
-              }}
+    <main className="flex min-h-screen items-center justify-center p-6">
+      <section className="bg-card w-full max-w-md space-y-3 rounded-lg border p-6 text-center">
+        {status === "signed" ? (
+          <>
+            <CheckCircle2
+              aria-hidden
+              className="text-primary mx-auto h-9 w-9"
+            />
+            <h1 className="text-xl font-semibold">Document signed</h1>
+            <p className="text-muted-foreground text-sm">
+              Your signature has been recorded. You can close this tab.
+            </p>
+          </>
+        ) : status === "pending" ? (
+          <>
+            <h1 className="text-xl font-semibold">Signature pending</h1>
+            <p className="text-muted-foreground text-sm">
+              Open the signing page to review and sign the document.
+            </p>
+            <Link
+              className="text-primary text-sm underline"
+              href={`/sign/${token}`}
             >
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-          </div>
-        </div>
-
-        <style>{`
-          @keyframes drawCheck {
-            from { stroke-dashoffset: 50; }
-            to   { stroke-dashoffset: 0; }
-          }
-          @keyframes bounceIn {
-            0%   { transform: scale(0.5); opacity: 0; }
-            70%  { transform: scale(1.05); }
-            100% { transform: scale(1); opacity: 1; }
-          }
-        `}</style>
-
-        <div className="space-y-2">
-          <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">
-            Document signed!
-          </h1>
-          <p className="text-neutral-500 text-sm">
-            Thank you. Your signature has been recorded and the document has been
-            sent back to the sender.
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-5 text-sm text-neutral-600 dark:text-neutral-400 text-left space-y-2">
-          <p className="font-medium text-neutral-800 dark:text-neutral-200">What happens next</p>
-          <ul className="space-y-1.5 list-disc list-inside text-neutral-500">
-            <li>A signed copy of the document will be emailed to you shortly.</li>
-            <li>The sender will also receive a notification with the signed document.</li>
-            <li>Keep this page&apos;s token for your records if needed: <code className="text-xs font-mono bg-neutral-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded">{token.slice(0, 8)}…</code></li>
-          </ul>
-        </div>
-
-        <p className="text-xs text-neutral-400">
-          You can safely close this tab.
-        </p>
-      </div>
-    </div>
+              Open signing page
+            </Link>
+          </>
+        ) : status === "unavailable" ? (
+          <>
+            <h1 className="text-xl font-semibold">
+              Signing status unavailable
+            </h1>
+            <p className="text-muted-foreground text-sm">
+              Try refreshing the page in a few minutes.
+            </p>
+          </>
+        ) : (
+          <>
+            <h1 className="text-xl font-semibold">Signing link unavailable</h1>
+            <p className="text-muted-foreground text-sm">
+              Ask the sender for a current signing link.
+            </p>
+          </>
+        )}
+      </section>
+    </main>
   );
 }

@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveOrgId } from "./orgSwitcher";
 import { getOrgMemberships } from "./getOrgMemberships";
@@ -10,6 +11,7 @@ import { getOrgMemberships } from "./getOrgMemberships";
  * Never use the bare `db` export from @/db in Server Actions.
  *
  * With a required org, the caller must be a member of that exact organization.
+ * Verified portal hosts also require a client membership for page and action context.
  */
 export async function getSessionContext(requiredOrgId?: string) {
   const supabase = await createClient();
@@ -23,13 +25,17 @@ export async function getSessionContext(requiredOrgId?: string) {
 
   if (!memberships || memberships.length === 0) return null;
 
-  const preferredOrgId = requiredOrgId ?? (await getActiveOrgId());
+  const portalOrgId =
+    requiredOrgId === undefined ? (await headers()).get("x-org-id") : null;
+  const exactOrgId = requiredOrgId ?? portalOrgId;
+  const preferredOrgId = exactOrgId ?? (await getActiveOrgId());
   const preferredMembership = memberships.find(
     (m) => m.orgId === preferredOrgId,
   );
 
   // Routes with a verified host tenant must never fall back to another org.
-  if (requiredOrgId !== undefined && !preferredMembership) return null;
+  if (exactOrgId !== null && !preferredMembership) return null;
+  if (portalOrgId && preferredMembership?.role !== "client") return null;
   const activeMembership = preferredMembership ?? memberships[0]!;
 
   return {

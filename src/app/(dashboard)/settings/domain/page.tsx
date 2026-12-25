@@ -4,9 +4,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { createClient } from "@/lib/supabase/server";
+import { getSessionContext } from "@/lib/auth/session";
 import { withRLS } from "@/db/createDrizzleClient";
-import { clients, organizations } from "@/db/schema";
+import { organizations } from "@/db/schema";
 import { CustomDomainSettings } from "@/features/organizations/components/CustomDomainSettings";
 
 export const metadata: Metadata = {
@@ -18,85 +18,41 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function DomainSettingsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  // Get the org from the user's membership
-  const membership = await withRLS(
-    { userId: user.id, orgId: "SYSTEM" },
-    async (tx) => {
-      return tx.query.orgMemberships?.findFirst({
-        where: (om: { userId: any }, { eq }: { eq: Function }) =>
-          eq(om.userId, user.id),
-        columns: { orgId: true, role: true },
-      });
-    },
-  );
-
-  if (!membership) {
-    redirect("/login");
-  }
-
-  // Only owner/admin can access this page
-  if (membership.role !== "owner" && membership.role !== "admin") {
+  const session = await getSessionContext();
+  if (!session) redirect("/login");
+  if (session.role !== "owner" && session.role !== "admin") {
     redirect("/dashboard");
   }
 
-  const org = await withRLS(
-    { userId: user.id, orgId: membership.orgId },
-    async (tx) => {
-      return tx.query.organizations.findFirst({
-        where: eq(organizations.id, membership.orgId),
-        columns: {
-          slug: true,
-          customDomain: true,
-          customDomainVerified: true,
-          customDomainStatus: true,
-          customDomainError: true,
-          customDomainAddedAt: true,
-          customDomainVerifiedAt: true,
-        },
-      });
-    },
-  );
+  const org = await withRLS(session, async (tx) => {
+    return tx.query.organizations.findFirst({
+      where: eq(organizations.id, session.orgId),
+      columns: {
+        plan: true,
+        customDomain: true,
+        customDomainVerified: true,
+        customDomainStatus: true,
+        customDomainError: true,
+        customDomainVerifiedAt: true,
+      },
+    });
+  });
 
   if (!org) {
     redirect("/dashboard");
   }
 
-  const initialSettings = {
-    slug: org.slug,
-    customDomain: org.customDomain ?? null,
-    customDomainVerified: org.customDomainVerified,
-    customDomainStatus: (org.customDomainStatus ?? "none") as
-      | "none"
-      | "pending"
-      | "verifying"
-      | "active"
-      | "error",
-    customDomainError: org.customDomainError ?? null,
-    customDomainAddedAt: org.customDomainAddedAt ?? null,
-    customDomainVerifiedAt: org.customDomainVerifiedAt ?? null,
-    cnameTarget: "cname.vercel-dns.com",
-  };
-
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-zinc-100">Custom domain</h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          White-label your client portal with your agency&apos;s own domain.
-          Requires a Pro plan or higher.
+        <h1 className="text-foreground text-xl font-semibold">Custom domain</h1>
+        <p className="text-muted-foreground mt-1 text-sm">
+          Manage the address of your client portal and the domain you send email
+          from.
         </p>
       </div>
 
-      <CustomDomainSettings initialSettings={initialSettings} />
+      <CustomDomainSettings key={session.orgId} initialSettings={org} />
     </div>
   );
 }

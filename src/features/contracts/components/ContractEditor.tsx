@@ -10,7 +10,7 @@
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { trpc } from "@/lib/trpc/client";
 import { PLACEHOLDERS, resolvePlaceholders } from "../schemas";
 import type { PlaceholderKey } from "../schemas";
@@ -43,7 +43,12 @@ interface ContractEditorProps {
   initialHtml: string;
   readOnly?: boolean;
   resolvedData?: PlaceholderData;
-  onSave?: (html: string) => void;
+  ref?: Ref<ContractEditorHandle>;
+}
+
+export interface ContractEditorHandle {
+  flushPendingEdits: () => Promise<void>;
+  setEditingLocked: (locked: boolean) => void;
 }
 
 // ─── Save state indicator ─────────────────────────────────────────────────────
@@ -64,17 +69,44 @@ export function ContractEditor({
   initialHtml,
   readOnly = false,
   resolvedData = {},
-  onSave,
+  ref,
 }: ContractEditorProps) {
   const [previewMode, setPreviewMode] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [showPlaceholderMenu, setShowPlaceholderMenu] = useState(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const updateMutation = trpc.contracts.update.useMutation({
-    onSuccess: () => setSaveState("saved"),
-    onError:   () => setSaveState("error"),
-  });
+  const pendingEdit = useRef<{ bodyHtml: string } | null>(null);
+  const inFlightSave = useRef<Promise<void> | null>(null);
+  const { mutateAsync: updateContract } = trpc.contracts.update.useMutation();
+
+  const flushPendingEdits = useCallback(async () => {
+    clearTimeout(saveTimerRef.current);
+
+    while (pendingEdit.current) {
+      if (!inFlightSave.current) {
+        const edit = pendingEdit.current;
+        setSaveState("saving");
+        inFlightSave.current = updateContract({ contractId, ...edit })
+          .then(() => {
+            if (pendingEdit.current === edit) {
+              pendingEdit.current = null;
+              setSaveState("saved");
+            }
+          })
+          .catch((error: unknown) => {
+            setSaveState("error");
+            throw error;
+          })
+          .finally(() => {
+            inFlightSave.current = null;
+          });
+      }
+
+      // Save in order so an earlier request can never overwrite a later edit.
+      await inFlightSave.current;
+    }
+  }, [contractId, updateContract]);
 
   const editor = useEditor({
     extensions: [
@@ -89,18 +121,23 @@ export function ContractEditor({
       },
     },
     onUpdate({ editor }) {
-      const html = editor.getHTML();
-      onSave?.(html);
-
-      // Debounced autosave
+      pendingEdit.current = { bodyHtml: editor.getHTML() };
       clearTimeout(saveTimerRef.current);
       setSaveState("idle");
       saveTimerRef.current = setTimeout(() => {
-        setSaveState("saving");
-        updateMutation.mutate({ contractId, bodyHtml: html });
+        void flushPendingEdits().catch(() => {
+          // Keep the failed edit queued and show the save error.
+        });
       }, 1500);
     },
   });
+
+  useImperativeHandle(ref, () => ({
+    flushPendingEdits,
+    setEditingLocked(locked) {
+      editor?.setEditable(!locked && !readOnly && !previewMode, false);
+    },
+  }), [editor, flushPendingEdits, previewMode, readOnly]);
 
   // Cleanup timer on unmount
   useEffect(() => () => clearTimeout(saveTimerRef.current), []);

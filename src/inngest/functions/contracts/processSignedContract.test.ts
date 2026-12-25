@@ -24,8 +24,14 @@ vi.mock("@/db/createDrizzleClient", () => ({
     callback({
       query: {
         contracts: { findFirst: mocks.contract },
-        orgMemberships: { findFirst: mocks.owner },
       },
+      select: () => ({
+        from: () => ({
+          innerJoin: () => ({
+            innerJoin: () => ({ where: () => ({ limit: mocks.owner }) }),
+          }),
+        }),
+      }),
       update: () => ({ set: mocks.save }),
     }),
 }));
@@ -68,7 +74,7 @@ beforeEach(() => {
     organization: { name: "Agency", logoUrl: null },
     client: { email: "client@example.test", orgId, status: "active" },
   });
-  mocks.owner.mockResolvedValue({ user: { email: "owner@example.test" } });
+  mocks.owner.mockResolvedValue([{ email: "owner@example.test" }]);
   mocks.download.mockResolvedValue({ data: new Blob([pdf]) });
   mocks.send.mockResolvedValue({ error: null });
 });
@@ -142,4 +148,14 @@ it("renders a struck fee from existing signed HTML even if its old text flattene
       pdfUrl: `${orgId}/${contractId}/signed-contract.pdf`,
     }),
   );
+});
+
+it("does not send an agency email when the current owner is unavailable", async () => {
+  mocks.owner.mockResolvedValue([]);
+  await run({
+    event: { data: { contractId, orgId } },
+    step: { run: async (_name, work) => work() },
+  });
+  expect(mocks.send).toHaveBeenCalledTimes(1);
+  expect(mocks.send.mock.calls[0]?.[0].to).toBe("client@example.test");
 });

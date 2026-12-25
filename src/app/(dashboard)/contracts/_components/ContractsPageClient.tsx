@@ -33,7 +33,7 @@ export function ContractsPageClient() {
   const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
 
-  const { data, isLoading } = trpc.contracts.list.useQuery({});
+  const { data, isLoading, isError, isFetching, refetch } = trpc.contracts.list.useQuery({});
 
   const contracts = data ?? [];
 
@@ -81,8 +81,17 @@ export function ContractsPageClient() {
           </div>
         )}
 
+        {isError && (
+          <div role="alert" className="flex flex-col items-center gap-3 p-8 text-sm">
+            <p>Couldn’t load contracts.</p>
+            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+              Try again
+            </Button>
+          </div>
+        )}
+
         {/* Empty state */}
-        {!isLoading && contracts.length === 0 && (
+        {!isLoading && !isError && contracts.length === 0 && (
           <div className="flex flex-col items-center justify-center py-20 text-center gap-3">
             <div className="rounded-full bg-neutral-100 dark:bg-neutral-800 p-4">
               <FileSignature size={28} className="text-neutral-400" />

@@ -1,5 +1,6 @@
 "use client";
 
+import { getAppOrigin } from "@/lib/app-url";
 import { useState, useTransition, useRef, useCallback } from "react";
 import Image from "next/image";
 import {
@@ -550,7 +551,7 @@ export function BrandingSettings({
                 &lt;
                 {org.customEmailVerified && org.customEmailDomain
                   ? `hello@${org.customEmailDomain}`
-                  : `noreply@clientspace.qzz.io`}
+                  : `noreply@${new URL(getAppOrigin()).hostname}`}
                 &gt;
               </span>
             </p>

@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   withSystemRLS: vi.fn(),
   loadUser: vi.fn(),
   loadOrg: vi.fn(),
+  loadMembership: vi.fn(),
   loadPreferences: vi.fn(),
   lock: vi.fn(),
   invoiceWhere: vi.fn(),
@@ -47,6 +48,7 @@ vi.mock("@/db", () => ({
     query: {
       users: { findFirst: mocks.loadUser },
       organizations: { findFirst: mocks.loadOrg },
+      orgMemberships: { findFirst: mocks.loadMembership },
       notificationPreferences: { findFirst: mocks.loadPreferences },
     },
   },
@@ -77,6 +79,7 @@ beforeEach(() => {
     email: "fixture@example.invalid",
   });
   mocks.loadOrg.mockResolvedValue({ id: orgId });
+  mocks.loadMembership.mockResolvedValue({ role: "owner" });
   mocks.loadPreferences.mockResolvedValue({
     preferences: {
       "invoice.overdue": { in_app: false, email: true, slack: false },
@@ -216,4 +219,19 @@ describe("Stripe payment failure delivery", () => {
     expect(mocks.withSystemRLS).not.toHaveBeenCalled();
     expect(mocks.sendEmail).toHaveBeenCalledOnce();
   });
+});
+
+it("delivers a portal CTA to a client for a queued dashboard link", async () => {
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
+  mocks.loadMembership.mockResolvedValue({ role: "client" });
+
+  await deliver({ ...payload, actionUrl: "https://app.example.test/invoices" });
+
+  expect(mocks.sendEmail).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      html: expect.stringContaining(
+        'href="https://app.example.test/portal/invoices"',
+      ),
+    }),
+  );
 });

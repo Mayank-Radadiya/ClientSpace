@@ -70,6 +70,7 @@ const probes = {
   comments: () => rpc.comments.byAssetId({ assetId: a.asset }),
   contacts: () => rpc.contacts.getAll(),
   contracts: () => rpc.contracts.list({}),
+  customDomain: () => rpc.customDomain.getDomainSettings(),
   dashboard: () => rpc.dashboard.getMetrics(),
   file: () => rpc.file.getAssetById({ assetId: a.asset }),
   files: () => rpc.files.versions({ assetId: a.asset }),
@@ -130,6 +131,11 @@ it.each([
         projectId: a.project,
         email: contactInput.email,
       }),
+    () => rpc.customDomain.getDomainSettings(),
+    () =>
+      rpc.customDomain.addCustomDomain({ domain: "portal.example.invalid" }),
+    () => rpc.customDomain.checkDomainStatus(),
+    () => rpc.customDomain.removeCustomDomain(),
     () => rpc.organizations.addEmailDomain({ domain: "example.invalid" }),
     () => rpc.organizations.verifyEmailDomain({}),
     () => rpc.organizations.removeEmailDomain({}),
@@ -223,6 +229,67 @@ describe.runIf(hasPostgres18)(
       expect(
         await sql`SELECT id FROM project_health WHERE org_id = ${a.id} AND project_id = ${b.project}`,
       ).toEqual([]);
+    });
+
+    it("lets an admin change only the portal domain of their active organization", async () => {
+      become(a.admin, b.id);
+      vi.stubEnv("VERCEL_API_TOKEN", "vercel_fixture");
+      vi.stubEnv("VERCEL_PROJECT_ID", "project_fixture");
+      vi.stubEnv("UPSTASH_REDIS_REST_URL", undefined);
+      vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", undefined);
+      const domain = "portal-a.example.invalid";
+      integrations.fetch.mockImplementation(async (_url, init) => {
+        if (init?.method === "POST")
+          return Response.json({ name: domain }, { status: 201 });
+        if (init?.method === "GET")
+          return Response.json({ name: domain, verified: true });
+        if (init?.method === "DELETE")
+          return new Response(null, { status: 204 });
+        throw new Error("Unexpected hosting-provider request");
+      });
+      await sql`UPDATE organizations SET plan = 'pro' WHERE id = ${a.id}`;
+
+      try {
+        await expect(
+          rpc.customDomain.addCustomDomain({ domain }),
+        ).resolves.toMatchObject({ domain });
+        await expect(
+          rpc.customDomain.checkDomainStatus(),
+        ).resolves.toMatchObject({ status: "active" });
+        await expect(
+          rpc.customDomain.getDomainSettings(),
+        ).resolves.toMatchObject({
+          customDomain: domain,
+          customDomainVerified: true,
+        });
+
+        expect(
+          await sql`SELECT custom_domain, custom_email_domain FROM organizations WHERE id = ${a.id}`,
+        ).toEqual([{ custom_domain: domain, custom_email_domain: null }]);
+        expect(
+          await sql`SELECT custom_domain, custom_email_domain FROM organizations WHERE id = ${b.id}`,
+        ).toEqual([
+          { custom_domain: null, custom_email_domain: "org-b.example.invalid" },
+        ]);
+
+        await expect(rpc.customDomain.removeCustomDomain()).resolves.toEqual({
+          success: true,
+        });
+        await expect(
+          rpc.customDomain.getDomainSettings(),
+        ).resolves.toMatchObject({
+          customDomain: null,
+          customDomainVerified: false,
+        });
+        expect(integrations.fetch).toHaveBeenCalledTimes(3);
+        for (const [url] of integrations.fetch.mock.calls) {
+          expect(url).toMatch(
+            /^https:\/\/api\.vercel\.com\/v(?:9|10)\/projects\/project_fixture\/domains/,
+          );
+        }
+      } finally {
+        await sql`UPDATE organizations SET plan = 'starter' WHERE id = ${a.id}`;
+      }
     });
 
     testRouterReads(rpc);

@@ -16,10 +16,12 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   redirect: vi.fn(),
   limit: vi.fn(),
+  insertActivity: vi.fn(),
   withSystemRLS: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/lib/rateLimit", () => ({
   contractSignRateLimit: { limit: mocks.limit },
@@ -58,6 +60,7 @@ const record = {
   documentSnapshot: frozen,
   signingTokenExpiresAt: new Date("2099-01-01T00:00:00Z"),
   status: "viewed",
+  organization: { ownerId: "org-owner", name: "Agency" },
 };
 
 beforeEach(() => {
@@ -72,6 +75,7 @@ beforeEach(() => {
     callback({
       query: { contracts: { findFirst: mocks.findFirst } },
       update: () => ({ set: mocks.set }),
+      insert: () => ({ values: mocks.insertActivity }),
     }),
   );
 });
@@ -124,6 +128,17 @@ it("records one timestamp with the frozen document and matches the digest, statu
     "viewed",
     frozen,
   ]);
+  expect(mocks.insertActivity).toHaveBeenCalledExactlyOnceWith({
+    orgId,
+    projectId: null,
+    actorId: "org-owner",
+    eventType: "contract_signed",
+    metadata: {
+      event: "contract.signed",
+      contractTitle: "Frozen title",
+      clientName: input.signerName,
+    },
+  });
   expect(mocks.send).toHaveBeenCalledExactlyOnceWith({
     id: `contract-signed:${input.contractId}`,
     name: "contracts/signed",
@@ -152,6 +167,7 @@ it("rejects signed, expired, and concurrently consumed links without dispatching
   mocks.returning.mockResolvedValueOnce([]);
   await expect(signContractAction(input)).rejects.toThrow("already used");
   expect(mocks.send).not.toHaveBeenCalled();
+  expect(mocks.insertActivity).not.toHaveBeenCalled();
 });
 
 it("uploads a valid drawn PNG and records only its private key", async () => {

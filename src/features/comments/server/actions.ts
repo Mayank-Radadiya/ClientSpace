@@ -1,17 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { TransactionScope } from "@/db/rls";
-import { withRLS } from "@/db/createDrizzleClient";
+import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import {
   activityLogs,
   assets,
   clients,
   comments,
+  orgMemberships,
+  projectMembers,
   projects,
   users,
 } from "@/db/schema";
+import { notificationActionUrl } from "@/lib/notifications/links";
 import { getSessionContext } from "@/lib/auth/session";
 import {
   dispatchNotification,
@@ -56,12 +59,12 @@ async function verifyAssetAccess(
 }
 
 async function dispatchMentionNotifications(args: {
-  tx: TransactionScope;
   body: string;
   actorId: string;
   actorName: string;
   asset: { id: string; name: string; projectId: string };
   orgId: string;
+  clientId: string | null;
 }) {
   const mentionPattern = /@(\w+(?:\s\w+)?)/g;
   const mentions = [...args.body.matchAll(mentionPattern)]
@@ -69,14 +72,45 @@ async function dispatchMentionNotifications(args: {
     .filter((m): m is string => Boolean(m));
   if (mentions.length === 0) return;
 
-  // NOTE: exact-match only for MVP. Phase 2: lower() case-insensitive matching.
-  const mentionedUsers = await args.tx.query.users.findMany({
-    where: inArray(users.name, mentions),
-    columns: { id: true, name: true },
-  });
-
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const commentUrl = `${appUrl}/projects/${args.asset.projectId}/files/${args.asset.id}`;
+  // Profiles are private under RLS. Resolve mentions by exact name only
+  // among organization members who can access this project.
+  const mentionedUsers = await withSystemRLS((tx) =>
+    tx
+      .select({ id: users.id, role: orgMemberships.role })
+      .from(orgMemberships)
+      .innerJoin(users, eq(users.id, orgMemberships.userId))
+      .leftJoin(
+        projectMembers,
+        and(
+          eq(projectMembers.projectId, args.asset.projectId),
+          eq(projectMembers.userId, users.id),
+        ),
+      )
+      .leftJoin(
+        clients,
+        and(
+          args.clientId ? eq(clients.id, args.clientId) : sql`false`,
+          eq(clients.orgId, args.orgId),
+          eq(clients.userId, users.id),
+          eq(clients.status, "active"),
+        ),
+      )
+      .where(
+        and(
+          eq(orgMemberships.orgId, args.orgId),
+          inArray(users.name, mentions),
+          or(
+            inArray(orgMemberships.role, ["owner", "admin"]),
+            and(
+              eq(orgMemberships.role, "member"),
+              isNotNull(projectMembers.userId),
+            ),
+            and(eq(orgMemberships.role, "client"), isNotNull(clients.id)),
+          ),
+        ),
+      ),
+  );
+  const commentPath = `/projects/${args.asset.projectId}/files/${args.asset.id}`;
 
   for (const mentioned of mentionedUsers) {
     if (mentioned.id === args.actorId) continue;
@@ -87,7 +121,7 @@ async function dispatchMentionNotifications(args: {
         type: NOTIFICATION_EVENTS.COMMENT_ADDED,
         title: `${args.actorName} mentioned you`,
         body: `In a comment on ${args.asset.name}`,
-        actionUrl: commentUrl,
+        actionUrl: notificationActionUrl(commentPath, mentioned.role),
         actionLabel: "View comment",
       });
     } catch (err) {
@@ -101,12 +135,12 @@ async function dispatchCommentNotification(args: {
   actorId: string;
   actorName: string;
   actorRole: "owner" | "admin" | "member" | "client";
-  commentBody: string;
   asset: { id: string; name: string; projectId: string };
   project: { id: string; name: string; orgId: string; clientId: string | null };
 }) {
   try {
     let recipientUserId: string | null = null;
+    let recipientRole: "owner" | "client" = "owner";
 
     if (args.actorRole === "client") {
       const owner = await resolveProjectOwner(args.project.orgId);
@@ -117,18 +151,19 @@ async function dispatchCommentNotification(args: {
         where: and(
           eq(clients.id, args.project.clientId),
           eq(clients.orgId, args.project.orgId),
+          eq(clients.status, "active"),
         ),
         columns: { userId: true },
       });
       if (clientRow?.userId && clientRow.userId !== args.actorId) {
         recipientUserId = clientRow.userId;
+        recipientRole = "client";
       }
     }
 
     if (!recipientUserId) return;
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-    const commentUrl = `${appUrl}/projects/${args.project.id}/files/${args.asset.id}`;
+    const commentPath = `/projects/${args.project.id}/files/${args.asset.id}`;
 
     await dispatchNotification({
       recipientUserId,
@@ -136,7 +171,7 @@ async function dispatchCommentNotification(args: {
       type: NOTIFICATION_EVENTS.COMMENT_ADDED,
       title: `${args.actorName} commented on ${args.asset.name}`,
       body: `In project: ${args.project.name}`,
-      actionUrl: commentUrl,
+      actionUrl: notificationActionUrl(commentPath, recipientRole),
       actionLabel: "View comment",
       metadata: { assetName: args.asset.name, projectName: args.project.name },
     });
@@ -166,7 +201,10 @@ export async function createCommentAction(rawInput: unknown) {
 
     if (ctx.role === "client") {
       const clientRow = await tx.query.clients.findFirst({
-        where: and(eq(clients.userId, ctx.userId), eq(clients.orgId, ctx.orgId)),
+        where: and(
+          eq(clients.userId, ctx.userId),
+          eq(clients.orgId, ctx.orgId),
+        ),
         columns: { id: true },
       });
       if (!clientRow || access.project.clientId !== clientRow.id) {
@@ -224,18 +262,17 @@ export async function createCommentAction(rawInput: unknown) {
       actorId: ctx.userId,
       actorName,
       actorRole: ctx.role,
-      commentBody: body,
       asset: access.asset,
       project: access.project,
     });
 
     await dispatchMentionNotifications({
-      tx,
       body,
       actorId: ctx.userId,
       actorName,
       asset: access.asset,
       orgId: ctx.orgId,
+      clientId: access.project.clientId,
     });
 
     revalidatePath(`/projects/${access.project.id}/files/${assetId}`);

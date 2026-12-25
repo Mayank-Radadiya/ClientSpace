@@ -1,3 +1,4 @@
+import { getAppOrigin } from "@/lib/app-url";
 import {
   Body,
   Button,
@@ -147,8 +148,8 @@ export function ClientInviteEmail({
             </Text>
             <Text style={footerMeta}>
               ClientSpace &middot;{" "}
-              <Link href="https://clientspace.qzz.io" style={footerLink}>
-                clientspace.qzz.io
+              <Link href={getAppOrigin()} style={footerLink}>
+                {new URL(getAppOrigin()).host}
               </Link>
               {" "}&middot; 548 Market St, PMB 72285, San Francisco, CA 94104
             </Text>

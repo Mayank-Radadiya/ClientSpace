@@ -104,6 +104,15 @@ export async function loginAction(
   // Get user's org context
   const ctx = await createTRPCContext();
 
+  if ((await headers()).has("x-custom-domain")) {
+    if (!ctx) {
+      await supabase.auth.signOut();
+      return { error: "This account does not have access to this client portal." };
+    }
+    await setActiveOrg(ctx.orgId);
+    return redirect("/portal");
+  }
+
   // If user has org membership, set active org cookie and route
   if (ctx) {
     await setActiveOrg(ctx.orgId);
