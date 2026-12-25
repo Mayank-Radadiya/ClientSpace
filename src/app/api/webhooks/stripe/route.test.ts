@@ -68,6 +68,14 @@ function signedRequest(
   });
 }
 
+function deferred() {
+  let resolve = () => {};
+  const promise = new Promise<void>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", secret);
@@ -267,8 +275,8 @@ describe("Stripe webhook", () => {
   });
 
   it("serializes concurrent duplicates while Inngest is still acknowledging the first handoff", async () => {
-    const sending = Promise.withResolvers<void>();
-    const acknowledged = Promise.withResolvers<void>();
+    const sending = deferred();
+    const acknowledged = deferred();
     send.mockImplementationOnce(() => {
       sending.resolve();
       return acknowledged.promise;
