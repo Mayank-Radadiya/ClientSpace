@@ -48,9 +48,9 @@ export function StatsCards() {
           icon={Wallet}
         />
         <StatCard
-          title="Outstanding invoice amount"
+          title="Draft and sent invoice amount"
           value={formatInvoiceAggregate(stats.data.outstandingCents)}
-          description="Draft and sent invoices, unconverted"
+          description="Unconverted"
           icon={ReceiptText}
         />
         <StatCard

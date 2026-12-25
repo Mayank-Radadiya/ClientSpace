@@ -4,7 +4,7 @@
 // Collapsible section on the dashboard that displays AI-generated health banners.
 // Calls trpc.projects.getHealthSummaries and renders DashboardRiskBanner cards.
 
-import { useState, useCallback } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ChevronDown, ChevronUp, Shield, Info, Loader2 } from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
@@ -13,10 +13,6 @@ import { DashboardRiskBanner } from "./DashboardRiskBanner";
 
 export function ProjectHealthSection() {
   const [collapsed, setCollapsed] = useState(false);
-  const [refreshingProjects, setRefreshingProjects] = useState<Set<string>>(
-    new Set(),
-  );
-
   const {
     data: healthSummaries,
     isLoading,
@@ -26,36 +22,6 @@ export function ProjectHealthSection() {
   } = trpc.projects.getHealthSummaries.useQuery(undefined, {
     refetchInterval: 5 * 60 * 1000, // Refresh every 5 min
   });
-
-  function stopRefreshing(projectId: string) {
-    setRefreshingProjects((prev) => {
-      const next = new Set(prev);
-      next.delete(projectId);
-      return next;
-    });
-  }
-
-  const triggerMutation = trpc.projects.triggerHealthAnalysis.useMutation({
-    onMutate: ({ projectId }) => {
-      setRefreshingProjects((prev) => new Set([...prev, projectId]));
-    },
-    onError: (_, { projectId }) => {
-      stopRefreshing(projectId);
-    },
-    onSuccess: (_, { projectId }) => {
-      // Remove from refreshing set after a delay (Inngest processes async)
-      setTimeout(() => {
-        stopRefreshing(projectId);
-      }, 15_000); // 15s visual feedback
-    },
-  });
-
-  const handleRefresh = useCallback(
-    (projectId: string) => {
-      triggerMutation.mutate({ projectId });
-    },
-    [triggerMutation],
-  );
 
   // ── Loading state ──────────────────────────────────────────
   if (isLoading) {
@@ -130,12 +96,6 @@ export function ProjectHealthSection() {
         )}
       </button>
 
-      {triggerMutation.isError && (
-        <p role="alert" className="text-destructive text-sm">
-          Could not request a new health analysis. Try again later.
-        </p>
-      )}
-
       {/* ── Banner cards ────────────────────────────────────── */}
       <AnimatePresence>
         {!collapsed && (
@@ -160,8 +120,6 @@ export function ProjectHealthSection() {
                 unresolvedAnnotations={s.unresolvedAnnotations}
                 openChangeRequests={s.openChangeRequests}
                 generatedAt={new Date(s.generatedAt)}
-                onRefresh={handleRefresh}
-                isRefreshing={refreshingProjects.has(s.projectId)}
               />
             ))}
           </motion.div>

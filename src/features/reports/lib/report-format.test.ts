@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   escapeCsvField,
+  filterReportInvoices,
   formatCsv,
+  formatInvoiceReportCsv,
   formatReportAmount,
   partitionInvoicesByCurrency,
+  type ReportInvoice,
 } from "./report-format";
 
 describe("partitionInvoicesByCurrency", () => {
@@ -126,5 +129,70 @@ describe("CSV export", () => {
   it("leaves the empty CSV and empty field distinct", () => {
     expect(formatCsv([])).toBe("");
     expect(formatCsv([[""]])).toBe('""');
+  });
+
+  it("keeps negative amounts numeric and neutralizes formula-like text", () => {
+    expect(formatCsv([[-1.25, "-1.25", "=1+2", "+3", "@SUM(A1)"]])).toBe(
+      '-1.25,"\'-1.25","\'=1+2","\'+3","\'@SUM(A1)"',
+    );
+    expect(() => formatCsv([[Infinity]])).toThrow("CSV numbers must be finite");
+  });
+});
+
+describe("filtered invoice CSV", () => {
+  const invoice: ReportInvoice = {
+    id: "inv-eur",
+    number: 10,
+    clientId: "selected",
+    status: "paid",
+    amountCents: -125,
+    currency: "EUR",
+    dueDate: null,
+    createdAt: "2026-12-01T12:00:00.000Z",
+    paidAt: null,
+    client: {
+      companyName: '=STUDIO("A, B")',
+      contactName: null,
+      email: "billing@example.test",
+    },
+  };
+
+  it("exports both currencies that match the client and date range", () => {
+    const filtered = filterReportInvoices(
+      [
+        invoice,
+        {
+          ...invoice,
+          id: "inv-usd",
+          number: 11,
+          currency: "USD",
+          amountCents: 2300,
+        },
+        {
+          ...invoice,
+          id: "old",
+          number: 12,
+          createdAt: "2026-10-01T12:00:00.000Z",
+        },
+        { ...invoice, id: "other", number: 13, clientId: "other" },
+      ],
+      "30",
+      "selected",
+      new Date("2026-12-25T12:00:00.000Z"),
+    );
+
+    expect(formatInvoiceReportCsv(filtered)).toBe(
+      [
+        '"Invoice Number","Client","Due Date","Status","Amount","Currency","Paid Date"',
+        '"INV-10","\'=STUDIO(""A, B"")","","paid",-1.25,"EUR",""',
+        '"INV-11","\'=STUDIO(""A, B"")","","paid",23,"USD",""',
+      ].join("\r\n"),
+    );
+  });
+
+  it("rejects invalid invoice cents before serializing them", () => {
+    expect(() =>
+      formatInvoiceReportCsv([{ ...invoice, amountCents: 1.25 }]),
+    ).toThrow();
   });
 });

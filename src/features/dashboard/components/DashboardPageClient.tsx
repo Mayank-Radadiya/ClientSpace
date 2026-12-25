@@ -666,7 +666,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
         </div>
 
         {/* Top Projects Table — 3/5 width */}
-        <div className="rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm lg:col-span-3 dark:border-neutral-800 dark:bg-neutral-900">
+        <div className="min-w-0 rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm lg:col-span-3 dark:border-neutral-800 dark:bg-neutral-900">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-base font-semibold text-neutral-900 dark:text-white">
               Recent Projects
@@ -699,7 +699,12 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
               No projects yet
             </div>
           ) : (
-            <div className="overflow-hidden">
+            <div
+              aria-label="Recent projects table"
+              role="region"
+              tabIndex={0}
+              className="focus-visible:outline-ring overflow-x-auto"
+            >
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-neutral-100 dark:border-neutral-800">
@@ -746,7 +751,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                             {proj.clientName}
                           </span>
                         </td>
-                        <td className="py-3 text-right">
+                        <td className="py-3 text-right whitespace-nowrap">
                           <StatusBadge status={proj.status} />
                         </td>
                       </tr>

@@ -1,10 +1,30 @@
+import { format, parseISO, subDays } from "date-fns";
+import { z } from "zod";
+
+export interface ReportInvoice {
+  id: string;
+  number: number;
+  clientId: string;
+  status: string;
+  amountCents: number;
+  currency: string;
+  dueDate: string | null;
+  createdAt: string;
+  paidAt: string | null;
+  client?: {
+    companyName: string | null;
+    contactName: string | null;
+    email: string;
+  } | null;
+}
+
 type InvoiceAmount = {
   amountCents: number;
   currency: string;
   status: string;
 };
 
-export function isOutstandingInvoice({ status }: { status: string }) {
+function isOutstandingInvoice({ status }: { status: string }) {
   return status === "sent" || status === "overdue";
 }
 
@@ -60,6 +80,59 @@ export function escapeCsvField(value: string) {
   return '"' + safeValue.replaceAll('"', '""') + '"';
 }
 
-export function formatCsv(rows: readonly (readonly string[])[]) {
-  return rows.map((row) => row.map(escapeCsvField).join(",")).join("\r\n");
+type CsvField = string | number;
+
+function serializeCsvField(value: CsvField) {
+  if (typeof value === "string") return escapeCsvField(value);
+  if (!Number.isFinite(value))
+    throw new RangeError("CSV numbers must be finite");
+  return String(value);
+}
+
+export function formatCsv(rows: readonly (readonly CsvField[])[]) {
+  return rows.map((row) => row.map(serializeCsvField).join(",")).join("\r\n");
+}
+
+export const reportDateRangeSchema = z.enum(["30", "90", "365", "all"]);
+
+export function filterReportInvoices(
+  invoices: readonly ReportInvoice[],
+  dateRange: z.infer<typeof reportDateRangeSchema>,
+  clientId: string,
+  now: Date,
+) {
+  const cutoff = dateRange === "all" ? null : subDays(now, Number(dateRange));
+  return invoices.filter(
+    (invoice) =>
+      (clientId === "all" || invoice.clientId === clientId) &&
+      (!cutoff || new Date(invoice.createdAt) >= cutoff),
+  );
+}
+
+const invoiceCentsSchema = z.number().int();
+
+export function formatInvoiceReportCsv(invoices: readonly ReportInvoice[]) {
+  return formatCsv([
+    [
+      "Invoice Number",
+      "Client",
+      "Due Date",
+      "Status",
+      "Amount",
+      "Currency",
+      "Paid Date",
+    ],
+    ...invoices.map((invoice) => [
+      `INV-${invoice.number}`,
+      invoice.client?.companyName ||
+        invoice.client?.contactName ||
+        invoice.client?.email ||
+        "Unknown",
+      invoice.dueDate ?? "",
+      invoice.status,
+      invoiceCentsSchema.parse(invoice.amountCents) / 100,
+      invoice.currency,
+      invoice.paidAt ? format(parseISO(invoice.paidAt), "yyyy-MM-dd") : "",
+    ]),
+  ]);
 }

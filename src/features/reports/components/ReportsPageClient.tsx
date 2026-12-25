@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { format, parseISO, subDays } from "date-fns";
+import { format } from "date-fns";
 import { Download, Printer } from "lucide-react";
-import { gooeyToast } from "goey-toast";
-import { z } from "zod";
+import { toast } from "sonner";
+import type { z } from "zod";
 import { PageLayout } from "@/app/(dashboard)/_components/PageLayout";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -16,11 +16,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  formatCsv,
+  filterReportInvoices,
+  formatInvoiceReportCsv,
   formatReportAmount,
   partitionInvoicesByCurrency,
+  reportDateRangeSchema,
+  type ReportInvoice,
 } from "../lib/report-format";
-import { ReportDetails, type ReportInvoice } from "./ReportDetails";
+import { ReportDetails } from "./ReportDetails";
 
 interface Client {
   id: string;
@@ -34,26 +37,20 @@ interface ReportsPageClientProps {
   invoices: ReportInvoice[];
 }
 
-const dateRangeSchema = z.enum(["30", "90", "365", "all"]);
-
 export function ReportsPageClient({
   clients,
   invoices,
 }: ReportsPageClientProps) {
   const [dateRange, setDateRange] =
-    useState<z.infer<typeof dateRangeSchema>>("all");
+    useState<z.infer<typeof reportDateRangeSchema>>("all");
   const [selectedClientId, setSelectedClientId] = useState("all");
   const [selectedCurrency, setSelectedCurrency] = useState("");
 
-  const filteredInvoices = useMemo(() => {
-    const cutoff =
-      dateRange === "all" ? null : subDays(new Date(), Number(dateRange));
-    return invoices.filter(
-      (invoice) =>
-        (selectedClientId === "all" || invoice.clientId === selectedClientId) &&
-        (!cutoff || new Date(invoice.createdAt) >= cutoff),
-    );
-  }, [invoices, dateRange, selectedClientId]);
+  const filteredInvoices = useMemo(
+    () =>
+      filterReportInvoices(invoices, dateRange, selectedClientId, new Date()),
+    [invoices, dateRange, selectedClientId],
+  );
 
   const groups = useMemo(
     () => partitionInvoicesByCurrency(filteredInvoices),
@@ -65,29 +62,7 @@ export function ReportsPageClient({
 
   function exportCsv() {
     try {
-      const csv = formatCsv([
-        [
-          "Invoice Number",
-          "Client",
-          "Due Date",
-          "Status",
-          "Amount",
-          "Currency",
-          "Paid Date",
-        ],
-        ...filteredInvoices.map((invoice) => [
-          `INV-${invoice.number}`,
-          invoice.client?.companyName ||
-            invoice.client?.contactName ||
-            invoice.client?.email ||
-            "Unknown",
-          invoice.dueDate ?? "",
-          invoice.status,
-          (invoice.amountCents / 100).toFixed(2),
-          invoice.currency,
-          invoice.paidAt ? format(parseISO(invoice.paidAt), "yyyy-MM-dd") : "",
-        ]),
-      ]);
+      const csv = formatInvoiceReportCsv(filteredInvoices);
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -100,9 +75,9 @@ export function ReportsPageClient({
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
-      gooeyToast.success("Report exported to CSV.");
+      toast.success("Report exported to CSV.");
     } catch {
-      gooeyToast.error("Unable to export the report. Try again.");
+      toast.error("Unable to export the report. Try again.");
     }
   }
 
@@ -205,7 +180,7 @@ export function ReportsPageClient({
             <Select
               value={dateRange}
               onValueChange={(value) => {
-                const result = dateRangeSchema.safeParse(value);
+                const result = reportDateRangeSchema.safeParse(value);
                 if (result.success) setDateRange(result.data);
               }}
             >

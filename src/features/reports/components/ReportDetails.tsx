@@ -12,24 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatReportAmount } from "../lib/report-format";
-
-export interface ReportInvoice {
-  id: string;
-  number: number;
-  clientId: string;
-  status: string;
-  amountCents: number;
-  currency: string;
-  dueDate: string | null;
-  createdAt: string;
-  paidAt: string | null;
-  client?: {
-    companyName: string | null;
-    contactName: string | null;
-    email: string;
-  } | null;
-}
+import { formatReportAmount, type ReportInvoice } from "../lib/report-format";
 
 function clientName({ client }: ReportInvoice) {
   return (

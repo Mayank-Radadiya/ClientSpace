@@ -13,9 +13,9 @@ export function getDashboardMetrics(stats: AnalyticsStats) {
     },
     {
       key: "outstanding",
-      label: "Outstanding invoice amount",
+      label: "Draft and sent invoice amount",
       value: formatInvoiceAggregate(stats.outstandingCents),
-      sub: "Draft and sent invoices, unconverted",
+      sub: "Unconverted",
     },
     {
       key: "projects",

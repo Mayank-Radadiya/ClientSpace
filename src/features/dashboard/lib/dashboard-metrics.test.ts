@@ -21,9 +21,9 @@ describe("getDashboardMetrics", () => {
       [
         "outstanding",
         {
-          label: "Outstanding invoice amount",
+          label: "Draft and sent invoice amount",
           value: "0.00",
-          sub: "Draft and sent invoices, unconverted",
+          sub: "Unconverted",
         },
       ],
       [
