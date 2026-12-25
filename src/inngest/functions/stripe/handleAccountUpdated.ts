@@ -2,6 +2,7 @@ import { and, eq, ne } from "drizzle-orm";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import { organizations } from "@/db/schema";
 import { inngest } from "@/inngest/client";
+import { getStripe } from "@/lib/stripe/server";
 import {
   accountUpdatedEvent,
   canProcessStripeReceipt,
@@ -18,7 +19,7 @@ export const handleAccountUpdated = inngest.createFunction(
       console.warn("[stripe-account] Invalid account update event");
       return { ok: false, skipped: "invalid_payload" };
     }
-    const { eventId, stripeAccountId, chargesEnabled } = data.data;
+    const { eventId, stripeAccountId } = data.data;
 
     return step.run("sync-account", () =>
       withSystemRLS(async (tx) => {
@@ -47,6 +48,19 @@ export const handleAccountUpdated = inngest.createFunction(
             lastError: reason,
           });
           return { ok: !org, skipped: reason };
+        }
+
+        // Capture provider state under the account's organization row lock.
+        // An old delivery may trigger reconciliation but cannot replay stale flags.
+        let chargesEnabled;
+        try {
+          const account = await getStripe().accounts.retrieve(stripeAccountId);
+          if (account.id !== stripeAccountId) throw new Error();
+          chargesEnabled = account.charges_enabled;
+        } catch {
+          throw new Error(
+            "Could not reconcile Stripe Connect account readiness.",
+          );
         }
 
         // The schema only persists charge readiness; payouts are still available via live billing status.

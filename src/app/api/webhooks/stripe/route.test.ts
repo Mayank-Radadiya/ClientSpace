@@ -1,6 +1,7 @@
 import Stripe from "stripe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
+import { POST as POST_CONNECT } from "./connect/route";
 
 const { send, withSystemRLS, insert, update, lock } = vi.hoisted(() => ({
   send: vi.fn(),
@@ -13,6 +14,12 @@ vi.mock("@/db/createDrizzleClient", () => ({ withSystemRLS }));
 vi.mock("@/inngest/client", () => ({ inngest: { send } }));
 
 const secret = "whsec_synthetic";
+const connectSecret = "whsec_synthetic_connect";
+const accountUpdate = {
+  id: "acct_fixture",
+  charges_enabled: true,
+  payouts_enabled: false,
+};
 const signer = new Stripe("sk_test_fixture");
 const invoiceId = "917e4a67-2edc-41bc-8ae5-c4a154504731";
 const stripeAccountId = "acct_fixture";
@@ -37,6 +44,7 @@ function signedRequest(
   type = "payment_intent.succeeded",
   object: object = payment,
   account?: string,
+  endpointSecret = secret,
 ) {
   const body = JSON.stringify(
     {
@@ -51,7 +59,7 @@ function signedRequest(
   );
   const signature = signer.webhooks.generateTestHeaderString({
     payload: body,
-    secret,
+    secret: endpointSecret,
   });
   return new Request("http://localhost/api/webhooks/stripe", {
     method: "POST",
@@ -63,6 +71,7 @@ function signedRequest(
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", secret);
+  vi.stubEnv("STRIPE_CONNECT_WEBHOOK_SECRET", connectSecret);
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
   receipt = undefined;
   insert.mockImplementation((values: Receipt) => {
@@ -71,20 +80,49 @@ beforeEach(() => {
   update.mockImplementation((values: Partial<Receipt>) => {
     if (receipt) Object.assign(receipt, values);
   });
-  lock.mockImplementation(() => (receipt ? [{ ...receipt }] : []));
-  withSystemRLS.mockImplementation((operation) =>
-    operation({
-      insert: () => ({
-        values: (values: Receipt) => ({
-          onConflictDoNothing: () => insert(values),
+  let lockTail = Promise.resolve();
+  lock.mockImplementation(async () => {
+    const previous = lockTail;
+    let release = () => {};
+    lockTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    return { rows: receipt ? [{ ...receipt }] : [], release };
+  });
+  withSystemRLS.mockImplementation(async (operation) => {
+    let unlock = () => {};
+    let snapshot: Receipt | undefined;
+    try {
+      return await operation({
+        insert: () => ({
+          values: (values: Receipt) => ({
+            onConflictDoNothing: () => insert(values),
+          }),
         }),
-      }),
-      select: () => ({ from: () => ({ where: () => ({ for: lock }) }) }),
-      update: () => ({
-        set: (values: Partial<Receipt>) => ({ where: () => update(values) }),
-      }),
-    }),
-  );
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              for: async (mode: string) => {
+                const { rows, release } = await lock(mode);
+                unlock = release;
+                snapshot = rows[0];
+                return rows;
+              },
+            }),
+          }),
+        }),
+        update: () => ({
+          set: (values: Partial<Receipt>) => ({ where: () => update(values) }),
+        }),
+      });
+    } catch (error) {
+      if (snapshot) receipt = snapshot;
+      throw error;
+    } finally {
+      unlock();
+    }
+  });
 });
 
 afterEach(() => {
@@ -171,18 +209,20 @@ describe("Stripe webhook", () => {
     ],
     [
       "payment_intent.payment_failed",
-      { ...payment, transfer_data: null },
-      stripeAccountId,
+      payment,
+      undefined,
       "stripe/payment.failed",
       {
         ...common,
+        amount: 4600,
+        currency: "usd",
         errorMessage: "Payment attempt failed.",
       },
     ],
     [
       "account.updated",
-      { id: stripeAccountId, charges_enabled: true, payouts_enabled: false },
-      undefined,
+      accountUpdate,
+      stripeAccountId,
       "stripe/account.updated",
       {
         eventId: "evt_fixture",
@@ -194,7 +234,12 @@ describe("Stripe webhook", () => {
   ] as const)(
     "records %s and sends its exact event contract",
     async (type, object, account, name, data) => {
-      const response = await POST(signedRequest(type, object, account));
+      const response =
+        type === "account.updated"
+          ? await POST_CONNECT(
+              signedRequest(type, object, account, connectSecret),
+            )
+          : await POST(signedRequest(type, object, account));
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ received: true });
       expect(receipt).toEqual({
@@ -219,6 +264,110 @@ describe("Stripe webhook", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ duplicate: true });
     expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("serializes concurrent duplicates while Inngest is still acknowledging the first handoff", async () => {
+    const sending = Promise.withResolvers<void>();
+    const acknowledged = Promise.withResolvers<void>();
+    send.mockImplementationOnce(() => {
+      sending.resolve();
+      return acknowledged.promise;
+    });
+    const first = POST(signedRequest());
+    await sending.promise;
+    const second = POST(signedRequest());
+    await vi.waitFor(() => expect(lock).toHaveBeenCalledTimes(2));
+    expect(send).toHaveBeenCalledOnce();
+
+    acknowledged.resolve();
+    expect(await (await first).json()).toEqual({ received: true });
+    expect(await (await second).json()).toEqual({ duplicate: true });
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("uses each endpoint's own signing secret", async () => {
+    expect(
+      (
+        await POST(
+          signedRequest(
+            "payment_intent.succeeded",
+            payment,
+            undefined,
+            connectSecret,
+          ),
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await POST_CONNECT(
+          signedRequest("account.updated", accountUpdate, stripeAccountId),
+        )
+      ).status,
+    ).toBe(400);
+    vi.stubEnv("STRIPE_CONNECT_WEBHOOK_SECRET", undefined);
+    expect(
+      (
+        await POST_CONNECT(
+          signedRequest(
+            "account.updated",
+            accountUpdate,
+            stripeAccountId,
+            connectSecret,
+          ),
+        )
+      ).status,
+    ).toBe(503);
+    expect(withSystemRLS).not.toHaveBeenCalled();
+  });
+
+  it("accepts a Connect update even when the platform signing secret is unset", async () => {
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", undefined);
+    const response = await POST_CONNECT(
+      signedRequest(
+        "account.updated",
+        accountUpdate,
+        stripeAccountId,
+        connectSecret,
+      ),
+    );
+    expect(await response.json()).toEqual({ received: true });
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("ignores cross-scope events even when signed by the receiving endpoint", async () => {
+    const responses = [
+      await POST(
+        signedRequest("account.updated", accountUpdate, stripeAccountId),
+      ),
+      await POST(
+        signedRequest("payment_intent.succeeded", payment, stripeAccountId),
+      ),
+      await POST_CONNECT(
+        signedRequest(
+          "payment_intent.payment_failed",
+          payment,
+          stripeAccountId,
+          connectSecret,
+        ),
+      ),
+    ];
+    for (const response of responses) {
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ignored: true });
+    }
+    expect(withSystemRLS).not.toHaveBeenCalled();
+  });
+
+  it("rolls back a failed receipt write and reuses the original Inngest event ID", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    update.mockImplementationOnce(() => {
+      throw new Error("write failed");
+    });
+    expect((await POST(signedRequest())).status).toBe(500);
+    expect(receipt?.lastError).toBe("inngest_enqueue_pending");
+    expect((await POST(signedRequest())).status).toBe(200);
+    expect(send.mock.calls[0]).toEqual(send.mock.calls[1]);
   });
 
   it("marks an enqueue failure safely and retries the same event ID", async () => {

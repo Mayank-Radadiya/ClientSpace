@@ -1,3 +1,4 @@
+import { getStripe } from "@/lib/stripe/server";
 import { eq } from "drizzle-orm";
 import type Stripe from "stripe";
 import { z } from "zod";
@@ -14,6 +15,8 @@ import {
   stripeEventId,
   type StripeEventType,
 } from "@/lib/stripe/webhook-events";
+
+export type StripeWebhookScope = "platform" | "connect";
 
 const eventHeader = z.object({
   id: stripeEventId,
@@ -60,8 +63,11 @@ function toInngestEvent(event: Stripe.Event) {
         : null;
     }
     case "payment_intent.payment_failed": {
+      const intent = event.data?.object;
       const data = paymentFailedEvent.safeParse({
-        ...paymentEventData(event.data?.object, event),
+        ...paymentEventData(intent, event),
+        amount: intent?.amount,
+        currency: intent?.currency,
         errorMessage: "Payment attempt failed.",
       });
       return data.success
@@ -87,9 +93,18 @@ function toInngestEvent(event: Stripe.Event) {
 }
 
 /** Persist the verified event receipt before handing the event off to Inngest. */
-export async function receiveStripeEvent(event: Stripe.Event) {
+async function receiveStripeEvent(
+  event: Stripe.Event,
+  scope: StripeWebhookScope,
+) {
   if (!eventHeader.safeParse(event).success) return "invalid";
-  const job = toInngestEvent(event);
+  const allowed =
+    scope === "connect"
+      ? event.type === "account.updated"
+      : !event.account &&
+        (event.type === "payment_intent.succeeded" ||
+          event.type === "payment_intent.payment_failed");
+  const job = allowed ? toInngestEvent(event) : undefined;
   if (job === undefined) {
     console.info("[stripe-webhook] Ignored event", event.type);
     return "ignored";
@@ -132,4 +147,90 @@ export async function receiveStripeEvent(event: Stripe.Event) {
       .where(eq(stripeWebhookEvents.eventId, eventId));
     return "received";
   });
+}
+
+const MAX_BODY_BYTES = 512 * 1024;
+
+async function readRawBody(request: Request) {
+  const reader = request.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks, bytes);
+      bytes += value.byteLength;
+      if (bytes > MAX_BODY_BYTES) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      if (value.byteLength > 0) chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/** Authenticate a scope's raw Stripe request before handing it off. */
+export async function handleStripeWebhook(
+  request: Request,
+  secret: string | undefined,
+  scope: StripeWebhookScope,
+) {
+  if (!secret?.trim()) {
+    return Response.json({ error: "Webhook unavailable" }, { status: 503 });
+  }
+  const signature = request.headers.get("stripe-signature");
+  if (!signature) {
+    return Response.json({ error: "Missing signature" }, { status: 400 });
+  }
+  if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) {
+    return Response.json({ error: "Payload too large" }, { status: 413 });
+  }
+
+  let body;
+  try {
+    body = await readRawBody(request);
+  } catch {
+    return Response.json({ error: "Invalid request body" }, { status: 400 });
+  }
+  if (!body) {
+    return Response.json({ error: "Payload too large" }, { status: 413 });
+  }
+
+  let stripe;
+  try {
+    stripe = getStripe();
+  } catch {
+    return Response.json({ error: "Webhook unavailable" }, { status: 503 });
+  }
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(body, signature, secret);
+  } catch {
+    return Response.json(
+      { error: "Invalid signature or event" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const result = await receiveStripeEvent(event, scope);
+    switch (result) {
+      case "invalid":
+        return Response.json({ error: "Invalid event" }, { status: 400 });
+      case "duplicate":
+        return Response.json({ duplicate: true });
+      case "ignored":
+        return Response.json({ ignored: true });
+      case "received":
+        return Response.json({ received: true });
+    }
+  } catch {
+    // Provider and database errors can include request data.
+  }
+  console.error("[stripe-webhook] Event handoff failed");
+  return Response.json({ error: "Event handoff failed" }, { status: 500 });
 }

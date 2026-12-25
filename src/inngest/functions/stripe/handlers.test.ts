@@ -26,6 +26,7 @@ const {
   activity,
   invoiceWrite,
   accountWrite,
+  retrieveAccount,
 } = vi.hoisted(() => ({
   handlers: new Map<string, Handler>(),
   sendEvent: vi.fn(),
@@ -33,11 +34,16 @@ const {
   activity: vi.fn(),
   invoiceWrite: vi.fn(),
   accountWrite: vi.fn(),
+  retrieveAccount: vi.fn(),
 }));
 
 vi.mock("@/db/createDrizzleClient", () => ({ withSystemRLS }));
+vi.mock("@/lib/stripe/server", () => ({
+  getStripe: () => ({ accounts: { retrieve: retrieveAccount } }),
+}));
 vi.mock("@/inngest/client", () => ({
   inngest: {
+    send: sendEvent,
     createFunction: (
       _options: object,
       trigger: { event: string },
@@ -82,6 +88,8 @@ const failure = {
   stripeAccountId: accountId,
   invoiceId,
   paymentIntentId: intentId,
+  amount: 4200,
+  currency: "usd",
   errorMessage: "Payment attempt failed.",
 };
 const account = {
@@ -102,13 +110,23 @@ type Receipt = {
 let invoice: typeof initialInvoice;
 let org: typeof initialOrg;
 let receipts: Record<string, Receipt>;
+let activityRows: object[];
+let failReceiptWrite: boolean;
 
-function apply(name: string, data: object) {
+function apply(name: string, data: object, memo = new Map<string, unknown>()) {
   const handler = handlers.get(name);
   if (!handler) throw new Error("Missing test handler");
   return handler({
     event: { id: "fixture-inngest-id", data },
-    step: { run: (_name, fn) => fn(), sendEvent },
+    step: {
+      run: async (name, fn) => {
+        if (memo.has(name)) return memo.get(name);
+        const result = await fn();
+        memo.set(name, result);
+        return result;
+      },
+      sendEvent,
+    },
   });
 }
 
@@ -117,13 +135,20 @@ function matchingInvoice(where: SQL) {
   const expected =
     params.includes(invoice.id) ||
     params.includes(invoice.stripePaymentIntentId);
-  return expected ? [{ ...invoice }] : [];
+  return expected
+    ? [{ ...invoice, intentId: invoice.stripePaymentIntentId }]
+    : [];
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   sendEvent.mockReset().mockResolvedValue({ ids: ["notification-id"] });
   invoice = { ...initialInvoice };
+  activityRows = [];
+  failReceiptWrite = false;
+  retrieveAccount
+    .mockReset()
+    .mockResolvedValue({ id: accountId, charges_enabled: true });
   org = { ...initialOrg };
   receipts = {
     [success.eventId]: {
@@ -143,84 +168,95 @@ beforeEach(() => {
     },
   };
 
-  withSystemRLS.mockImplementation((operation) =>
-    operation({
-      select: () => ({
-        from: (table: object) => ({
-          where: (where: SQL) => {
-            const { params } = dialect.sqlToQuery(where);
-            return {
-              for: () => {
-                if (table === invoices) return matchingInvoice(where);
+  withSystemRLS.mockImplementation(async (operation) => {
+    const snapshot = structuredClone({ invoice, org, receipts, activityRows });
+    try {
+      return await operation({
+        select: () => ({
+          from: (table: object) => ({
+            where: (where: SQL) => {
+              const { params } = dialect.sqlToQuery(where);
+              return {
+                for: () => {
+                  if (table === invoices) return matchingInvoice(where);
+                  const receipt = receipts[String(params[0])];
+                  return receipt?.eventType === params[1]
+                    ? [{ ...receipt }]
+                    : [];
+                },
+                limit: () => ({
+                  for: () => (params[0] === org.stripeAccountId ? [org] : []),
+                }),
+              };
+            },
+          }),
+        }),
+        query: { organizations: { findFirst: () => org } },
+        insert: (table: object) => ({
+          values: (values: { metadata: SQL }) => {
+            expect(table).toBe(activityLogs);
+            const [metadata] = dialect.sqlToQuery(values.metadata).params;
+            const row = { ...values, metadata: JSON.parse(String(metadata)) };
+            activityRows.push(row);
+            activity(row);
+          },
+        }),
+        update: (table: object) => ({
+          set: (values: Record<string, unknown>) => ({
+            where: (where: SQL) => {
+              const { params, sql } = dialect.sqlToQuery(where);
+              if (table === stripeWebhookEvents) {
                 const receipt = receipts[String(params[0])];
-                return receipt?.eventType === params[1] ? [{ ...receipt }] : [];
-              },
-              limit: () => ({
-                for: () => (params[0] === org.stripeAccountId ? [org] : []),
-              }),
-            };
-          },
-        }),
-      }),
-      query: { organizations: { findFirst: () => org } },
-      insert: (table: object) => ({
-        values: (values: { metadata: SQL }) => {
-          expect(table).toBe(activityLogs);
-          const [metadata] = dialect.sqlToQuery(values.metadata).params;
-          activity({ ...values, metadata: JSON.parse(String(metadata)) });
-        },
-      }),
-      update: (table: object) => ({
-        set: (values: Record<string, unknown>) => ({
-          where: (where: SQL) => {
-            const { params, sql } = dialect.sqlToQuery(where);
-            if (table === stripeWebhookEvents) {
-              const receipt = receipts[String(params[0])];
-              if (
-                receipt &&
-                (params.length === 1 ||
-                  (receipt.status === params[1] &&
-                    receipt.lastError === params[2]))
-              ) {
-                Object.assign(receipt, values);
-              }
-              return;
-            }
-            if (table === organizations) {
-              expect(sql).toContain(
-                '"organizations"."stripe_onboarding_complete" <>',
-              );
-              if (
-                params[0] === org.id &&
-                params[1] === org.stripeAccountId &&
-                params[2] !== org.stripeOnboardingComplete
-              ) {
-                Object.assign(org, values);
-                accountWrite(values);
-              }
-              return;
-            }
-            expect(table).toBe(invoices);
-            expect(sql).toContain('"invoices"."status" in');
-            return {
-              returning: () => {
                 if (
-                  !params.includes(invoice.id) ||
-                  !params.includes(invoice.orgId) ||
-                  !params.includes(invoice.stripePaymentIntentId) ||
-                  !params.includes(invoice.status)
-                )
-                  return [];
-                Object.assign(invoice, values);
-                invoiceWrite(values);
-                return [{ id: invoice.id }];
-              },
-            };
-          },
+                  receipt &&
+                  (params.length === 1 ||
+                    (receipt.status === params[1] &&
+                      receipt.lastError === params[2]))
+                ) {
+                  Object.assign(receipt, values);
+                  if (failReceiptWrite) throw new Error("receipt write failed");
+                }
+                return;
+              }
+              if (table === organizations) {
+                expect(sql).toContain(
+                  '"organizations"."stripe_onboarding_complete" <>',
+                );
+                if (
+                  params[0] === org.id &&
+                  params[1] === org.stripeAccountId &&
+                  params[2] !== org.stripeOnboardingComplete
+                ) {
+                  Object.assign(org, values);
+                  accountWrite(values);
+                }
+                return;
+              }
+              expect(table).toBe(invoices);
+              expect(sql).toContain('"invoices"."status"');
+              return {
+                returning: () => {
+                  if (
+                    !params.includes(invoice.id) ||
+                    !params.includes(invoice.orgId) ||
+                    !params.includes(invoice.stripePaymentIntentId) ||
+                    !params.includes(invoice.status)
+                  )
+                    return [];
+                  Object.assign(invoice, values);
+                  invoiceWrite(values);
+                  return [{ id: invoice.id }];
+                },
+              };
+            },
+          }),
         }),
-      }),
-    }),
-  );
+      });
+    } catch (error) {
+      ({ invoice, org, receipts, activityRows } = snapshot);
+      throw error;
+    }
+  });
 });
 
 describe("Stripe event workers", () => {
@@ -286,7 +322,7 @@ describe("Stripe event workers", () => {
         expect(activity).not.toHaveBeenCalled();
         expect(sendEvent).not.toHaveBeenCalled();
         expect(log).toHaveBeenCalledExactlyOnceWith(
-          "[stripe-payment] Settlement total or currency mismatch",
+          "[stripe-payment] Invoice total or currency mismatch",
         );
       } finally {
         log.mockRestore();
@@ -329,6 +365,72 @@ describe("Stripe event workers", () => {
     });
   });
 
+  it("skips a failure notification when a paid transition follows the memoized invoice step", async () => {
+    invoice.status = "overdue";
+    const memo = new Map<string, unknown>();
+    sendEvent.mockRejectedValueOnce(new Error("enqueue failed"));
+    await expect(apply("stripe/payment.failed", failure, memo)).rejects.toThrow(
+      "enqueue failed",
+    );
+    expect(memo.has("apply-payment")).toBe(true);
+
+    await apply("stripe/payment.succeeded", success);
+    await apply("stripe/payment.failed", failure, memo);
+    expect(invoice.status).toBe("paid");
+    expect(receipts[failure.eventId]?.lastError).toBeNull();
+    expect(sendEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores two distinct failure events for an already-sent invoice", async () => {
+    receipts.evt_failure_again = {
+      eventType: "payment_intent.payment_failed",
+      status: "received",
+      lastError: null,
+    };
+    await apply("stripe/payment.failed", failure);
+    await apply("stripe/payment.failed", {
+      ...failure,
+      eventId: "evt_failure_again",
+    });
+    expect(invoiceWrite).not.toHaveBeenCalled();
+    expect(activity).not.toHaveBeenCalled();
+    expect(sendEvent).not.toHaveBeenCalled();
+    expect(receipts[failure.eventId]?.status).toBe("ignored");
+    expect(receipts.evt_failure_again?.status).toBe("ignored");
+  });
+
+  it.each([{ amount: 4199 }, { currency: "eur" }])(
+    "ignores a failed payment for mismatched totals (%o)",
+    async (mismatch) => {
+      invoice.status = "overdue";
+      await apply("stripe/payment.failed", { ...failure, ...mismatch });
+      expect(receipts[failure.eventId]).toMatchObject({
+        status: "failed",
+        lastError: "payment_total_mismatch",
+      });
+      expect(invoice.status).toBe("overdue");
+      expect(activity).not.toHaveBeenCalled();
+      expect(sendEvent).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rolls back invoice, activity and receipt together when the receipt write fails", async () => {
+    failReceiptWrite = true;
+    await expect(apply("stripe/payment.succeeded", success)).rejects.toThrow(
+      "receipt write failed",
+    );
+    expect(invoice.status).toBe("sent");
+    expect(activityRows).toHaveLength(0);
+    expect(receipts[success.eventId]?.status).toBe("received");
+    expect(sendEvent).not.toHaveBeenCalled();
+
+    failReceiptWrite = false;
+    await apply("stripe/payment.succeeded", success);
+    expect(invoice.status).toBe("paid");
+    expect(activityRows).toHaveLength(1);
+    expect(receipts[success.eventId]?.status).toBe("processed");
+  });
+
   it("ignores a failure belonging to an earlier intent", async () => {
     await apply("stripe/payment.failed", {
       ...failure,
@@ -366,6 +468,24 @@ describe("Stripe event workers", () => {
       status: "processed",
       orgId,
     });
+  });
+
+  it("reconciles current Connect readiness when the older snapshot arrives last", async () => {
+    receipts.evt_older = {
+      eventType: "account.updated",
+      status: "received",
+      lastError: null,
+    };
+    await apply("stripe/account.updated", account);
+    await apply("stripe/account.updated", {
+      ...account,
+      eventId: "evt_older",
+      chargesEnabled: false,
+    });
+    expect(retrieveAccount.mock.calls).toEqual([[accountId], [accountId]]);
+    expect(org.stripeOnboardingComplete).toBe(true);
+    expect(accountWrite).toHaveBeenCalledOnce();
+    expect(receipts.evt_older?.status).toBe("processed");
   });
 
   it("ignores an account update for an unknown connected account", async () => {

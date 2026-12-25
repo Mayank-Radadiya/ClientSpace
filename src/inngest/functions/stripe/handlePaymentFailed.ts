@@ -3,6 +3,7 @@ import { paymentFailedEvent } from "@/lib/stripe/webhook-events";
 import {
   applyPaymentEvent,
   markPaymentNotificationSent,
+  sendFailureNotificationIfUnpaid,
 } from "./payment-events";
 
 export const handlePaymentFailed = inngest.createFunction(
@@ -21,16 +22,26 @@ export const handlePaymentFailed = inngest.createFunction(
     if ("skipped" in result) return { ok: true, skipped: result.skipped };
 
     const eventId = data.data.eventId;
-    await step.sendEvent("notify-owner", {
-      id: `stripe-payment-failed-notification:${eventId ?? event.id ?? data.data.paymentIntentId}`,
-      name: "notifications/dispatch",
-      data: result.notification,
-    });
+    const sent = await step.run("notify-unpaid-invoice", () =>
+      sendFailureNotificationIfUnpaid(
+        result.invoiceId,
+        result.notification.orgId,
+        data.data.paymentIntentId,
+        () =>
+          inngest.send({
+            id: `stripe-payment-failed-notification:${eventId ?? event.id ?? data.data.paymentIntentId}`,
+            name: "notifications/dispatch",
+            data: result.notification,
+          }),
+      ),
+    );
     if (eventId) {
       await step.run("mark-notification-sent", () =>
         markPaymentNotificationSent(eventId),
       );
     }
-    return { ok: true, invoiceId: result.invoiceId };
+    return sent
+      ? { ok: true, invoiceId: result.invoiceId }
+      : { ok: true, skipped: "invoice_no_longer_payable" };
   },
 );

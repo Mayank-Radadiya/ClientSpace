@@ -20,14 +20,14 @@ const paymentEvent = z.object({
     .max(255)
     .regex(/^pi_[a-zA-Z0-9_]+$/),
   invoiceId: z.uuid().nullable(),
-});
-
-export const paymentSucceededEvent = paymentEvent.extend({
   amount: z.number().int().nonnegative(),
   currency: z
     .string()
     .regex(/^[a-zA-Z]{3}$/)
     .transform((value) => value.toLowerCase()),
+});
+
+export const paymentSucceededEvent = paymentEvent.extend({
   paymentMethod: z
     .string()
     .max(64)

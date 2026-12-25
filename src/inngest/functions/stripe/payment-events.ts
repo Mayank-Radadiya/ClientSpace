@@ -155,15 +155,14 @@ export async function applyPaymentEvent(event: PaymentEvent) {
     }
 
     if (
-      event.outcome === "succeeded" &&
-      (event.data.amount !== invoice.amountCents ||
-        event.data.currency !== invoice.currency.toLowerCase())
+      event.data.amount !== invoice.amountCents ||
+      event.data.currency !== invoice.currency.toLowerCase()
     ) {
       await finishStripeReceipt(tx, eventId, "failed", {
         ...references,
         lastError: "payment_total_mismatch",
       });
-      console.warn("[stripe-payment] Settlement total or currency mismatch");
+      console.warn("[stripe-payment] Invoice total or currency mismatch");
       return { skipped: "payment_total_mismatch" };
     }
 
@@ -185,7 +184,9 @@ export async function applyPaymentEvent(event: PaymentEvent) {
           eq(invoices.id, invoice.id),
           eq(invoices.orgId, invoice.orgId),
           eq(invoices.stripePaymentIntentId, paymentIntentId),
-          inArray(invoices.status, ["sent", "overdue"]),
+          event.outcome === "succeeded"
+            ? inArray(invoices.status, ["sent", "overdue"])
+            : eq(invoices.status, "overdue"),
         ),
       )
       .returning({ id: invoices.id });
@@ -220,6 +221,37 @@ export async function applyPaymentEvent(event: PaymentEvent) {
       invoiceId: invoice.id,
       notification: paymentNotification(event, invoice, org.ownerId),
     };
+  });
+}
+
+/** Queue a failure only while the current invoice is still awaiting payment. */
+export async function sendFailureNotificationIfUnpaid(
+  invoiceId: string,
+  orgId: string,
+  paymentIntentId: string,
+  send: () => Promise<unknown>,
+) {
+  return withSystemRLS(async (tx) => {
+    const [invoice] = await tx
+      .select({
+        status: invoices.status,
+        intentId: invoices.stripePaymentIntentId,
+      })
+      .from(invoices)
+      .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
+      .for("update");
+
+    if (
+      !invoice ||
+      (invoice.status !== "sent" && invoice.status !== "overdue") ||
+      invoice.intentId !== paymentIntentId
+    ) {
+      return false;
+    }
+    // Keep the invoice locked until enqueue acknowledges the event so a paid
+    // transition cannot slip between this recheck and the send.
+    await send();
+    return true;
   });
 }
 

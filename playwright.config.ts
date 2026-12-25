@@ -23,6 +23,10 @@ export default defineConfig({
   webServer: {
     command: `bunx next start -H localhost -p ${port}`,
     url: baseURL,
+    env: {
+      STRIPE_WEBHOOK_SECRET: "whsec_playwright_fixture",
+      STRIPE_SECRET_KEY: "sk_test_playwright_fixture",
+    },
     reuseExistingServer: false,
     timeout: 120_000,
   },
