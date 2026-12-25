@@ -13,8 +13,8 @@ Orca item: `item:4`
   - `BASELINE.md` — 18 findings (`0 Critical, 4 High, 9 Medium, 3 Low, 2 Info`), 116 tRPC procedures, 45 server actions, 10 HTTP bindings, RLS policy matrix, all 42 ESLint boundary errors, 27 files >400 lines
   - `PLAN.md` — ordered Phases 2–6 respecting shared-path serialization
   - `IDEAS.md` — frozen out-of-scope items
-- **Phase 2 (Security and money):** In progress — Wave 2.1 launching (`p2-db`, `p2-sec-edge`)
-- **Phase 3 (Repair existing features):** Pending
+- **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
+- **Phase 3 (Repair existing features):** In progress (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI` merged; `P3-INVOICES-UI` in review; `P3-CLIENTS-UI` running)
 - **Phase 4 (New features):** Pending (frozen 11-feature roadmap from `.agents/ORCA_MASTER_PROMPT.md` commit `34261fb`)
 - **Phase 5 (Premium UI):** Pending
 - **Phase 6 (Release quality):** Pending
@@ -30,21 +30,14 @@ Orca item: `item:4`
 - Phase 2 **P2-STORAGE-SIGNING** merged into `v2.0.0` (`9bcaf37`/`62c5685`; raw transient signing link, private storage + short-lived signed URLs + host-org PDF routing, `v2` snapshot+timestamp hash & honest UI, strict PNG chunk validation, canonical sanitized snapshot & struck-fee PDF, stored XSS fix, canonical uploads, hourly PDF recovery cron, explicit `withSystemRLS`; lint baseline lowered `260 -> 237`)
 - Phase 3 **P3-AUTH-UI** merged into `v2.0.0` (`62cb72c`; `/signup` -> `/sign-up`, dead `#` links removed, `FinalCta` real CTA, `UpdatePasswordForm` pending state, unified `logoutAction` form boundary checking `signOut` error before clearing cookies, 360/1440px Playwright tests — `12/12` passing)
 - Phase 3 **P3-ANALYTICS-UI** merged into `v2.0.0` (`41e1178`; fake dashboard deltas removed, honest unconverted amounts & `"Draft and sent invoice amount"` label, recent-project donut & 360px scroll, read-only `ProjectHealthSection`, report currency partitioning + selector + RFC-4180 CRLF formula-safe CSV preserving negative numbers, Sonner toast; lint baseline lowered `237 -> 232`)
-- Phase 3 **P3-PORTAL-UI** merged into `v2.0.0` (`0f2e721`; real grouped RLS document counts replacing mock categories, honest profile & comment-only email prefs, `/update-password` link, active-org `/portal/invoices/[id]` ownership, currency-partitioned dashboard totals, milestone empty copy, upload refresh, 5 Playwright portal guards; `20/20` Playwright tests, lint baseline lowered `232 -> 231`)
+- Phase 3 **P3-PORTAL-UI** merged into `v2.0.0` (`0f2e721`/`7679d16`; real grouped RLS document counts replacing mock categories, honest profile & comment-only email prefs, `/update-password` link, active-org `/portal/invoices/[id]` ownership, currency-partitioned dashboard totals, milestone empty copy, upload refresh, 5 Playwright portal guards; `20/20` Playwright tests, lint baseline lowered `232 -> 231`)
+- Phase 2 **P2-ISOLATION** merged into `v2.0.0` (`test/two-org-isolation-and-review`; `phase12` direct `project-files` INSERT dropped, immutable `org_id` triggers on `projects`/`invoices`/`assets`/`clients`, owner/admin RLS for org settings/branding/`invoices`/`invoice_line_items`/project statuses, warm-cache revocation & reassignment invalidation, Resend post-stream freshness, failure-email/in-app/Slack `paid` guard, AI health org scoping, 2-org isolation suite verified on disposable PostgreSQL 18.7 with `REQUIRE_ISOLATION_DB=1`)
 
-## Running / Paused on Codex Usage Limit (resets `2026-12-25T18:06:27.000Z` / `23:36:27 IST`)
+## Running
 
-- **Dispatching paused per Section 4** after Codex accounts hit their usage limit (`resetsAt: 2026-12-25T18:06:27.000Z`). Do NOT touch auth files or stop the auto-resuming worker.
-- `p2-isolation` (`test/two-org-isolation-and-review`, `f79b72d`, `ctx_2f40b3675057`): **completed & verified** before pause (`REQUIRE_ISOLATION_DB=1`, disposable PostgreSQL 18.7, 361 Vitest, 4 Playwright, 231 lint, build pass). Next after reset: final read-only re-review of `2a94078..f79b72d` via `review-p2-isolation` (`ctx_46ad91e0a960`), merge `--no-ff`, verify, push.
-- `p3-invoices-ui` (`fix/invoices-ui-and-connect-returns`, `ctx_8904f1d14062`): paused at limit with WIP safely intact in `/Users/aizen/orca/workspaces/clientspace/p3-invoices-ui`; Orca auto-resumes at `2026-12-25T18:06:27.000Z`.
-- Ready next spec (not yet launched): `p3-clients-ui` (drafted in coordinator scratch).
-
-## Resume Checklist (at/after `2026-12-25T18:06:27.000Z`)
-
-1. Run `orca orchestration check --run run_8ca585615943` and `orca orchestration worker-list --run run_8ca585615943`.
-2. Re-review `p2-isolation` (`f79b72d`) -> merge `--no-ff` -> verify -> push (closes Phase 2 completely!).
-3. Confirm `p3-invoices-ui` resumed (or retry with `--retry-of ctx_8904f1d14062` if not resumed).
-4. Launch `p3-clients-ui`, then remaining Phase 3 flows (`projects/files/approvals`, `contracts`, `notifications/activity`, `settings/domain`), Phase 4 (all 11 features), Phase 5 (`ui-system`), Phase 6 (`0` lint errors, docs, `.github/workflows/ci.yml` with Postgres 18 `REQUIRE_ISOLATION_DB=1`, speed check, final review, `RELEASE.md`).
+- `review-p3-invoices-ui` (`ctx_2dbddbd9a205`, `gpt-6.2-sol` high, read-only): reviewing `fix/invoices-ui-and-connect-returns` (`644f1ce`, lint `220`)
+- `p3-clients-ui` (`ctx_4f53551487ad`, `gpt-6.2-sol` high, `fix/clients-and-contacts-ui`): Clients & Contacts UI repairs
+- Next spec ready: `p3-projects-ui` (and `p3-contracts-ui`, `p3-settings-domain`)
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
