@@ -24,11 +24,20 @@ Orca item: `item:4`
 - Phase 0 base setup (`b9b794c`)
 - Phase 1 audit A (`audit-features`, `ctx_b9d9664f1660`, succeeded)
 - Phase 1 audit B (`audit-security`, `ctx_96f4090a55f2`, succeeded)
-- Phase 2 **P2-SEC-EDGE** merged into `v2.0.0` (`verify.sh PASSED`, 67 Vitest, 271 lint, build, 2 Playwright; 1 non-blocking low note: recheck Resend webhook `svix-timestamp` freshness after streaming body read)
+- Phase 2 **P2-SEC-EDGE** merged into `v2.0.0` (`55daa56`; `verify.sh PASSED`, 67 Vitest, 271 lint, build, 2 Playwright; low follow-up: recheck Resend webhook `svix-timestamp` freshness after streaming body read)
+- Phase 2 **P2-DB** merged into `v2.0.0` (`fix/db-stripe-storage-signing-schema`; Stripe receipt ledger, additive signing/PDF fields, 9-table RLS + `org_memberships`/`invitations` fixes, removed admin password overwrite & `email_confirm: true` pre-account-takeover, broke import cycle, private bucket setup; lint baseline lowered `271 -> 260`)
 
 ## Running
 
-- `p2-db` (`fix/db-stripe-storage-signing-schema`, `ctx_173637f622cb`): fixing Blocker (`src/features/clients/server/actions.ts` admin password overwrite fallback), High (`invitations` INSERT policy + client email binding), and invite acceptance tests
+- Launching Wave 2.2 (`p2-payments` + `p2-storage-signing`, `gpt-6.2-sol` high)
+
+## Follow-ups Tracked from Reviews (Phase 2/3)
+
+- **Deployment invariant (required in Supabase Auth):** enable **Confirm Email = ON** so `email_confirmed_at` proves mailbox ownership during client invite acceptance; ensure app DB login can assume `service_role` for `acceptReservedClientInvitation`; deploy `phase11-v2-rls-completeness.sql` alongside updated invite code and switch storage buckets to private only after Wave 2.2 signed-URL cutover.
+- `src/features/clients/server/actions.ts` / `queries.ts`: add stale `in_use` reservation expiry/reclaim (Medium) and invite-aware OTP verification continuation link (Low) in Phase 3 Clients/Auth.
+- `src/features/clients/server/clientNotesRouter.ts:48`: left join author profiles with fallback so notes from colleagues remain visible under self-only `users` RLS (Medium, Phase 3 Clients).
+- `src/app/api/webhooks/resend/route.ts:118`: recheck `svix-timestamp` freshness after streaming read (Low).
+- `README.md:186,258`: document base + Phase 11 RLS setup and guarded reset invocation in Phase 6.
 
 ## Blocked / Needs Owner Confirmation
 
