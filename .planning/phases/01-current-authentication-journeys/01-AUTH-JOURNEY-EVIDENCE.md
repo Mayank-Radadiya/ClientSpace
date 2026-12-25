@@ -16,6 +16,17 @@ This record distinguishes static source inspection, manual observations, and aut
 - **Automated:** local document validation only; it does not exercise an application journey.
 - Sensitive values are excluded: no credentials, account identifiers, OTP values, reset URLs, or tokenized links are recorded.
 
+## Automated results
+
+These are local evidence-document checks, not application journeys or browser tests. The existing `src/lib/auth/getCachedUser.test.ts` is mocked cache-test context and supplies **no journey coverage**; it was inspected, not run or represented as end-to-end proof.
+
+| Check | Command | Final outcome |
+| --- | --- | --- |
+| Login state-row structure | `node -e '<01-01-PLAN.md Task 1 semantic Login validator>'` | PASS — `Login state rows valid` |
+| Six-journey state-row structure and constraint coverage | `node -e '<01-01-PLAN.md Task 2 semantic six-journey validator>'` | PASS — `all state-level manual rows valid` |
+| Final tracked-source, semantic-completeness, and disclosure check | `node -e '<01-01-PLAN.md Task 3 semantic FLOW-01 validator>'` | PASS — `FLOW-01 state-level evidence valid` |
+| Whitespace check | `git diff --check -- .planning/phases/01-current-authentication-journeys/01-AUTH-JOURNEY-EVIDENCE.md` | PASS on the final document revision. |
+
 ## Login
 
 Constraints: FLOW-01, C25, C34. D-01 requires the isolated host before browser work; D-02 keeps the designated returning-user category independent of sign-up; D-04 requires row-level blockers while static review continues.
