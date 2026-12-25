@@ -9,13 +9,17 @@ import type { User } from "@supabase/supabase-js";
 
 const ADMIN_ROLES = new Set(["owner", "admin", "member"]);
 
-export async function updateSession(request: NextRequest): Promise<{
+/** Refresh the session and forward the proxy's sanitized request headers. */
+export async function updateSession(
+  request: NextRequest,
+  sanitizedHeaders: Headers,
+): Promise<{
   response: NextResponse;
   user: User | null;
 }> {
   let response = NextResponse.next({
     request: {
-      headers: request.headers,
+      headers: sanitizedHeaders,
     },
   });
 
@@ -31,9 +35,12 @@ export async function updateSession(request: NextRequest): Promise<{
           cookiesToSet.forEach(({ name, value }) => {
             request.cookies.set(name, value);
           });
+          const updatedCookie = request.headers.get("cookie");
+          if (updatedCookie === null) sanitizedHeaders.delete("cookie");
+          else sanitizedHeaders.set("cookie", updatedCookie);
           response = NextResponse.next({
             request: {
-              headers: request.headers,
+              headers: sanitizedHeaders,
             },
           });
           cookiesToSet.forEach(({ name, value, options }) =>
@@ -111,7 +118,9 @@ export async function updateSession(request: NextRequest): Promise<{
       ?.org_role;
 
     if (orgRole === "client") {
-      const redirectResp = NextResponse.redirect(new URL("/portal", request.url));
+      const redirectResp = NextResponse.redirect(
+        new URL("/portal", request.url),
+      );
       response.cookies.getAll().forEach((c) => {
         redirectResp.cookies.set(c.name, c.value, c);
       });
@@ -142,6 +151,7 @@ export async function updateSession(request: NextRequest): Promise<{
   if (
     (request.nextUrl.pathname.startsWith("/login") ||
       request.nextUrl.pathname.startsWith("/signup") ||
+      request.nextUrl.pathname.startsWith("/sign-up") ||
       request.nextUrl.pathname.startsWith("/reset-password") ||
       request.nextUrl.pathname.startsWith("/verify")) &&
     user

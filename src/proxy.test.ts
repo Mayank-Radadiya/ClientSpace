@@ -1,0 +1,203 @@
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isClientspaceDomain, normalizeHostname, proxy } from "./proxy";
+
+const { getUser, lookup, redisGet, redisSet } = vi.hoisted(() => ({
+  getUser: vi.fn(),
+  lookup: vi.fn(),
+  redisGet: vi.fn(),
+  redisSet: vi.fn(),
+}));
+
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: (
+    _url: string,
+    _key: string,
+    {
+      cookies,
+    }: {
+      cookies: { setAll: (values: { name: string; value: string }[]) => void };
+    },
+  ) => ({
+    auth: { getUser: () => getUser(cookies.setAll) },
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            eq: () => ({ limit: () => ({ maybeSingle: lookup }) }),
+          }),
+        }),
+      }),
+    }),
+  }),
+}));
+
+vi.mock("@upstash/redis", () => ({
+  Redis: class {
+    get = redisGet;
+    set = redisSet;
+  },
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://clientspace.qzz.io");
+  vi.stubEnv("VERCEL_URL", undefined);
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", undefined);
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", undefined);
+  getUser.mockResolvedValue({ data: { user: null } });
+  lookup.mockResolvedValue({ data: null });
+  redisGet.mockResolvedValue(null);
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("first-party domains", () => {
+  it.each([
+    "localhost:3000",
+    "127.0.0.1:3100",
+    "[::1]:3100",
+    "::1",
+    " Clientspace.QZZ.io.:443 ",
+    "preview.team.clientspace.qzz.io",
+  ])("accepts %s", (host) => expect(isClientspaceDomain(host)).toBe(true));
+
+  it.each([
+    "evilclientspace.com",
+    "evil.vercel.app",
+    "clientspace.evil.com",
+    "clientspace.qzz.io.other.example",
+    "clientspace.qzz.io@elsewhere.example",
+    "127.1",
+    "bad..clientspace.qzz.io",
+  ])("rejects %s", (host) => expect(isClientspaceDomain(host)).toBe(false));
+
+  it("recognizes only exact configured app and Vercel deployment hosts", () => {
+    const app = "https://app.example:3100/path";
+    const preview = "clientspace-preview.vercel.app";
+    expect(isClientspaceDomain("APP.example:443", app, preview)).toBe(true);
+    expect(isClientspaceDomain(preview, app, preview)).toBe(true);
+    expect(isClientspaceDomain("other.app.example", app, preview)).toBe(false);
+    expect(isClientspaceDomain("other.vercel.app", app, preview)).toBe(false);
+    expect(isClientspaceDomain("app.example", "app.example", preview)).toBe(
+      false,
+    );
+    expect(normalizeHostname("example.com:99999")).toBeNull();
+  });
+});
+
+const identityHeaders = ["x-org-id", "x-org-slug", "x-custom-domain"];
+
+function request(host: string, path = "/") {
+  return new NextRequest(`https://${host}${path}`, {
+    headers: {
+      host,
+      "x-org-id": "spoofed",
+      "x-org-slug": "spoofed",
+      "x-custom-domain": "spoofed",
+      "x-request-test": "preserved",
+      cookie: "existing=1",
+    },
+  });
+}
+
+function forwardedHeaders(response: Response): Headers {
+  const result = new Headers();
+  const overrides = response.headers.get("x-middleware-override-headers");
+  for (const name of overrides?.split(",") ?? []) {
+    result.set(
+      name,
+      response.headers.get(`x-middleware-request-${name}`) ?? "",
+    );
+  }
+  return result;
+}
+
+describe("proxy request headers", () => {
+  it("strips tenant identity on pass-through", async () => {
+    const response = await proxy(request("localhost:3000"));
+    const headers = forwardedHeaders(response);
+    for (const name of identityHeaders) expect(headers.has(name)).toBe(false);
+    expect(headers.get("x-request-test")).toBe("preserved");
+    expect(headers.get("cookie")).toBe("existing=1");
+  });
+
+  it("keeps sanitized headers and forwards the refreshed cookies", async () => {
+    getUser.mockImplementationOnce(async (setAll) => {
+      setAll([{ name: "refreshed", value: "1" }]);
+      return { data: { user: null } };
+    });
+    const response = await proxy(request("localhost:3000"));
+    const headers = forwardedHeaders(response);
+    for (const name of identityHeaders) expect(headers.has(name)).toBe(false);
+    expect(headers.get("cookie")).toContain("refreshed=1");
+    expect(response.cookies.get("refreshed")?.value).toBe("1");
+  });
+
+  it("forwards verified tenant identity upstream on custom domain rewrites", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
+    lookup.mockResolvedValueOnce({
+      data: { id: "verified-id", slug: "verified-slug" },
+    });
+    const response = await proxy(request("portal.example:3100", "/work?tab=1"));
+    const headers = forwardedHeaders(response);
+
+    expect(response.headers.get("x-middleware-rewrite")).toBe(
+      "https://portal.example:3100/portal/verified-slug/work?tab=1",
+    );
+    expect(headers.get("x-org-id")).toBe("verified-id");
+    expect(headers.get("x-org-slug")).toBe("verified-slug");
+    expect(headers.get("x-custom-domain")).toBe("portal.example");
+    for (const name of identityHeaders)
+      expect(response.headers.has(name)).toBe(false);
+    expect(redisSet).toHaveBeenCalledOnce();
+  });
+
+  it("strips tenant identity on unknown domain rewrites", async () => {
+    const response = await proxy(request("unknown.example"));
+    expect(response.headers.get("x-middleware-rewrite")).toBe(
+      "https://unknown.example/domain-not-found",
+    );
+    const headers = forwardedHeaders(response);
+    for (const name of identityHeaders) expect(headers.has(name)).toBe(false);
+    expect(headers.get("x-request-test")).toBe("preserved");
+  });
+
+  it("does not cache a domain that is invisible to the current session", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
+    lookup.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({
+      data: { id: "verified-id", slug: "verified-slug" },
+    });
+
+    const first = await proxy(request("portal.example"));
+    expect(first.headers.get("x-middleware-rewrite")).toBe(
+      "https://portal.example/domain-not-found",
+    );
+    expect(redisSet).not.toHaveBeenCalled();
+
+    const second = await proxy(request("portal.example"));
+    expect(forwardedHeaders(second).get("x-org-id")).toBe("verified-id");
+    expect(redisSet).toHaveBeenCalledOnce();
+  });
+
+  it.each(["/signup", "/sign-up"])(
+    "redirects custom-domain %s",
+    async (path) => {
+      const response = await proxy(request("portal.example", path));
+      expect(response.headers.get("location")).toBe(
+        "https://clientspace.qzz.io/dashboard",
+      );
+      expect(lookup).not.toHaveBeenCalled();
+    },
+  );
+
+  it("redirects authenticated users from the current sign-up route", async () => {
+    getUser.mockResolvedValueOnce({ data: { user: { id: "user-id" } } });
+    const response = await proxy(request("clientspace.qzz.io", "/sign-up"));
+    expect(response.headers.get("location")).toBe(
+      "https://clientspace.qzz.io/dashboard",
+    );
+  });
+});

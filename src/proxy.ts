@@ -1,16 +1,16 @@
-// src/middleware.ts
+// src/proxy.ts
 // Root middleware for Next.js App Router.
 // Handles: Custom domain rewriting, session refresh, route guards, and Upstash rate limiting.
 //
 // ━━━ Custom Domain Flow ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 //
 // When a request arrives from a non-clientspace domain (e.g. portal.acme.com):
-//   1. Strip any incoming x-org-id / x-custom-domain headers (injection prevention)
+//   1. Strip incoming tenant identity headers
 //   2. Check Redis cache (TTL 5 min) to avoid a Supabase roundtrip on every request
 //   3. If cache miss: query Supabase for the org that owns this custom domain
 //      (must have custom_domain_verified = true)
 //   4. If found: rewrite the request to /portal/{slug}{originalPath}
-//      and inject x-org-id, x-org-slug, x-custom-domain response headers
+//      and forward verified tenant identity in request headers
 //   5. If not found: rewrite to /domain-not-found
 //   6. Admin/dashboard paths on custom domains → redirect to clientspace.qzz.io/dashboard
 
@@ -74,15 +74,63 @@ type DomainCacheEntry = {
 } | null;
 
 const DOMAIN_CACHE_TTL = 300; // 5 minutes in seconds
-const CLIENTSPACE_HOSTS = [
-  "clientspace",
-  "localhost",
-  "vercel.app",
-  "vercel-dns",
-];
+const PRIMARY_HOST = "clientspace.qzz.io";
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-function isClientspaceDomain(hostname: string): boolean {
-  return CLIENTSPACE_HOSTS.some((h) => hostname.includes(h));
+/** Extract a normalized DNS name or bracketed IPv6 literal from a Host value. */
+export function normalizeHostname(hostHeader: string): string | null {
+  const host = hostHeader.trim();
+  if (host === "::1") return "[::1]";
+
+  const match = /^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::\d+)?$/i.exec(host);
+  if (!match) return null;
+
+  try {
+    // Use URL to validate the port and IPv6 syntax. Preserve the original DNS
+    // labels to avoid treating alternative IPv4 spellings as loopback.
+    const parsed = new URL(`http://${host}`);
+    return match[1]!.startsWith("[")
+      ? parsed.hostname
+      : match[1]!.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return null;
+  }
+}
+
+function getConfiguredAppHost(appUrl: string | undefined): string | null {
+  if (!appUrl) return null;
+  try {
+    const url = new URL(appUrl);
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? normalizeHostname(url.host)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Recognize first-party hosts and the explicitly configured deployment hosts. */
+export function isClientspaceDomain(
+  host: string,
+  appUrl = process.env.NEXT_PUBLIC_APP_URL,
+  vercelUrl = process.env.VERCEL_URL,
+): boolean {
+  const hostname = normalizeHostname(host);
+  if (!hostname) return false;
+
+  const isPrimarySubdomain =
+    hostname.endsWith(`.${PRIMARY_HOST}`) &&
+    hostname
+      .slice(0, -(PRIMARY_HOST.length + 1))
+      .split(".")
+      .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
+  return (
+    LOCAL_HOSTS.has(hostname) ||
+    hostname === PRIMARY_HOST ||
+    isPrimarySubdomain ||
+    hostname === getConfiguredAppHost(appUrl) ||
+    hostname === normalizeHostname(vercelUrl ?? "")
+  );
 }
 
 function getRedisKeyForDomain(domain: string): string {
@@ -105,13 +153,11 @@ async function lookupOrgByDomain(
         url: process.env.UPSTASH_REDIS_REST_URL,
         token: process.env.UPSTASH_REDIS_REST_TOKEN,
       });
-      const cached = await redisClient.get<DomainCacheEntry>(
+      const cached = await redisClient.get<DomainCacheEntry | "not-found">(
         getRedisKeyForDomain(domain),
       );
-      // null means "not found" is cached; undefined means cache miss
-      if (cached !== undefined) {
-        return cached;
-      }
+      // Ignore legacy negative entries once deployed.
+      if (cached && cached !== "not-found") return cached;
     } catch (err) {
       // Cache failure — fall through to DB lookup
       console.warn("[middleware] Redis cache read failed:", err);
@@ -139,7 +185,7 @@ async function lookupOrgByDomain(
     // Query using the service role would bypass RLS, but here we use a direct
     // table query with explicit filters instead of RLS policies.
     // We use the anon key + explicit WHERE conditions for safety.
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("organizations")
       .select("id, slug")
       .eq("custom_domain", domain)
@@ -147,6 +193,8 @@ async function lookupOrgByDomain(
       .eq("custom_domain_status", "active")
       .limit(1)
       .maybeSingle();
+
+    if (error) return null;
 
     if (data) {
       orgData = { orgId: data.id, slug: data.slug };
@@ -157,8 +205,9 @@ async function lookupOrgByDomain(
     return null;
   }
 
-  // 3. Write result to Redis cache (TTL 5 min)
+  // An empty result can reflect this session's visibility, so only cache hits.
   if (
+    orgData &&
     process.env.UPSTASH_REDIS_REST_URL &&
     process.env.UPSTASH_REDIS_REST_TOKEN
   ) {
@@ -167,7 +216,6 @@ async function lookupOrgByDomain(
         url: process.env.UPSTASH_REDIS_REST_URL,
         token: process.env.UPSTASH_REDIS_REST_TOKEN,
       });
-      // Cache even null (not found) to prevent DB hammering for invalid domains
       await redisClient.set(getRedisKeyForDomain(domain), orgData, {
         ex: DOMAIN_CACHE_TTL,
       });
@@ -197,31 +245,33 @@ export async function proxy(request: NextRequest) {
   sanitizedHeaders.delete("x-org-slug");
   sanitizedHeaders.delete("x-custom-domain");
 
-  const hostname = (request.headers.get("host") ?? "").toLowerCase();
+  const host = request.headers.get("host") ?? "";
+  const domain = normalizeHostname(host);
+  const isSignupPath =
+    pathname.startsWith("/signup") || pathname.startsWith("/sign-up");
 
   // ── 0. Custom domain routing ──────────────────────────────────────────────
-  if (!isClientspaceDomain(hostname)) {
-    // Strip port for local dev testing (e.g. portal.acme.com:3001)
-    const domain = (hostname.split(":")[0] ?? hostname).toLowerCase();
-
+  if (!isClientspaceDomain(host)) {
     // Admin/dashboard paths on custom domains → redirect to main app
     // Custom domains are portal-only.
     if (
       pathname.startsWith("/dashboard") ||
       pathname.startsWith("/settings") ||
       pathname.startsWith("/login") ||
-      pathname.startsWith("/signup")
+      isSignupPath
     ) {
       const appUrl =
         process.env.NEXT_PUBLIC_APP_URL ?? "https://clientspace.qzz.io";
       return NextResponse.redirect(new URL(`${appUrl}/dashboard`));
     }
 
-    const org = await lookupOrgByDomain(domain, request);
+    const org = domain ? await lookupOrgByDomain(domain, request) : null;
 
-    if (!org) {
+    if (!org || !domain) {
       // Unknown or unverified domain — show a friendly error page
-      return NextResponse.rewrite(new URL("/domain-not-found", request.url));
+      return NextResponse.rewrite(new URL("/domain-not-found", request.url), {
+        request: { headers: sanitizedHeaders },
+      });
     }
 
     // Rewrite to portal route, preserving path and search params
@@ -229,20 +279,17 @@ export async function proxy(request: NextRequest) {
     const originalPath = url.pathname;
     url.pathname = `/portal/${org.slug}${originalPath === "/" ? "" : originalPath}`;
 
-    const response = NextResponse.rewrite(url);
-
-    // Pass org context to portal pages via headers (avoids a second DB lookup in RSC)
-    response.headers.set("x-org-id", org.orgId);
-    response.headers.set("x-org-slug", org.slug);
-    response.headers.set("x-custom-domain", domain);
-
-    return response;
+    const rewriteHeaders = new Headers(sanitizedHeaders);
+    rewriteHeaders.set("x-org-id", org.orgId);
+    rewriteHeaders.set("x-org-slug", org.slug);
+    rewriteHeaders.set("x-custom-domain", domain);
+    return NextResponse.rewrite(url, { request: { headers: rewriteHeaders } });
   }
 
   // ── 1. Rate limit auth endpoints (IP-based, 20/min) ──────────────────────
   const isAuthEndpoint =
     pathname.startsWith("/login") ||
-    pathname.startsWith("/signup") ||
+    isSignupPath ||
     pathname.startsWith("/api/auth");
 
   if (isAuthEndpoint) {
@@ -257,7 +304,7 @@ export async function proxy(request: NextRequest) {
 
   // ── 2. Refresh session + route guards ────────────────────────────────────
   // updateSession() calls getUser(), handles redirects, and returns the user.
-  const { response, user } = await updateSession(request);
+  const { response, user } = await updateSession(request, sanitizedHeaders);
 
   // If a redirect was issued by updateSession, return immediately.
   if (response.headers.get("location")) {

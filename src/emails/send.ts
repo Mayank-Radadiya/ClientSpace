@@ -15,12 +15,11 @@
  */
 
 import crypto from "crypto";
-import { Resend } from "resend";
+import { getResend } from "@/lib/resend/server";
 import { ClientInviteEmail } from "./ClientInviteEmail";
 import { FirstClientAddedEmail } from "./FirstClientAddedEmail";
 import { pool } from "@/db/pool";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
 const DEFAULT_SENDER =
   process.env.DEFAULT_FROM_EMAIL ??
   process.env.RESEND_FROM_EMAIL ??
@@ -167,7 +166,7 @@ export async function sendClientInviteEmail(opts: SendClientInviteOptions) {
     return;
   }
 
-  const { error } = await resend.emails.send({
+  const { error } = await getResend().emails.send({
     from: fromAddress,
     to: opts.to,
     ...(replyTo ? { replyTo } : {}),
@@ -220,7 +219,7 @@ export async function sendFirstClientAddedEmail(
     return;
   }
 
-  const { error } = await resend.emails.send({
+  const { error } = await getResend().emails.send({
     from: fromAddress,
     to: opts.to,
     ...(replyTo ? { replyTo } : {}),
