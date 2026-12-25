@@ -32,6 +32,7 @@ import {
 } from "@/lib/rateLimit";
 import { blockToken } from "@/lib/redis";
 import { logAuthEvent } from "@/lib/authAudit";
+import { getLoginReturnPath } from "../return-path";
 
 async function getClientIp(): Promise<string> {
   const headersList = await headers();
@@ -48,6 +49,7 @@ export type AuthState<T> = {
   success?: boolean;
 };
 
+/** Sign in with the existing account controls and resolve the local destination. */
 export async function loginAction(
   _prevState: AuthState<LoginFormType>,
   formData: FormData,
@@ -107,7 +109,7 @@ export async function loginAction(
   // If user has org membership, set active org cookie and route
   if (ctx) {
     await setActiveOrg(ctx.orgId);
-    return redirect("/dashboard");
+    return redirect(getLoginReturnPath(formData.get("next")));
   }
 
   // No org membership - redirect to onboarding

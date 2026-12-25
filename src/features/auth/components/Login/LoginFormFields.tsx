@@ -12,7 +12,7 @@ import { motion } from "motion/react";
 
 const MotionButton = motion(Button);
 
-function LoginFormFields() {
+function LoginFormFields({ returnPath }: { returnPath: string }) {
   const {
     register,
     handleSubmit,
@@ -20,7 +20,7 @@ function LoginFormFields() {
     state,
     isSubmitting,
     formState,
-  } = useLoginForm();
+  } = useLoginForm(returnPath);
 
   useEffect(() => {
     if (state?.error) {
