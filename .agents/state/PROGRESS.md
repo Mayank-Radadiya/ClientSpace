@@ -25,11 +25,12 @@ Orca item: `item:4`
 - Phase 1 audit A (`audit-features`, `ctx_b9d9664f1660`, succeeded)
 - Phase 1 audit B (`audit-security`, `ctx_96f4090a55f2`, succeeded)
 - Phase 2 **P2-SEC-EDGE** merged into `v2.0.0` (`55daa56`; `verify.sh PASSED`, 67 Vitest, 271 lint, build, 2 Playwright; low follow-up: recheck Resend webhook `svix-timestamp` freshness after streaming body read)
-- Phase 2 **P2-DB** merged into `v2.0.0` (`fix/db-stripe-storage-signing-schema`; Stripe receipt ledger, additive signing/PDF fields, 9-table RLS + `org_memberships`/`invitations` fixes, removed admin password overwrite & `email_confirm: true` pre-account-takeover, broke import cycle, private bucket setup; lint baseline lowered `271 -> 260`)
+- Phase 2 **P2-DB** merged into `v2.0.0` (`12cfd9f`/`96d1654`; Stripe receipt ledger, additive signing/PDF fields, 9-table RLS + `org_memberships`/`invitations` fixes, removed admin password overwrite & `email_confirm: true` pre-account-takeover, broke import cycle, private bucket setup; lint baseline lowered `271 -> 260`)
+- Phase 2 **P2-PAYMENTS** merged into `v2.0.0` (`feat/stripe-webhook-and-connect-safety`; split `/api/webhooks/stripe` & `/api/webhooks/stripe/connect`, row-locked `stripe_webhook_events` idempotency, aligned Connect charge model & intent retirement on edits/deletes, atomic Stripe Inngest handlers, delivery-time `paid` guard on failure email, deterministic Playwright webhook test)
 
 ## Running
 
-- Launching Wave 2.2 (`p2-payments` + `p2-storage-signing`, `gpt-6.2-sol` high)
+- `p2-storage-signing` (`ctx_fd190d8d8caf`, `gpt-6.2-sol` high, `fix/private-storage-and-signing-integrity`): fixing 1 Blocker + 4 High + 5 Medium review findings
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -37,6 +38,9 @@ Orca item: `item:4`
 - `src/features/clients/server/actions.ts` / `queries.ts`: add stale `in_use` reservation expiry/reclaim (Medium) and invite-aware OTP verification continuation link (Low) in Phase 3 Clients/Auth.
 - `src/features/clients/server/clientNotesRouter.ts:48`: left join author profiles with fallback so notes from colleagues remain visible under self-only `users` RLS (Medium, Phase 3 Clients).
 - `src/app/api/webhooks/resend/route.ts:118`: recheck `svix-timestamp` freshness after streaming read (Low).
+- `src/inngest/functions/notification-dispatch.ts:171,276`: reuse scoped current-invoice `paid` guard on in-app and Slack payment-failure channels (Low).
+- `.env.example` & deployment: add `STRIPE_CONNECT_WEBHOOK_SECRET` and configure separate Stripe Connect webhook endpoint (`/api/webhooks/stripe/connect`) alongside platform endpoint (`/api/webhooks/stripe`).
+- `supabase/rls-policies.sql:575,599`: remove direct authenticated `project-files` INSERT policies so all uploads go through canonical server issuance (queued for `P2-ISOLATION`).
 - `README.md:186,258`: document base + Phase 11 RLS setup and guarded reset invocation in Phase 6.
 
 ## Blocked / Needs Owner Confirmation
