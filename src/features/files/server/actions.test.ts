@@ -21,12 +21,14 @@ vi.mock("@/lib/redis", () => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    storage: { from: () => ({ createSignedUploadUrl: mocks.issue }) },
+    storage: { from: () => ({}) },
   }),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    storage: { from: () => ({ info: mocks.info }) },
+    storage: {
+      from: () => ({ info: mocks.info, createSignedUploadUrl: mocks.issue }),
+    },
   }),
 }));
 vi.mock("@/db/createDrizzleClient", () => ({

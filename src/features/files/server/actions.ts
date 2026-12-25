@@ -1,7 +1,7 @@
 "use server";
 
+import { z } from "zod";
 import { revalidateTag } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSessionContext } from "@/lib/auth/session";
 import { withRLS } from "@/db/createDrizzleClient";
@@ -44,12 +44,10 @@ export async function getUploadToken(input: unknown): Promise<ActionState> {
       getUploadKeySecret(),
     );
 
-    // Client storage policies still use the old directory name. Application auth above
-    // authorizes the exact project and Client Uploads folder before issuing this URL.
-    const supabase =
-      ctx.role === "client" ? createAdminClient() : await createClient();
-    const { data, error } = await supabase.storage
-      .from("project-files")
+    // Storage checks INSERT when signing, so issue the URL with the service client
+    // only after authorizing the user's project, folder, and canonical key.
+    const { data, error } = await createAdminClient()
+      .storage.from("project-files")
       .createSignedUploadUrl(storagePath);
     if (error || !data)
       return { error: "Failed to generate upload URL. Please try again." };
@@ -125,16 +123,25 @@ export async function deleteAssetAction(
   const ctx = await getSessionContext();
   if (!ctx) return { error: "You must be logged in." };
 
+  if (!z.tuple([z.uuid(), z.uuid()]).safeParse([projectId, assetId]).success) {
+    return { error: "Invalid project or file." };
+  }
+
   try {
-    await deleteAsset(ctx.orgId, projectId, assetId);
+    const deleted = await deleteAsset(ctx, projectId, assetId);
+    if (!deleted) return { error: "File not found." };
 
     // Server-side invalidation
     revalidateTag(`org-${ctx.orgId}-files`, "max");
     revalidateTag(`org-${ctx.orgId}-asset-${assetId}`, "max");
 
     return { success: true };
-  } catch (error: any) {
-    console.error("[deleteAssetAction] Action error:", error);
-    return { error: error.message || "Failed to delete file." };
+  } catch (error) {
+    return {
+      error:
+        error instanceof UploadValidationError
+          ? error.message
+          : "Failed to delete file.",
+    };
   }
 }

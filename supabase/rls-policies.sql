@@ -561,53 +561,22 @@ INSERT INTO storage.buckets (id, name, public)
 VALUES ('project-files', 'project-files', false)
 ON CONFLICT DO NOTHING;
 
--- Read: Anyone with project access can read files
+-- Use both path segments so reads follow the referenced project.
+DROP POLICY IF EXISTS "Project members can read files" ON storage.objects;
 CREATE POLICY "Project members can read files"
 ON storage.objects FOR SELECT
 USING (
   bucket_id = 'project-files'
   AND EXISTS (
-    SELECT 1 FROM projects
-    WHERE projects.id = (storage.foldername(name))[2]::uuid
+    SELECT 1 FROM public.projects
+    WHERE projects.id::text = (storage.foldername(storage.objects.name))[2]
+      AND projects.org_id::text = (storage.foldername(storage.objects.name))[1]
   )
 );
 
--- Upload: Only Owners/Admins/Members (NOT Clients)
-CREATE POLICY "Team can upload files"
-ON storage.objects FOR INSERT
-WITH CHECK (
-  bucket_id = 'project-files'
-  AND EXISTS (
-    SELECT 1 FROM org_memberships
-    WHERE org_memberships.org_id = (storage.foldername(name))[1]::uuid
-    AND org_memberships.user_id = auth.uid()
-    AND org_memberships.role IN ('owner', 'admin', 'member')
-  )
-);
-
-
--- ================================================================
--- 10. THE "CLIENT UPLOADS" EXCEPTION (PRD §6.4)
--- ================================================================
--- Clients CAN upload reference files strictly to a dedicated
--- "Client Uploads" sub-folder.
---
--- Path: {org_id}/{project_id}/Client Uploads/filename.ext
--- storage.foldername returns: [org_id, project_id, Client Uploads]
--- Therefore the subfolder check is at index [3].
-
-CREATE POLICY "Clients can upload to Client Uploads folder"
-ON storage.objects FOR INSERT
-WITH CHECK (
-  bucket_id = 'project-files'
-  AND (storage.foldername(name))[3] = 'Client Uploads'
-  AND EXISTS (
-    SELECT 1 FROM org_memberships
-    WHERE org_memberships.org_id = (storage.foldername(name))[1]::uuid
-    AND org_memberships.user_id = auth.uid()
-    AND org_memberships.role = 'client'
-  )
-);
+-- The server authorizes the exact project and folder before signing an upload.
+DROP POLICY IF EXISTS "Team can upload files" ON storage.objects;
+DROP POLICY IF EXISTS "Clients can upload to Client Uploads folder" ON storage.objects;
 
 
 -- ================================================================
@@ -637,16 +606,3 @@ CREATE TRIGGER on_auth_user_created
 AFTER INSERT ON auth.users
 FOR EACH ROW
 EXECUTE FUNCTION handle_new_user();
-
-
-DROP POLICY "Project members can read files" ON storage.objects;
-
-CREATE POLICY "Project members can read files"
-ON storage.objects FOR SELECT
-USING (
-  bucket_id = 'project-files'
-  AND EXISTS (
-    SELECT 1 FROM projects
-    WHERE projects.id = (storage.foldername(name))[2]::uuid
-  )
-);

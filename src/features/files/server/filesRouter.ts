@@ -84,37 +84,20 @@ export const filesRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (ctx.role === "client") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Clients cannot delete files.",
+        });
+      }
       try {
-        const db = await createDrizzleClient(ctx);
-
-        // 1. Fetch all storage paths for this asset's file versions
-        const versions = await db
-          .select({ storagePath: fileVersions.storagePath })
-          .from(fileVersions)
-          .where(
-            and(
-              eq(fileVersions.assetId, input.assetId),
-              eq(fileVersions.orgId, ctx.orgId),
-            )
-          );
-
-        // 2. Remove from storage (best-effort — do not block DB deletion on failure)
-        if (versions.length > 0) {
-          const paths = versions.map((v) => v.storagePath);
-          const supabase = await createClient();
-          const { error: storageError } = await supabase.storage
-            .from("project-files")
-            .remove(paths);
-          if (storageError) {
-            console.error(
-              "[files.delete] Storage removal partially failed:",
-              storageError.message,
-            );
-          }
-        }
-
-        // 3. Soft-delete the asset DB record
-        return await deleteAsset(ctx.orgId, input.projectId, input.assetId);
+        const deleted = await deleteAsset(ctx, input.projectId, input.assetId);
+        if (!deleted)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "File not found.",
+          });
+        return deleted;
       } catch (error) {
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({
