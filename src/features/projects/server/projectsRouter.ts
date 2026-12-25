@@ -20,6 +20,7 @@ import { withRLS } from "@/db/createDrizzleClient";
 import { projectHealth, projects, clients } from "@/db/schema";
 import { eq, and, desc, inArray, gte, sql } from "drizzle-orm";
 import { inngest } from "@/inngest/client";
+import { revalidateProjectCache } from "./cache";
 
 export const projectsRouter = createTRPCRouter({
   list: protectedProcedure
@@ -131,7 +132,7 @@ export const projectsRouter = createTRPCRouter({
     }),
 
   /** Archive a project — sets status to "archived" and hides it from active listings. */
-  archive: protectedProcedure
+  archive: rateLimitedProcedure
     .input(z.object({ projectId: z.string().uuid("Invalid project ID") }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.role === "client" || ctx.role === "member") {
@@ -153,8 +154,40 @@ export const projectsRouter = createTRPCRouter({
       }
     }),
 
+  /** Return an archived project to the active list. */
+  restore: rateLimitedProcedure
+    .input(z.object({ projectId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.role !== "owner" && ctx.role !== "admin") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only owners and admins can restore projects.",
+        });
+      }
+      const [restored] = await withRLS(ctx, (tx) =>
+        tx
+          .update(projects)
+          .set({ status: "in_progress", updatedAt: new Date() })
+          .where(
+            and(
+              eq(projects.id, input.projectId),
+              eq(projects.orgId, ctx.orgId),
+              eq(projects.status, "archived"),
+            ),
+          )
+          .returning({ id: projects.id }),
+      );
+      if (!restored)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Archived project not found.",
+        });
+      revalidateProjectCache(ctx.orgId, restored.id);
+      return restored;
+    }),
+
   /** Add an existing org member to this project by email address. */
-  inviteMember: protectedProcedure
+  inviteMember: rateLimitedProcedure
     .input(
       z.object({
         projectId: z.string().uuid("Invalid project ID"),

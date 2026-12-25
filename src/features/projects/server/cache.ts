@@ -17,6 +17,8 @@ import {
   orgMemberships,
 } from "@/db/schema";
 import type { ActivityEventMetadata } from "@/db/schema";
+import type { Milestone } from "../project-detail/types";
+import { hydrateMilestone } from "../lib/milestone-record";
 
 type SessionCtx = {
   userId: string;
@@ -48,17 +50,6 @@ type ProjectDetailProject = {
     contact_name: string | null;
     email: string;
   };
-};
-
-type ProjectMilestone = {
-  id: string;
-  org_id: string;
-  project_id: string;
-  title: string;
-  due_date: string | null;
-  completed: boolean;
-  completed_at: string | null;
-  order: number;
 };
 
 type ProjectMember = {
@@ -222,10 +213,11 @@ export async function getCachedProject(
   )();
 }
 
+/** Reads the project milestone snapshot after checking current project access. */
 export async function getCachedMilestones(
   ctx: SessionCtx,
   projectId: string,
-): Promise<ProjectMilestone[]> {
+): Promise<Milestone[]> {
   if (!(await withRLS(ctx, (tx) => findOrgProject(tx, ctx.orgId, projectId))))
     return [];
   return unstable_cache(
@@ -237,6 +229,10 @@ export async function getCachedMilestones(
             orgId: milestones.orgId,
             projectId: milestones.projectId,
             title: milestones.title,
+            status: milestones.status,
+            priority: milestones.priority,
+            description: milestones.description,
+            subTasks: milestones.subTasks,
             dueDate: milestones.dueDate,
             completed: milestones.completed,
             completedAt: milestones.completedAt,
@@ -251,19 +247,10 @@ export async function getCachedMilestones(
           )
           .orderBy(asc(milestones.order));
 
-        return rows.map((row) => ({
-          id: row.id,
-          org_id: row.orgId,
-          project_id: row.projectId,
-          title: row.title,
-          due_date: row.dueDate,
-          completed: row.completed,
-          completed_at: toIso(row.completedAt),
-          order: row.order,
-        }));
+        return rows.map(hydrateMilestone);
       });
     },
-    ["project-milestones", ctx.orgId, projectId, ctx.userId],
+    ["project-milestones-v2", ctx.orgId, projectId, ctx.userId],
     {
       revalidate: 30,
       tags: [
@@ -555,11 +542,13 @@ export function revalidateProjectCache(orgId: string, projectId: string): void {
   revalidateTag(cacheTag("project", orgId, projectId), { expire: 0 });
 }
 
+/** Expires the detail snapshot and cards that display milestone progress. */
 export function revalidateMilestonesCache(
   orgId: string,
   projectId: string,
 ): void {
-  revalidateTag(cacheTag("milestones", orgId, projectId), "max");
+  revalidateTag(cacheTag("milestones", orgId, projectId), { expire: 0 });
+  revalidateTag(`org-${orgId}-projects`, { expire: 0 });
 }
 
 export function revalidateMembersCache(orgId: string, projectId: string): void {

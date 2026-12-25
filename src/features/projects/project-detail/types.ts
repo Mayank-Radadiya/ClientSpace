@@ -37,10 +37,9 @@ export interface Milestone {
   completed: boolean;
   completed_at: string | null;
   order: number;
-  priority?: "low" | "medium" | "high";
+  priority?: "low" | "medium" | "high" | "urgent";
   status?: "todo" | "in_progress" | "done";
   assignee?: { id: string; name: string; avatar_url: string | null };
-  // FIX: sub_tasks field was missing from type — persisted via updateSubTasks mutation
   sub_tasks?: SubTask[];
 }
 

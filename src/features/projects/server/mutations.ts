@@ -11,17 +11,26 @@ import { revalidateProjectCache } from "./cache";
 /**
  * Inserts a new project into the database with explicit column mapping.
  */
-export async function createProject(orgId: string, input: {
-  clientId: string;
-  name: string;
-  description: string;
-  status: "not_started" | "in_progress" | "review" | "completed" | "on_hold" | "archived";
-  priority: "low" | "medium" | "high" | "urgent";
-  startDate?: Date | null;
-  deadline: Date;
-  budget?: number | null;
-  tags?: string[];
-}) {
+export async function createProject(
+  orgId: string,
+  input: {
+    clientId: string;
+    name: string;
+    description: string;
+    status:
+      | "not_started"
+      | "in_progress"
+      | "review"
+      | "completed"
+      | "on_hold"
+      | "archived";
+    priority: "low" | "medium" | "high" | "urgent";
+    startDate?: Date | null;
+    deadline: Date;
+    budget?: number | null;
+    tags?: string[];
+  },
+) {
   try {
     const db = await createDrizzleClient();
     if (!(await findOrgClient(db, orgId, input.clientId))) {
@@ -74,7 +83,7 @@ export async function createProject(orgId: string, input: {
 
 export class ProjectStatusForbidden extends Error {
   constructor() {
-    super("Only owners and admins can complete or archive projects.");
+    super("Only owners and admins can complete, archive, or restore projects.");
   }
 }
 
@@ -105,17 +114,20 @@ export async function updateProject(
   const { orgId } = ctx;
   const updatedProject = await withRLS(ctx, async (db) => {
     const scope = and(eq(projects.id, projectId), eq(projects.orgId, orgId));
-    if (
-      ctx.role === "member" &&
-      (input.status === "completed" || input.status === "archived")
-    ) {
+    if (ctx.role === "member" && input.status !== undefined) {
       const [current] = await db
         .select({ status: projects.status })
         .from(projects)
         .where(scope)
         .for("update");
       if (!current) throw new Error("Project not found or update failed.");
-      if (current.status !== input.status) throw new ProjectStatusForbidden();
+      if (
+        current.status !== input.status &&
+        (current.status === "archived" ||
+          input.status === "completed" ||
+          input.status === "archived")
+      )
+        throw new ProjectStatusForbidden();
     }
 
     if (input.clientId && !(await findOrgClient(db, orgId, input.clientId))) {
@@ -130,12 +142,15 @@ export async function updateProject(
       updatedAt: new Date(),
     };
     if (input.name !== undefined) updateValues.name = input.name;
-    if (input.description !== undefined) updateValues.description = input.description;
+    if (input.description !== undefined)
+      updateValues.description = input.description;
     if (input.clientId !== undefined) updateValues.clientId = input.clientId;
     if (input.status !== undefined) updateValues.status = input.status;
     if (input.priority !== undefined) updateValues.priority = input.priority;
     if (input.startDate !== undefined) {
-      updateValues.startDate = input.startDate ? toDateString(input.startDate) : null;
+      updateValues.startDate = input.startDate
+        ? toDateString(input.startDate)
+        : null;
     }
     if (input.deadline !== undefined) {
       updateValues.deadline = toDateString(input.deadline);

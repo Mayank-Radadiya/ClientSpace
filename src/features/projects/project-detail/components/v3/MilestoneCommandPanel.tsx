@@ -6,34 +6,34 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  X,
-  Trash2,
-  Plus,
-  Check,
-  Calendar,
-  User,
-} from "lucide-react";
+import { X, Trash2, Plus, Check, Calendar, User } from "lucide-react";
 import type { Milestone, SubTask } from "../../types";
-import { trpc } from "@/lib/trpc/client";
+import type {
+  MilestoneStatus,
+  MilestonePriority,
+  UpdateMilestoneInput,
+} from "../../../schemas";
 
 /* ── Status Segmented Control ─────────────────────────────── */
 const STATUSES = [
   { value: "todo", label: "To Do" },
   { value: "in_progress", label: "In Progress" },
-  { value: "review", label: "Review" },
   { value: "done", label: "Done" },
 ] as const;
 
-function statusSegmentColor(s: string, isActive: boolean): { bg: string; color: string } {
+function statusSegmentColor(
+  s: string,
+  isActive: boolean,
+): { bg: string; color: string } {
   if (!isActive) return { bg: "transparent", color: "var(--pd-text-muted)" };
   switch (s) {
     case "todo":
       return { bg: "var(--pd-status-hold-bg)", color: "var(--pd-status-hold)" };
     case "in_progress":
-      return { bg: "var(--pd-status-progress-bg)", color: "var(--pd-status-progress)" };
-    case "review":
-      return { bg: "rgba(139,92,246,0.1)", color: "#8B5CF6" };
+      return {
+        bg: "var(--pd-status-progress-bg)",
+        color: "var(--pd-status-progress)",
+      };
     case "done":
       return { bg: "var(--pd-status-done-bg)", color: "var(--pd-status-done)" };
     default:
@@ -53,8 +53,9 @@ const PRIORITIES = [
 interface MilestoneCommandPanelProps {
   milestone: Milestone | null;
   onClose: () => void;
-  onUpdate: (id: string, updates: Partial<Milestone>) => void;
-  onDelete: (id: string) => void;
+  onUpdate?: (input: UpdateMilestoneInput) => void;
+  onDelete?: (id: string) => void;
+  isSaving: boolean;
 }
 
 export function MilestoneCommandPanel({
@@ -62,32 +63,26 @@ export function MilestoneCommandPanel({
   onClose,
   onUpdate,
   onDelete,
+  isSaving,
 }: MilestoneCommandPanelProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [status, setStatus] = useState("todo");
-  const [priority, setPriority] = useState("medium");
+  const [status, setStatus] = useState<MilestoneStatus>("todo");
+  const [priority, setPriority] = useState<MilestonePriority>("medium");
   const [subTasks, setSubTasks] = useState<SubTask[]>([]);
   const [newSubTask, setNewSubTask] = useState("");
   const [subTasksDirty, setSubTasksDirty] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
-
-  // FIX: subtask mutation for persistence
-  const updateSubTasksMut = trpc.milestones.updateSubTasks.useMutation();
 
   // Populate from milestone data
   useEffect(() => {
     if (milestone) {
       setTitle(milestone.title);
       setDescription(milestone.description || "");
-      setStatus(
-        milestone.status || (milestone.completed ? "done" : "todo"),
-      );
+      setStatus(milestone.status || (milestone.completed ? "done" : "todo"));
       setPriority(milestone.priority || "medium");
-      // Use persisted sub_tasks if available, fallback to empty
-      setSubTasks(
-        (milestone as Milestone & { sub_tasks?: SubTask[] }).sub_tasks ?? [],
-      );
+      setSubTasks(milestone.sub_tasks ?? []);
+      setNewSubTask("");
       setSubTasksDirty(false);
     }
   }, [milestone]);
@@ -99,31 +94,24 @@ export function MilestoneCommandPanel({
     }
   }, [milestone]);
 
-  const handleSave = useCallback(() => {
-    if (!milestone) return;
-    onUpdate(milestone.id, {
-      title,
-      description: description || undefined,
-      status: status as Milestone["status"],
-      priority: priority as Milestone["priority"],
-      completed: status === "done",
-      completed_at: status === "done" ? new Date().toISOString() : null,
+  const handleSave = () => {
+    if (!milestone || !title.trim()) return;
+    onUpdate?.({
+      id: milestone.id,
+      title: title.trim(),
+      description: description.trim() || null,
+      status,
+      priority,
+      ...(subTasksDirty ? { subTasks } : {}),
     });
-    // FIX: Persist subtask changes to the DB via updateSubTasks mutation
-    if (subTasksDirty && milestone.id) {
-      updateSubTasksMut.mutate({ id: milestone.id, subTasks });
-    }
-    onClose();
-  }, [milestone, title, description, status, priority, subTasks, subTasksDirty, onUpdate, onClose, updateSubTasksMut]);
+  };
 
-  const handleDelete = useCallback(() => {
-    if (!milestone) return;
-    onDelete(milestone.id);
-    onClose();
-  }, [milestone, onDelete, onClose]);
+  const handleDelete = () => {
+    if (milestone) onDelete?.(milestone.id);
+  };
 
   const addSubTask = useCallback(() => {
-    if (!newSubTask.trim()) return;
+    if (!newSubTask.trim() || subTasks.length >= 50) return;
     setSubTasks((prev) => [
       ...prev,
       {
@@ -134,7 +122,7 @@ export function MilestoneCommandPanel({
     ]);
     setSubTasksDirty(true);
     setNewSubTask("");
-  }, [newSubTask]);
+  }, [newSubTask, subTasks.length]);
 
   const toggleSubTask = useCallback((id: string) => {
     setSubTasks((prev) =>
@@ -160,7 +148,7 @@ export function MilestoneCommandPanel({
           transition={{ type: "spring", stiffness: 300, damping: 30 }}
           className="pd-scroll absolute top-0 right-0 z-30 flex h-full flex-col"
           style={{
-            width: 420,
+            width: "min(420px, 100%)",
             background: "var(--pd-surface)",
             boxShadow: "var(--pd-shadow-slide)",
             borderLeft: "1px solid var(--pd-border)",
@@ -214,9 +202,14 @@ export function MilestoneCommandPanel({
           </div>
 
           {/* Body */}
-          <div className="flex-1 overflow-y-auto p-5">
+          <fieldset
+            disabled={isSaving || !onUpdate}
+            className="min-w-0 flex-1 overflow-y-auto p-5"
+          >
             {/* Title */}
             <input
+              aria-label="Milestone title"
+              maxLength={300}
               ref={titleRef}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -297,7 +290,11 @@ export function MilestoneCommandPanel({
               >
                 Priority
               </label>
-              <div className="flex gap-2" role="listbox" aria-label="Milestone priority">
+              <div
+                className="flex gap-2"
+                role="listbox"
+                aria-label="Milestone priority"
+              >
                 {PRIORITIES.map((p) => {
                   const isActive = priority === p.value;
                   return (
@@ -352,8 +349,9 @@ export function MilestoneCommandPanel({
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
+                maxLength={10000}
                 rows={3}
-                className="w-full resize-none rounded-lg p-3 outline-none transition-colors focus:ring-1"
+                className="w-full resize-none rounded-lg p-3 transition-colors outline-none focus:ring-1"
                 style={{
                   background: "var(--pd-elevated)",
                   border: "1px solid var(--pd-border)",
@@ -472,8 +470,7 @@ export function MilestoneCommandPanel({
                   letterSpacing: "0.05em",
                 }}
               >
-                Sub-tasks (
-                {subTasks.filter((s) => s.completed).length}/
+                Sub-tasks ({subTasks.filter((s) => s.completed).length}/
                 {subTasks.length})
               </label>
               <div className="flex flex-col gap-1.5">
@@ -487,8 +484,7 @@ export function MilestoneCommandPanel({
                         "var(--pd-accent-subtle)";
                     }}
                     onMouseLeave={(e) => {
-                      e.currentTarget.style.background =
-                        "var(--pd-elevated)";
+                      e.currentTarget.style.background = "var(--pd-elevated)";
                     }}
                   >
                     <button
@@ -520,9 +516,7 @@ export function MilestoneCommandPanel({
                         color: st.completed
                           ? "var(--pd-text-muted)"
                           : "var(--pd-text-primary)",
-                        textDecoration: st.completed
-                          ? "line-through"
-                          : "none",
+                        textDecoration: st.completed ? "line-through" : "none",
                       }}
                     >
                       {st.title}
@@ -546,6 +540,7 @@ export function MilestoneCommandPanel({
                 <input
                   value={newSubTask}
                   onChange={(e) => setNewSubTask(e.target.value)}
+                  maxLength={500}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") addSubTask();
                   }}
@@ -572,51 +567,54 @@ export function MilestoneCommandPanel({
                 )}
               </div>
             </div>
-          </div>
+          </fieldset>
 
-          {/* Footer */}
-          <div
-            className="flex items-center justify-between border-t px-5 py-3"
-            style={{ borderColor: "var(--pd-divider)" }}
-          >
-            <button
-              onClick={handleDelete}
-              className="flex items-center gap-1.5 transition-colors"
-              style={{
-                fontFamily: "var(--font-data)",
-                fontSize: 13,
-                color: "var(--pd-status-overdue)",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.opacity = "0.7";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.opacity = "1";
-              }}
+          {onUpdate && (
+            <div
+              className="flex items-center justify-between border-t px-5 py-3"
+              style={{ borderColor: "var(--pd-divider)" }}
             >
-              <Trash2 size={14} />
-              Delete
-            </button>
-            <button
-              onClick={handleSave}
-              className="rounded-full px-4 py-1.5 transition-all active:scale-[0.98]"
-              style={{
-                background: "var(--pd-accent)",
-                color: "#fff",
-                fontFamily: "var(--font-data)",
-                fontSize: 13,
-                fontWeight: 500,
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = "var(--pd-accent-hover)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = "var(--pd-accent)";
-              }}
-            >
-              Save changes
-            </button>
-          </div>
+              <button
+                onClick={handleDelete}
+                disabled={isSaving || !onDelete}
+                className="flex items-center gap-1.5 transition-colors"
+                style={{
+                  fontFamily: "var(--font-data)",
+                  fontSize: 13,
+                  color: "var(--pd-status-overdue)",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.opacity = "0.7";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.opacity = "1";
+                }}
+              >
+                <Trash2 size={14} />
+                Delete
+              </button>
+              <button
+                onClick={handleSave}
+                disabled={isSaving || !title.trim()}
+                className="rounded-full px-4 py-1.5 transition-all active:scale-[0.98]"
+                style={{
+                  background: "var(--pd-accent)",
+                  color: "#fff",
+                  fontFamily: "var(--font-data)",
+                  fontSize: 13,
+                  fontWeight: 500,
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = "var(--pd-accent-hover)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = "var(--pd-accent)";
+                }}
+              >
+                Save changes
+              </button>
+            </div>
+          )}
         </motion.div>
       )}
     </AnimatePresence>

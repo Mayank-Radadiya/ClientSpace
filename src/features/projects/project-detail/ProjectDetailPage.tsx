@@ -17,10 +17,13 @@ import type {
   OrgRole,
   ActiveSection,
 } from "./types";
-import { gooeyToast } from "goey-toast";
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc/client";
 import { getUploadToken } from "@/features/files/server/actions";
-import type { MilestoneStatus } from "@/features/projects/schemas";
+import type {
+  MilestoneStatus,
+  UpdateMilestoneInput,
+} from "@/features/projects/schemas";
 import type { ActivityEventMetadata } from "@/db/schema";
 import { differenceInDays } from "date-fns";
 import { computeHealthScore } from "./lib/healthScore";
@@ -145,12 +148,7 @@ export function ProjectDetailPage({
 
   const utils = trpc.useUtils();
 
-  const {
-    milestones,
-    files,
-    updateMilestoneOptimistic,
-    addMilestoneOptimistic,
-  } = useProjectDetail({
+  const { milestones, files, milestoneQuery } = useProjectDetail({
     projectId,
     orgId,
     initialMilestones,
@@ -158,111 +156,105 @@ export function ProjectDetailPage({
     initialFiles: initialAssets,
   });
 
-  // ── tRPC mutations ─────────────────────────────────────────
+  const refreshMilestones = () =>
+    Promise.all([
+      utils.milestones.list.invalidate({ projectId }),
+      utils.project.getAll.invalidate(),
+      utils.project.getBootstrap.invalidate(),
+    ]);
+
   const createMilestone = trpc.milestones.create.useMutation({
-    onMutate: async (input) => {
-      // Cancel in-flight refetches to avoid overwriting optimistic update
-      await utils.milestones.list.cancel({ projectId });
-      const previous = utils.milestones.list.getData({ projectId });
-      // Optimistically insert with a temporary id
-      type CacheRow = NonNullable<ReturnType<typeof utils.milestones.list.getData>>[number];
-      utils.milestones.list.setData({ projectId }, (old) => [
-        ...(old ?? []),
-        {
-          ...input,
-          id: `optimistic-${Date.now()}`,
-          orgId,
-          completed: false,
-          completedAt: null,
-          subTasks: [],
-          createdAt: new Date(),
-          updatedAt: new Date(),
-          description: null,
-          assigneeId: null,
-          startDate: null,
-          dueDate: input.dueDate ?? null,
-        } as CacheRow,
-      ]);
-      return { previous };
+    onSuccess: async () => {
+      await refreshMilestones();
+      toast.success("Milestone added.");
     },
-    onError: (_err, _input, ctx) => {
-      // Roll back on failure
-      if (ctx?.previous !== undefined) {
-        utils.milestones.list.setData({ projectId }, ctx.previous);
-      }
-      gooeyToast.error("Failed to create milestone. Please try again.");
-    },
-    onSettled: () => {
-      utils.milestones.list.invalidate({ projectId });
-    },
+    onError: () => toast.error("Could not add the milestone. Try again."),
   });
-
   const updateMilestoneStatus = trpc.milestones.updateStatus.useMutation({
-    onMutate: async ({ id, status }) => {
-      await utils.milestones.list.cancel({ projectId });
-      const previous = utils.milestones.list.getData({ projectId });
-      utils.milestones.list.setData({ projectId }, (old) =>
-        old?.map((m) => (m.id === id ? { ...m, status } : m)) ?? []
-      );
-      return { previous };
+    onSuccess: refreshMilestones,
+    onError: () => toast.error("Could not move the milestone. Try again."),
+  });
+  const updateMilestone = trpc.milestones.update.useMutation({
+    onSuccess: async () => {
+      await refreshMilestones();
+      setSelectedMilestone(null);
+      toast.success("Milestone saved.");
     },
-    onError: (_err, _input, ctx) => {
-      if (ctx?.previous !== undefined) {
-        utils.milestones.list.setData({ projectId }, ctx.previous);
-      }
-      gooeyToast.error("Failed to move milestone.");
+    onError: () => toast.error("Could not save the milestone. Try again."),
+  });
+  const deleteMilestone = trpc.milestones.delete.useMutation({
+    onSuccess: async () => {
+      await refreshMilestones();
+      setSelectedMilestone(null);
+      toast.success("Milestone deleted.");
     },
-    onSettled: () => {
-      utils.milestones.list.invalidate({ projectId });
-    },
+    onError: () => toast.error("Could not delete the milestone. Try again."),
   });
 
+  const invalidateProjectList = () =>
+    Promise.all([
+      utils.project.getAll.invalidate(),
+      utils.project.getBootstrap.invalidate(),
+    ]);
   const archiveProject = trpc.projects.archive.useMutation({
-    onSuccess: () => {
-      gooeyToast.success("Project archived successfully.");
+    onSuccess: async () => {
+      await invalidateProjectList();
+      toast.success("Project archived.");
       router.push("/projects");
     },
-    onError: () => gooeyToast.error("Failed to archive project. Please try again."),
+    onError: () => toast.error("Could not archive the project. Try again."),
+  });
+  const restoreProject = trpc.projects.restore.useMutation({
+    onSuccess: async () => {
+      await invalidateProjectList();
+      setIsArchiveDialogOpen(false);
+      router.refresh();
+      toast.success("Project restored.");
+    },
+    onError: () => toast.error("Could not restore the project. Try again."),
   });
 
   const updateProject = trpc.projects.update.useMutation({
-    onSuccess: (updated) => {
+    onSuccess: async (updated) => {
       utils.projects.byId.setData({ id: projectId }, (old) => {
         if (!old) return undefined;
         return { ...old, ...updated };
       });
+      await invalidateProjectList();
       setIsEditing(false);
-      gooeyToast.success("Project updated.");
+      router.refresh();
+      toast.success("Project updated.");
     },
-    onError: () => gooeyToast.error("Failed to save changes."),
+    onError: () => toast.error("Failed to save changes."),
   });
 
   const deleteProject = trpc.projects.delete.useMutation({
     onSuccess: () => {
-      gooeyToast.success("Project permanently deleted.");
+      toast.success("Project permanently deleted.");
       router.push("/projects");
     },
-    onError: () => gooeyToast.error("Failed to delete project."),
+    onError: () => toast.error("Failed to delete project."),
   });
 
   const inviteMember = trpc.projects.inviteMember.useMutation({
     onSuccess: () => {
-      gooeyToast.success("Invitation sent successfully.");
+      toast.success("Team member added.");
+      router.refresh();
       setIsInviteOpen(false);
       utils.projects.byId.invalidate({ id: projectId });
     },
     onError: (err) =>
-      setInviteError(err.message ?? "Failed to send invite."),
+      setInviteError(err.message ?? "Could not add the team member."),
   });
 
   const createFile = trpc.files.create.useMutation({
     onSuccess: () => {
       utils.files.list.invalidate({ projectId });
-      gooeyToast.success("File uploaded successfully.");
+      toast.success("File uploaded successfully.");
       setUploadProgress(null);
     },
     onError: () => {
-      gooeyToast.error("Upload failed. Please try again.");
+      toast.error("Upload failed. Please try again.");
       setUploadProgress(null);
     },
   });
@@ -270,21 +262,13 @@ export function ProjectDetailPage({
   const deleteFile = trpc.files.delete.useMutation({
     onSuccess: () => {
       utils.files.list.invalidate({ projectId });
-      gooeyToast.success("Asset removed.");
+      toast.success("Asset removed.");
       setIsDeletingAsset(null);
     },
     onError: () => {
-      gooeyToast.error("Failed to delete asset.");
+      toast.error("Failed to delete asset.");
       setIsDeletingAsset(null);
     },
-  });
-
-  const createInvoice = trpc.invoices.create.useMutation({
-    onSuccess: (invoice) => {
-      gooeyToast.success("Invoice created. Opening builder...");
-      router.push(`/invoices/${invoice.id}`);
-    },
-    onError: () => gooeyToast.error("Failed to create invoice."),
   });
 
   const invoicesTotal = initialInvoices.reduce(
@@ -377,7 +361,8 @@ export function ProjectDetailPage({
   const exitPreview = useCallback(() => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete("preview");
-    const newUrl = params.size > 0 ? `${pathname}?${params.toString()}` : pathname;
+    const newUrl =
+      params.size > 0 ? `${pathname}?${params.toString()}` : pathname;
     router.replace(newUrl, { scroll: false });
     setIsPreviewMode(false);
   }, [router, searchParams, pathname]);
@@ -413,23 +398,8 @@ export function ProjectDetailPage({
     updateProject.mutate({ id: projectId, data: values });
   });
   const handleDelete = () => setIsDeleteDialogOpen(true);
-  const handleCreateInvoice = () => {
-    if (!initialProject.client_id) return;
-    createInvoice.mutate({
-      projectId,
-      clientId: initialProject.client_id,
-      currency: "USD",
-      taxRateBasisPoints: 0,
-      items: [
-        {
-          description: `Services for ${initialProject.name}`,
-          quantity: 1,
-          unitPriceCents: 0,
-        }
-      ],
-      notes: `Invoice for ${initialProject.name}`,
-    });
-  };
+  const handleCreateInvoice = () =>
+    router.push(`/invoices/create?projectId=${projectId}`);
 
   const onUpload = async (uploadedFiles: File[]) => {
     for (const file of uploadedFiles) {
@@ -442,7 +412,7 @@ export function ProjectDetailPage({
       });
       const { signedUrl, storagePath } = upload.data ?? {};
       if (typeof signedUrl !== "string" || typeof storagePath !== "string") {
-        gooeyToast.error(upload.error ?? `Failed to upload ${file.name}`);
+        toast.error(upload.error ?? `Failed to upload ${file.name}`);
         setUploadProgress(null);
         continue;
       }
@@ -455,7 +425,7 @@ export function ProjectDetailPage({
         });
         if (!result.ok) throw new Error("File upload failed.");
       } catch {
-        gooeyToast.error(`Failed to upload ${file.name}`);
+        toast.error(`Failed to upload ${file.name}`);
         setUploadProgress(null);
         continue;
       }
@@ -480,63 +450,30 @@ export function ProjectDetailPage({
 
   const handleAddMember = () => setIsInviteOpen(true);
 
-  const handleAddMilestone = useCallback(
-    (presetStatus?: string, title?: string) => {
-      const resolvedTitle = (title ?? "").trim() || "New Milestone";
-      createMilestone.mutate(
-        {
-          projectId,
-          title: resolvedTitle,
-          status: ((presetStatus === "done" || presetStatus === "in_progress" || presetStatus === "todo")
-            ? presetStatus
-            : "todo") as "todo" | "in_progress" | "done",
-          priority: "medium",
-          order: milestones.length,
-        },
-        {
-          onSuccess: () => {
-            gooeyToast.success("Milestone added");
-          },
-        },
-      );
-    },
-    [projectId, milestones.length, createMilestone],
-  );
+  const handleAddMilestone = (
+    status: MilestoneStatus = "todo",
+    title = "New milestone",
+  ) => {
+    if (createMilestone.isPending) return;
+    createMilestone.mutate({
+      projectId,
+      title,
+      status,
+      priority: "medium",
+      order: Math.max(-1, ...milestones.map(({ order }) => order)) + 1,
+    });
+  };
 
-  const handleUpdateMilestone = useCallback(
-    (id: string, updates: Partial<Milestone>) => {
-      updateMilestoneOptimistic(id, updates);
-    },
-    [updateMilestoneOptimistic],
-  );
-
-  const handleDeleteMilestone = useCallback(
-    (id: string) => {
-      updateMilestoneOptimistic(id, {});
-      gooeyToast.success("Milestone deleted");
-    },
-    [updateMilestoneOptimistic],
-  );
-
-  const handleMoveMilestone = useCallback(
-    (id: string, newStatus: string) => {
-      const validStatus = (newStatus === "todo" || newStatus === "in_progress" || newStatus === "done")
-        ? (newStatus as MilestoneStatus)
-        : "todo" as MilestoneStatus;
-      updateMilestoneOptimistic(id, {
-        status: validStatus,
-        completed: validStatus === "done",
-        completed_at: validStatus === "done" ? new Date().toISOString() : null,
-      });
-      updateMilestoneStatus.mutate({ id, status: validStatus });
-      gooeyToast.success("Milestone moved");
-    },
-    [updateMilestoneOptimistic, updateMilestoneStatus],
-  );
-
-  const handleMilestoneCreated = useCallback((id: string) => {
-    gooeyToast.success("Milestone created");
-  }, []);
+  const handleUpdateMilestone = (input: UpdateMilestoneInput) =>
+    updateMilestone.mutate(input);
+  const handleDeleteMilestone = (id: string) => deleteMilestone.mutate({ id });
+  const handleMoveMilestone = (id: string, status: MilestoneStatus) => {
+    if (!updateMilestoneStatus.isPending)
+      updateMilestoneStatus.mutate({ id, status });
+  };
+  const archived = initialProject.status === "archived";
+  const canManageProject = !isClient && permissions.canArchiveDelete;
+  const canEditMilestones = !isClient && permissions.canEdit;
 
   // ── Tab counts ────────────────────────────────────────────
   const counts = {
@@ -564,12 +501,26 @@ export function ProjectDetailPage({
   const renderSection = () => {
     switch (activeSection) {
       case "milestones":
+        if (milestoneQuery.isError)
+          return (
+            <div role="alert" className="space-y-3 rounded-xl border p-5">
+              <p>Could not load milestones.</p>
+              <Button
+                variant="outline"
+                onClick={() => void milestoneQuery.refetch()}
+              >
+                Retry
+              </Button>
+            </div>
+          );
         return (
           <MilestonesKanban
             milestones={milestones}
             onMilestoneClick={setSelectedMilestone}
-            onAddMilestone={handleAddMilestone}
-            onMoveMilestone={handleMoveMilestone}
+            onAddMilestone={canEditMilestones ? handleAddMilestone : undefined}
+            onMoveMilestone={
+              canEditMilestones ? handleMoveMilestone : undefined
+            }
           />
         );
       case "files":
@@ -588,7 +539,7 @@ export function ProjectDetailPage({
           <InvoicesDetailTab
             invoices={initialInvoices}
             onCreateInvoice={handleCreateInvoice}
-            isCreatingInvoice={createInvoice.isPending}
+            isCreatingInvoice={false}
             hasClient={!!initialProject.client_id}
           />
         );
@@ -608,321 +559,337 @@ export function ProjectDetailPage({
 
   const pageContent = (
     <>
-    <div
-      className="flex min-h-screen flex-col bg-gray-50 dark:bg-[#0A0A0A] text-gray-900 dark:text-gray-100"
-    >
-      {/* ═══ Zone 0 — Guest Preview Bar ═══════════════════════ */}
-      {isPreviewMode && <GuestPreviewBar onExitPreview={exitPreview} />}
+      <div className="flex min-h-screen flex-col bg-gray-50 text-gray-900 dark:bg-[#0A0A0A] dark:text-gray-100">
+        {/* ═══ Zone 0 — Guest Preview Bar ═══════════════════════ */}
+        {isPreviewMode && <GuestPreviewBar onExitPreview={exitPreview} />}
 
-      {/* ═══ Zone 1 — Top Bar + Health Ring ═══════════════════ */}
-      <div className="flex items-start gap-4">
-        <div className="min-w-0 flex-1">
-          <ProjectTopBar
-            project={initialProject}
-            onEdit={handleEdit}
-            onAddMilestone={() => handleAddMilestone()}
-            onArchive={handleArchive}
-            onDelete={handleDelete}
-            onGenerateReport={
-              !isClient ? () => setReportPanelOpen(true) : undefined
-            }
-            presenceSlot={
-              presenceUser ? <PresenceAvatarsConnected /> : undefined
-            }
-            isEditing={isEditing}
-            isUpdating={updateProject.isPending}
-            editForm={editForm}
-            onSave={handleProjectSave}
-            onCancelEdit={() => {
-              editForm.reset();
-              setIsEditing(false);
-            }}
-            statusOptions={PROJECT_STATUSES}
-            statusLabels={STATUS_LABELS}
-            priorityOptions={PROJECT_PRIORITIES}
-            priorityLabels={PRIORITY_LABELS}
-          />
-        </div>
-
-      </div>
-
-      {/* ═══ Zone 2 — Client Approval Centre ════════════════ */}
-      {isClient && (
-        <ClientApprovalCentre
-          pendingAssets={pendingAssets}
-          projectId={projectId}
-          previewMode={
-            isPreviewMode &&
-            (effectiveRole === "owner" || effectiveRole === "admin")
-          }
-        />
-      )}
-
-      {/* ═══ Zone 3 — Stats Band + Tab Nav ══════════════════ */}
-      <HeroStatsBand
-        project={initialProject}
-        milestones={milestones}
-        invoicesTotal={invoicesTotal}
-        health={health.score}
-      />
-
-      {/* ═══ Zone 4 — Risk Banner ═══════════════════════════ */}
-      {!isClient && (
-        <RiskBanner
-          milestones={milestones}
-          deadline={initialProject.deadline}
-          projectId={projectId}
-        />
-      )}
-
-      <ProjectTabNav
-        activeTab={activeSection}
-        onTabChange={setActiveSection}
-        counts={counts}
-        hideInvoices={isClient}
-      />
-
-      {/* ═══ Zone 5+6 — Main Content + Right Panel ══════════ */}
-      <div
-        className="relative flex flex-1 px-8 pt-6 pb-8"
-        style={{ gap: 24 }}
-      >
-        {/* Main content area */}
-        <main className="min-w-0 flex-1">
-          {/* Command palette trigger */}
-          <div className="mb-4 flex items-center justify-between">
-            <ProjectCommandPalette
-              projectId={projectId}
-              role={renderRole}
-              onNavigate={setActiveSection}
-              onMilestoneCreated={handleMilestoneCreated}
+        {/* ═══ Zone 1 — Top Bar + Health Ring ═══════════════════ */}
+        <div className="flex items-start gap-4">
+          <div className="min-w-0 flex-1">
+            <ProjectTopBar
+              project={initialProject}
+              onEdit={canEditMilestones ? handleEdit : undefined}
+              onAddMilestone={
+                canEditMilestones ? () => handleAddMilestone() : undefined
+              }
+              onArchive={canManageProject ? handleArchive : undefined}
+              onDelete={canManageProject ? handleDelete : undefined}
               onGenerateReport={
                 !isClient ? () => setReportPanelOpen(true) : undefined
               }
+              presenceSlot={
+                presenceUser ? <PresenceAvatarsConnected /> : undefined
+              }
+              isEditing={isEditing}
+              isUpdating={updateProject.isPending}
+              editForm={editForm}
+              onSave={handleProjectSave}
+              onCancelEdit={() => {
+                editForm.reset();
+                setIsEditing(false);
+              }}
+              statusOptions={PROJECT_STATUSES}
+              statusLabels={STATUS_LABELS}
+              priorityOptions={PROJECT_PRIORITIES}
+              priorityLabels={PRIORITY_LABELS}
             />
           </div>
+        </div>
 
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeSection}
-              initial={reduced ? false : { opacity: 0, y: 2 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-            >
-              {renderSection()}
-            </motion.div>
-          </AnimatePresence>
-        </main>
+        {/* ═══ Zone 2 — Client Approval Centre ════════════════ */}
+        {isClient && (
+          <ClientApprovalCentre
+            pendingAssets={pendingAssets}
+            projectId={projectId}
+            previewMode={
+              isPreviewMode &&
+              (effectiveRole === "owner" || effectiveRole === "admin")
+            }
+          />
+        )}
 
-        {/* Right panel — 288px sticky */}
-        <ProjectRightPanel
+        {/* ═══ Zone 3 — Stats Band + Tab Nav ══════════════════ */}
+        <HeroStatsBand
           project={initialProject}
-          members={initialMembers}
-          role={renderRole}
-          onCreateInvoice={handleCreateInvoice}
-          onArchive={handleArchive}
-          onDelete={handleDelete}
-          onEdit={handleEdit}
-          onAddMember={handleAddMember}
+          milestones={milestones}
+          invoicesTotal={invoicesTotal}
+          health={health.score}
         />
 
-        {/* Milestone Command Panel — position: absolute inside this relative wrapper */}
-        <MilestoneCommandPanel
-          milestone={selectedMilestone}
-          onClose={() => setSelectedMilestone(null)}
-          onUpdate={handleUpdateMilestone}
-          onDelete={handleDeleteMilestone}
+        {/* ═══ Zone 4 — Risk Banner ═══════════════════════════ */}
+        {!isClient && (
+          <RiskBanner
+            milestones={milestones}
+            deadline={initialProject.deadline}
+            projectId={projectId}
+          />
+        )}
+
+        <ProjectTabNav
+          activeTab={activeSection}
+          onTabChange={setActiveSection}
+          counts={counts}
+          hideInvoices={isClient}
         />
 
-        {/* Report Builder Panel — position: absolute inside this relative wrapper */}
-        <ReportBuilderPanel
-          open={reportPanelOpen}
-          onClose={() => setReportPanelOpen(false)}
-          projectId={projectId}
-          projectName={initialProject.name}
-          clientName={
-            initialProject.client?.company_name ??
-            initialProject.client?.contact_name ??
-            "Client"
-          }
-          clientEmail={clientEmail}
-          clientId={initialProject.client_id ?? null}
-          milestonesSummary={{
-            total: milestones.length,
-            done: milestones.filter((m) => m.completed).length,
-            inProgress: milestones.filter((m) => m.status === "in_progress")
-              .length,
-            overdue: milestones.filter(
-              (m) =>
-                !m.completed &&
-                m.due_date != null &&
-                new Date(m.due_date) < new Date(),
-            ).length,
-          }}
-          invoicesSummary={{
-            totalCents: invoicesTotal,
-            paidCents: initialInvoices
-              .filter((i) => i.status === "paid")
-              .reduce((s, i) => s + i.amount_cents, 0),
-            pendingCents: initialInvoices
-              .filter((i) => i.status === "sent" || i.status === "draft")
-              .reduce((s, i) => s + i.amount_cents, 0),
-          }}
-          filesCount={files.length}
-        />
+        {/* ═══ Zone 5+6 — Main Content + Right Panel ══════════ */}
+        <div
+          className="relative flex flex-1 px-8 pt-6 pb-8"
+          style={{ gap: 24 }}
+        >
+          {/* Main content area */}
+          <main className="min-w-0 flex-1">
+            {/* Command palette trigger */}
+            <div className="mb-4 flex items-center justify-between">
+              <ProjectCommandPalette
+                projectId={projectId}
+                role={renderRole}
+                onNavigate={setActiveSection}
+                onMilestoneCreated={() => void refreshMilestones()}
+                onGenerateReport={
+                  !isClient ? () => setReportPanelOpen(true) : undefined
+                }
+              />
+            </div>
+
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeSection}
+                initial={reduced ? false : { opacity: 0, y: 2 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+              >
+                {renderSection()}
+              </motion.div>
+            </AnimatePresence>
+          </main>
+
+          {/* Right panel — 288px sticky */}
+          <ProjectRightPanel
+            project={initialProject}
+            members={initialMembers}
+            role={renderRole}
+            onCreateInvoice={handleCreateInvoice}
+            onArchive={canManageProject ? handleArchive : undefined}
+            onDelete={canManageProject ? handleDelete : undefined}
+            onEdit={canEditMilestones ? handleEdit : undefined}
+            onAddMember={
+              !isClient && permissions.canManageTeam
+                ? handleAddMember
+                : undefined
+            }
+          />
+
+          {/* Milestone Command Panel — position: absolute inside this relative wrapper */}
+          <MilestoneCommandPanel
+            milestone={selectedMilestone}
+            onClose={() => setSelectedMilestone(null)}
+            onUpdate={canEditMilestones ? handleUpdateMilestone : undefined}
+            onDelete={canEditMilestones ? handleDeleteMilestone : undefined}
+            isSaving={updateMilestone.isPending || deleteMilestone.isPending}
+          />
+
+          {/* Report Builder Panel — position: absolute inside this relative wrapper */}
+          <ReportBuilderPanel
+            open={reportPanelOpen}
+            onClose={() => setReportPanelOpen(false)}
+            projectId={projectId}
+            projectName={initialProject.name}
+            clientName={
+              initialProject.client?.company_name ??
+              initialProject.client?.contact_name ??
+              "Client"
+            }
+            clientEmail={clientEmail}
+            clientId={initialProject.client_id ?? null}
+            milestonesSummary={{
+              total: milestones.length,
+              done: milestones.filter((m) => m.completed).length,
+              inProgress: milestones.filter((m) => m.status === "in_progress")
+                .length,
+              overdue: milestones.filter(
+                (m) =>
+                  !m.completed &&
+                  m.due_date != null &&
+                  new Date(m.due_date) < new Date(),
+              ).length,
+            }}
+            invoicesSummary={{
+              totalCents: invoicesTotal,
+              paidCents: initialInvoices
+                .filter((i) => i.status === "paid")
+                .reduce((s, i) => s + i.amount_cents, 0),
+              pendingCents: initialInvoices
+                .filter((i) => i.status === "sent" || i.status === "draft")
+                .reduce((s, i) => s + i.amount_cents, 0),
+            }}
+            filesCount={files.length}
+          />
+        </div>
       </div>
-    </div>
 
-    {/* Archive confirmation dialog */}
-    <AlertDialog open={isArchiveDialogOpen} onOpenChange={setIsArchiveDialogOpen}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Archive "{initialProject.name}"?</AlertDialogTitle>
-          <AlertDialogDescription>
-            The project will be hidden from the active projects list. You can unarchive it
-            later from Settings. This will not delete any data.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline">Cancel</Button>} />
-          <Button
-            onClick={() => archiveProject.mutate({ projectId })}
-            disabled={archiveProject.isPending}
-            className="bg-amber-600 hover:bg-amber-700 text-white"
-          >
-            {archiveProject.isPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : null}
-            Archive Project
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      {/* Archive confirmation dialog */}
+      <AlertDialog
+        open={isArchiveDialogOpen}
+        onOpenChange={setIsArchiveDialogOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {archived ? "Restore" : "Archive"} {initialProject.name}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {archived
+                ? "This project will return to the active list with the In progress status."
+                : "This project will move to the Archived filter. You can restore it from the project page."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose
+              render={<Button variant="outline">Cancel</Button>}
+            />
+            <Button
+              onClick={() =>
+                archived
+                  ? restoreProject.mutate({ projectId })
+                  : archiveProject.mutate({ projectId })
+              }
+              disabled={archiveProject.isPending || restoreProject.isPending}
+            >
+              {(archiveProject.isPending || restoreProject.isPending) && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
+              {archived ? "Restore project" : "Archive project"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
-    {/* Delete confirmation dialog — requires typing the project name */}
-    <Dialog
-      open={isDeleteDialogOpen}
-      onOpenChange={(open) => {
-        setIsDeleteDialogOpen(open);
-        if (!open) setDeleteConfirmText("");
-      }}
-    >
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>Permanently delete project?</DialogTitle>
-          <DialogDescription>
-            This action is irreversible. All milestones, files, comments, and invoices
-            linked to this project will be permanently removed. Type the project name to
-            confirm.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="px-6 pb-2">
-          <Input
-            placeholder={initialProject.name}
-            value={deleteConfirmText}
-            onChange={(e) => setDeleteConfirmText(e.target.value)}
-            autoComplete="off"
-          />
-        </div>
-        <DialogFooter>
-          <DialogClose
-            render={
-              <Button
-                variant="outline"
-                onClick={() => setDeleteConfirmText("")}
-              >
-                Cancel
-              </Button>
-            }
-          />
-          <Button
-            variant="destructive"
-            disabled={
-              deleteConfirmText !== initialProject.name || deleteProject.isPending
-            }
-            onClick={() => deleteProject.mutate({ id: projectId })}
-          >
-            {deleteProject.isPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : null}
-            Delete permanently
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      {/* Delete confirmation dialog — requires typing the project name */}
+      <Dialog
+        open={isDeleteDialogOpen}
+        onOpenChange={(open) => {
+          setIsDeleteDialogOpen(open);
+          if (!open) setDeleteConfirmText("");
+        }}
+      >
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Permanently delete project?</DialogTitle>
+            <DialogDescription>
+              This action is irreversible. All milestones, files, comments, and
+              invoices linked to this project will be permanently removed. Type
+              the project name to confirm.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="px-6 pb-2">
+            <Input
+              placeholder={initialProject.name}
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              autoComplete="off"
+            />
+          </div>
+          <DialogFooter>
+            <DialogClose
+              render={
+                <Button
+                  variant="outline"
+                  onClick={() => setDeleteConfirmText("")}
+                >
+                  Cancel
+                </Button>
+              }
+            />
+            <Button
+              variant="destructive"
+              disabled={
+                deleteConfirmText !== initialProject.name ||
+                deleteProject.isPending
+              }
+              onClick={() => deleteProject.mutate({ id: projectId })}
+            >
+              {deleteProject.isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : null}
+              Delete permanently
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-    {/* Invite member dialog */}
-    <Dialog
-      open={isInviteOpen}
-      onOpenChange={(open) => {
-        setIsInviteOpen(open);
-        if (!open) {
-          setInviteEmail("");
-          setInviteError(null);
-        }
-      }}
-    >
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>Add team member</DialogTitle>
-          <DialogDescription>
-            Enter the email address of an existing organisation member to add
-            them to this project.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="px-6 pb-2 flex flex-col gap-3">
-          <Input
-            id="invite-email"
-            type="email"
-            placeholder="colleague@example.com"
-            value={inviteEmail}
-            autoComplete="email"
-            onChange={(e) => {
-              setInviteEmail(e.target.value);
-              setInviteError(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") e.currentTarget.form?.requestSubmit();
-            }}
-          />
-          {inviteError && (
-            <p className="text-sm text-destructive">{inviteError}</p>
-          )}
-        </div>
-        <DialogFooter>
-          <DialogClose
-            render={
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setInviteEmail("");
-                  setInviteError(null);
-                }}
-              >
-                Cancel
-              </Button>
-            }
-          />
-          <Button
-            disabled={
-              !inviteEmail.includes("@") ||
-              inviteEmail.trim() === "" ||
-              inviteMember.isPending
-            }
-            onClick={() => {
-              setInviteError(null);
-              inviteMember.mutate({ projectId, email: inviteEmail.trim() });
-            }}
-          >
-            {inviteMember.isPending && (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+      {/* Invite member dialog */}
+      <Dialog
+        open={isInviteOpen}
+        onOpenChange={(open) => {
+          setIsInviteOpen(open);
+          if (!open) {
+            setInviteEmail("");
+            setInviteError(null);
+          }
+        }}
+      >
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Add team member</DialogTitle>
+            <DialogDescription>
+              Enter the email address of an existing organisation member to add
+              them to this project.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 px-6 pb-2">
+            <Input
+              id="invite-email"
+              type="email"
+              placeholder="colleague@example.com"
+              value={inviteEmail}
+              autoComplete="email"
+              onChange={(e) => {
+                setInviteEmail(e.target.value);
+                setInviteError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.form?.requestSubmit();
+              }}
+            />
+            {inviteError && (
+              <p className="text-destructive text-sm">{inviteError}</p>
             )}
-            Send invite
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </div>
+          <DialogFooter>
+            <DialogClose
+              render={
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setInviteEmail("");
+                    setInviteError(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+              }
+            />
+            <Button
+              disabled={
+                !inviteEmail.includes("@") ||
+                inviteEmail.trim() === "" ||
+                inviteMember.isPending
+              }
+              onClick={() => {
+                setInviteError(null);
+                inviteMember.mutate({ projectId, email: inviteEmail.trim() });
+              }}
+            >
+              {inviteMember.isPending && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
+              Add team member
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 

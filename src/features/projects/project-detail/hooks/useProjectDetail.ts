@@ -1,5 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { trpc } from "@/lib/trpc/client";
+import { hydrateMilestone } from "../../lib/milestone-record";
 import { Milestone, Comment, Asset } from "../types";
 
 export interface UseProjectDetailProps {
@@ -17,10 +19,15 @@ export function useProjectDetail({
   initialDiscussions = [],
   initialFiles = [],
 }: UseProjectDetailProps) {
-  const [milestones, setMilestones] = useState<Milestone[]>(initialMilestones);
+  const utils = trpc.useUtils();
+  const milestoneQuery = trpc.milestones.list.useQuery({ projectId });
+  const milestones = useMemo(
+    () => milestoneQuery.data?.map(hydrateMilestone) ?? initialMilestones,
+    [milestoneQuery.data, initialMilestones],
+  );
   const [discussions, setDiscussions] = useState<Comment[]>(initialDiscussions);
   const [files, setFiles] = useState<Asset[]>(initialFiles);
-  const supabase = createClient();
+  const [supabase] = useState(createClient);
 
   useEffect(() => {
     if (!projectId || !orgId) return;
@@ -36,21 +43,7 @@ export function useProjectDetail({
           table: "milestones",
           filter: `project_id=eq.${projectId}`,
         },
-        (payload) => {
-          if (payload.eventType === "INSERT") {
-            setMilestones((prev) => [...prev, payload.new as Milestone]);
-          } else if (payload.eventType === "UPDATE") {
-            setMilestones((prev) =>
-              prev.map((m) =>
-                m.id === payload.new.id ? { ...m, ...payload.new } : m,
-              ),
-            );
-          } else if (payload.eventType === "DELETE") {
-            setMilestones((prev) =>
-              prev.filter((m) => m.id !== payload.old.id),
-            );
-          }
-        },
+        () => void utils.milestones.list.invalidate({ projectId }),
       )
       .subscribe();
 
@@ -113,21 +106,7 @@ export function useProjectDetail({
       supabase.removeChannel(discussionsChannel);
       supabase.removeChannel(filesChannel);
     };
-  }, [projectId, orgId, supabase]);
-
-  // Expose optimistic update helpers
-  const updateMilestoneOptimistic = (
-    id: string,
-    updates: Partial<Milestone>,
-  ) => {
-    setMilestones((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, ...updates } : m)),
-    );
-  };
-
-  const addMilestoneOptimistic = (milestone: Milestone) => {
-    setMilestones((prev) => [...prev, milestone]);
-  };
+  }, [projectId, orgId, supabase, utils]);
 
   const addDiscussionOptimistic = (comment: Comment) => {
     setDiscussions((prev) => [...prev, comment]);
@@ -137,8 +116,7 @@ export function useProjectDetail({
     milestones,
     discussions,
     files,
-    updateMilestoneOptimistic,
-    addMilestoneOptimistic,
+    milestoneQuery,
     addDiscussionOptimistic,
     setFiles,
   };

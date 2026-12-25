@@ -54,6 +54,7 @@ const FILTER_TABS: FilterTab[] = [
   { key: "on_hold", label: "On Hold", color: "#F59E0B" },
   { key: "completed", label: "Done", color: "#34D399" },
   { key: "overdue", label: "Overdue", color: "#FF4D6D" },
+  { key: "archived", label: "Archived" },
 ];
 
 const PRIORITY_COLORS: Record<string, string> = {

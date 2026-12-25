@@ -1,12 +1,16 @@
 // src/features/projects/server/milestonesRouter.ts
 // tRPC router for all milestone CRUD operations used by the v4 project detail page.
 
-import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
+import {
+  createTRPCRouter,
+  protectedProcedure,
+  rateLimitedProcedure,
+} from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
 import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import { findOrgProject } from "@/db/tenantReferences";
 import { milestones, orgMemberships } from "@/db/schema";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import {
   listMilestonesSchema,
   createMilestoneSchema,
@@ -16,6 +20,18 @@ import {
   reorderMilestonesSchema,
   milestoneIdSchema,
 } from "../schemas";
+import { revalidateMilestonesCache } from "./cache";
+
+function completionFields(status: "todo" | "in_progress" | "done") {
+  const completed = status === "done";
+  return {
+    status,
+    completed,
+    completedAt: completed
+      ? sql`coalesce(${milestones.completedAt}, now())`
+      : null,
+  };
+}
 
 // ── Router ────────────────────────────────────────────────────────────────────
 
@@ -39,13 +55,16 @@ export const milestonesRouter = createTRPCRouter({
     }),
 
   /** Create a new milestone. */
-  create: protectedProcedure
+  create: rateLimitedProcedure
     .input(createMilestoneSchema)
     .mutation(async ({ ctx, input }) => {
       if (ctx.role === "client") {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Clients cannot create milestones." });
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Clients cannot create milestones.",
+        });
       }
-      return withRLS(ctx, async (tx) => {
+      const created = await withRLS(ctx, async (tx) => {
         if (!(await findOrgProject(tx, ctx.orgId, input.projectId))) {
           throw new TRPCError({
             code: "NOT_FOUND",
@@ -62,46 +81,48 @@ export const milestonesRouter = createTRPCRouter({
             priority: input.priority,
             dueDate: input.dueDate ?? null,
             startDate: input.startDate ?? null,
-            completed: false,
+            completed: input.status === "done",
+            completedAt: input.status === "done" ? new Date() : null,
             subTasks: [],
             order: input.order,
           })
           .returning();
         return created;
       });
+      revalidateMilestonesCache(ctx.orgId, input.projectId);
+      return created;
     }),
 
   /** Update a milestone's status (and derived completed/completedAt). */
-  updateStatus: protectedProcedure
+  updateStatus: rateLimitedProcedure
     .input(updateMilestoneStatusSchema)
     .mutation(async ({ ctx, input }) => {
       if (ctx.role === "client") {
         throw new TRPCError({ code: "FORBIDDEN" });
       }
-      const isDone = input.status === "done";
-      return withRLS(ctx, async (tx) => {
+      const updated = await withRLS(ctx, async (tx) => {
         const [updated] = await tx
           .update(milestones)
-          .set({
-            status: input.status,
-            completed: isDone,
-            completedAt: isDone ? new Date() : null,
-          })
-          .where(and(eq(milestones.id, input.id), eq(milestones.orgId, ctx.orgId)))
+          .set(completionFields(input.status))
+          .where(
+            and(eq(milestones.id, input.id), eq(milestones.orgId, ctx.orgId)),
+          )
           .returning();
         if (!updated) throw new TRPCError({ code: "NOT_FOUND" });
         return updated;
       });
+      revalidateMilestonesCache(ctx.orgId, updated.projectId);
+      return updated;
     }),
 
   /** Update milestone fields (title, description, priority, dates, assignee). */
-  update: protectedProcedure
+  update: rateLimitedProcedure
     .input(updateMilestoneSchema)
     .mutation(async ({ ctx, input }) => {
       if (ctx.role === "client") {
         throw new TRPCError({ code: "FORBIDDEN" });
       }
-      const { id, ...fields } = input;
+      const { id, status, ...fields } = input;
       if (fields.assigneeId) {
         const assigneeId = fields.assigneeId;
         const milestone = await withRLS(ctx, (tx) =>
@@ -131,48 +152,54 @@ export const milestonesRouter = createTRPCRouter({
         }
       }
 
-      return withRLS(ctx, async (tx) => {
+      const updated = await withRLS(ctx, async (tx) => {
         const [updated] = await tx
           .update(milestones)
-          .set(fields)
+          .set({ ...fields, ...(status ? completionFields(status) : {}) })
           .where(and(eq(milestones.id, id), eq(milestones.orgId, ctx.orgId)))
           .returning();
         if (!updated) throw new TRPCError({ code: "NOT_FOUND" });
         return updated;
       });
+      revalidateMilestonesCache(ctx.orgId, updated.projectId);
+      return updated;
     }),
 
   /** Replace the sub-tasks array on a milestone. */
-  updateSubTasks: protectedProcedure
+  updateSubTasks: rateLimitedProcedure
     .input(updateSubTasksSchema)
     .mutation(async ({ ctx, input }) => {
       if (ctx.role === "client") {
         throw new TRPCError({ code: "FORBIDDEN" });
       }
-      return withRLS(ctx, async (tx) => {
+      const updated = await withRLS(ctx, async (tx) => {
         const [updated] = await tx
           .update(milestones)
           .set({ subTasks: input.subTasks })
-          .where(and(eq(milestones.id, input.id), eq(milestones.orgId, ctx.orgId)))
+          .where(
+            and(eq(milestones.id, input.id), eq(milestones.orgId, ctx.orgId)),
+          )
           .returning();
         if (!updated) throw new TRPCError({ code: "NOT_FOUND" });
         return updated;
       });
+      revalidateMilestonesCache(ctx.orgId, updated.projectId);
+      return updated;
     }),
 
   /** Bulk reorder milestones (updates order + status for each). */
-  reorder: protectedProcedure
+  reorder: rateLimitedProcedure
     .input(reorderMilestonesSchema)
     .mutation(async ({ ctx, input }) => {
       if (ctx.role === "client") {
         throw new TRPCError({ code: "FORBIDDEN" });
       }
-      return withRLS(ctx, async (tx) => {
+      await withRLS(ctx, async (tx) => {
         await Promise.all(
           input.items.map((item) =>
             tx
               .update(milestones)
-              .set({ order: item.order, status: item.status })
+              .set({ order: item.order, ...completionFields(item.status) })
               .where(
                 and(
                   eq(milestones.id, item.id),
@@ -183,19 +210,25 @@ export const milestonesRouter = createTRPCRouter({
           ),
         );
       });
+      revalidateMilestonesCache(ctx.orgId, input.projectId);
     }),
 
   /** Delete a milestone. */
-  delete: protectedProcedure
+  delete: rateLimitedProcedure
     .input(milestoneIdSchema)
     .mutation(async ({ ctx, input }) => {
       if (ctx.role === "client") {
         throw new TRPCError({ code: "FORBIDDEN" });
       }
-      return withRLS(ctx, async (tx) => {
-        await tx
+      const [deleted] = await withRLS(ctx, (tx) =>
+        tx
           .delete(milestones)
-          .where(and(eq(milestones.id, input.id), eq(milestones.orgId, ctx.orgId)));
-      });
+          .where(
+            and(eq(milestones.id, input.id), eq(milestones.orgId, ctx.orgId)),
+          )
+          .returning({ projectId: milestones.projectId }),
+      );
+      if (!deleted) throw new TRPCError({ code: "NOT_FOUND" });
+      revalidateMilestonesCache(ctx.orgId, deleted.projectId);
     }),
 });
