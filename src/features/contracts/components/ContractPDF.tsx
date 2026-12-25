@@ -4,7 +4,7 @@
 //
 // The PDF includes:
 //   - Agency branding header
-//   - Full contract body (plain text)
+//   - Full contract body, including visibly struck amendments
 //   - Signature (image or typed name rendered as cursive-style text)
 //   - Audit footer: signer name, email, IP, timestamp, hash
 
@@ -15,8 +15,8 @@ import {
   View,
   Image,
   StyleSheet,
-  Font,
 } from "@react-pdf/renderer";
+import type { ContractTextRun } from "@/lib/contracts/contract-document";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -25,12 +25,13 @@ export interface ContractPDFProps {
     id: string;
     title: string;
     bodyPlainText: string;
+    bodyRuns?: ContractTextRun[];
     signerName: string;
     signerEmail: string;
     signerIp: string | null;
     signedAt: Date | string;
     signatureHash: string;
-    signatureImageUrl: string | null;
+    signatureImage: { data: Buffer; format: "png" } | null;
   };
   org: {
     name: string;
@@ -80,6 +81,7 @@ const s = StyleSheet.create({
     color: "#334155",
     marginBottom: 40,
   },
+  struck: { textDecoration: "line-through" },
   signatureSection: {
     borderTopWidth: 1,
     borderTopColor: "#e2e8f0",
@@ -159,17 +161,25 @@ export function ContractPDF({ contract, org }: ContractPDFProps) {
         <Text style={s.title}>{contract.title}</Text>
 
         {/* Body */}
-        <Text style={s.body}>{contract.bodyPlainText}</Text>
+        <Text style={s.body}>
+          {contract.bodyRuns?.length
+            ? contract.bodyRuns.map((run, index) => (
+                <Text key={index} style={run.struck ? s.struck : undefined}>
+                  {run.text}
+                </Text>
+              ))
+            : contract.bodyPlainText}
+        </Text>
 
         {/* Signature section */}
         <View style={s.signatureSection}>
           <Text style={s.signatureLabel}>Electronic Signature</Text>
 
-          {contract.signatureImageUrl ? (
+          {contract.signatureImage ? (
             // Drawn signature — render image
             // eslint-disable-next-line jsx-a11y/alt-text
             <Image
-              src={contract.signatureImageUrl}
+              src={contract.signatureImage}
               style={{ height: 60, width: 200, objectFit: "contain", marginBottom: 8 }}
             />
           ) : (

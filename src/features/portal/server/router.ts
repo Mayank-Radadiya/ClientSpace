@@ -24,6 +24,11 @@ import {
 } from "@/db/schema";
 import { createInvoicePaymentIntent } from "./payments";
 
+import {
+  createShortLivedSignedUrl,
+  PROJECT_ASSET_TTL_SECONDS,
+} from "@/lib/storage/private-documents";
+
 const CLIENT_VISIBLE_EVENTS = [
   "project_created",
   "status_changed",
@@ -35,18 +40,16 @@ const CLIENT_VISIBLE_EVENTS = [
   "milestone_completed",
 ] as const;
 
-async function getSignedPdfUrl(
-  storagePath: string | null,
-): Promise<string | null> {
-  if (!storagePath) return null;
-
+async function getSignedProjectAssetUrl(key: string): Promise<string | null> {
   try {
-    const supabase = await createClient();
-    const { data } = await supabase.storage
-      .from("project-files")
-      .createSignedUrl(storagePath, 3600);
-
-    return data?.signedUrl ?? null;
+    return await createShortLivedSignedUrl(
+      {
+        bucket: "project-files",
+        key,
+        expiresInSeconds: PROJECT_ASSET_TTL_SECONDS,
+      },
+      await createClient(),
+    );
   } catch {
     return null;
   }
@@ -170,11 +173,15 @@ export const portalRouter = createTRPCRouter({
         orderBy: [desc(invoices.dueDate), desc(invoices.createdAt)],
       });
 
-      return Promise.all(
-        rows.map(async (invoice) => ({
+      return rows.map(
+        ({ pdfUrl, pdfStorageBucket, pdfStorageKey, ...invoice }) => ({
           ...invoice,
-          pdfSignedUrl: await getSignedPdfUrl(invoice.pdfUrl),
-        })),
+          pdfSignedUrl:
+            invoice.pdfStatus === "ready" &&
+            (pdfUrl || (pdfStorageBucket === "invoices-pdf" && pdfStorageKey))
+              ? `/api/invoices/${invoice.id}/pdf`
+              : null,
+        }),
       );
     });
   }),
@@ -188,11 +195,15 @@ export const portalRouter = createTRPCRouter({
         orderBy: [desc(invoices.createdAt)],
       });
 
-      return Promise.all(
-        rows.map(async (invoice) => ({
+      return rows.map(
+        ({ pdfUrl, pdfStorageBucket, pdfStorageKey, ...invoice }) => ({
           ...invoice,
-          pdfSignedUrl: await getSignedPdfUrl(invoice.pdfUrl),
-        })),
+          pdfSignedUrl:
+            invoice.pdfStatus === "ready" &&
+            (pdfUrl || (pdfStorageBucket === "invoices-pdf" && pdfStorageKey))
+              ? `/api/invoices/${invoice.id}/pdf`
+              : null,
+        }),
       );
     });
   }),
@@ -332,7 +343,7 @@ export const portalRouter = createTRPCRouter({
           return Promise.all(
             rows.map(async (row) => {
               const signedUrl = row.currentVersion?.storagePath
-                ? await getSignedPdfUrl(row.currentVersion.storagePath)
+                ? await getSignedProjectAssetUrl(row.currentVersion.storagePath)
                 : null;
 
               const commentsModule = await import("@/db/schema");

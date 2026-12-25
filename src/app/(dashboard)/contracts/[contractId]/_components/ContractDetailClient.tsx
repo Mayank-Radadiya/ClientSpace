@@ -85,15 +85,18 @@ export function ContractDetailClient({ contractId }: ContractDetailClientProps) 
   const isSigned  = contract.status === "signed";
   const isVoidable = isSent;
 
-  const clientLabel = (contract.client as any)?.companyName
-    ?? (contract.client as any)?.contactName
-    ?? (contract.client as any)?.email
-    ?? "Client";
+  const clientLabel =
+    contract.client?.companyName ??
+    contract.client?.contactName ??
+    contract.client?.email ??
+    "Client";
 
+  const { bodyHtml: sanitizedBodyHtml } = contract;
   const resolvedData = {
     client_name:  clientLabel,
-    project_name: (contract.project as any)?.name ?? "",
-    agency_name:  (contract.organization as any)?.name ?? "",
+    project_name: contract.project?.name ?? "",
+    start_date: contract.project?.startDate ?? undefined,
+    agency_name: contract.organization?.name ?? "",
   };
 
   return (
@@ -121,14 +124,14 @@ export function ContractDetailClient({ contractId }: ContractDetailClientProps) 
           {isDraft ? (
             <ContractEditor
               contractId={contractId}
-              initialHtml={contract.bodyHtml}
+              initialHtml={sanitizedBodyHtml}
               resolvedData={resolvedData}
             />
           ) : (
             <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-6">
               <div
                 className="prose prose-neutral dark:prose-invert max-w-none"
-                dangerouslySetInnerHTML={{ __html: contract.bodyHtml }}
+                dangerouslySetInnerHTML={{ __html: sanitizedBodyHtml }}
               />
             </div>
           )}
@@ -144,8 +147,12 @@ export function ContractDetailClient({ contractId }: ContractDetailClientProps) 
                 <User size={13} className="text-blue-600" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate">{clientLabel}</p>
-                <p className="text-xs text-neutral-500 truncate">{(contract.client as any)?.email}</p>
+                <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                  {clientLabel}
+                </p>
+                <p className="truncate text-xs text-neutral-500">
+                  {contract.client?.email}
+                </p>
               </div>
             </div>
           </div>
@@ -216,6 +223,18 @@ export function ContractDetailClient({ contractId }: ContractDetailClientProps) 
               </Button>
             )}
 
+            {sendMutation.error && (
+              <p role="alert" className="text-destructive text-xs">
+                {sendMutation.error.message}
+              </p>
+            )}
+            {sendMutation.data?.emailDelivered === false && (
+              <p role="status" className="text-xs text-neutral-500">
+                Email delivery could not be confirmed. You can share the signing
+                link directly.
+              </p>
+            )}
+
             {/* Download PDF */}
             {contract.pdfUrl && (
               <a
@@ -232,9 +251,7 @@ export function ContractDetailClient({ contractId }: ContractDetailClientProps) 
           </div>
 
           {/* Audit trail (signed only) */}
-          {isSigned && (
-            <AuditTrailCard contract={contract as any} />
-          )}
+          {isSigned && <AuditTrailCard contract={contract} />}
         </div>
       </div>
     </div>

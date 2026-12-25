@@ -5,9 +5,14 @@ import { getFileList, getFileVersionHistory } from "./queries";
 import { createFileVersionInDb, deleteAsset } from "./mutations";
 import { createClient } from "@/lib/supabase/server";
 import { createFileVersionSchema } from "../schemas";
-import { folders, fileVersions } from "@/db/schema";
+import { assets, folders, fileVersions } from "@/db/schema";
 import { and, eq, isNull, asc } from "drizzle-orm";
-import { createDrizzleClient } from "@/db/createDrizzleClient";
+import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
+import {
+  createShortLivedSignedUrl,
+  PROJECT_ASSET_TTL_SECONDS,
+} from "@/lib/storage/private-documents";
+import { UploadValidationError } from "@/lib/storage/upload-keys";
 
 export const filesRouter = createTRPCRouter({
   list: protectedProcedure
@@ -58,12 +63,12 @@ export const filesRouter = createTRPCRouter({
     .input(createFileVersionSchema)
     .mutation(async ({ ctx, input }) => {
       try {
-        const result = await createFileVersionInDb(ctx.orgId, ctx.userId, {
-          ...input,
-          fileName: input.fileName ?? undefined,
-        });
+        const result = await createFileVersionInDb(ctx, input);
         return result;
       } catch (error) {
+        if (error instanceof UploadValidationError) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+        }
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to create file version.",
@@ -160,26 +165,49 @@ export const filesRouter = createTRPCRouter({
   getSignedDownloadUrl: protectedProcedure
     .input(
       z.object({
-        storagePath: z.string().min(1, "Storage path is required"),
-        fileName: z.string().optional(),
+        storagePath: z.string().min(1, "Storage path is required").max(1024),
+        fileName: z.string().max(255).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       try {
-        const supabase = await createClient();
-        const { data, error } = await supabase.storage
-          .from("project-files")
-          .createSignedUrl(input.storagePath, 3600, {
-            download: input.fileName || true,
+        const version = await withRLS(ctx, async (tx) => {
+          const [row] = await tx
+            .select({ storagePath: fileVersions.storagePath })
+            .from(fileVersions)
+            .innerJoin(assets, eq(fileVersions.assetId, assets.id))
+            .where(
+              and(
+                eq(fileVersions.storagePath, input.storagePath),
+                eq(fileVersions.orgId, ctx.orgId),
+                eq(assets.orgId, ctx.orgId),
+                isNull(assets.deletedAt),
+              ),
+            )
+            .limit(1);
+          return row;
+        });
+        if (!version)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "File not found.",
           });
 
-        if (error || !data) {
+        const url = await createShortLivedSignedUrl(
+          {
+            bucket: "project-files",
+            key: version.storagePath,
+            expiresInSeconds: PROJECT_ASSET_TTL_SECONDS,
+            download: input.fileName || true,
+          },
+          await createClient(),
+        );
+        if (!url)
           throw new TRPCError({
             code: "INTERNAL_SERVER_ERROR",
-            message: `Failed to generate download URL: ${error?.message}`,
+            message: "Failed to generate download URL.",
           });
-        }
-        return { url: data.signedUrl };
+        return { url };
       } catch (error) {
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({

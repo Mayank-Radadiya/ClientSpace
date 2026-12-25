@@ -1,19 +1,22 @@
 // src/app/(public)/sign/[token]/page.tsx
 // Public contract signing page — no authentication required.
 //
-// Security:
-//   - bodyHtml is sanitized with isomorphic-dompurify BEFORE dangerouslySetInnerHTML
-//   - signerIp is NOT shown on this page (agency-only)
-//   - Token lookup uses admin Drizzle (no RLS) — correct for public routes
-//   - First view: marks viewedAt, updates status to 'viewed'
-
-import { createHash } from "node:crypto";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import DOMPurify from "isomorphic-dompurify";
-import { db } from "@/db";
-import { contracts, organizations, clients } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import {
+  canonicalSigningSnapshot,
+  signingDocumentRelations,
+} from "@/lib/contracts/contract-document";
+import { withSystemRLS } from "@/db/createDrizzleClient";
+import { contracts } from "@/db/schema";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { readDocumentSnapshot } from "@/lib/contracts/signing-hash";
+import {
+  hashSigningToken,
+  signingTokenSchema,
+} from "@/lib/contracts/signing-token";
+import { contractSignRateLimit } from "@/lib/rateLimit";
 import { SigningPageClient } from "./_components/SigningPageClient";
 
 export const dynamic = "force-dynamic";
@@ -22,11 +25,11 @@ interface PageProps {
   params: Promise<{ token: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { token } = await params;
+export function generateMetadata(): Metadata {
   return {
     title: "Review & Sign Contract | ClientSpace",
     description: "Review and electronically sign this contract.",
+    referrer: "no-referrer",
     robots: { index: false, follow: false }, // Never index signing URLs
   };
 }
@@ -50,28 +53,37 @@ function SigningError({ title, message }: { title: string; message: string }) {
 export default async function SignContractPage({ params }: PageProps) {
   const { token } = await params;
 
-  if (!token) return notFound();
+  if (!signingTokenSchema.safeParse(token).success) return notFound();
 
-  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const ip =
+    (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown";
+  const { success } = await contractSignRateLimit.limit(`view:${ip}`);
+  if (!success) {
+    return (
+      <SigningError
+        title="Too many attempts"
+        message="Wait a few minutes, then try again."
+      />
+    );
+  }
 
-  const contract = await db.query.contracts.findFirst({
-    where: eq(contracts.signingToken, tokenHash),
-    columns: {
-      id: true,
-      title: true,
-      status: true,
-      bodyHtml: true,
-      orgId: true,
-      clientId: true,
-      signingTokenExpiresAt: true,
-      signedAt: true,
-      declinedAt: true,
-    },
-    with: {
-      organization: { columns: { id: true, name: true, logoUrl: true } },
-      client: { columns: { id: true, contactName: true, companyName: true, email: true } },
-    },
-  });
+  const tokenHash = hashSigningToken(token);
+  const contract = await withSystemRLS((tx) =>
+    tx.query.contracts.findFirst({
+      where: eq(contracts.signingToken, tokenHash),
+      columns: {
+        id: true,
+        title: true,
+        status: true,
+        bodyHtml: true,
+        documentSnapshot: true,
+        signingTokenExpiresAt: true,
+        signedAt: true,
+      },
+      with: signingDocumentRelations,
+    }),
+  );
 
   // Token not found
   if (!contract) {
@@ -113,14 +125,10 @@ export default async function SignContractPage({ params }: PageProps) {
     );
   }
 
-  // Token past expiry date
-  if (contract.signingTokenExpiresAt && new Date() > new Date(contract.signingTokenExpiresAt)) {
-    // Update status to expired
-    await db
-      .update(contracts)
-      .set({ status: "expired", updatedAt: new Date() } as any)
-      .where(eq(contracts.id, contract.id));
-
+  if (
+    !contract.signingTokenExpiresAt ||
+    contract.signingTokenExpiresAt <= new Date()
+  ) {
     return (
       <SigningError
         title="Link expired"
@@ -129,44 +137,56 @@ export default async function SignContractPage({ params }: PageProps) {
     );
   }
 
-  // Mark as viewed (idempotent — only on first open)
-  if (contract.status === "sent") {
-    await db
-      .update(contracts)
-      .set({ status: "viewed", viewedAt: new Date(), updatedAt: new Date() } as any)
-      .where(eq(contracts.id, contract.id));
+  const documentSnapshot = canonicalSigningSnapshot(contract);
+  const firstView = contract.status === "sent";
+  if (firstView || documentSnapshot !== contract.documentSnapshot) {
+    const viewedAt = new Date();
+    const [viewed] = await withSystemRLS((tx) =>
+      tx
+        .update(contracts)
+        .set({
+          ...(firstView ? { status: "viewed" as const, viewedAt } : {}),
+          documentSnapshot,
+          updatedAt: viewedAt,
+        })
+        .where(
+          and(
+            eq(contracts.id, contract.id),
+            eq(contracts.signingToken, tokenHash),
+            eq(contracts.status, contract.status),
+            gt(contracts.signingTokenExpiresAt, sql`clock_timestamp()`),
+            contract.documentSnapshot === null
+              ? isNull(contracts.documentSnapshot)
+              : eq(contracts.documentSnapshot, contract.documentSnapshot),
+          ),
+        )
+        .returning({ id: contracts.id }),
+    );
+    if (!viewed) {
+      return (
+        <SigningError
+          title="Link changed"
+          message="Reload the signing link to check if it is still active."
+        />
+      );
+    }
   }
 
-  // ── Sanitize HTML server-side before sending to client ────────────────────
-  // isomorphic-dompurify works in Node.js (Next.js server runtime)
-  const sanitizedHtml = DOMPurify.sanitize(contract.bodyHtml, {
-    ALLOWED_TAGS: [
-      "p", "br", "strong", "em", "u", "h1", "h2", "h3", "h4",
-      "ul", "ol", "li", "hr", "blockquote", "span", "a",
-    ],
-    ALLOWED_ATTR: ["href", "target", "rel", "data-placeholder", "class"],
-    FORCE_BODY: true,
-  });
-
-  const clientLabel = (contract.client as any)?.companyName
-    ?? (contract.client as any)?.contactName
-    ?? (contract.client as any)?.email
-    ?? "";
-
-  const signerEmail = (contract.client as any)?.email ?? "";
+  const document = readDocumentSnapshot(documentSnapshot);
+  const signerEmail = contract.client?.email ?? "";
   const emailSuffix = signerEmail.length >= 4 ? signerEmail.slice(-4) : signerEmail;
 
   return (
     <SigningPageClient
       contractId={contract.id}
       token={token}
-      title={contract.title}
-      sanitizedHtml={sanitizedHtml}
+      title={document.title}
+      sanitizedHtml={document.bodyHtml}
       signerEmail={signerEmail}
       emailSuffix={emailSuffix}
       org={{
-        name: (contract.organization as any)?.name ?? "Agency",
-        logoUrl: (contract.organization as any)?.logoUrl ?? null,
+        name: contract.organization?.name ?? "Agency",
+        logoUrl: contract.organization?.logoUrl ?? null,
       }}
     />
   );

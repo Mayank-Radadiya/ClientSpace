@@ -66,15 +66,20 @@ export function resolvePlaceholders(
 ): string {
   let resolved = html;
   for (const { key } of PLACEHOLDERS) {
-    const value = data[key] ?? `{{${key}}}`;
+    const value = (data[key] ?? `{{${key}}}`)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
     // Match both raw {{key}} and the styled chip variant
     resolved = resolved.replace(
       new RegExp(`\\{\\{${key}\\}\\}`, "g"),
-      `<strong>${value}</strong>`,
+      () => `<strong>${value}</strong>`,
     );
     resolved = resolved.replace(
       new RegExp(`<span[^>]*data-placeholder="${key}"[^>]*>.*?</span>`, "g"),
-      `<strong>${value}</strong>`,
+      () => `<strong>${value}</strong>`,
     );
   }
   return resolved;
