@@ -1,28 +1,21 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import {
   AnimatedListItem,
   listContainerVariants,
 } from "@/components/AnimatedListItem";
-import {
-  Edit2,
-  FileText,
-  Trash2,
-  Archive,
-  Eye,
-  MoreHorizontal,
-  Clock,
-} from "lucide-react";
+import { Edit2, FileText, Eye, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CUBIC_BEZIER } from "../constants";
 import { formatRelative, formatCents } from "../utils/formatters";
 import type { ClientListItem } from "../client.types";
 import { ClientAvatar } from "./ClientAvatar";
+import { ClientActionsMenu } from "./ClientActionsMenu";
 import { StatusDropdown } from "./StatusDropdown";
 import type { ClientDisplayStatus } from "../client.types";
-import { useState, useRef, useEffect } from "react";
 
 type GridCardProps = {
   client: ClientListItem;
@@ -36,110 +29,6 @@ type GridCardProps = {
   role: "owner" | "admin" | "member" | "client";
 };
 
-function MoreMenu({
-  client,
-  onEdit,
-  onDelete,
-  onArchive,
-  role,
-}: {
-  client: ClientListItem;
-  onEdit: (c: ClientListItem) => void;
-  onDelete: (c: ClientListItem) => void;
-  onArchive: (c: ClientListItem) => void;
-  role: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node))
-        setOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
-        className="text-muted-foreground flex h-7 w-7 items-center justify-center rounded-[8px] bg-black/5 transition-colors hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
-      >
-        <MoreHorizontal className="h-4 w-4" />
-      </button>
-      {open && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="border-border bg-card dark:border-border dark:bg-card absolute top-full right-0 z-20 mt-1 w-44 overflow-hidden rounded-xl border py-1 shadow-lg"
-        >
-          <button
-            className="text-muted-foreground hover:text-foreground dark:hover:text-foreground flex w-full items-center gap-2 px-3 py-2 text-[11px] tracking-wide transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-            onClick={() => {
-              router.push(`/clients/${client.id}`);
-              setOpen(false);
-            }}
-          >
-            <Eye className="h-3.5 w-3.5" /> View Profile
-          </button>
-          {(role === "owner" || role === "admin") && (
-            <button
-              className="text-muted-foreground hover:text-foreground dark:hover:text-foreground flex w-full items-center gap-2 px-3 py-2 text-[11px] tracking-wide transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-              onClick={() => {
-                onEdit(client);
-                setOpen(false);
-              }}
-            >
-              <Edit2 className="h-3.5 w-3.5" /> Edit
-            </button>
-          )}
-          <button
-            className="text-muted-foreground hover:text-foreground dark:hover:text-foreground flex w-full items-center gap-2 px-3 py-2 text-[11px] tracking-wide transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-            onClick={() => {
-              router.push(`/invoices/new?clientId=${client.id}`);
-              setOpen(false);
-            }}
-          >
-            <FileText className="h-3.5 w-3.5" /> Create Invoice
-          </button>
-          {(role === "owner" || role === "admin") &&
-            client.displayStatus !== "archived" && (
-              <button
-                className="text-muted-foreground hover:text-foreground dark:hover:text-foreground flex w-full items-center gap-2 px-3 py-2 text-[11px] tracking-wide transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-                onClick={() => {
-                  onArchive(client);
-                  setOpen(false);
-                }}
-              >
-                <Archive className="h-3.5 w-3.5" /> Archive
-              </button>
-            )}
-          {(role === "owner" || role === "admin") && (
-            <>
-              <div className="border-border my-1 border-t" />
-              <button
-                className="flex w-full items-center gap-2 px-3 py-2 text-[11px] tracking-wide text-[#EF4444] transition-colors hover:bg-[rgba(239,68,68,0.06)]"
-                onClick={() => {
-                  onDelete(client);
-                  setOpen(false);
-                }}
-              >
-                <Trash2 className="h-3.5 w-3.5" /> Delete
-              </button>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function GridCard({
   client,
   index,
@@ -152,6 +41,8 @@ function GridCard({
   role,
 }: GridCardProps) {
   const router = useRouter();
+  const canManage = role === "owner" || role === "admin";
+  const outstanding = formatCents(Math.max(client.outstandingAmountCents, 0));
   const [hovered, setHovered] = useState(false);
 
   // Capitalize properly
@@ -166,7 +57,7 @@ function GridCard({
   return (
     <motion.div
       className={cn(
-        "group bg-card relative flex flex-col overflow-hidden rounded-[16px] border transition-all duration-180 ease-out",
+        "group bg-card relative flex min-w-0 flex-col overflow-hidden rounded-[16px] border transition-all duration-180 ease-out",
         selected
           ? "border-primary/40 shadow-md"
           : "border-border hover:border-primary/40 shadow-sm",
@@ -184,11 +75,13 @@ function GridCard({
 
       {/* ROW 1: Top Meta */}
       <div className="flex items-center justify-between px-5 pt-5 pb-2">
-        <div
-          className={cn(
-            "z-10 transition-opacity duration-150",
-            hovered || selected ? "opacity-100" : "opacity-0",
-          )}
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={selected}
+          aria-label={`Select ${client.companyName || client.email}`}
+          hidden={!canManage}
+          className="focus-visible:ring-primary z-10 rounded-sm focus-visible:ring-2"
           onClick={(e) => {
             e.stopPropagation();
             onToggle(client.id, e.shiftKey);
@@ -218,13 +111,10 @@ function GridCard({
               </svg>
             )}
           </div>
-        </div>
+        </button>
 
-        {/* If not hovered and not selected, keep space but hide checkbox */}
-        {!hovered && !selected && <div className="h-4 w-4" />}
-
-        <div className="z-10" onClick={(e) => e.stopPropagation()}>
-          <MoreMenu
+        <div className="z-10 ml-auto" onClick={(e) => e.stopPropagation()}>
+          <ClientActionsMenu
             client={client}
             onEdit={onEdit}
             onDelete={onDelete}
@@ -244,7 +134,7 @@ function GridCard({
             email={client.email}
             size="lg" // Larger avatar size 48px
           />
-          <div className="min-w-0">
+          <div className="w-full min-w-0">
             <h3 className="text-foreground truncate text-[17px] font-semibold tracking-tight">
               {client.companyName || client.email}
             </h3>
@@ -253,7 +143,7 @@ function GridCard({
                 ? formatName(client.contactName)
                 : client.email}
             </p>
-            <p className="text-muted-foreground/60 dark:text-muted-foreground/50 mt-0.5 max-w-[220px] truncate text-[11px]">
+            <p className="text-muted-foreground/60 dark:text-muted-foreground/50 mx-auto mt-0.5 max-w-[220px] truncate text-[11px]">
               {client.email}
             </p>
           </div>
@@ -279,37 +169,35 @@ function GridCard({
 
         <div className="flex-1" />
 
-        {/* ROW 5: KPI Cells */}
-        <div className="mb-4 grid grid-cols-2 gap-2">
-          <div className="border-border rounded-[8px] border px-3 py-2.5">
-            <p className="text-muted-foreground mb-1 text-[10px] tracking-[0.08em] uppercase">
+        <dl className="border-border divide-border mb-4 divide-y rounded-lg border">
+          <div className="flex items-baseline justify-between gap-2 px-2 py-2.5 sm:px-3">
+            <dt className="text-muted-foreground text-[10px] tracking-[0.08em] uppercase">
               Projects
-            </p>
-            <p className="text-foreground text-[22px] leading-none font-(--font-metrics)">
+            </dt>
+            <dd className="text-foreground text-lg leading-none font-(--font-metrics) tabular-nums">
               {client.activeProjectCount}
-            </p>
+            </dd>
           </div>
-          <div className="border-border rounded-[8px] border px-3 py-2.5">
-            <p className="text-muted-foreground mb-1 text-[10px] tracking-[0.08em] uppercase">
+          <div className="px-2 py-2.5 sm:px-3">
+            <dt className="text-muted-foreground mb-1 text-[10px] tracking-[0.08em] uppercase">
               Outstanding
-            </p>
-            <p
+            </dt>
+            <dd
               className={cn(
-                "text-[22px] leading-none font-(--font-metrics)",
+                "leading-none font-(--font-metrics) whitespace-nowrap tabular-nums",
+                outstanding.length > 16 ? "text-sm" : "text-xl",
                 client.outstandingAmountCents > 0
                   ? "text-warning"
                   : "text-muted-foreground",
               )}
             >
-              {client.outstandingAmountCents > 0
-                ? formatCents(client.outstandingAmountCents)
-                : "$0.00"}
-            </p>
+              {outstanding}
+            </dd>
           </div>
-        </div>
+        </dl>
 
         {/* ROW 6: Footer Meta */}
-        <div className="text-muted-foreground mb-8 flex items-center gap-1.5 text-[11px]">
+        <div className="text-muted-foreground mb-8 flex items-center gap-1.5 text-[11px] tabular-nums">
           <Clock className="h-3 w-3" />
           <span>{formatRelative(client.lastActivityAt)}</span>
         </div>
@@ -318,33 +206,37 @@ function GridCard({
       {/* ROW 7: Hover quick actions */}
       <div
         className={cn(
-          "divide-border border-border bg-muted/50 dark:bg-muted/30 absolute inset-x-0 bottom-0 grid grid-cols-3 divide-x border-t transition-all duration-180 ease-out",
+          "divide-border border-border bg-muted/50 dark:bg-muted/30 absolute inset-x-0 bottom-0 grid divide-x border-t transition-all duration-180 ease-out",
+          canManage ? "grid-cols-3" : "grid-cols-1",
           hovered
             ? "translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-2 opacity-0",
+            : "sm:pointer-events-none sm:translate-y-2 sm:opacity-0 sm:group-focus-within:pointer-events-auto sm:group-focus-within:translate-y-0 sm:group-focus-within:opacity-100",
         )}
       >
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            if (role === "owner" || role === "admin") onEdit(client);
-          }}
-          disabled={role !== "owner" && role !== "admin"}
-          className="group/btn text-muted-foreground hover:text-foreground dark:hover:text-foreground flex items-center justify-center gap-1.5 py-3 transition-colors hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5"
-        >
-          <Edit2 className="h-4 w-4 transition-colors group-hover/btn:text-[var(--primary)] dark:group-hover/btn:text-[var(--primary)]" />
-          <span className="text-[11px] uppercase">Edit</span>
-        </button>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            router.push(`/invoices/new?clientId=${client.id}`);
-          }}
-          className="group/btn text-muted-foreground hover:text-foreground dark:hover:text-foreground flex items-center justify-center gap-1.5 py-3 transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-        >
-          <FileText className="h-4 w-4 transition-colors group-hover/btn:text-[var(--primary)] dark:group-hover/btn:text-[var(--primary)]" />
-          <span className="text-[11px] uppercase">Invoice</span>
-        </button>
+        {canManage && (
+          <>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit(client);
+              }}
+              className="group/btn text-muted-foreground hover:text-foreground dark:hover:text-foreground flex items-center justify-center gap-1.5 py-3 transition-colors hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5"
+            >
+              <Edit2 className="h-4 w-4 transition-colors group-hover/btn:text-[var(--primary)] dark:group-hover/btn:text-[var(--primary)]" />
+              <span className="text-[11px] uppercase">Edit</span>
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                router.push(`/invoices/create?clientId=${client.id}`);
+              }}
+              className="group/btn text-muted-foreground hover:text-foreground dark:hover:text-foreground flex items-center justify-center gap-1.5 py-3 transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+            >
+              <FileText className="h-4 w-4 transition-colors group-hover/btn:text-[var(--primary)] dark:group-hover/btn:text-[var(--primary)]" />
+              <span className="text-[11px] uppercase">Invoice</span>
+            </button>
+          </>
+        )}
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -386,7 +278,7 @@ export function ClientsGrid({
       variants={listContainerVariants}
       initial="hidden"
       animate="show"
-      className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-4"
+      className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-4"
     >
       {clients.map((client, index) => (
         <AnimatedListItem key={client.id}>

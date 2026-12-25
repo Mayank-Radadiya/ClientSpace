@@ -4,20 +4,22 @@ import { useRouter } from "next/navigation";
 import { useQueryState } from "nuqs";
 import { trpc } from "@/lib/trpc/client";
 import { motion } from "motion/react";
-import {
-  ArrowLeft,
-  Edit2,
-  Trash2,
-} from "lucide-react";
+import { ArrowLeft, Edit2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ClientAvatar } from "../components/ClientAvatar";
 import { ClientLifecycleSelector } from "../components/ClientLifecycleSelector";
-import { ClientHealthBanner, computeHealthAlert } from "../components/ClientHealthBanner";
+import {
+  ClientHealthBanner,
+  computeHealthAlert,
+} from "../components/ClientHealthBanner";
 import { EditClientModal } from "../components/EditClientModal";
 import { DeleteClientModal } from "../components/DeleteClientModal";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
-import { formatCents, formatRelative } from "../utils/formatters";
-import type { ClientListItem } from "../client.types";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { CreateProjectDialog } from "@/features/projects/components/createProject/CreateProjectDialog";
+import { ClientQueryError } from "../components/ClientQueryError";
+import { formatCents } from "../utils/formatters";
+import { clientIdSchema } from "../schemas";
 import { useState } from "react";
 
 // Tab content components
@@ -84,6 +86,7 @@ export function ClientDetailPage({
 }) {
   const router = useRouter();
   const utils = trpc.useUtils();
+  const validClientId = clientIdSchema.safeParse({ clientId }).success;
 
   // URL-persisted tab state via nuqs
   const [activeTab, setActiveTab] = useQueryState<Tab>("tab", {
@@ -100,6 +103,7 @@ export function ClientDetailPage({
 
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [projectOpen, setProjectOpen] = useState(false);
 
   // ─── Data ──────────────────────────────────────────────────────────────────
 
@@ -107,12 +111,17 @@ export function ClientDetailPage({
     data: client,
     isLoading,
     error,
-  } = trpc.clients.getClientById.useQuery({ clientId });
+    isFetching,
+    refetch,
+  } = trpc.clients.getClientById.useQuery(
+    { clientId },
+    { enabled: validClientId },
+  );
 
   const projectsQuery = trpc.clients.getClientProjects.useQuery(
     { clientId },
     {
-      enabled: activeTab === "work" || activeTab === "overview",
+      enabled: !!client && (activeTab === "work" || activeTab === "overview"),
       staleTime: 60_000,
     },
   );
@@ -120,7 +129,7 @@ export function ClientDetailPage({
   const invoicesQuery = trpc.clients.getClientInvoices.useQuery(
     { clientId },
     {
-      enabled: activeTab === "billing" || activeTab === "overview",
+      enabled: !!client,
       staleTime: 60_000,
     },
   );
@@ -128,7 +137,8 @@ export function ClientDetailPage({
   const activityQuery = trpc.clients.getClientActivity.useQuery(
     { clientId },
     {
-      enabled: activeTab === "intelligence" || activeTab === "overview",
+      enabled:
+        !!client && (activeTab === "intelligence" || activeTab === "overview"),
       staleTime: 60_000,
     },
   );
@@ -136,12 +146,11 @@ export function ClientDetailPage({
   // ─── Derived state ─────────────────────────────────────────────────────────
 
   const canManage = role === "owner" || role === "admin";
-  const clientAsListItem = client as ClientListItem | null;
+  const canCreateProject = role !== "client";
 
   // Lifecycle status — fallback to deriving from displayStatus for existing clients
   const lifecycleStatus =
-    (client as (typeof client & { lifecycleStatus?: string }) | null)
-      ?.lifecycleStatus ??
+    client?.lifecycleStatus ??
     (client?.displayStatus === "archived"
       ? "archived"
       : client?.displayStatus === "pending"
@@ -156,9 +165,12 @@ export function ClientDetailPage({
         activeProjectCount: client.activeProjectCount,
         invitedAt: client.invitedAt,
         lifecycleStatus,
-        onCreateProject: () =>
-          router.push(`/projects/new?clientId=${clientId}`),
+        invoices: invoicesQuery.data,
+        onCreateProject: canCreateProject
+          ? () => setProjectOpen(true)
+          : undefined,
         onAddNote: () => setActiveTab("intelligence"),
+        onViewInvoice: () => setActiveTab("billing"),
       })
     : null;
 
@@ -177,7 +189,19 @@ export function ClientDetailPage({
     );
   }
 
-  if (error || !client) {
+  if (validClientId && error && error.data?.code !== "NOT_FOUND") {
+    return (
+      <div className="mx-auto max-w-5xl p-6 md:p-10">
+        <ClientQueryError
+          message="Could not load this client."
+          retry={() => void refetch()}
+          retrying={isFetching}
+        />
+      </div>
+    );
+  }
+
+  if (!validClientId || error || !client) {
     return (
       <div className="bg-background flex min-h-screen items-center justify-center p-6">
         <div className="text-center">
@@ -187,7 +211,7 @@ export function ClientDetailPage({
           </p>
           <button
             onClick={() => router.push("/clients")}
-            className="mt-6 rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary/90"
+            className="bg-primary hover:bg-primary/90 mt-6 rounded-xl px-6 py-2.5 text-sm font-bold text-white transition-colors"
           >
             Back to Clients
           </button>
@@ -201,7 +225,6 @@ export function ClientDetailPage({
   return (
     <div className="bg-background text-foreground min-h-screen">
       <div className="mx-auto max-w-5xl px-6 py-8 md:px-10">
-
         {/* Back nav */}
         <motion.button
           initial={{ opacity: 0, x: -8 }}
@@ -222,14 +245,14 @@ export function ClientDetailPage({
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             {/* Identity */}
-            <div className="flex items-center gap-4">
+            <div className="flex min-w-0 items-center gap-4">
               <ClientAvatar
                 companyName={client.companyName}
                 contactName={client.contactName}
                 email={client.email}
                 size="lg"
               />
-              <div>
+              <div className="min-w-0 break-words">
                 <h1 className="text-foreground text-3xl font-extrabold tracking-tight">
                   {client.companyName || client.email}
                 </h1>
@@ -244,7 +267,7 @@ export function ClientDetailPage({
                 <div className="mt-2">
                   <ClientLifecycleSelector
                     clientId={clientId}
-                    currentStatus={lifecycleStatus as Parameters<typeof ClientLifecycleSelector>[0]["currentStatus"]}
+                    currentStatus={lifecycleStatus}
                     role={role}
                     onSuccess={() => {
                       utils.clients.getClientById.invalidate({ clientId });
@@ -256,7 +279,7 @@ export function ClientDetailPage({
 
             {/* KPI strip */}
             <div
-              className="flex items-center gap-5"
+              className="flex flex-wrap items-center gap-3 sm:gap-5"
               role="group"
               aria-label="Client metrics"
             >
@@ -288,14 +311,14 @@ export function ClientDetailPage({
               <button
                 id="client-edit-btn"
                 onClick={() => setEditOpen(true)}
-                className="border-border text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-xl border px-4 py-2 text-[11px] font-semibold tracking-[0.15em] uppercase transition-colors hover:border-foreground/15"
+                className="border-border text-muted-foreground hover:text-foreground hover:border-foreground/15 flex items-center gap-1.5 rounded-xl border px-4 py-2 text-[11px] font-semibold tracking-[0.15em] uppercase transition-colors"
               >
                 <Edit2 className="h-3.5 w-3.5" aria-hidden="true" /> Edit
               </button>
               <button
                 id="client-delete-btn"
                 onClick={() => setDeleteOpen(true)}
-                className="flex items-center gap-1.5 rounded-xl border border-destructive/20 px-4 py-2 text-[11px] font-semibold tracking-[0.15em] text-destructive uppercase transition-colors hover:bg-destructive/5"
+                className="border-destructive/20 text-destructive hover:bg-destructive/5 flex items-center gap-1.5 rounded-xl border px-4 py-2 text-[11px] font-semibold tracking-[0.15em] uppercase transition-colors"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete
               </button>
@@ -335,7 +358,7 @@ export function ClientDetailPage({
               {activeTab === tab.id && (
                 <motion.div
                   layoutId="tab-indicator"
-                  className="absolute right-0 bottom-0 left-0 h-[2px] bg-primary"
+                  className="bg-primary absolute right-0 bottom-0 left-0 h-[2px]"
                   transition={{ type: "spring", stiffness: 500, damping: 35 }}
                 />
               )}
@@ -367,15 +390,48 @@ export function ClientDetailPage({
           {/* ── WORK ── */}
           {activeTab === "work" && (
             <div className="space-y-6">
-              <ProjectsTab clientId={clientId} query={projectsQuery} />
-              <FilesTab clientId={clientId} />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-foreground text-base font-semibold">
+                  Projects
+                </h2>
+                {canCreateProject && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setProjectOpen(true)}
+                  >
+                    Create project
+                  </Button>
+                )}
+              </div>
+              {projectsQuery.isError ? (
+                <ClientQueryError
+                  message="Could not load this client’s projects."
+                  retry={() => void projectsQuery.refetch()}
+                  retrying={projectsQuery.isFetching}
+                />
+              ) : (
+                <>
+                  <ProjectsTab clientId={clientId} query={projectsQuery} />
+                  {projectsQuery.data && (
+                    <FilesTab projects={projectsQuery.data} />
+                  )}
+                </>
+              )}
             </div>
           )}
 
           {/* ── BILLING ── */}
-          {activeTab === "billing" && (
-            <InvoicesTab clientId={clientId} query={invoicesQuery} />
-          )}
+          {activeTab === "billing" &&
+            (invoicesQuery.isError ? (
+              <ClientQueryError
+                message="Could not load this client’s invoices."
+                retry={() => void invoicesQuery.refetch()}
+                retrying={invoicesQuery.isFetching}
+              />
+            ) : (
+              <InvoicesTab clientId={clientId} query={invoicesQuery} />
+            ))}
 
           {/* ── INTELLIGENCE ── */}
           {activeTab === "intelligence" && (
@@ -399,7 +455,15 @@ export function ClientDetailPage({
                 >
                   Activity
                 </h2>
-                <ActivityTab clientId={clientId} query={activityQuery} />
+                {activityQuery.isError ? (
+                  <ClientQueryError
+                    message="Could not load this client’s activity."
+                    retry={() => void activityQuery.refetch()}
+                    retrying={activityQuery.isFetching}
+                  />
+                ) : (
+                  <ActivityTab clientId={clientId} query={activityQuery} />
+                )}
               </section>
             </div>
           )}
@@ -409,7 +473,7 @@ export function ClientDetailPage({
       {/* Modals */}
       <EditClientModal
         open={editOpen}
-        client={clientAsListItem}
+        client={client}
         onClose={() => setEditOpen(false)}
         onSuccess={(msg: string) => toast.success(msg)}
         onError={(msg: string) => toast.error(msg)}
@@ -419,16 +483,29 @@ export function ClientDetailPage({
         }}
       />
       <DeleteClientModal
-        open={deleteOpen}
-        client={clientAsListItem}
+        clients={deleteOpen ? [client] : []}
         onClose={() => setDeleteOpen(false)}
-        onSuccess={(msg: string) => {
-          toast.success(msg);
-          router.push("/clients");
+        onSuccess={(message) => toast.success(message)}
+        onError={(message) => toast.error(message)}
+        onDeleted={() => router.push("/clients")}
+        onAttemptSettled={() => {
+          void utils.clients.getBootstrap.invalidate();
+          void utils.clients.getClientById.invalidate({ clientId });
         }}
-        onError={(msg: string) => toast.error(msg)}
-        onInvalidate={() => utils.clients.getBootstrap.invalidate()}
       />
+      {canCreateProject && (
+        <CreateProjectDialog
+          key={clientId}
+          open={projectOpen}
+          onOpenChange={setProjectOpen}
+          clients={[client]}
+          defaultClientId={clientId}
+          onCreated={() => {
+            void utils.clients.getClientById.invalidate({ clientId });
+            void utils.clients.getClientProjects.invalidate({ clientId });
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -11,7 +11,6 @@ type BulkActionBarProps = {
   onDelete: () => void;
   onExport: () => void;
   archiving?: boolean;
-  deleting?: boolean;
 };
 
 export function BulkActionBar({
@@ -21,7 +20,6 @@ export function BulkActionBar({
   onDelete,
   onExport,
   archiving,
-  deleting,
 }: BulkActionBarProps) {
   return (
     <AnimatePresence>
@@ -31,12 +29,12 @@ export function BulkActionBar({
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 24, opacity: 0 }}
           transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed bottom-8 left-1/2 z-40 -translate-x-1/2"
+          className="fixed bottom-4 left-1/2 z-40 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 sm:bottom-8"
         >
-          <div className="bg-popover/90 border-border flex items-center gap-3 rounded-2xl border px-4 py-3 shadow-2xl backdrop-blur-xl">
+          <div className="bg-popover/90 border-border flex flex-wrap items-center justify-center gap-1 rounded-2xl border px-2 py-2 shadow-2xl backdrop-blur-xl sm:gap-3 sm:px-4 sm:py-3">
             {/* Count pill */}
             <div className="bg-primary/15 border-primary/25 flex items-center gap-2 rounded-full border px-3 py-1.5">
-              <span className="text-primary text-[11px] font-bold tracking-[0.15em] uppercase">
+              <span className="text-primary text-[11px] font-bold tracking-[0.15em] uppercase tabular-nums">
                 {count} selected
               </span>
             </div>
@@ -63,7 +61,6 @@ export function BulkActionBar({
 
             <button
               onClick={onDelete}
-              disabled={deleting}
               className={cn(
                 "flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[11px] font-semibold tracking-[0.12em] uppercase transition-all",
                 "text-destructive hover:bg-destructive/10 disabled:opacity-50",
@@ -77,6 +74,7 @@ export function BulkActionBar({
 
             {/* Dismiss */}
             <button
+              aria-label="Clear selected clients"
               onClick={onClear}
               className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-7 w-7 items-center justify-center rounded-full transition-colors"
             >

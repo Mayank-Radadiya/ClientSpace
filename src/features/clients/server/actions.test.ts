@@ -1,9 +1,18 @@
 import { PgDialect } from "drizzle-orm/pg-core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { acceptInviteSignInAction, acceptInviteSignUpAction } from "./actions";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  acceptInviteSignInAction,
+  acceptInviteSignUpAction,
+  inviteClientAction,
+  resendInviteAction,
+} from "./actions";
 
 const mocks = vi.hoisted(() => ({
   pool: vi.fn(),
+  withRLS: vi.fn(),
+  getSessionContext: vi.fn(),
+  sendClientInviteEmail: vi.fn(),
+  sendEmail: vi.fn(),
   withSystemRLS: vi.fn(),
   createUser: vi.fn(),
   updateUserById: vi.fn(),
@@ -18,11 +27,18 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/db/pool", () => ({ pool: mocks.pool }));
 vi.mock("@/db/createDrizzleClient", () => ({
-  withRLS: vi.fn(),
+  withRLS: mocks.withRLS,
   withSystemRLS: mocks.withSystemRLS,
 }));
-vi.mock("@/lib/auth/session", () => ({ getSessionContext: vi.fn() }));
-vi.mock("@/emails/send", () => ({ sendClientInviteEmail: vi.fn() }));
+vi.mock("@/lib/auth/session", () => ({
+  getSessionContext: mocks.getSessionContext,
+}));
+vi.mock("@/emails/send", () => ({
+  sendClientInviteEmail: mocks.sendClientInviteEmail,
+}));
+vi.mock("@/lib/resend/server", () => ({
+  getResend: () => ({ emails: { send: mocks.sendEmail } }),
+}));
 vi.mock("@/lib/auth/orgSwitcher", () => ({ setActiveOrg: mocks.setActiveOrg }));
 vi.mock("@/lib/rateLimit", () => ({ inviteRateLimitRedis: async () => true }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -72,6 +88,103 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.redirect.mockImplementation(() => {
     throw new Error("NEXT_REDIRECT");
+  });
+});
+
+describe("client invitation delivery", () => {
+  const input = {
+    companyName: "Submitted Company",
+    contactName: "Submitted Contact",
+    email: reservation.email,
+  };
+  const existingClient = {
+    id: reservation.clientId,
+    companyName: "Saved Company",
+    contactName: "Saved Contact",
+  };
+
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://example.com");
+    const insertValues = vi.fn().mockResolvedValue(undefined);
+
+    mocks.getSessionContext.mockResolvedValue({
+      orgId: reservation.orgId,
+      userId: user.id,
+      role: "owner",
+    });
+    mocks.withRLS.mockImplementation((_context, run) =>
+      run({
+        query: {
+          organizations: {
+            findFirst: vi.fn().mockResolvedValue({ name: "Agency" }),
+          },
+          clients: { findFirst: vi.fn().mockResolvedValue(existingClient) },
+          invitations: { findFirst: vi.fn().mockResolvedValue(undefined) },
+        },
+        insert: () => ({ values: insertValues }),
+      }),
+    );
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("warns when a permanently bounced invitation is suppressed before sending", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    const sender =
+      await vi.importActual<typeof import("@/emails/send")>("@/emails/send");
+    mocks.sendClientInviteEmail.mockImplementation(
+      sender.sendClientInviteEmail,
+    );
+    mocks.pool.mockResolvedValueOnce([{ "?column?": 1 }]);
+
+    expect(await inviteClientAction(input)).toEqual({
+      delivery: "suppressed_bounce",
+      warning: expect.stringMatching(
+        /previously bounced.*separate client record/i,
+      ),
+    });
+    expect(mocks.pool.mock.calls[0]?.[0].join("?")).toContain("bounced_emails");
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("uses the saved company and contact names for an existing client", async () => {
+    mocks.sendClientInviteEmail.mockResolvedValue("sent");
+
+    expect(await inviteClientAction(input)).toEqual({ delivery: "sent" });
+    expect(mocks.sendClientInviteEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        companyName: existingClient.companyName,
+        contactName: existingClient.contactName,
+        to: input.email,
+      }),
+    );
+  });
+
+  it("reports the invitation as saved without an email when the app URL is missing", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+
+    expect(await inviteClientAction(input)).toEqual({
+      delivery: "not_sent",
+      warning: expect.stringContaining("Invitation saved"),
+    });
+    expect(mocks.sendClientInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("reports suppression when resending a pending invitation", async () => {
+    mocks.withRLS
+      .mockResolvedValueOnce({
+        status: "pending",
+        email: input.email,
+        client: existingClient,
+      })
+      .mockResolvedValueOnce(undefined);
+    mocks.sendClientInviteEmail.mockResolvedValue("suppressed_bounce");
+
+    expect(await resendInviteAction(reservation.id)).toEqual({
+      delivery: "suppressed_bounce",
+      warning: expect.stringContaining("separate client record"),
+    });
+    expect(mocks.sendClientInviteEmail).toHaveBeenCalledOnce();
   });
 });
 
