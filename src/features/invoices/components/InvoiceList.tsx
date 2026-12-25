@@ -457,11 +457,7 @@ export function InvoiceList({
         onDownload={() => {
           const ids = Array.from(selectedIds);
           ids.forEach((id, idx) => {
-            const inv = mappedInvoices.find((i) => i.id === id);
-            const url =
-              inv?.pdfStatus === "ready" && inv.pdfUrl
-                ? inv.pdfUrl
-                : `/api/invoices/${id}/pdf`;
+            const url = `/api/invoices/${id}/pdf`;
             setTimeout(() => {
               window.open(url, "_blank", "noopener,noreferrer");
             }, idx * 250);

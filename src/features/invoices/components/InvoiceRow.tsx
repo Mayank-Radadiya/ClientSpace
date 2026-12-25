@@ -483,9 +483,9 @@ export function InvoiceRow({
                 asChild
                 className="cursor-pointer text-[var(--inv-text-primary)] focus:bg-[var(--inv-accent-subtle)] focus:text-(--inv-accent-primary)"
               >
-                {invoice.pdfStatus === "ready" && invoice.pdfUrl ? (
+                {invoice.pdfStatus === "ready" ? (
                   <a
-                    href={invoice.pdfUrl}
+                    href={`/api/invoices/${invoice.id}/pdf`}
                     download={`INV-${invoice.number}.pdf`}
                     target="_blank"
                     rel="noopener noreferrer"

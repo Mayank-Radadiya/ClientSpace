@@ -5,7 +5,7 @@
 //   Step 1: fetch-invoice-data   → set pdfStatus = 'generating', return invoice payload
 //   Step 2: compile-pdf          → renderToBuffer via @react-pdf/renderer, return Buffer
 //   Step 3: upload-to-storage    → upload to Supabase Storage 'invoices-pdf' bucket
-//   Step 4: update-invoice-record → pdfUrl + pdfGeneratedAt + pdfStatus = 'ready'
+//   Step 4: update-invoice-record → private bucket/key + pdfGeneratedAt + pdfStatus = 'ready'
 //
 // Security:
 //   - orgId from event is cross-checked against DB invoice.orgId (NonRetriableError on mismatch)
@@ -197,21 +197,21 @@ export const generateInvoicePdf = inngest.createFunction(
 
     // ── Step 3: Upload to Supabase Storage ────────────────────────────────
 
-    const publicUrl = await step.run("upload-to-storage", async () => {
-      const { data: bufferArray, invoiceNumber } = compiledPdf;
+    const object = await step.run("upload-private-invoice", async () => {
+      const { data: bufferArray } = compiledPdf;
       const buffer = Buffer.from(bufferArray);
 
-      // Path: {orgId}/{invoiceId}/invoice-{number}.pdf
-      const storagePath = `${orgId}/${invoiceId}/invoice-${invoiceNumber}.pdf`;
+      const bucket = "invoices-pdf";
+      const key = `${orgId}/${invoiceId}/invoice.pdf`;
 
       // Use admin client — service role bypasses RLS for background job uploads
       const supabase = createAdminClient();
 
       const { error: uploadError } = await supabase.storage
-        .from("invoices-pdf")
-        .upload(storagePath, buffer, {
+        .from(bucket)
+        .upload(key, buffer, {
           contentType: "application/pdf",
-          cacheControl: "public, max-age=86400",
+          cacheControl: "0",
           upsert: true, // Overwrite on re-generation
         });
 
@@ -219,24 +219,18 @@ export const generateInvoicePdf = inngest.createFunction(
         throw new Error(`Storage upload failed: ${uploadError.message}`);
       }
 
-      const { data: urlData } = supabase.storage
-        .from("invoices-pdf")
-        .getPublicUrl(storagePath);
-
-      if (!urlData?.publicUrl) {
-        throw new Error("Failed to resolve public URL after upload");
-      }
-
-      return urlData.publicUrl;
+      return { bucket, key };
     });
 
     // ── Step 4: Update Invoice Record ─────────────────────────────────────
 
-    await step.run("update-invoice-record", async () => {
+    await step.run("save-private-invoice-reference", async () => {
       await db
         .update(invoices)
         .set({
-          pdfUrl: publicUrl,
+          pdfUrl: null,
+          pdfStorageBucket: object.bucket,
+          pdfStorageKey: object.key,
           pdfGeneratedAt: new Date(),
           pdfStatus: "ready",
           updatedAt: new Date(),
@@ -253,7 +247,6 @@ export const generateInvoicePdf = inngest.createFunction(
     return {
       ok: true,
       invoiceId,
-      publicUrl,
     };
   },
 );
