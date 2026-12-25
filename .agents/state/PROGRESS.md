@@ -14,7 +14,7 @@ Orca item: `item:4`
   - `PLAN.md` — ordered Phases 2–6 respecting shared-path serialization
   - `IDEAS.md` — frozen out-of-scope items
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
-- **Phase 3 (Repair existing features):** In progress (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI` merged; `P3-CLIENTS-UI` & `P3-PROJECTS-FILES` paused on Codex limit)
+- **Phase 3 (Repair existing features):** In progress (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI` merged; `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN`, and `P3-MOPUP` active)
 - **Phase 4 (New features):** Pending (frozen 11-feature roadmap from `.agents/ORCA_MASTER_PROMPT.md` commit `34261fb`)
 - **Phase 5 (Premium UI):** Pending
 - **Phase 6 (Release quality):** Pending
@@ -33,15 +33,13 @@ Orca item: `item:4`
 - Phase 3 **P3-PORTAL-UI** merged into `v2.0.0` (`0f2e721`/`7679d16`; real grouped RLS document counts replacing mock categories, honest profile & comment-only email prefs, `/update-password` link, active-org `/portal/invoices/[id]` ownership, currency-partitioned dashboard totals, milestone empty copy, upload refresh, 5 Playwright portal guards; `20/20` Playwright tests, lint baseline lowered `232 -> 231`)
 - Phase 2 **P2-ISOLATION** merged into `v2.0.0` (`9ef254f`; `phase12` direct `project-files` INSERT dropped, immutable `org_id` triggers on `projects`/`invoices`/`assets`/`clients`, owner/admin RLS for org settings/branding/`invoices`/`invoice_line_items`/project statuses, warm-cache revocation & reassignment invalidation, Resend post-stream freshness, failure-email/in-app/Slack `paid` guard, AI health org scoping, 2-org isolation suite verified on disposable PostgreSQL 18.7 with `REQUIRE_ISOLATION_DB=1`)
 - Phase 3 **P3-INVOICES-UI** merged into `v2.0.0` (`8949e05` + `094243a` + `3ed50cc`; builder real drafts/prefills, fractional tax/quantity rounding, date filters & RFC-4180 CSV, 100-row cap labels, currency totals, authoritative fresh snapshots & PDF readiness polling, Connect return/callback routes; `REQUIRE_ISOLATION_DB=1` pass, 417 Vitest, 25/25 Playwright, lint baseline lowered `225 -> 213`)
+- Phase 3 **P3-CLIENTS-UI** merged into `v2.0.0` (`8ceda3c`; honest invite delivery outcomes separating sent/suppressed/unsent, separate-client-record guidance, RFC-4180 CSV selection pruning, bulk-delete partial-completion + always refetch, role-gated Create Invoice, 360px/1440px single-line balances, real project assets tab & overdue days; `REQUIRE_ISOLATION_DB=1` pass, 429 Vitest across 48 files, 27/27 Playwright, lint baseline lowered `213 -> 210`)
 
-## Running / Paused on Codex Usage Limit (resets `2026-12-25T20:16:40.000Z` / `2026-12-26 01:46:40 IST`)
+## Running (3 of 3 worker slots, `gpt-6.2-sol` high)
 
-- **Dispatching paused per Section 4** after Codex accounts hit their usage limit (`resetsAt: 2026-12-25T20:16:40.000Z`; `orcaContinues: true` — do NOT stop workers or touch auth files).
-- `p3-projects-files` (`fix/projects-milestones-and-files`, `ctx_9e2a1dcbaa09`): paused at limit; Orca auto-resumes at `2026-12-25T20:16:40.000Z`.
-- `p3-clients-ui` (`fix/clients-and-contacts-ui`, `ctx_80ab974b2834`): paused at limit on 7 review fixes; Orca auto-resumes at `2026-12-25T20:16:40.000Z`.
-- Ready next spec (not yet launched): `p3-settings-domain` (drafted in coordinator scratch).
-
-## Done (Phase 2 complete at `9ef254f`, lint baseline `225`, 20/20 Playwright, `REQUIRE_ISOLATION_DB=1` PostgreSQL 18.7 pass)
+- `p3-projects-files` (`fix/projects-milestones-and-files`, `ctx_7c58e477aad1`): fixing review findings (1 Blocker cached client-join report email leak, 1 High invoice-client scoping, 7 Medium, 1 Low).
+- `p3-settings-domain` (`fix/settings-domain-activity-and-contracts`, `ctx_6c0fcc434975`): plan approved with guardrails; implementing custom/email domain separation, contract flush/success/owner email, activity logs, role-aware notification links, and retry states.
+- `p3-mopup` (`fix/phase3-mopup`): starting next from `v2.0.0` (safe login `?next=`, onboarding `has_org` bounce & invite warning, stale `in_use` invite TTL reclaim, colleague client notes left join, draft invoice `Preparing PDF` badge, analytics reassignment invalidation helper, `phase12` upgrade fixture).
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -68,5 +66,5 @@ Orca item: `item:4`
 
 ## Next
 
-- Approve Wave 2.1 worker plans, review both diffs via blind read-only reviewers, merge one at a time with `git merge --no-ff` + `verify.sh`, push `v2.0.0`.
-- Start Wave 2.2 (`p2-payments` + `p2-storage-signing`).
+- Merge & re-review `p3-projects-files`, `p3-settings-domain`, and `p3-mopup` one by one with `REQUIRE_ISOLATION_DB=1 scripts/agent/heavy.sh scripts/agent/verify.sh`.
+- Launch Phase 4 serialized DB batch (`spec-p4-db-batch.md`) once Phase 3 completes.
