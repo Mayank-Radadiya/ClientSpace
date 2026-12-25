@@ -20,9 +20,14 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { ContractSigningRequest } from "@/emails/ContractSigningRequest";
 import { getResend } from "@/lib/resend/server";
 import {
-  createDocumentSnapshot,
+  readDocumentSnapshot,
   verifyContractSignatureHash,
 } from "@/lib/contracts/signing-hash";
+import {
+  canonicalSigningSnapshot,
+  sanitizeContractHtml,
+  signingDocumentRelations,
+} from "@/lib/contracts/contract-document";
 import { hashSigningToken } from "@/lib/contracts/signing-token";
 import {
   createShortLivedSignedUrl,
@@ -38,22 +43,6 @@ import {
   voidContractSchema,
   htmlToPlainText,
 } from "../schemas";
-
-// ─── Status ordering for regression guard ────────────────────────────────────
-const STATUS_ORDER: Record<string, number> = {
-  draft: 0,
-  sent: 1,
-  viewed: 2,
-  signed: 3,
-  declined: 3,
-  expired: 2,
-};
-
-function isStatusRegression(from: string, to: string): boolean {
-  return (STATUS_ORDER[to] ?? -1) < (STATUS_ORDER[from] ?? -1);
-}
-
-// ─── Router ──────────────────────────────────────────────────────────────────
 
 export const contractsRouter = createTRPCRouter({
   /** List all contracts for the org, optionally filtered by project or client. */
@@ -104,7 +93,7 @@ export const contractsRouter = createTRPCRouter({
         columns: { signingToken: false },
         with: {
           client: { columns: { id: true, contactName: true, companyName: true, email: true } },
-          project: { columns: { id: true, name: true } },
+          project: { columns: { id: true, name: true, startDate: true } },
           organization: { columns: { id: true, name: true, logoUrl: true } },
         },
       });
@@ -113,7 +102,7 @@ export const contractsRouter = createTRPCRouter({
         throw new TRPCError({ code: "NOT_FOUND", message: "Contract not found." });
       }
 
-      const { pdfUrl, signatureImageUrl, ...details } = contract;
+      const { signatureImageUrl, ...details } = contract;
       const canReadEvidence = ctx.role === "owner" || ctx.role === "admin";
       const signature =
         canReadEvidence &&
@@ -123,10 +112,19 @@ export const contractsRouter = createTRPCRouter({
           ctx.orgId,
           contract.id,
         );
+      const signatureIntegrity = verifyContractSignatureHash({
+        ...details,
+        contractId: contract.id,
+      });
+      const storedDocument =
+        contract.documentSnapshot && signatureIntegrity !== "tampered"
+          ? readDocumentSnapshot(contract.documentSnapshot)
+          : contract;
       return {
         ...details,
+        bodyHtml: sanitizeContractHtml(storedDocument.bodyHtml),
         pdfUrl:
-          canReadEvidence && pdfUrl
+          canReadEvidence && contract.status === "signed"
             ? `/api/contracts/${contract.id}/pdf`
             : null,
         signatureImageUrl: signature
@@ -135,10 +133,7 @@ export const contractsRouter = createTRPCRouter({
               expiresInSeconds: PRIVATE_DOCUMENT_TTL_SECONDS,
             }).catch(() => null)
           : null,
-        signatureIntegrity: verifyContractSignatureHash({
-          ...details,
-          contractId: contract.id,
-        }),
+        signatureIntegrity,
       };
     }),
 
@@ -175,22 +170,21 @@ export const contractsRouter = createTRPCRouter({
         }
       }
 
-      const [newContract] = await db
-        .insert(contracts)
-        .values({
-          orgId: ctx.orgId,
-          clientId: input.clientId,
-          projectId: input.projectId ?? null,
-          title: input.title,
-          bodyHtml: input.bodyHtml,
-          bodyPlainText: htmlToPlainText(input.bodyHtml),
-          status: "draft",
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .returning({ id: contracts.id });
-
-      return newContract!;
+      return withSystemRLS(async (tx) => {
+        const [newContract] = await tx
+          .insert(contracts)
+          .values({
+            orgId: ctx.orgId,
+            clientId: input.clientId,
+            projectId: input.projectId ?? null,
+            title: input.title,
+            bodyHtml: input.bodyHtml,
+            bodyPlainText: htmlToPlainText(input.bodyHtml),
+            status: "draft",
+          })
+          .returning({ id: contracts.id });
+        return newContract!;
+      });
     }),
 
   /** Update a draft contract's content or title. Owner/admin only. */
@@ -232,17 +226,19 @@ export const contractsRouter = createTRPCRouter({
         updateData.bodyPlainText = htmlToPlainText(input.bodyHtml);
       }
 
-      const [updated] = await db
-        .update(contracts)
-        .set(updateData)
-        .where(
-          and(
-            eq(contracts.id, input.contractId),
-            eq(contracts.orgId, ctx.orgId),
-            eq(contracts.status, "draft"),
-          ),
-        )
-        .returning({ id: contracts.id });
+      const [updated] = await withSystemRLS((tx) =>
+        tx
+          .update(contracts)
+          .set(updateData)
+          .where(
+            and(
+              eq(contracts.id, input.contractId),
+              eq(contracts.orgId, ctx.orgId),
+              eq(contracts.status, "draft"),
+            ),
+          )
+          .returning({ id: contracts.id }),
+      );
       if (!updated)
         throw new TRPCError({
           code: "CONFLICT",
@@ -291,7 +287,8 @@ export const contractsRouter = createTRPCRouter({
               status: true,
             },
           },
-          organization: { columns: { name: true } },
+          project: signingDocumentRelations.project,
+          organization: signingDocumentRelations.organization,
         },
       });
 
@@ -314,6 +311,20 @@ export const contractsRouter = createTRPCRouter({
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "An active client with an email address is required.",
+        });
+      }
+
+      const documentSnapshot = canonicalSigningSnapshot(contract);
+      const { bodyPlainText } = readDocumentSnapshot(documentSnapshot);
+      if (
+        /\{\{(?:client_name|project_name|contract_value|start_date|agency_name)\}\}/.test(
+          bodyPlainText,
+        )
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "Fill in the remaining contract placeholders before sending.",
         });
       }
 
@@ -340,7 +351,7 @@ export const contractsRouter = createTRPCRouter({
             status: "sent",
             signingToken,
             signingTokenExpiresAt,
-            documentSnapshot: createDocumentSnapshot(contract),
+            documentSnapshot,
             updatedAt: sentAt,
           })
           .where(
@@ -466,17 +477,19 @@ export const contractsRouter = createTRPCRouter({
         });
       }
 
-      const [voided] = await db
-        .update(contracts)
-        .set({ status: "expired", updatedAt: new Date() })
-        .where(
-          and(
-            eq(contracts.id, input.contractId),
-            eq(contracts.orgId, ctx.orgId),
-            inArray(contracts.status, ["sent", "viewed"]),
-          ),
-        )
-        .returning({ id: contracts.id });
+      const [voided] = await withSystemRLS((tx) =>
+        tx
+          .update(contracts)
+          .set({ status: "expired", updatedAt: new Date() })
+          .where(
+            and(
+              eq(contracts.id, input.contractId),
+              eq(contracts.orgId, ctx.orgId),
+              inArray(contracts.status, ["sent", "viewed"]),
+            ),
+          )
+          .returning({ id: contracts.id }),
+      );
       if (!voided)
         throw new TRPCError({
           code: "CONFLICT",

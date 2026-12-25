@@ -274,6 +274,10 @@ export async function proxy(request: NextRequest) {
       });
     }
 
+    if (/^\/api\/(?:invoices|contracts)\/[^/]+\/pdf$/.test(pathname)) {
+      return NextResponse.next({ request: { headers: sanitizedHeaders } });
+    }
+
     // Rewrite to portal route, preserving path and search params
     const url = request.nextUrl.clone();
     const originalPath = url.pathname;

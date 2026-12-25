@@ -43,6 +43,7 @@ export const processSignedContract = inngest.createFunction(
           where: contractScope,
           columns: {
             id: true,
+            pdfUrl: true,
             title: true,
             bodyPlainText: true,
             documentSnapshot: true,
@@ -65,6 +66,8 @@ export const processSignedContract = inngest.createFunction(
         return { ...record, signedAt: record.signedAt.toISOString() };
       });
     });
+
+    if (contract.pdfUrl) return { ok: true, contractId };
 
     if (
       contract.signingHashVersion === SIGNING_HASH_VERSION &&

@@ -5,6 +5,7 @@ const snapshotSchema = z.object({
   title: z.string(),
   bodyHtml: z.string(),
   bodyPlainText: z.string(),
+  canonical: z.literal(true).optional(),
 });
 
 export function createDocumentSnapshot(
@@ -69,9 +70,9 @@ export function verifyContractSignatureHash(record: {
     signerEmail,
     signedAt,
   } = record;
-  if (!documentSnapshot || signingHashVersion !== SIGNING_HASH_VERSION)
-    return "legacy_unverifiable";
+  if (signingHashVersion !== SIGNING_HASH_VERSION) return "legacy_unverifiable";
   if (
+    !documentSnapshot ||
     !signatureHash ||
     !/^[a-f0-9]{64}$/.test(signatureHash) ||
     !signerName ||

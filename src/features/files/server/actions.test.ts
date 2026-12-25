@@ -1,0 +1,153 @@
+import { PgDialect } from "drizzle-orm/pg-core";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createFileVersion, getUploadToken } from "./actions";
+
+const mocks = vi.hoisted(() => ({
+  session: vi.fn(),
+  project: vi.fn(),
+  membership: vi.fn(),
+  existingVersion: vi.fn(),
+  issue: vi.fn(),
+  info: vi.fn(),
+  insert: vi.fn(),
+  execute: vi.fn(),
+  revalidateTag: vi.fn(),
+}));
+
+vi.mock("next/cache", () => ({ revalidateTag: mocks.revalidateTag }));
+vi.mock("@/lib/auth/session", () => ({ getSessionContext: mocks.session }));
+vi.mock("@/lib/redis", () => ({
+  getMutationRateLimiter: () => ({ limit: async () => ({ success: true }) }),
+}));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    storage: { from: () => ({ createSignedUploadUrl: mocks.issue }) },
+  }),
+}));
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({
+    storage: { from: () => ({ info: mocks.info }) },
+  }),
+}));
+vi.mock("@/db/createDrizzleClient", () => ({
+  withRLS: async (_ctx: unknown, callback: (tx: unknown) => Promise<unknown>) =>
+    callback({
+      query: {
+        projects: { findFirst: mocks.project },
+        projectMembers: { findFirst: mocks.membership },
+        organizations: { findFirst: async () => ({ plan: "starter" }) },
+        fileVersions: { findFirst: mocks.existingVersion },
+      },
+      execute: mocks.execute,
+      insert: mocks.insert,
+      select: () => ({ from: () => ({ where: async () => [{ count: 0 }] }) }),
+      update: () => ({
+        set: () => ({ where: () => ({ returning: async () => [asset] }) }),
+      }),
+    }),
+}));
+
+const scope = {
+  orgId: "10000000-0000-4000-8000-000000000001",
+  userId: "10000000-0000-4000-8000-000000000002",
+  role: "owner",
+};
+const upload = {
+  projectId: "10000000-0000-4000-8000-000000000003",
+  fileName: "contract.pdf",
+  fileType: "application/pdf",
+  fileSize: 1024,
+};
+const asset = { id: "asset-id", deletedAt: null };
+const version = { id: "version-id", versionNumber: 1 };
+
+async function requestUpload() {
+  const result = await getUploadToken(upload);
+  expect(result).toMatchObject({
+    success: true,
+    data: { storagePath: expect.any(String) },
+  });
+  return { ...upload, storagePath: result.data?.storagePath };
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fake-upload-test-key");
+  mocks.session.mockResolvedValue(scope);
+  mocks.project.mockResolvedValue({ id: upload.projectId });
+  mocks.issue.mockResolvedValue({
+    data: { signedUrl: "https://upload.example.test" },
+  });
+  mocks.info.mockResolvedValue({
+    data: { size: upload.fileSize, contentType: upload.fileType },
+  });
+  mocks.insert
+    .mockReturnValueOnce({ values: () => ({ returning: async () => [asset] }) })
+    .mockReturnValueOnce({
+      values: () => ({ returning: async () => [version] }),
+    });
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+it("denies upload issuance to a non-member of the project's team", async () => {
+  mocks.session.mockResolvedValue({ ...scope, role: "member" });
+  expect(await getUploadToken(upload)).toMatchObject({
+    error: "You do not have access to this project.",
+  });
+  expect(
+    new PgDialect().sqlToQuery(mocks.project.mock.calls[0]![0].where).params,
+  ).toEqual([upload.projectId, scope.orgId]);
+  expect(mocks.issue).not.toHaveBeenCalled();
+});
+
+it("denies finalization by a different user even if they may access the project", async () => {
+  const input = await requestUpload();
+  mocks.session.mockResolvedValue({
+    ...scope,
+    userId: "10000000-0000-4000-8000-000000000004",
+  });
+  expect(await createFileVersion(input)).toMatchObject({
+    error: expect.stringContaining("Invalid upload"),
+  });
+  expect(mocks.info).not.toHaveBeenCalled();
+  expect(mocks.insert).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["missing object", null],
+  ["MIME mismatch", { size: upload.fileSize, contentType: "image/png" }],
+  [
+    "size mismatch",
+    { size: upload.fileSize + 1, contentType: upload.fileType },
+  ],
+] as const)(
+  "rejects %s at finalization before creating version records",
+  async (_name, data) => {
+    const input = await requestUpload();
+    mocks.info.mockResolvedValueOnce({ data });
+    expect(await createFileVersion(input)).toMatchObject({
+      error:
+        "The uploaded object does not match the requested file size or type.",
+    });
+    expect(mocks.info).toHaveBeenCalledExactlyOnceWith(input.storagePath);
+    expect(mocks.insert).not.toHaveBeenCalled();
+  },
+);
+
+it("returns the original version on repeated finalization", async () => {
+  // The second request observes the committed version under the transaction lock.
+  mocks.existingVersion
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce({ ...version, asset });
+  const input = await requestUpload();
+  const first = await createFileVersion(input);
+  expect(first).toEqual({
+    success: true,
+    data: { assetId: asset.id, versionId: version.id, versionNumber: 1 },
+  });
+  expect(await createFileVersion(input)).toEqual(first);
+  expect(mocks.execute).toHaveBeenCalledTimes(2);
+  expect(mocks.info).toHaveBeenCalledOnce();
+  expect(mocks.insert).toHaveBeenCalledTimes(2);
+});

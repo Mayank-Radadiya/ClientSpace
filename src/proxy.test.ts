@@ -154,6 +154,24 @@ describe("proxy request headers", () => {
     expect(redisSet).toHaveBeenCalledOnce();
   });
 
+  it.each(["invoices", "contracts"])(
+    "preserves private %s PDF routes on a verified custom domain",
+    async (type) => {
+      lookup.mockResolvedValueOnce({
+        data: { id: "verified-id", slug: "verified-slug" },
+      });
+      const result = await proxy(
+        request(`pdf-${type}.example`, `/api/${type}/record/pdf`),
+      );
+      expect(lookup).toHaveBeenCalledOnce();
+      expect(result.headers.get("x-middleware-rewrite")).toBeNull();
+      expect(result.headers.get("x-middleware-next")).toBe("1");
+      const headers = forwardedHeaders(result);
+      for (const name of identityHeaders) expect(headers.has(name)).toBe(false);
+      expect(headers.get("cookie")).toBe("existing=1");
+    },
+  );
+
   it("strips tenant identity on unknown domain rewrites", async () => {
     const response = await proxy(request("unknown.example"));
     expect(response.headers.get("x-middleware-rewrite")).toBe(

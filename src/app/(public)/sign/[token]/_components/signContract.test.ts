@@ -1,10 +1,8 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import { beforeEach, expect, it, vi } from "vitest";
-import {
-  createContractSignatureHash,
-  createDocumentSnapshot,
-} from "@/lib/contracts/signing-hash";
+import { createContractSignatureHash } from "@/lib/contracts/signing-hash";
+import { canonicalSigningSnapshot } from "@/lib/contracts/contract-document";
 import { hashSigningToken } from "@/lib/contracts/signing-token";
 import { MAX_SIGNATURE_BYTES } from "@/lib/contracts/signature-png";
 import { signContractAction } from "./signContract";
@@ -29,7 +27,11 @@ vi.mock("@/lib/rateLimit", () => ({
 vi.mock("@/db/createDrizzleClient", () => ({
   withSystemRLS: mocks.withSystemRLS,
 }));
-vi.mock("@/inngest/client", () => ({ inngest: { send: mocks.send } }));
+vi.mock("inngest", () => ({
+  Inngest: class {
+    send = mocks.send;
+  },
+}));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     storage: { from: () => ({ upload: mocks.upload }) },
@@ -44,10 +46,9 @@ const input = {
   signerEmail: "  CLIENT@EXAMPLE.TEST  ",
   tabMode: "type",
 };
-const frozen = createDocumentSnapshot({
+const frozen = canonicalSigningSnapshot({
   title: "Frozen title",
   bodyHtml: "<p>Frozen</p>",
-  bodyPlainText: "Frozen",
 });
 const record = {
   orgId,
@@ -121,8 +122,10 @@ it("records one timestamp with the frozen document and matches the digest, statu
     hashSigningToken(input.token),
     "sent",
     "viewed",
+    frozen,
   ]);
   expect(mocks.send).toHaveBeenCalledExactlyOnceWith({
+    id: `contract-signed:${input.contractId}`,
     name: "contracts/signed",
     data: { contractId: input.contractId, orgId },
   });
@@ -132,7 +135,7 @@ it("freezes the current content when a legacy issuance has no snapshot", async (
   mocks.findFirst.mockResolvedValue({ ...record, documentSnapshot: null });
   await signContractAction(input);
   expect(mocks.set.mock.calls[0]![0].documentSnapshot).toBe(
-    createDocumentSnapshot(record),
+    canonicalSigningSnapshot({ ...record, documentSnapshot: null }),
   );
 });
 
@@ -172,4 +175,19 @@ it("uploads a valid drawn PNG and records only its private key", async () => {
       upsert: false,
     },
   );
+});
+
+it("redirects to success after a committed signature even when enqueue fails", async () => {
+  mocks.send.mockRejectedValueOnce(new Error("Queue unavailable"));
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    await signContractAction(input);
+    expect(mocks.returning).toHaveBeenCalledOnce();
+    expect(mocks.redirect).toHaveBeenCalledWith(`/sign/${input.token}/success`);
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "Failed to enqueue signed contract processing",
+    );
+  } finally {
+    log.mockRestore();
+  }
 });

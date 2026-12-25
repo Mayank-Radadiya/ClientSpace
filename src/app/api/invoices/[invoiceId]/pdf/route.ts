@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { isInternalDocumentRequest } from "@/lib/auth/internal-request";
 import { type NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -16,24 +16,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 
-function isInternalRequest(req: NextRequest): boolean {
-  const suppliedSecret = req.headers.get("x-internal-secret");
-  const expectedSecret = process.env.INTERNAL_API_SECRET;
-  if (!suppliedSecret || !expectedSecret) return false;
-
-  const supplied = Buffer.from(suppliedSecret);
-  const expected = Buffer.from(expectedSecret);
-  return (
-    supplied.length === expected.length && timingSafeEqual(supplied, expected)
-  );
-}
-
 /** Redirect an authorized invoice request to a short-lived PDF URL. */
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ invoiceId: string }> },
 ): Promise<NextResponse> {
-  const internal = isInternalRequest(req);
+  const internal = isInternalDocumentRequest(req.headers);
   const ctx = internal ? null : await getSessionContext();
   if (!internal && !ctx)
     return NextResponse.json(

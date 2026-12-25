@@ -52,10 +52,10 @@ describe("contract signing hash", () => {
     );
   });
 
-  it("labels missing snapshots and old hash versions as legacy", () => {
+  it("flags a missing v2 snapshot and distinguishes old hash versions", () => {
     expect(
       verifyContractSignatureHash({ ...signed, documentSnapshot: null }),
-    ).toBe("legacy_unverifiable");
+    ).toBe("tampered");
     expect(
       verifyContractSignatureHash({ ...signed, signingHashVersion: null }),
     ).toBe("legacy_unverifiable");

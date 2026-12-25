@@ -4,10 +4,13 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import DOMPurify from "isomorphic-dompurify";
+import {
+  canonicalSigningSnapshot,
+  signingDocumentRelations,
+} from "@/lib/contracts/contract-document";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import { contracts } from "@/db/schema";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { readDocumentSnapshot } from "@/lib/contracts/signing-hash";
 import {
   hashSigningToken,
@@ -78,10 +81,7 @@ export default async function SignContractPage({ params }: PageProps) {
         signingTokenExpiresAt: true,
         signedAt: true,
       },
-      with: {
-        organization: { columns: { name: true, logoUrl: true } },
-        client: { columns: { email: true } },
-      },
+      with: signingDocumentRelations,
     }),
   );
 
@@ -137,38 +137,42 @@ export default async function SignContractPage({ params }: PageProps) {
     );
   }
 
-  if (contract.status === "sent") {
-    // Opening a link must never undo a concurrent signature or revocation.
+  const documentSnapshot = canonicalSigningSnapshot(contract);
+  const firstView = contract.status === "sent";
+  if (firstView || documentSnapshot !== contract.documentSnapshot) {
     const viewedAt = new Date();
-    await withSystemRLS(async (tx) => {
-      await tx
+    const [viewed] = await withSystemRLS((tx) =>
+      tx
         .update(contracts)
-        .set({ status: "viewed", viewedAt, updatedAt: viewedAt })
+        .set({
+          ...(firstView ? { status: "viewed" as const, viewedAt } : {}),
+          documentSnapshot,
+          updatedAt: viewedAt,
+        })
         .where(
           and(
             eq(contracts.id, contract.id),
             eq(contracts.signingToken, tokenHash),
-            eq(contracts.status, "sent"),
+            eq(contracts.status, contract.status),
             gt(contracts.signingTokenExpiresAt, sql`clock_timestamp()`),
+            contract.documentSnapshot === null
+              ? isNull(contracts.documentSnapshot)
+              : eq(contracts.documentSnapshot, contract.documentSnapshot),
           ),
-        );
-    });
+        )
+        .returning({ id: contracts.id }),
+    );
+    if (!viewed) {
+      return (
+        <SigningError
+          title="Link changed"
+          message="Reload the signing link to check if it is still active."
+        />
+      );
+    }
   }
 
-  const document = contract.documentSnapshot
-    ? readDocumentSnapshot(contract.documentSnapshot)
-    : contract;
-  // ── Sanitize HTML server-side before sending to client ────────────────────
-  // isomorphic-dompurify works in Node.js (Next.js server runtime)
-  const sanitizedHtml = DOMPurify.sanitize(document.bodyHtml, {
-    ALLOWED_TAGS: [
-      "p", "br", "strong", "em", "u", "h1", "h2", "h3", "h4",
-      "ul", "ol", "li", "hr", "blockquote", "span", "a",
-    ],
-    ALLOWED_ATTR: ["href", "target", "rel", "data-placeholder", "class"],
-    FORCE_BODY: true,
-  });
-
+  const document = readDocumentSnapshot(documentSnapshot);
   const signerEmail = contract.client?.email ?? "";
   const emailSuffix = signerEmail.length >= 4 ? signerEmail.slice(-4) : signerEmail;
 
@@ -177,7 +181,7 @@ export default async function SignContractPage({ params }: PageProps) {
       contractId={contract.id}
       token={token}
       title={document.title}
-      sanitizedHtml={sanitizedHtml}
+      sanitizedHtml={document.bodyHtml}
       signerEmail={signerEmail}
       emailSuffix={emailSuffix}
       org={{

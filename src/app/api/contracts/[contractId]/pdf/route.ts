@@ -4,6 +4,8 @@ import { z } from "zod";
 import { clients, contracts } from "@/db/schema";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import { withRLS } from "@/db/rls";
+import { enqueueSignedContract } from "@/inngest/client";
+import { isInternalDocumentRequest } from "@/lib/auth/internal-request";
 import { getSessionContext } from "@/lib/auth/session";
 import {
   createShortLivedSignedUrl,
@@ -17,16 +19,22 @@ const headers = { "Cache-Control": "private, no-store" };
 
 /** Redirect authorized parties to a short-lived URL for the signed contract. */
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ contractId: string }> },
 ): Promise<NextResponse> {
-  const ctx = await getSessionContext();
-  if (!ctx)
+  const internal = isInternalDocumentRequest(request.headers);
+  const ctx = internal ? null : await getSessionContext();
+  if (!internal && !ctx)
     return NextResponse.json(
       { error: "Unauthorized" },
       { status: 401, headers },
     );
-  if (ctx.role !== "owner" && ctx.role !== "admin" && ctx.role !== "client") {
+  if (
+    ctx &&
+    ctx.role !== "owner" &&
+    ctx.role !== "admin" &&
+    ctx.role !== "client"
+  ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403, headers });
   }
 
@@ -41,13 +49,13 @@ export async function GET(
   try {
     const scope = and(
       eq(contracts.id, contractId),
-      eq(contracts.orgId, ctx.orgId),
       eq(contracts.status, "signed"),
+      ctx ? eq(contracts.orgId, ctx.orgId) : undefined,
     );
-    // Contracts are team-readable under request RLS. For clients, the service
-    // query grants access only through the exact active client linked to this contract.
+    const columns = { orgId: true, pdfUrl: true } as const;
+    // Team reads use RLS. A client must match the linked active client record.
     const contract =
-      ctx.role === "client"
+      ctx?.role === "client"
         ? await withSystemRLS((tx) =>
             tx.query.contracts.findFirst({
               where: and(
@@ -66,25 +74,41 @@ export async function GET(
                     ),
                 ),
               ),
-              columns: { pdfUrl: true },
+              columns,
             }),
           )
-        : await withRLS(ctx, (tx) =>
-            tx.query.contracts.findFirst({
-              where: scope,
-              columns: { pdfUrl: true },
-            }),
-          );
+        : ctx
+          ? await withRLS(ctx, (tx) =>
+              tx.query.contracts.findFirst({ where: scope, columns }),
+            )
+          : await withSystemRLS((tx) =>
+              tx.query.contracts.findFirst({ where: scope, columns }),
+            );
 
     if (!contract)
       return NextResponse.json(
         { error: "Contract not found" },
         { status: 404, headers },
       );
+    if (!contract.pdfUrl) {
+      try {
+        await enqueueSignedContract(contractId, contract.orgId);
+      } catch {
+        console.error("Failed to enqueue signed contract processing");
+      }
+      return NextResponse.json(
+        {
+          pdfStatus: "pending",
+          message: "The signed PDF is pending. Retry shortly.",
+        },
+        { status: 202, headers: { ...headers, "Retry-After": "5" } },
+      );
+    }
+
     const object = resolvePrivateDocument(
       "contracts-pdf",
       contract.pdfUrl,
-      ctx.orgId,
+      contract.orgId,
       contractId,
     );
     if (!object)

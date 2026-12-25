@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { readDocumentSnapshot } from "@/lib/contracts/signing-hash";
 import SignContractPage from "./page";
 import { contractsRouter } from "@/features/contracts/server/router";
 
@@ -12,6 +13,11 @@ const mocks = vi.hoisted(() => ({
   sendEmail: vi.fn(),
   lookup: vi.fn(),
   limit: vi.fn(),
+  withSystemRLS: vi.fn(),
+  client: vi.fn(),
+  project: vi.fn(),
+  insert: vi.fn(),
+  values: vi.fn(),
 }));
 
 vi.mock("@/lib/trpc/init", async () => {
@@ -27,14 +33,13 @@ vi.mock("@/lib/trpc/init", async () => {
 });
 vi.mock("@/db/createDrizzleClient", () => ({
   createDrizzleClient: async () => ({
-    query: { contracts: { findFirst: mocks.findFirst } },
-    update: () => ({ set: mocks.set }),
+    query: {
+      contracts: { findFirst: mocks.findFirst },
+      clients: { findFirst: mocks.client },
+      projects: { findFirst: mocks.project },
+    },
   }),
-  withSystemRLS: async (callback: (tx: unknown) => Promise<unknown>) =>
-    callback({
-      query: { contracts: { findFirst: mocks.lookup } },
-      update: () => ({ set: mocks.set }),
-    }),
+  withSystemRLS: mocks.withSystemRLS,
 }));
 vi.mock("@/lib/resend/server", () => ({
   getResend: () => ({ emails: { send: mocks.sendEmail } }),
@@ -75,6 +80,17 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
   mocks.findFirst.mockResolvedValue(contract);
+  mocks.client.mockResolvedValue({ id: contract.id });
+  mocks.project.mockResolvedValue({ id: contract.id });
+  mocks.withSystemRLS.mockImplementation(async (callback) =>
+    callback({
+      query: { contracts: { findFirst: mocks.lookup } },
+      update: () => ({ set: mocks.set }),
+      insert: mocks.insert,
+    }),
+  );
+  mocks.insert.mockReturnValue({ values: mocks.values });
+  mocks.values.mockReturnValue({ returning: mocks.returning });
   mocks.returning.mockResolvedValue([{ id: contract.id }]);
   mocks.set.mockReturnValue({ where: mocks.where });
   mocks.where.mockReturnValue({ returning: mocks.returning });
@@ -166,4 +182,133 @@ it("sends no email when another request changed the draft first", async () => {
     caller.sendToClient({ contractId: contract.id }),
   ).rejects.toMatchObject({ code: "CONFLICT" });
   expect(mocks.sendEmail).not.toHaveBeenCalled();
+});
+
+it("resolves a document once and derives the shown HTML and PDF text from the sanitized content", async () => {
+  mocks.findFirst.mockResolvedValueOnce({
+    ...contract,
+    bodyHtml:
+      "<p>Hello {{client_name}} &amp; team.</p><script>discarded</script>",
+    bodyPlainText: "old text",
+    client: { ...contract.client, companyName: "Example <Co>" },
+  });
+  const issued = await caller.sendToClient({ contractId: contract.id });
+  const rawToken = new URL(issued.signingUrl).pathname.split("/").at(-1)!;
+  const { documentSnapshot, signingTokenExpiresAt } =
+    mocks.set.mock.calls[0]![0];
+  const frozen = readDocumentSnapshot(documentSnapshot);
+  expect(frozen).toMatchObject({
+    canonical: true,
+    bodyHtml: "<p>Hello Example &lt;Co&gt; &amp; team.</p>",
+    bodyPlainText: "Hello Example <Co> & team.",
+  });
+
+  mocks.lookup.mockResolvedValueOnce({
+    ...contract,
+    status: "sent",
+    signingTokenExpiresAt,
+    documentSnapshot,
+  });
+  const page = await SignContractPage({
+    params: Promise.resolve({ token: rawToken }),
+  });
+  expect(page.props.sanitizedHtml).toBe(frozen.bodyHtml);
+  expect(mocks.set.mock.calls[1]![0].documentSnapshot).toBe(documentSnapshot);
+});
+
+it("does not show a signing form when the first-view update loses a race", async () => {
+  mocks.lookup.mockResolvedValue({
+    ...contract,
+    status: "sent",
+    documentSnapshot: null,
+    signingTokenExpiresAt: new Date("2099-01-01T00:00:00Z"),
+  });
+  mocks.returning.mockResolvedValueOnce([]);
+  const page = await SignContractPage({
+    params: Promise.resolve({ token: contract.id }),
+  });
+  expect(page.props).toMatchObject({ title: "Link changed" });
+  expect(page.props).not.toHaveProperty("token");
+  expect(mocks.returning).toHaveBeenCalledOnce();
+});
+
+it("sanitizes persisted HTML before returning it to the dashboard", async () => {
+  mocks.findFirst.mockResolvedValue({
+    ...contract,
+    bodyHtml: "<p>Keep this</p><script>discarded</script>",
+  });
+  expect((await caller.getById({ contractId: contract.id })).bodyHtml).toBe(
+    "<p>Keep this</p>",
+  );
+});
+
+it("creates drafts as a service only after checking the related records in the session org", async () => {
+  await expect(
+    caller.create({
+      title: contract.title,
+      clientId: contract.id,
+      projectId: contract.id,
+    }),
+  ).resolves.toEqual({ id: contract.id });
+  const dialect = new PgDialect();
+  expect(
+    dialect.sqlToQuery(mocks.client.mock.calls[0]![0].where).params,
+  ).toEqual([contract.id, "org"]);
+  expect(
+    dialect.sqlToQuery(mocks.project.mock.calls[0]![0].where).params,
+  ).toEqual([contract.id, "org"]);
+  expect(mocks.withSystemRLS).toHaveBeenCalledOnce();
+  expect(mocks.values).toHaveBeenCalledWith(
+    expect.objectContaining({ orgId: "org", status: "draft" }),
+  );
+});
+
+it("denies a cross-org client before starting a privileged draft write", async () => {
+  mocks.client.mockResolvedValueOnce(undefined);
+  await expect(
+    caller.create({ title: contract.title, clientId: contract.id }),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect(mocks.withSystemRLS).not.toHaveBeenCalled();
+});
+
+it("uses guarded service writes for update and void, including a concurrent signing loss", async () => {
+  await expect(
+    caller.update({ contractId: contract.id, title: "New title" }),
+  ).resolves.toEqual({ ok: true });
+  mocks.findFirst.mockResolvedValue({ ...contract, status: "viewed" });
+  mocks.returning.mockResolvedValueOnce([]);
+  await expect(
+    caller.voidContract({ contractId: contract.id }),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(
+    caller.voidContract({ contractId: contract.id }),
+  ).resolves.toEqual({ ok: true });
+  const dialect = new PgDialect();
+  expect(
+    mocks.where.mock.calls.map(([where]) => dialect.sqlToQuery(where).params),
+  ).toEqual([
+    [contract.id, "org", "draft"],
+    [contract.id, "org", "sent", "viewed"],
+    [contract.id, "org", "sent", "viewed"],
+  ]);
+  expect(mocks.withSystemRLS).toHaveBeenCalledTimes(3);
+});
+
+it("denies non-admin writes before using service privileges", async () => {
+  const member = contractsRouter.createCaller({
+    orgId: "org",
+    userId: "member",
+    role: "member",
+    availableOrgs: [],
+  });
+  await expect(
+    member.create({ title: "Draft", clientId: contract.id }),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(
+    member.update({ contractId: contract.id, title: "Draft" }),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(
+    member.voidContract({ contractId: contract.id }),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(mocks.withSystemRLS).not.toHaveBeenCalled();
 });

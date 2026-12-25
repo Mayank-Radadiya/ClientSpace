@@ -3,14 +3,17 @@
 import { createHash, randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import { contracts } from "@/db/schema";
-import { inngest } from "@/inngest/client";
+import { enqueueSignedContract } from "@/inngest/client";
+import {
+  canonicalSigningSnapshot,
+  signingDocumentRelations,
+} from "@/lib/contracts/contract-document";
 import {
   createContractSignatureHash,
-  createDocumentSnapshot,
   normalizeSignerEmail,
   SIGNING_HASH_VERSION,
 } from "@/lib/contracts/signing-hash";
@@ -76,11 +79,11 @@ export async function signContractAction(input: unknown): Promise<void> {
         orgId: true,
         title: true,
         bodyHtml: true,
-        bodyPlainText: true,
         documentSnapshot: true,
         status: true,
         signingTokenExpiresAt: true,
       },
+      with: signingDocumentRelations,
     });
     if (!contract) throw new Error("Invalid signing link.");
     if (contract.status === "signed" || contract.status === "declined") {
@@ -98,8 +101,7 @@ export async function signContractAction(input: unknown): Promise<void> {
       throw new Error("This signing link has expired.");
     }
 
-    const documentSnapshot =
-      contract.documentSnapshot ?? createDocumentSnapshot(contract);
+    const documentSnapshot = canonicalSigningSnapshot(contract);
     const signatureHash = createContractSignatureHash({
       contractId,
       documentSnapshot,
@@ -132,6 +134,9 @@ export async function signContractAction(input: unknown): Promise<void> {
           lookup,
           inArray(contracts.status, ["sent", "viewed"]),
           gt(contracts.signingTokenExpiresAt, sql`clock_timestamp()`),
+          contract.documentSnapshot === null
+            ? isNull(contracts.documentSnapshot)
+            : eq(contracts.documentSnapshot, contract.documentSnapshot),
         ),
       )
       .returning({ id: contracts.id });
@@ -156,6 +161,11 @@ export async function signContractAction(input: unknown): Promise<void> {
     return contract.orgId;
   });
 
-  await inngest.send({ name: "contracts/signed", data: { contractId, orgId } });
+  try {
+    await enqueueSignedContract(contractId, orgId);
+  } catch {
+    // The signature is committed. The authorized PDF route retries delivery.
+    console.error("Failed to enqueue signed contract processing");
+  }
   redirect(`/sign/${token}/success`);
 }
