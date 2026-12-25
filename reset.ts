@@ -1,17 +1,27 @@
-import { db } from "./src/db";
-import { sql } from "drizzle-orm";
+import type postgres from "postgres";
 import { config } from "dotenv";
+import { getResetTarget } from "./src/lib/security/reset-guard";
 
-// Load environment variables
 config({ path: ".env.local" });
 
 async function reset() {
+  const target = getResetTarget(process.argv.slice(2), process.env);
+  const { default: postgres } = await import("postgres");
+
+  // The driver accepts arrays at runtime, although its public options type
+  // narrows them to scalars. Arrays preserve IPv6 and bind the checked endpoint.
+  const endpoint = {
+    host: [target.hostname.replace(/^\[|\]$/g, "")],
+    port: [Number(target.port || 5432)],
+    max: 1,
+  } satisfies Pick<postgres.ParsedOptions, "host" | "port" | "max">;
+  const connection = postgres(
+    target.href,
+    endpoint as unknown as postgres.Options<Record<never, never>>,
+  );
+
   try {
-    console.log("Resetting database...");
-    
-    // We'll run a dynamic PL/pgSQL block to truncate all tables in the public schema
-    // except for 'drizzle_migrations' if it exists there.
-    const query = sql`
+    await connection`
       DO $$ DECLARE
           r RECORD;
       BEGIN
@@ -20,14 +30,17 @@ async function reset() {
           END LOOP;
       END $$;
     `;
-    
-    await db.execute(query);
-    console.log("✅ Successfully deleted2 all data from Supabase!");
-    process.exit(0);
-  } catch (error) {
-    console.error("❌ Failed to delete data:", error);
-    process.exit(1);
+    console.log("Database reset complete.");
+  } finally {
+    await connection.end();
   }
 }
 
-reset();
+reset().catch((error: unknown) => {
+  if (error instanceof Error && error.message.startsWith("Database reset ")) {
+    console.error(error.message);
+  } else {
+    console.error("Database reset failed.");
+  }
+  process.exitCode = 1;
+});
