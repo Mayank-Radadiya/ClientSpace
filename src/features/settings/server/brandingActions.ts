@@ -1,12 +1,10 @@
 "use server";
 
 import { z } from "zod";
-import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { withRLS } from "@/db/createDrizzleClient";
-import { organizations } from "@/db/schema";
 import { getSessionContext } from "@/lib/auth/session";
+import { updateOrganizationSettings } from "./updateOrganizationSettings";
 
 // ─── Validation schemas ───────────────────────────────────────────────────────
 
@@ -44,12 +42,21 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_LOGO_TYPES = ["image/png", "image/svg+xml", "image/webp"];
 const ALLOWED_FAVICON_TYPES = ["image/x-icon", "image/png", "image/svg+xml"];
 const BUCKET = "org-assets";
+const logoVariantSchema = z.enum(["logo", "logoMark", "favicon"]);
+const logoColumns = {
+  logo: "logoUrl",
+  logoMark: "logoMarkUrl",
+  favicon: "faviconUrl",
+} as const;
 
 // ─── Update branding settings ─────────────────────────────────────────────────
 
+/** Save the active organization’s branding. */
 export async function updateBrandingAction(formData: FormData) {
   const ctx = await getSessionContext();
-  if (!ctx) return { success: false, error: "Unauthorized" };
+  if (ctx?.role !== "owner" && ctx?.role !== "admin") {
+    return { success: false, error: "Unauthorized" };
+  }
 
   const raw = {
     brandName: formData.get("brandName") as string | null,
@@ -66,18 +73,12 @@ export async function updateBrandingAction(formData: FormData) {
 
   const data = parsed.data;
 
-  await withRLS({ userId: ctx.userId, orgId: ctx.orgId }, async (tx) => {
-    await tx
-      .update(organizations)
-      .set({
-        brandName: data.brandName || null,
-        accentColor: data.accentColor || null,
-        accentColorDark: data.accentColorDark || null,
-        poweredByHidden: data.poweredByHidden,
-        customEmailFromName: data.customEmailFromName || null,
-        updatedAt: new Date(),
-      })
-      .where(eq(organizations.id, ctx.orgId));
+  await updateOrganizationSettings(ctx, {
+    brandName: data.brandName || null,
+    accentColor: data.accentColor || null,
+    accentColorDark: data.accentColorDark || null,
+    poweredByHidden: data.poweredByHidden,
+    customEmailFromName: data.customEmailFromName || null,
   });
 
   revalidatePath("/settings/branding");
@@ -86,16 +87,22 @@ export async function updateBrandingAction(formData: FormData) {
 
 // ─── Upload logo / logo mark ──────────────────────────────────────────────────
 
+/** Upload a logo for the active organization and save its URL. */
 export async function uploadLogoAction(
   formData: FormData,
   variant: "logo" | "logoMark" | "favicon" = "logo",
 ) {
   const ctx = await getSessionContext();
-  if (!ctx) return { success: false, error: "Unauthorized" };
+  if (ctx?.role !== "owner" && ctx?.role !== "admin") {
+    return { success: false, error: "Unauthorized" };
+  }
+  if (!logoVariantSchema.safeParse(variant).success) {
+    return { success: false, error: "Invalid logo variant." };
+  }
   const supabase = await createClient();
 
-  const file = formData.get("file") as File | null;
-  if (!file || file.size === 0) {
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) {
     return { success: false, error: "No file provided." };
   }
   if (file.size > MAX_FILE_SIZE) {
@@ -142,21 +149,7 @@ export async function uploadLogoAction(
   } = supabase.storage.from(BUCKET).getPublicUrl(storagePath);
 
   // Persist the URL in organizations
-  const columnMap = {
-    logo: "logoUrl",
-    logoMark: "logoMarkUrl",
-    favicon: "faviconUrl",
-  } as const;
-
-  await withRLS({ userId: ctx.userId, orgId: ctx.orgId }, async (tx) => {
-    await tx
-      .update(organizations)
-      .set({
-        [columnMap[variant]]: publicUrl,
-        updatedAt: new Date(),
-      })
-      .where(eq(organizations.id, ctx.orgId));
-  });
+  await updateOrganizationSettings(ctx, { [logoColumns[variant]]: publicUrl });
 
   revalidatePath("/settings/branding");
   return { success: true, url: publicUrl };
@@ -164,24 +157,19 @@ export async function uploadLogoAction(
 
 // ─── Remove logo ─────────────────────────────────────────────────────────────
 
+/** Clear the selected logo for the active organization. */
 export async function removeLogoAction(
   variant: "logo" | "logoMark" | "favicon",
 ) {
   const ctx = await getSessionContext();
-  if (!ctx) return { success: false };
+  if (ctx?.role !== "owner" && ctx?.role !== "admin") {
+    return { success: false, error: "Unauthorized" };
+  }
 
-  const columnMap = {
-    logo: "logoUrl",
-    logoMark: "logoMarkUrl",
-    favicon: "faviconUrl",
-  } as const;
-
-  await withRLS({ userId: ctx.userId, orgId: ctx.orgId }, async (tx) => {
-    await tx
-      .update(organizations)
-      .set({ [columnMap[variant]]: null, updatedAt: new Date() })
-      .where(eq(organizations.id, ctx.orgId));
-  });
+  if (!logoVariantSchema.safeParse(variant).success) {
+    return { success: false, error: "Invalid logo variant." };
+  }
+  await updateOrganizationSettings(ctx, { [logoColumns[variant]]: null });
 
   revalidatePath("/settings/branding");
   return { success: true };

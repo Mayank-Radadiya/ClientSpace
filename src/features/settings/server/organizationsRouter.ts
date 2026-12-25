@@ -1,9 +1,14 @@
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
+import {
+  createTRPCRouter,
+  protectedProcedure,
+  rateLimitedProcedure,
+} from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
 import { organizations } from "@/db/schema";
+import { updateOrganizationSettings } from "./updateOrganizationSettings";
 
 // ─── Resend DNS record type ───────────────────────────────────────────────────
 
@@ -72,12 +77,24 @@ const domainSchema = z
 
 // ─── Router ───────────────────────────────────────────────────────────────────
 
+const organizationSettingsMutation = rateLimitedProcedure.use(
+  ({ ctx, next }) => {
+    if (ctx.role !== "owner" && ctx.role !== "admin") {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Only owners and admins can update organization settings.",
+      });
+    }
+    return next();
+  },
+);
+
 export const organizationsRouter = createTRPCRouter({
   /**
    * Add a custom email sending domain via Resend.
    * Returns the DNS records the agency needs to add to their DNS provider.
    */
-  addEmailDomain: protectedProcedure
+  addEmailDomain: organizationSettingsMutation
     .input(z.object({ domain: domainSchema }))
     .mutation(async ({ ctx, input }) => {
       // Call Resend to create the domain
@@ -88,16 +105,10 @@ export const organizationsRouter = createTRPCRouter({
       );
 
       // Persist to DB
-      await withRLS({ userId: ctx.userId, orgId: ctx.orgId }, async (tx) => {
-        await tx
-          .update(organizations)
-          .set({
-            customEmailDomain: input.domain,
-            customEmailDomainId: resendDomain.id,
-            customEmailVerified: false,
-            updatedAt: new Date(),
-          })
-          .where(eq(organizations.id, ctx.orgId));
+      await updateOrganizationSettings(ctx, {
+        customEmailDomain: input.domain,
+        customEmailDomainId: resendDomain.id,
+        customEmailVerified: false,
       });
 
       return {
@@ -112,7 +123,7 @@ export const organizationsRouter = createTRPCRouter({
    * Verify a previously added custom email domain.
    * Calls Resend's verify endpoint and updates the DB.
    */
-  verifyEmailDomain: protectedProcedure
+  verifyEmailDomain: organizationSettingsMutation
     .input(z.object({}))
     .mutation(async ({ ctx }) => {
       // Fetch current domain config
@@ -156,12 +167,7 @@ export const organizationsRouter = createTRPCRouter({
       const verified = domainStatus.status === "verified";
 
       if (verified) {
-        await withRLS({ userId: ctx.userId, orgId: ctx.orgId }, async (tx) => {
-          await tx
-            .update(organizations)
-            .set({ customEmailVerified: true, updatedAt: new Date() })
-            .where(eq(organizations.id, ctx.orgId));
-        });
+        await updateOrganizationSettings(ctx, { customEmailVerified: true });
       }
 
       return {
@@ -177,7 +183,7 @@ export const organizationsRouter = createTRPCRouter({
    * Remove a custom email sending domain.
    * Clears the DB columns and deletes from Resend.
    */
-  removeEmailDomain: protectedProcedure
+  removeEmailDomain: organizationSettingsMutation
     .input(z.object({}))
     .mutation(async ({ ctx }) => {
       const org = await withRLS(
@@ -211,16 +217,10 @@ export const organizationsRouter = createTRPCRouter({
       }
 
       // Clear from DB
-      await withRLS({ userId: ctx.userId, orgId: ctx.orgId }, async (tx) => {
-        await tx
-          .update(organizations)
-          .set({
-            customEmailDomain: null,
-            customEmailDomainId: null,
-            customEmailVerified: false,
-            updatedAt: new Date(),
-          })
-          .where(eq(organizations.id, ctx.orgId));
+      await updateOrganizationSettings(ctx, {
+        customEmailDomain: null,
+        customEmailDomainId: null,
+        customEmailVerified: false,
       });
 
       return { success: true, removedDomain: org.customEmailDomain };
@@ -230,7 +230,7 @@ export const organizationsRouter = createTRPCRouter({
    * Update all white-label branding fields via tRPC.
    * (Companion to the Server Action approach in brandingActions.ts)
    */
-  updateBranding: protectedProcedure
+  updateBranding: organizationSettingsMutation
     .input(
       z.object({
         brandName: z.string().max(50).nullable(),
@@ -241,18 +241,12 @@ export const organizationsRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      await withRLS({ userId: ctx.userId, orgId: ctx.orgId }, async (tx) => {
-        await tx
-          .update(organizations)
-          .set({
-            brandName: input.brandName || null,
-            accentColor: input.accentColor || null,
-            accentColorDark: input.accentColorDark || null,
-            poweredByHidden: input.poweredByHidden,
-            customEmailFromName: input.customEmailFromName || null,
-            updatedAt: new Date(),
-          })
-          .where(eq(organizations.id, ctx.orgId));
+      await updateOrganizationSettings(ctx, {
+        brandName: input.brandName || null,
+        accentColor: input.accentColor || null,
+        accentColorDark: input.accentColorDark || null,
+        poweredByHidden: input.poweredByHidden,
+        customEmailFromName: input.customEmailFromName || null,
       });
 
       return { success: true };
@@ -305,7 +299,7 @@ export const organizationsRouter = createTRPCRouter({
     };
   }),
 
-  updateBusiness: protectedProcedure
+  updateBusiness: organizationSettingsMutation
     .input(
       z.object({
         name: z.string().min(1, "Company name is required").max(100),
@@ -314,23 +308,10 @@ export const organizationsRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      if (ctx.role !== "owner" && ctx.role !== "admin") {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "Only Admins and Owners can update business settings.",
-        });
-      }
-
-      await withRLS({ userId: ctx.userId, orgId: ctx.orgId }, async (tx) => {
-        await tx
-          .update(organizations)
-          .set({
-            name: input.name,
-            address: input.address || null,
-            taxNumber: input.taxNumber || null,
-            updatedAt: new Date(),
-          })
-          .where(eq(organizations.id, ctx.orgId));
+      await updateOrganizationSettings(ctx, {
+        name: input.name,
+        address: input.address || null,
+        taxNumber: input.taxNumber || null,
       });
 
       return { success: true };
