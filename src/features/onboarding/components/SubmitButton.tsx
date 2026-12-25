@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { motion } from "motion/react";
 
-const MotionButton = motion(Button);
+const MotionButton = motion.create(Button);
 
 function SubmitButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
@@ -12,7 +12,7 @@ function SubmitButton({ disabled }: { disabled: boolean }) {
       type="submit"
       size="lg"
       whileTap={{ scale: 0.98 }}
-      className="group relative w-full overflow-hidden rounded-xl shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all duration-300 ease-out disabled:shadow-none"
+      className="group relative w-full overflow-hidden rounded-xl shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-[color,background-color,border-color,box-shadow] duration-300 ease-out disabled:shadow-none"
       disabled={pending || disabled}
     >
       <span className="relative z-10 flex items-center justify-center gap-2 font-medium text-white">

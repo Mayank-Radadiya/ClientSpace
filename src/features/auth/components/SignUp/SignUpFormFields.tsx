@@ -10,7 +10,7 @@ import { gooeyToast } from "@/components/ui/goey-toaster";
 import Link from "next/link";
 import { motion } from "motion/react";
 
-const MotionButton = motion(Button);
+const MotionButton = motion.create(Button);
 
 function SignUpFormFields() {
   const {
@@ -156,7 +156,7 @@ function SignUpFormFields() {
           disabled={isSubmitting}
           whileHover={{ scale: 1.01 }}
           whileTap={{ scale: 0.98 }}
-          className="group mt-2 h-11 w-full rounded-xl font-medium text-white shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all duration-200 ease-out"
+          className="group mt-2 h-11 w-full rounded-xl font-medium text-white shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-[color,background-color,border-color,box-shadow] duration-200 ease-out"
         >
           {isSubmitting ? (
             <>

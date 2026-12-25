@@ -10,7 +10,7 @@ interface VerifyFormProps {
   desc?: string;
 }
 
-const MotionButton = motion(Button);
+const MotionButton = motion.create(Button);
 
 function VerifyForm({ heading, desc }: VerifyFormProps) {
   return (
@@ -31,7 +31,7 @@ function VerifyForm({ heading, desc }: VerifyFormProps) {
           },
         },
       }}
-      className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/80 p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-all duration-300 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-black/40 sm:p-10"
+      className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/80 p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-colors duration-300 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-black/40 sm:p-10"
     >
       {/* Decorative top gradient line */}
       <div className="via-primary/50 absolute top-0 left-0 h-1 w-full bg-linear-to-r from-transparent to-transparent opacity-80" />
@@ -91,7 +91,7 @@ function VerifyForm({ heading, desc }: VerifyFormProps) {
           <MotionButton
             variant="outline"
             whileTap={{ scale: 0.98 }}
-            className="group h-11 w-full rounded-xl transition-all duration-300 ease-out"
+            className="group h-11 w-full rounded-xl transition-[color,background-color,border-color,box-shadow] duration-300 ease-out"
             asChild
           >
             <Link

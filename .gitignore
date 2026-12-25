@@ -59,6 +59,7 @@ graphify-tmp
 /graphify-tmp
 .graphify-venv
 graphify-venv
+clientspace-orca-kit
 
 .antigravitycli
 graphify-out

@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input";
 import SubmitButton from "./SubmitButton";
 import { cn } from "@/lib/utils";
 
-const MotionButton = motion(Button);
+const MotionButton = motion.create(Button);
 const MotionIconButton = motion.button;
 
 const initialState: CreateOrgState = {};
@@ -166,7 +166,7 @@ export function CreateOrganizationForm() {
                     size="lg"
                     whileHover={{ scale: 1.01 }}
                     whileTap={{ scale: 0.98 }}
-                    className="group shadow-primary/20 hover:shadow-primary/30 h-12 w-full rounded-xl text-base text-white shadow-lg transition-all duration-200 ease-out"
+                    className="group shadow-primary/20 hover:shadow-primary/30 h-12 w-full rounded-xl text-base text-white shadow-lg transition-[color,background-color,border-color,box-shadow] duration-200 ease-out"
                     onClick={goToNextStep}
                   >
                     Get Started
@@ -246,7 +246,7 @@ export function CreateOrganizationForm() {
                     size="lg"
                     whileHover={{ scale: 1.01 }}
                     whileTap={{ scale: 0.98 }}
-                    className="h-12 w-full rounded-xl text-base text-white shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all duration-200 ease-out disabled:shadow-none"
+                    className="h-12 w-full rounded-xl text-base text-white shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-[color,background-color,border-color,box-shadow] duration-200 ease-out disabled:shadow-none"
                     onClick={goToNextStep}
                     disabled={orgName.trim().length < 2}
                   >
@@ -257,7 +257,7 @@ export function CreateOrganizationForm() {
                     variant="ghost"
                     whileHover={{ scale: 1.01 }}
                     whileTap={{ scale: 0.98 }}
-                    className="text-muted-foreground hover:text-foreground w-full rounded-xl transition-all duration-200 ease-out"
+                    className="text-muted-foreground hover:text-foreground w-full rounded-xl transition-[color,background-color,border-color,box-shadow] duration-200 ease-out"
                     onClick={() => setStep(0)}
                   >
                     Back
@@ -409,7 +409,7 @@ export function CreateOrganizationForm() {
                     variant="ghost"
                     whileHover={{ scale: 1.01 }}
                     whileTap={{ scale: 0.98 }}
-                    className="text-muted-foreground hover:text-foreground w-full rounded-xl transition-all duration-200 ease-out"
+                    className="text-muted-foreground hover:text-foreground w-full rounded-xl transition-[color,background-color,border-color,box-shadow] duration-200 ease-out"
                     onClick={() => setStep(1)}
                   >
                     Back

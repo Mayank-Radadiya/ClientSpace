@@ -32,21 +32,22 @@ const AuthCard = ({ children, formType }: AuthCardProps) => {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20, scale: 0.98 }}
+      initial={{ opacity: 0, y: 16, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-      className="w-full overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-all duration-300 dark:border-zinc-800/80 dark:bg-zinc-950/10 dark:shadow-black/40"
+      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      className="w-full overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-colors duration-300 dark:border-zinc-800/80 dark:bg-zinc-950/10 dark:shadow-black/40"
     >
       <div className="flex flex-col p-6 sm:p-8">
         {/* Header section */}
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="bg-primary/5 ring-primary/10 mb-4 rounded-xl p-2.5 ring-1 transition-all duration-300 hover:scale-110">
+          <div className="bg-primary/5 ring-primary/10 mb-4 rounded-xl p-2.5 ring-1 transition-transform duration-300 hover:scale-110">
             <Image
               src="/logo.svg"
               alt="Logo"
               width={28}
               height={28}
               className="drop-shadow-sm"
+              priority
             />
           </div>
           <h1 className="text-foreground text-2xl font-semibold tracking-tight">

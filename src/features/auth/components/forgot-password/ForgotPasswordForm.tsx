@@ -19,7 +19,7 @@ type ResetPasswordActionState = {
   };
 };
 
-const MotionButton = motion(Button);
+const MotionButton = motion.create(Button);
 
 function SubmitButton() {
   const { pending } = useFormStatus();
@@ -30,7 +30,7 @@ function SubmitButton() {
       disabled={pending}
       whileHover={{ scale: 1.01 }}
       whileTap={{ scale: 0.98 }}
-      className="group mt-2 h-11 w-full rounded-xl font-medium text-white shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all duration-200 ease-out"
+      className="group mt-2 h-11 w-full rounded-xl font-medium text-white shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-[color,background-color,border-color,box-shadow] duration-200 ease-out"
     >
       {pending ? (
         <>
@@ -70,7 +70,7 @@ export function ForgotPasswordForm() {
           },
         },
       }}
-      className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/80 p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-all duration-300 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-black/40"
+      className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/80 p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-colors duration-300 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-black/40"
     >
       {/* Decorative top gradient line */}
       <div className="via-primary/50 absolute top-0 left-0 h-1 w-full bg-linear-to-r from-transparent to-transparent opacity-80" />

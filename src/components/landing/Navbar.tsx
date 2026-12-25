@@ -166,13 +166,13 @@ export function Navbar() {
           <div className="flex items-center gap-3">
             <ThemeToggleButton />
             <Link
-              href="/login"
+              href="/sign-up"
               className="text-cs-ink-muted hover:text-cs-ink text-[13px] font-medium transition-colors duration-200"
             >
               Sign in
             </Link>
             <Link
-              href="/signup"
+              href="/login"
               className="group bg-cs-cta-bg text-cs-cta-text relative inline-flex h-9 items-center gap-1.5 overflow-hidden rounded-full px-5 text-[13px] font-semibold transition-all duration-300 hover:-translate-y-px hover:opacity-90"
             >
               <span className="relative z-10">Get started</span>
