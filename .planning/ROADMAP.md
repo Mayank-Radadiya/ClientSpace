@@ -32,8 +32,8 @@ The historical implementation plans inform the checklists. The four phases cover
   2. Each journey records its user-visible entry, success, error, and transition states, or explicitly records why a state could not be checked.
   3. Each journey has an evidence-linked form, action, and hook/onboarding handoff map so an observed discrepancy can be located without guesswork.
   4. The record distinguishes static inspection from manual or automated execution; no unrun test is reported as passing.
-**Plans**: 0/1 plans executed
-- [ ] 01-01-PLAN.md
+**Plans**: 1/1 plans executed
+- [x] 01-01-PLAN.md
 **UI hint**: yes
 
 ### Phase 2: Shared Auth Experience & Onboarding
@@ -86,7 +86,7 @@ The historical implementation plans inform the checklists. The four phases cover
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Current Authentication Journeys | 0/1 | Planned     | - |
+| 1. Current Authentication Journeys | 1/1 | In Progress | - |
 | 2. Shared Auth Experience & Onboarding | 0/TBD | Not started | - |
 | 3. Authentication Safeguards | 0/TBD | Not started | - |
 | 4. Access-Boundary Reconciliation | 0/TBD | Not started | - |

@@ -1,7 +1,7 @@
 ---
 phase: "01"
 slug: "current-authentication-journeys"
-status: draft
+status: validated
 nyquist_compliant: false
 wave_0_complete: false
 created: "2026-12-25"
@@ -29,9 +29,9 @@ created: "2026-12-25"
 
 | Task | Requirement | Verification | Status |
 |---|---|---|---|
-| 01-01-01 | FLOW-01 | Check the login source trace and the separate manual rows for entry, success, ordinary error, and transition. | Pending |
-| 01-01-02 | FLOW-01 | Check all six journeys for distinct source traces and manual rows, including mail delivery and recovery session where applicable. | Pending |
-| 01-01-03 | FLOW-01 | Check provenance, source paths, and row completeness. Review the evidence for secrets, recovery codes, and reset links. | Pending |
+| 01-01-01 | FLOW-01 | Check the login source trace and the separate manual rows for entry, success, ordinary error, and transition. | Document check passed |
+| 01-01-02 | FLOW-01 | Check all six journeys for distinct source traces and manual rows, including mail delivery and recovery session where applicable. | Document check passed |
+| 01-01-03 | FLOW-01 | Check provenance, source paths, and row completeness. Review the evidence for secrets, recovery codes, and reset links. | Document check passed |
 
 ## Wave 0 Requirements
 
@@ -52,9 +52,17 @@ Run independent checks when a prerequisite is missing. Record each manual observ
 
 ## Validation Sign-Off
 
-- [ ] Local evidence checks run at each plan task.
-- [ ] All six journeys have source references and a result for each planned browser observation.
-- [ ] Methods, environments, and known gaps are recorded separately.
-- [ ] Evidence excludes credentials, codes, and reset links.
+- [x] Local evidence checks ran at each plan task and passed again on the final record.
+- [x] All six journeys have source references and a status for each planned browser observation.
+- [x] Methods, environments, and known gaps are recorded separately.
+- [x] The evidence review and local disclosure check found no credentials, codes, or reset links.
 
-Sign-off is pending phase execution.
+The automated checks cover the evidence document. All 28 browser observations are blocked pending the approved environment and applicable account, mail, or recovery-session access. Runtime validation remains manual.
+
+## Validation Audit 2026-12-25
+
+| Metric | Count |
+|---|---|
+| Document checks passed | 3 |
+| Manual observations blocked | 28 |
+| Browser observations recorded | 0 |

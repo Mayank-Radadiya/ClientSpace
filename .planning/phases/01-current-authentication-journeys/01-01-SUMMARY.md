@@ -100,4 +100,3 @@ The source-to-handoff maps and structured manual checklist are ready for later r
 ## Self-Check: PASSED
 
 - Evidence artifact exists and task commits `0e2a226`, `e2e690b`, and `10ebbf9` are ancestors of the recorded plan head.
-
