@@ -24,14 +24,16 @@ interface SidebarUserProps {
   name: string | null;
   email: string | null;
   image: string | null;
-  onLogout: () => void;
+  logoutAction: (formData: FormData) => void;
+  logoutPending: boolean;
 }
 
 export const SidebarUser = memo(function SidebarUser({
   name,
   email,
   image,
-  onLogout,
+  logoutAction,
+  logoutPending,
 }: SidebarUserProps) {
   /**
    * Sidebar context state
@@ -102,20 +104,27 @@ export const SidebarUser = memo(function SidebarUser({
       {/* Logout Button */}
       <AnimatePresence initial={false}>
         {showInfo && (
-          <motion.button
+          <motion.form
             key="logout"
+            action={logoutAction}
+            aria-busy={logoutPending}
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.8 }}
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.95 }}
             transition={{ duration: 0.15 }}
-            onClick={onLogout}
-            className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 flex h-8 w-8 items-center justify-center rounded-md"
-            title="Logout"
           >
-            <LogOut size={16} />
-          </motion.button>
+            <motion.button
+              type="submit"
+              disabled={logoutPending}
+              whileHover={{ scale: 1.1 }}
+              whileTap={{ scale: 0.95 }}
+              className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 flex h-8 w-8 items-center justify-center rounded-md disabled:opacity-50"
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut size={16} />
+            </motion.button>
+          </motion.form>
         )}
       </AnimatePresence>
     </motion.div>

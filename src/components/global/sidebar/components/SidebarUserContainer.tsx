@@ -1,15 +1,16 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useActionState, useEffect, useState } from "react";
 import { SidebarUser } from "./SidebarUser";
 import { createClient } from "@/lib/supabase/client";
 import type { User } from "@supabase/supabase-js";
 import { trpc } from "@/lib/trpc/client";
 import { gooeyToast as toast } from "@/components/ui/goey-toaster";
 
+export type LogoutAction = () => Promise<{ error: string }>;
+
 type SidebarUserContainerProps = {
-  logoutAction: () => Promise<void>;
+  logoutAction: LogoutAction;
 };
 
 export const SidebarUserContainer = memo(function SidebarUserContainer({
@@ -18,6 +19,9 @@ export const SidebarUserContainer = memo(function SidebarUserContainer({
   // Initialize once to prevent unnecessary effect triggers on re-renders
   const [supabase] = useState(() => createClient());
   const [user, setUser] = useState<User | null>(null);
+  const [logoutState, submitLogout, logoutPending] = useActionState<{
+    error: string;
+  } | null>(logoutAction, null);
 
   const { data: profile } = trpc.auth.me.useQuery(undefined, {
     enabled: !!user,
@@ -42,15 +46,9 @@ export const SidebarUserContainer = memo(function SidebarUserContainer({
     return () => subscription.unsubscribe();
   }, [supabase]);
 
-  const handleLogout = useCallback(async () => {
-    try {
-      await logoutAction();
-    } catch (error) {
-      unstable_rethrow(error);
-      console.error("Logout Error:", error);
-      toast.error("Failed to log out");
-    }
-  }, [logoutAction]);
+  useEffect(() => {
+    if (logoutState?.error) toast.error(logoutState.error);
+  }, [logoutState]);
 
   const name =
     profile?.name ??
@@ -66,7 +64,8 @@ export const SidebarUserContainer = memo(function SidebarUserContainer({
       name={name}
       email={user?.email ?? null}
       image={image}
-      onLogout={handleLogout}
+      logoutAction={submitLogout}
+      logoutPending={logoutPending}
     />
   );
 });

@@ -1,7 +1,5 @@
 import Image from "next/image";
-import { LogOut } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { logoutAction } from "@/features/auth/server/actions";
+import { PortalLogoutForm } from "./PortalLogoutForm";
 
 interface ClientHeaderProps {
   /** Effective brand name: org.brandName ?? org.name */
@@ -51,17 +49,7 @@ export function ClientHeader({
           <span className="text-muted-foreground hidden truncate text-sm sm:block">
             {clientName}
           </span>
-          <form action={logoutAction}>
-            <Button
-              variant="ghost"
-              size="sm"
-              type="submit"
-              className="portal-accent-ring"
-            >
-              <LogOut className="mr-2 h-4 w-4" />
-              Sign out
-            </Button>
-          </form>
+          <PortalLogoutForm />
         </div>
       </div>
     </header>

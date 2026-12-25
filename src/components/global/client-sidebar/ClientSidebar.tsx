@@ -21,6 +21,7 @@ import {
   SidebarLink,
   SidebarNav,
   SidebarUserContainer,
+  type LogoutAction,
 } from "@/components/global/sidebar/components";
 import { CLIENT_NAV_ITEMS } from "./Constants";
 import { OrgDropdown } from "../org-switcher/OrgDropdown";
@@ -33,7 +34,7 @@ type Organization = {
 };
 
 type ClientSidebarProps = {
-  logoutAction: () => Promise<void>;
+  logoutAction: LogoutAction;
   organizations: Organization[];
   currentOrgId: string;
   currentOrgName: string;
