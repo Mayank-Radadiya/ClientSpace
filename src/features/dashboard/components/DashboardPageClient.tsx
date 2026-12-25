@@ -17,23 +17,35 @@ import {
   Cell,
 } from "recharts";
 import {
-  DollarSign,
+  Wallet,
   BriefcaseBusiness,
   Users,
   ReceiptText,
   Plus,
   UserPlus,
   FileText,
-  Zap,
   FolderOpen,
   CheckCircle2,
-  AlertCircle,
   Clock,
   ArrowUpRight,
   Activity,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
+import { QueryError } from "@/components/global/QueryError";
+import {
+  analyticsStatsSchema,
+  formatAggregateAxis,
+  formatInvoiceAggregate,
+  getRevenueSeriesState,
+  invoiceAggregateNote,
+  revenueSeriesSchema,
+} from "@/lib/analytics-format";
+import {
+  getDashboardMetrics,
+  summarizeRecentProjectStatuses,
+} from "../lib/dashboard-metrics";
+import { ProjectHealthSection } from "./ProjectHealthSection";
 import Link from "next/link";
 import { PageLayout } from "@/app/(dashboard)/_components/PageLayout";
 
@@ -54,17 +66,6 @@ const item = {
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function formatCents(cents: number): string {
-  if (cents === 0) return "$0";
-  if (cents >= 100_000_00) return `$${(cents / 100_000_00).toFixed(1)}M`;
-  if (cents >= 1_000_00) return `$${(cents / 1_000_00).toFixed(1)}K`;
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(cents / 100);
-}
 
 function timeAgo(dateStr: string | Date): string {
   const date = new Date(dateStr);
@@ -144,7 +145,6 @@ function KpiSkeleton() {
     <div className="animate-pulse rounded-2xl border border-neutral-100 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900">
       <div className="flex items-center justify-between">
         <div className="h-9 w-9 rounded-xl bg-neutral-200 dark:bg-neutral-800" />
-        <div className="h-4 w-12 rounded bg-neutral-200 dark:bg-neutral-800" />
       </div>
       <div className="mt-4 space-y-2">
         <div className="h-8 w-24 rounded bg-neutral-200 dark:bg-neutral-800" />
@@ -186,25 +186,22 @@ function ActivitySkeleton() {
 
 // ─── KPI Card ─────────────────────────────────────────────────────────────────
 
+const metricIcons = {
+  paid: Wallet,
+  outstanding: ReceiptText,
+  projects: BriefcaseBusiness,
+  clients: Users,
+};
+
 interface KpiCardProps {
   label: string;
   value: string | number;
   sub: string;
   icon: React.ComponentType<{ className?: string }>;
-  gradient: string;
-  trend?: number;
   delay?: number;
 }
 
-function KpiCard({
-  label,
-  value,
-  sub,
-  icon: Icon,
-  gradient,
-  trend,
-  delay = 0,
-}: KpiCardProps) {
+function KpiCard({ label, value, sub, icon: Icon, delay = 0 }: KpiCardProps) {
   return (
     <motion.div
       variants={item}
@@ -214,27 +211,12 @@ function KpiCard({
       className="group rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm transition-shadow duration-200 hover:shadow-md dark:border-neutral-800 dark:bg-neutral-900"
     >
       <div className="flex items-center justify-between">
-        <div
-          className="flex h-10 w-10 items-center justify-center rounded-xl"
-          style={{ background: gradient }}
-        >
-          <Icon className="h-5 w-5 text-white" />
+        <div className="bg-muted text-foreground flex h-10 w-10 items-center justify-center rounded-lg">
+          <Icon className="h-5 w-5" />
         </div>
-        {typeof trend === "number" && (
-          <span
-            className={cn(
-              "flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-semibold",
-              trend >= 0
-                ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40"
-                : "bg-red-50 text-red-500 dark:bg-red-950/40",
-            )}
-          >
-            {trend >= 0 ? "↑" : "↓"} {Math.abs(trend)}%
-          </span>
-        )}
       </div>
       <div className="mt-4">
-        <p className="text-3xl font-bold tracking-tight text-neutral-900 dark:text-white">
+        <p className="text-3xl font-bold tracking-tight text-neutral-900 tabular-nums dark:text-white">
           {value}
         </p>
         <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
@@ -259,14 +241,14 @@ function RevenueTooltip({
   payload?: Array<{ value: number }>;
   label?: string;
 }) {
-  if (!active || !payload?.length) return null;
+  if (!active || !payload?.[0]) return null;
   return (
     <div className="rounded-xl border border-neutral-100 bg-white px-3 py-2 text-xs shadow-lg dark:border-neutral-800 dark:bg-neutral-900">
       <p className="font-medium text-neutral-700 dark:text-neutral-300">
         {label}
       </p>
-      <p className="mt-0.5 font-bold text-[#6C63FF]">
-        {formatCents((payload[0]?.value ?? 0) * 100)}
+      <p className="mt-0.5 font-semibold tabular-nums">
+        {formatInvoiceAggregate(payload[0].value)}
       </p>
     </div>
   );
@@ -287,7 +269,9 @@ function DonutTooltip({
       <p className="font-medium text-neutral-700 capitalize dark:text-neutral-300">
         {STATUS_LABEL[payload[0]?.name ?? ""] ?? payload[0]?.name}
       </p>
-      <p className="font-bold text-[#6C63FF]">{payload[0]?.value} projects</p>
+      <p className="font-semibold tabular-nums">
+        {payload[0]?.value} {payload[0]?.value === 1 ? "project" : "projects"}
+      </p>
     </div>
   );
 }
@@ -329,79 +313,23 @@ interface DashboardPageClientProps {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function DashboardPageClient({ userName }: DashboardPageClientProps) {
-  // ── Data Fetching ──────────────────────────────────────────────────────────
-  const { data: stats, isLoading: statsLoading } =
-    trpc.analytics.getDashboardStats.useQuery();
-
-  const { data: revenueData, isLoading: revenueLoading } =
-    trpc.analytics.getRevenueChart.useQuery();
-
-  const { data: recentProjects, isLoading: projectsLoading } =
-    trpc.dashboard.getRecentProjects.useQuery();
-
-  const { data: activityData, isLoading: activityLoading } =
-    trpc.activity.getActivityLogs.useQuery({ limit: 8 }, { staleTime: 30_000 });
-
-  // ── Derived ────────────────────────────────────────────────────────────────
-
-  const chartData = (revenueData ?? []).map(
-    (r: { month: string; amountCents: number }) => ({
-      month: r.month,
-      revenue: r.amountCents / 100,
-    }),
+  const statsQuery = trpc.analytics.getDashboardStats.useQuery();
+  const revenueQuery = trpc.analytics.getRevenueChart.useQuery();
+  const projectsQuery = trpc.dashboard.getRecentProjects.useQuery();
+  const activityQuery = trpc.activity.getActivityLogs.useQuery(
+    { limit: 8 },
+    { staleTime: 30_000 },
   );
 
-  // Build donut data from recent projects status distribution
-  const statusCounts = (recentProjects ?? []).reduce(
-    (acc: Record<string, number>, p: { status: string }) => {
-      acc[p.status] = (acc[p.status] ?? 0) + 1;
-      return acc;
-    },
-    {} as Record<string, number>,
-  );
-  const donutData = Object.entries(statusCounts).map(([name, value]) => ({
-    name,
-    value,
-  }));
-
+  const stats = analyticsStatsSchema.safeParse(statsQuery.data);
+  const revenue = revenueSeriesSchema.safeParse(revenueQuery.data);
+  const seriesState = revenue.success
+    ? getRevenueSeriesState(revenue.data)
+    : null;
+  const recentProjects = projectsQuery.data;
+  const donut = summarizeRecentProjectStatuses(recentProjects ?? []);
+  const activities = activityQuery.data?.logs ?? [];
   const firstName = userName.split(" ")[0] ?? userName;
-  const activities = activityData?.logs ?? [];
-
-  // ── KPI config ────────────────────────────────────────────────────────────
-  const kpis = [
-    {
-      label: "Total Revenue",
-      value: statsLoading ? "—" : formatCents(stats?.revenueTotalCents ?? 0),
-      sub: "All paid invoices",
-      icon: DollarSign,
-      gradient: "linear-gradient(135deg, #6C63FF 0%, #8B85FF 100%)",
-      trend: 12,
-    },
-    {
-      label: "Outstanding",
-      value: statsLoading ? "—" : formatCents(stats?.outstandingCents ?? 0),
-      sub: "Draft + sent invoices",
-      icon: ReceiptText,
-      gradient: "linear-gradient(135deg, #00F5D4 0%, #00C4B0 100%)",
-      trend: -4,
-    },
-    {
-      label: "Active Projects",
-      value: statsLoading ? "—" : (stats?.activeProjects ?? 0),
-      sub: "Non-archived projects",
-      icon: BriefcaseBusiness,
-      gradient: "linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%)",
-      trend: 8,
-    },
-    {
-      label: "Active Clients",
-      value: statsLoading ? "—" : (stats?.activeClients ?? 0),
-      sub: "Current organization",
-      icon: Users,
-      gradient: "linear-gradient(135deg, #f43f5e 0%, #fb7185 100%)",
-      trend: 5,
-    },
-  ];
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -431,12 +359,19 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
       </motion.div>
 
       {/* ── Section 1: KPI Cards ─────────────────────────────────────────── */}
-      {statsLoading ? (
+      {statsQuery.isLoading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <KpiSkeleton key={i} />
           ))}
         </div>
+      ) : statsQuery.isError || !stats.success ? (
+        <QueryError
+          className="bg-card rounded-xl border p-4"
+          message="Unable to load dashboard metrics."
+          onRetry={() => void statsQuery.refetch()}
+          isRetrying={statsQuery.isFetching}
+        />
       ) : (
         <motion.div
           variants={container}
@@ -444,8 +379,13 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
           animate="show"
           className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
         >
-          {kpis.map((kpi, i) => (
-            <KpiCard key={kpi.label} {...kpi} delay={i * 0.08} />
+          {getDashboardMetrics(stats.data).map(({ key, ...metric }, index) => (
+            <KpiCard
+              key={key}
+              {...metric}
+              icon={metricIcons[key]}
+              delay={index * 0.08}
+            />
           ))}
         </motion.div>
       )}
@@ -480,6 +420,8 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
         </Link>
       </motion.div>
 
+      <ProjectHealthSection />
+
       {/* ── Section 3: Two-column charts ────────────────────────────────── */}
       <motion.div
         initial={{ opacity: 0, y: 16 }}
@@ -489,28 +431,35 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
       >
         {/* Revenue Area Chart — 3/5 width */}
         <div className="lg:col-span-3">
-          {revenueLoading ? (
+          {revenueQuery.isLoading ? (
             <ChartSkeleton height="h-72" />
           ) : (
             <div className="h-full rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-base font-semibold text-neutral-900 dark:text-white">
-                  Revenue (Last 12 Months)
-                </h2>
-                <span className="flex items-center gap-1 rounded-full bg-[#6C63FF]/10 px-2.5 py-1 text-xs font-semibold text-[#6C63FF]">
-                  <Zap className="h-3 w-3" />
-                  Monthly
-                </span>
-              </div>
-              {chartData.length === 0 ? (
-                <div className="flex h-52 items-center justify-center text-sm text-neutral-400">
-                  No revenue data yet 📊
-                </div>
+              <h2 className="text-base font-semibold text-neutral-900 dark:text-white">
+                Paid invoice amounts (last 12 months)
+              </h2>
+              <p className="text-muted-foreground mt-1 mb-4 text-sm">
+                {invoiceAggregateNote}
+              </p>
+              {revenueQuery.isError || !revenue.success ? (
+                <QueryError
+                  message="Unable to load monthly paid invoice amounts."
+                  onRetry={() => void revenueQuery.refetch()}
+                  isRetrying={revenueQuery.isFetching}
+                />
+              ) : seriesState === "empty" ? (
+                <p className="text-muted-foreground text-sm">
+                  No paid invoices recorded in the last 12 months.
+                </p>
+              ) : seriesState === "zero" ? (
+                <p className="text-muted-foreground text-sm tabular-nums">
+                  Paid invoice amounts total 0.00 for every recorded month.
+                </p>
               ) : (
-                <div className="h-52">
-                  <ResponsiveContainer width="100%" height="100%">
+                <div>
+                  <ResponsiveContainer width="100%" height={208}>
                     <AreaChart
-                      data={chartData}
+                      data={revenue.data}
                       margin={{ top: 8, right: 4, left: 0, bottom: 0 }}
                     >
                       <defs>
@@ -549,15 +498,13 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                         tickLine={false}
                         axisLine={false}
                         tick={{ fontSize: 11, fill: "#9ca3af" }}
-                        tickFormatter={(v: number) =>
-                          v >= 1000 ? `$${(v / 1000).toFixed(0)}k` : `$${v}`
-                        }
+                        tickFormatter={formatAggregateAxis}
                         width={48}
                       />
                       <Tooltip content={<RevenueTooltip />} />
                       <Area
                         type="monotone"
-                        dataKey="revenue"
+                        dataKey="amountCents"
                         stroke="#6C63FF"
                         strokeWidth={2.5}
                         fill="url(#csRevGrad)"
@@ -574,13 +521,13 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
 
         {/* Project Status Donut — 2/5 width */}
         <div className="lg:col-span-2">
-          {projectsLoading ? (
+          {projectsQuery.isLoading ? (
             <ChartSkeleton height="h-72" />
           ) : (
             <div className="h-full rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
               <div className="mb-2 flex items-center justify-between">
                 <h2 className="text-base font-semibold text-neutral-900 dark:text-white">
-                  Project Status
+                  Recent project status
                 </h2>
                 <Link
                   href="/projects"
@@ -589,35 +536,46 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                   View all <ArrowUpRight className="h-3 w-3" />
                 </Link>
               </div>
-              {donutData.length === 0 ? (
+              {projectsQuery.isError || !recentProjects ? (
+                <QueryError
+                  message="Unable to load recent project status."
+                  onRetry={() => void projectsQuery.refetch()}
+                  isRetrying={projectsQuery.isFetching}
+                />
+              ) : donut.slices.length === 0 ? (
                 <div className="flex h-52 items-center justify-center text-sm text-neutral-400">
                   No projects yet
                 </div>
               ) : (
-                <div className="flex h-52 flex-col items-center justify-center">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={donutData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={58}
-                        outerRadius={80}
-                        paddingAngle={3}
-                        dataKey="value"
-                      >
-                        {donutData.map((entry) => (
-                          <Cell
-                            key={entry.name}
-                            fill={STATUS_COLORS[entry.name] ?? "#6b7280"}
-                          />
-                        ))}
-                      </Pie>
-                      <Tooltip content={<DonutTooltip />} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1">
-                    {donutData.map((entry) => (
+                <div className="space-y-2">
+                  <p className="text-muted-foreground text-center text-sm tabular-nums">
+                    {donut.scopeLabel}
+                  </p>
+                  <div>
+                    <ResponsiveContainer width="100%" height={176}>
+                      <PieChart>
+                        <Pie
+                          data={donut.slices}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={58}
+                          outerRadius={80}
+                          paddingAngle={3}
+                          dataKey="value"
+                        >
+                          {donut.slices.map((entry) => (
+                            <Cell
+                              key={entry.name}
+                              fill={STATUS_COLORS[entry.name] ?? "#6b7280"}
+                            />
+                          ))}
+                        </Pie>
+                        <Tooltip content={<DonutTooltip />} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-x-3 gap-y-1">
+                    {donut.slices.map((entry) => (
                       <div
                         key={entry.name}
                         className="flex items-center gap-1.5"
@@ -629,6 +587,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                           }}
                         />
                         <span className="text-xs text-neutral-500 dark:text-neutral-400">
+                          <span className="tabular-nums">{entry.value}</span>{" "}
                           {STATUS_LABEL[entry.name] ?? entry.name}
                         </span>
                       </div>
@@ -658,8 +617,14 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
               Last 8 events
             </span>
           </div>
-          {activityLoading ? (
+          {activityQuery.isLoading ? (
             <ActivitySkeleton />
+          ) : activityQuery.isError || !activityQuery.data ? (
+            <QueryError
+              message="Unable to load recent activity."
+              onRetry={() => void activityQuery.refetch()}
+              isRetrying={activityQuery.isFetching}
+            />
           ) : activities.length === 0 ? (
             <div className="flex h-40 items-center justify-center text-sm text-neutral-400">
               No recent activity
@@ -701,7 +666,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
         </div>
 
         {/* Top Projects Table — 3/5 width */}
-        <div className="rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm lg:col-span-3 dark:border-neutral-800 dark:bg-neutral-900">
+        <div className="min-w-0 rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm lg:col-span-3 dark:border-neutral-800 dark:bg-neutral-900">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-base font-semibold text-neutral-900 dark:text-white">
               Recent Projects
@@ -713,7 +678,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
               All projects <ArrowUpRight className="h-3 w-3" />
             </Link>
           </div>
-          {projectsLoading ? (
+          {projectsQuery.isLoading ? (
             <div className="space-y-3">
               {[1, 2, 3, 4, 5].map((i) => (
                 <div key={i} className="flex animate-pulse items-center gap-3">
@@ -723,12 +688,23 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                 </div>
               ))}
             </div>
-          ) : !recentProjects || recentProjects.length === 0 ? (
+          ) : projectsQuery.isError || !recentProjects ? (
+            <QueryError
+              message="Unable to load recent projects."
+              onRetry={() => void projectsQuery.refetch()}
+              isRetrying={projectsQuery.isFetching}
+            />
+          ) : recentProjects.length === 0 ? (
             <div className="flex h-40 items-center justify-center text-sm text-neutral-400">
               No projects yet
             </div>
           ) : (
-            <div className="overflow-hidden">
+            <div
+              aria-label="Recent projects table"
+              role="region"
+              tabIndex={0}
+              className="focus-visible:outline-ring overflow-x-auto"
+            >
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-neutral-100 dark:border-neutral-800">
@@ -775,7 +751,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                             {proj.clientName}
                           </span>
                         </td>
-                        <td className="py-3 text-right">
+                        <td className="py-3 text-right whitespace-nowrap">
                           <StatusBadge status={proj.status} />
                         </td>
                       </tr>
@@ -787,16 +763,6 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
           )}
         </div>
       </motion.div>
-
-      {/* Footer hint */}
-      <motion.p
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.7 }}
-        className="text-center text-xs text-neutral-400 dark:text-neutral-600"
-      >
-        ClientSpace · Data refreshes every 60s
-      </motion.p>
     </PageLayout>
   );
 }
