@@ -3,8 +3,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { and, eq, gt } from "drizzle-orm";
-import { withRLS } from "@/db/createDrizzleClient";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import { clients, invitations } from "@/db/schema";
 import { getSessionContext } from "@/lib/auth/session";
 import { sendClientInviteEmail } from "@/emails/send";
@@ -42,6 +42,54 @@ async function rollbackInvitationToPending(
       rollbackError,
     );
   }
+}
+
+// The caller has verified the invite token and authenticated the invited email.
+async function acceptReservedClientInvitation(
+  invitation: NonNullable<Awaited<ReturnType<typeof reserveInvitationByToken>>>,
+  token: string,
+  userId: string,
+) {
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  await withSystemRLS(async (tx) => {
+    const [reservation] = await tx
+      .update(invitations)
+      .set({ status: "accepted", acceptedAt: new Date() })
+      .where(
+        and(
+          eq(invitations.id, invitation.id),
+          eq(invitations.orgId, invitation.orgId),
+          eq(invitations.clientId, invitation.clientId),
+          eq(invitations.email, invitation.email),
+          eq(invitations.tokenHash, tokenHash),
+          eq(invitations.type, "client"),
+          eq(invitations.status, "in_use"),
+          gt(invitations.expiresAt, new Date()),
+        ),
+      )
+      .returning({ id: invitations.id });
+    if (!reservation) throw new Error("INVITATION_UNAVAILABLE");
+
+    const [client] = await tx
+      .update(clients)
+      .set({ userId })
+      .where(
+        and(
+          eq(clients.id, invitation.clientId),
+          eq(clients.orgId, invitation.orgId),
+          or(isNull(clients.userId), eq(clients.userId, userId)),
+        ),
+      )
+      .returning({ id: clients.id });
+    if (!client) throw new Error("CLIENT_ALREADY_LINKED");
+
+    await tx
+      .insert(orgMemberships)
+      .values({ userId, orgId: invitation.orgId, role: "client" })
+      .onConflictDoNothing({
+        target: [orgMemberships.userId, orgMemberships.orgId],
+      });
+  });
 }
 
 export type InviteActionResult =
@@ -553,47 +601,7 @@ export async function acceptInviteSignUpAction(
 
   // 5. Link client record and create org membership atomically
   try {
-    await withRLS({ userId, orgId: invitation.orgId }, async (tx) => {
-      // 4a. Check if client is already linked to another user
-      const existingClient = await tx.query.clients.findFirst({
-        where: eq(clients.id, invitation.clientId),
-      });
-
-      if (existingClient?.userId && existingClient.userId !== userId) {
-        throw new Error("CLIENT_ALREADY_LINKED");
-      }
-
-      // 4b. Update client record to link to new user
-      await tx
-        .update(clients)
-        .set({ userId })
-        .where(eq(clients.id, invitation.clientId));
-
-      // 4c. Create org membership with 'client' role (idempotent check)
-      const existingMembership = await tx.query.orgMemberships.findFirst({
-        where: and(
-          eq(orgMemberships.userId, userId),
-          eq(orgMemberships.orgId, invitation.orgId),
-        ),
-      });
-
-      if (!existingMembership) {
-        await tx.insert(orgMemberships).values({
-          userId,
-          orgId: invitation.orgId,
-          role: "client",
-        });
-      }
-
-      // 5d. Mark invitation as accepted
-      await tx
-        .update(invitations)
-        .set({
-          status: "accepted",
-          acceptedAt: new Date(),
-        })
-        .where(eq(invitations.id, invitation.id));
-    });
+    await acceptReservedClientInvitation(invitation, token, userId);
   } catch (err) {
     console.error("[acceptInviteSignUpAction] Database error:", {
       error: err,
@@ -736,47 +744,7 @@ export async function acceptInviteSignInAction(
 
   // 5. Link client record and create org membership atomically
   try {
-    await withRLS({ userId, orgId: invitation.orgId }, async (tx) => {
-      // 5a. Check if client is already linked to another user
-      const existingClient = await tx.query.clients.findFirst({
-        where: eq(clients.id, invitation.clientId),
-      });
-
-      if (existingClient?.userId && existingClient.userId !== userId) {
-        throw new Error("CLIENT_ALREADY_LINKED");
-      }
-
-      // 5b. Update client record to link to this user
-      await tx
-        .update(clients)
-        .set({ userId })
-        .where(eq(clients.id, invitation.clientId));
-
-      // 5c. Create org membership with 'client' role (idempotent check)
-      const existingMembership = await tx.query.orgMemberships.findFirst({
-        where: and(
-          eq(orgMemberships.userId, userId),
-          eq(orgMemberships.orgId, invitation.orgId),
-        ),
-      });
-
-      if (!existingMembership) {
-        await tx.insert(orgMemberships).values({
-          userId,
-          orgId: invitation.orgId,
-          role: "client",
-        });
-      }
-
-      // 5d. Mark invitation as accepted
-      await tx
-        .update(invitations)
-        .set({
-          status: "accepted",
-          acceptedAt: new Date(),
-        })
-        .where(eq(invitations.id, invitation.id));
-    });
+    await acceptReservedClientInvitation(invitation, token, userId);
   } catch (err) {
     console.error("[acceptInviteSignInAction] Database error:", {
       error: err,

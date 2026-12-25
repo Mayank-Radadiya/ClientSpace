@@ -1,6 +1,31 @@
 -- Apply after the Drizzle migrations and the base / supplemental Supabase policies.
 BEGIN;
 
+-- Invite membership is created by the server after validating the reservation.
+-- The ownership lookup bypasses organization RLS to avoid recursive membership checks.
+CREATE OR REPLACE FUNCTION public.is_organization_owner(target_org_id uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.organizations AS organization
+    WHERE organization.id = target_org_id AND organization.owner_id = auth.uid()
+  );
+$$;
+REVOKE ALL ON FUNCTION public.is_organization_owner(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_organization_owner(uuid) TO authenticated;
+
+DROP POLICY IF EXISTS "Users can insert own membership" ON public.org_memberships;
+DROP POLICY IF EXISTS "Team can insert memberships" ON public.org_memberships;
+DROP POLICY IF EXISTS "Owners can bootstrap own membership" ON public.org_memberships;
+CREATE POLICY "Owners can bootstrap own membership"
+ON public.org_memberships FOR INSERT TO authenticated
+WITH CHECK (
+  user_id = auth.uid()
+  AND role = 'owner'
+  AND public.is_organization_owner(org_id)
+);
+
 -- Service-only lock: auth_events
 -- Audit events are append-only for service callers. Table owners retain maintenance access.
 ALTER TABLE public.auth_events ENABLE ROW LEVEL SECURITY;
@@ -27,14 +52,45 @@ GRANT SELECT ON TABLE public.project_health, public.plan_limits TO authenticated
 
 ALTER TABLE public.client_notes ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Active team manages client notes" ON public.client_notes;
-CREATE POLICY "Active team manages client notes"
-ON public.client_notes FOR ALL TO authenticated
+DROP POLICY IF EXISTS "Active team reads client notes" ON public.client_notes;
+CREATE POLICY "Active team reads client notes"
+ON public.client_notes FOR SELECT TO authenticated
 USING (
   client_notes.org_id::text = current_setting('app.current_org_id', true)
   AND EXISTS (
     SELECT 1 FROM public.org_memberships AS membership
     WHERE membership.org_id = client_notes.org_id AND membership.user_id = auth.uid()
       AND membership.role IN ('owner', 'admin', 'member')
+  )
+);
+
+DROP POLICY IF EXISTS "Active team creates own client notes" ON public.client_notes;
+CREATE POLICY "Active team creates own client notes"
+ON public.client_notes FOR INSERT TO authenticated
+WITH CHECK (
+  client_notes.org_id::text = current_setting('app.current_org_id', true)
+  AND EXISTS (
+    SELECT 1 FROM public.org_memberships AS membership
+    WHERE membership.org_id = client_notes.org_id AND membership.user_id = auth.uid()
+      AND membership.role IN ('owner', 'admin', 'member')
+  )
+  AND client_notes.author_id = auth.uid()
+  AND EXISTS (
+    SELECT 1 FROM public.clients AS client
+    WHERE client.id = client_notes.client_id AND client.org_id = client_notes.org_id
+  )
+);
+
+DROP POLICY IF EXISTS "Authors and admins update client notes" ON public.client_notes;
+CREATE POLICY "Authors and admins update client notes"
+ON public.client_notes FOR UPDATE TO authenticated
+USING (
+  client_notes.org_id::text = current_setting('app.current_org_id', true)
+  AND EXISTS (
+    SELECT 1 FROM public.org_memberships AS membership
+    WHERE membership.org_id = client_notes.org_id AND membership.user_id = auth.uid()
+      AND membership.role IN ('owner', 'admin', 'member')
+      AND (membership.role IN ('owner', 'admin') OR client_notes.author_id = auth.uid())
   )
 )
 WITH CHECK (
@@ -43,6 +99,7 @@ WITH CHECK (
     SELECT 1 FROM public.org_memberships AS membership
     WHERE membership.org_id = client_notes.org_id AND membership.user_id = auth.uid()
       AND membership.role IN ('owner', 'admin', 'member')
+      AND (membership.role IN ('owner', 'admin') OR client_notes.author_id = auth.uid())
   )
   AND EXISTS (
     SELECT 1 FROM public.clients AS client
@@ -50,15 +107,69 @@ WITH CHECK (
   )
 );
 
+DROP POLICY IF EXISTS "Authors and admins delete client notes" ON public.client_notes;
+CREATE POLICY "Authors and admins delete client notes"
+ON public.client_notes FOR DELETE TO authenticated
+USING (
+  client_notes.org_id::text = current_setting('app.current_org_id', true)
+  AND EXISTS (
+    SELECT 1 FROM public.org_memberships AS membership
+    WHERE membership.org_id = client_notes.org_id AND membership.user_id = auth.uid()
+      AND membership.role IN ('owner', 'admin', 'member')
+      AND (membership.role IN ('owner', 'admin') OR client_notes.author_id = auth.uid())
+  )
+);
+
+-- Row policies evaluate the old and new rows separately. Compare fields here
+-- so an author may edit an already-pinned note without changing its pin.
+CREATE OR REPLACE FUNCTION public.guard_client_note_write()
+RETURNS trigger
+LANGUAGE plpgsql SET search_path = ''
+AS $$
+BEGIN
+  IF current_user <> 'authenticated' THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE' AND (
+    NEW.org_id IS DISTINCT FROM OLD.org_id
+    OR NEW.client_id IS DISTINCT FROM OLD.client_id
+    OR NEW.author_id IS DISTINCT FROM OLD.author_id
+  ) THEN
+    RAISE EXCEPTION 'Client note ownership cannot be changed' USING ERRCODE = '42501';
+  END IF;
+
+  IF (CASE WHEN TG_OP = 'INSERT' THEN NEW.is_pinned IS TRUE
+           ELSE NEW.is_pinned IS DISTINCT FROM OLD.is_pinned END)
+    AND NOT EXISTS (
+      SELECT 1 FROM public.org_memberships AS membership
+      WHERE membership.org_id = NEW.org_id AND membership.user_id = auth.uid()
+        AND membership.role IN ('owner', 'admin')
+    )
+  THEN
+    RAISE EXCEPTION 'Only organization owners and admins can pin notes' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS guard_client_note_write ON public.client_notes;
+CREATE TRIGGER guard_client_note_write
+BEFORE INSERT OR UPDATE ON public.client_notes
+FOR EACH ROW EXECUTE FUNCTION public.guard_client_note_write();
+
 ALTER TABLE public.contacts ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Active members manage contacts" ON public.contacts;
-CREATE POLICY "Active members manage contacts"
+DROP POLICY IF EXISTS "Active team manages contacts" ON public.contacts;
+CREATE POLICY "Active team manages contacts"
 ON public.contacts FOR ALL TO authenticated
 USING (
   contacts.org_id::text = current_setting('app.current_org_id', true)
   AND EXISTS (
     SELECT 1 FROM public.org_memberships AS membership
     WHERE membership.org_id = contacts.org_id AND membership.user_id = auth.uid()
+      AND membership.role IN ('owner', 'admin', 'member')
   )
 )
 WITH CHECK (
@@ -66,6 +177,7 @@ WITH CHECK (
   AND EXISTS (
     SELECT 1 FROM public.org_memberships AS membership
     WHERE membership.org_id = contacts.org_id AND membership.user_id = auth.uid()
+      AND membership.role IN ('owner', 'admin', 'member')
   )
   AND (
     contacts.client_id IS NULL OR EXISTS (
@@ -90,19 +202,53 @@ USING (
 
 ALTER TABLE public.project_health ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Active members read project health" ON public.project_health;
-CREATE POLICY "Active members read project health"
-ON public.project_health FOR SELECT TO authenticated
+-- Authenticated grants remain SELECT-only. Both predicates scope the policy if write grants are added.
+DROP POLICY IF EXISTS "Active team accesses visible project health" ON public.project_health;
+CREATE POLICY "Active team accesses visible project health"
+ON public.project_health FOR ALL TO authenticated
 USING (
   project_health.org_id::text = current_setting('app.current_org_id', true)
   AND EXISTS (
     SELECT 1 FROM public.org_memberships AS membership
     WHERE membership.org_id = project_health.org_id AND membership.user_id = auth.uid()
+      AND membership.role IN ('owner', 'admin', 'member')
+      AND (
+        membership.role IN ('owner', 'admin')
+        OR EXISTS (
+          SELECT 1 FROM public.project_members AS assignment
+          WHERE assignment.project_id = project_health.project_id AND assignment.user_id = auth.uid()
+        )
+      )
+  )
+  AND EXISTS (
+    SELECT 1 FROM public.projects AS project
+    WHERE project.id = project_health.project_id AND project.org_id = project_health.org_id
+  )
+)
+WITH CHECK (
+  project_health.org_id::text = current_setting('app.current_org_id', true)
+  AND EXISTS (
+    SELECT 1 FROM public.org_memberships AS membership
+    WHERE membership.org_id = project_health.org_id AND membership.user_id = auth.uid()
+      AND membership.role IN ('owner', 'admin', 'member')
+      AND (
+        membership.role IN ('owner', 'admin')
+        OR EXISTS (
+          SELECT 1 FROM public.project_members AS assignment
+          WHERE assignment.project_id = project_health.project_id AND assignment.user_id = auth.uid()
+        )
+      )
+  )
+  AND EXISTS (
+    SELECT 1 FROM public.projects AS project
+    WHERE project.id = project_health.project_id AND project.org_id = project_health.org_id
   )
 );
 
 ALTER TABLE public.project_notes ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Active team manages project notes" ON public.project_notes;
-CREATE POLICY "Active team manages project notes"
+DROP POLICY IF EXISTS "Active team manages visible project notes" ON public.project_notes;
+CREATE POLICY "Active team manages visible project notes"
 ON public.project_notes FOR ALL TO authenticated
 USING (
   project_notes.org_id::text = current_setting('app.current_org_id', true)
@@ -110,6 +256,17 @@ USING (
     SELECT 1 FROM public.org_memberships AS membership
     WHERE membership.org_id = project_notes.org_id AND membership.user_id = auth.uid()
       AND membership.role IN ('owner', 'admin', 'member')
+      AND (
+        membership.role IN ('owner', 'admin')
+        OR EXISTS (
+          SELECT 1 FROM public.project_members AS assignment
+          WHERE assignment.project_id = project_notes.project_id AND assignment.user_id = auth.uid()
+        )
+      )
+  )
+  AND EXISTS (
+    SELECT 1 FROM public.projects AS project
+    WHERE project.id = project_notes.project_id AND project.org_id = project_notes.org_id
   )
 )
 WITH CHECK (
@@ -118,6 +275,13 @@ WITH CHECK (
     SELECT 1 FROM public.org_memberships AS membership
     WHERE membership.org_id = project_notes.org_id AND membership.user_id = auth.uid()
       AND membership.role IN ('owner', 'admin', 'member')
+      AND (
+        membership.role IN ('owner', 'admin')
+        OR EXISTS (
+          SELECT 1 FROM public.project_members AS assignment
+          WHERE assignment.project_id = project_notes.project_id AND assignment.user_id = auth.uid()
+        )
+      )
   )
   AND EXISTS (
     SELECT 1 FROM public.projects AS project

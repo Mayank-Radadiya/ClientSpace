@@ -58,21 +58,29 @@ CREATE POLICY "Users can view own memberships"
 ON org_memberships FOR SELECT
 USING (auth.uid() = user_id);
 
--- ORG MEMBERSHIPS: Allow creation during onboarding
-CREATE POLICY "Users can insert own membership"
-ON org_memberships FOR INSERT
-WITH CHECK (auth.uid() = user_id);
+-- Invite membership is created by the server after validating the reservation.
+-- The ownership lookup bypasses organization RLS to avoid recursive membership checks.
+CREATE OR REPLACE FUNCTION public.is_organization_owner(target_org_id uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.organizations AS organization
+    WHERE organization.id = target_org_id AND organization.owner_id = auth.uid()
+  );
+$$;
+REVOKE ALL ON FUNCTION public.is_organization_owner(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_organization_owner(uuid) TO authenticated;
 
--- ORG MEMBERSHIPS: Allow admins to invite others
-CREATE POLICY "Team can insert memberships"
-ON org_memberships FOR INSERT
+DROP POLICY IF EXISTS "Users can insert own membership" ON public.org_memberships;
+DROP POLICY IF EXISTS "Team can insert memberships" ON public.org_memberships;
+DROP POLICY IF EXISTS "Owners can bootstrap own membership" ON public.org_memberships;
+CREATE POLICY "Owners can bootstrap own membership"
+ON public.org_memberships FOR INSERT TO authenticated
 WITH CHECK (
-  EXISTS (
-    SELECT 1 FROM org_memberships AS om
-    WHERE om.org_id = org_memberships.org_id
-    AND om.user_id = auth.uid()
-    AND om.role IN ('owner', 'admin')
-  )
+  user_id = auth.uid()
+  AND role = 'owner'
+  AND public.is_organization_owner(org_id)
 );
 
 -- ORGANIZATIONS: Users can view orgs they belong to or own
