@@ -1,3 +1,5 @@
+import { revalidateTag } from "next/cache";
+import { clientAccessCacheTag } from "@/lib/client-access-cache";
 import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
@@ -382,7 +384,7 @@ export const clientRouter = createTRPCRouter({
         });
       }
 
-      return withRLS(ctx, async (tx) => {
+      const result = await withRLS(ctx, async (tx) => {
         const existing = await tx.query.clients.findFirst({
           where: and(
             eq(clients.id, input.clientId),
@@ -401,11 +403,15 @@ export const clientRouter = createTRPCRouter({
         const [archived] = await tx
           .update(clients)
           .set({ status: "revoked" })
-          .where(eq(clients.id, input.clientId))
+          .where(
+            and(eq(clients.id, input.clientId), eq(clients.orgId, ctx.orgId)),
+          )
           .returning({ id: clients.id });
 
         return archived;
       });
+      revalidateTag(clientAccessCacheTag(ctx.orgId), { expire: 0 });
+      return result;
     }),
 
   unarchiveClient: protectedProcedure
@@ -414,7 +420,7 @@ export const clientRouter = createTRPCRouter({
       if (ctx.role !== "owner" && ctx.role !== "admin") {
         throw new TRPCError({ code: "FORBIDDEN", message: "Only owner/admin can unarchive client records." });
       }
-      return withRLS(ctx, async (tx) => {
+      const result = await withRLS(ctx, async (tx) => {
         const existing = await tx.query.clients.findFirst({
           where: and(eq(clients.id, input.clientId), eq(clients.orgId, ctx.orgId)),
           columns: { id: true },
@@ -423,10 +429,14 @@ export const clientRouter = createTRPCRouter({
         const [updated] = await tx
           .update(clients)
           .set({ status: "active" })
-          .where(eq(clients.id, input.clientId))
+          .where(
+            and(eq(clients.id, input.clientId), eq(clients.orgId, ctx.orgId)),
+          )
           .returning({ id: clients.id });
         return updated;
       });
+      revalidateTag(clientAccessCacheTag(ctx.orgId), { expire: 0 });
+      return result;
     }),
 
   deleteClient: protectedProcedure
@@ -560,7 +570,7 @@ export const clientRouter = createTRPCRouter({
         });
       }
 
-      return withRLS(ctx, async (tx) => {
+      const result = await withRLS(ctx, async (tx) => {
         const existing = await tx.query.clients.findFirst({
           where: and(
             eq(clients.id, input.clientId),
@@ -583,7 +593,9 @@ export const clientRouter = createTRPCRouter({
             lifecycleStatus: input.lifecycleStatus,
             status: legacyStatus,
           })
-          .where(eq(clients.id, input.clientId))
+          .where(
+            and(eq(clients.id, input.clientId), eq(clients.orgId, ctx.orgId)),
+          )
           .returning({
             id: clients.id,
             lifecycleStatus: clients.lifecycleStatus,
@@ -591,5 +603,7 @@ export const clientRouter = createTRPCRouter({
 
         return { ...updated, previousStatus: existing.lifecycleStatus };
       });
+      revalidateTag(clientAccessCacheTag(ctx.orgId), { expire: 0 });
+      return result;
     }),
 });

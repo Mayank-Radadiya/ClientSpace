@@ -1,3 +1,5 @@
+import { findOrgProject } from "@/db/tenantReferences";
+import { clientAccessCacheTag } from "@/lib/client-access-cache";
 import { unstable_cache, revalidateTag } from "next/cache";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { withRLS } from "@/db/createDrizzleClient";
@@ -153,6 +155,8 @@ export async function getCachedProject(
   ctx: SessionCtx,
   projectId: string,
 ): Promise<ProjectDetailProject | null> {
+  if (!(await withRLS(ctx, (tx) => findOrgProject(tx, ctx.orgId, projectId))))
+    return null;
   return unstable_cache(
     async () => {
       return withRLS(ctx, async (tx) => {
@@ -210,7 +214,10 @@ export async function getCachedProject(
     ["project-detail", ctx.orgId, projectId, ctx.userId],
     {
       revalidate: 60,
-      tags: [cacheTag("project", ctx.orgId, projectId)],
+      tags: [
+        cacheTag("project", ctx.orgId, projectId),
+        clientAccessCacheTag(ctx.orgId),
+      ],
     },
   )();
 }
@@ -219,6 +226,8 @@ export async function getCachedMilestones(
   ctx: SessionCtx,
   projectId: string,
 ): Promise<ProjectMilestone[]> {
+  if (!(await withRLS(ctx, (tx) => findOrgProject(tx, ctx.orgId, projectId))))
+    return [];
   return unstable_cache(
     async () => {
       return withRLS(ctx, async (tx) => {
@@ -257,7 +266,10 @@ export async function getCachedMilestones(
     ["project-milestones", ctx.orgId, projectId, ctx.userId],
     {
       revalidate: 30,
-      tags: [cacheTag("milestones", ctx.orgId, projectId)],
+      tags: [
+        cacheTag("milestones", ctx.orgId, projectId),
+        clientAccessCacheTag(ctx.orgId),
+      ],
     },
   )();
 }
@@ -266,6 +278,8 @@ export async function getCachedMembers(
   ctx: SessionCtx,
   projectId: string,
 ): Promise<ProjectMember[]> {
+  if (!(await withRLS(ctx, (tx) => findOrgProject(tx, ctx.orgId, projectId))))
+    return [];
   return unstable_cache(
     async () => {
       return withRLS(ctx, async (tx) => {
@@ -304,7 +318,10 @@ export async function getCachedMembers(
     ["project-members", ctx.orgId, projectId, ctx.userId],
     {
       revalidate: 120,
-      tags: [cacheTag("members", ctx.orgId, projectId)],
+      tags: [
+        cacheTag("members", ctx.orgId, projectId),
+        clientAccessCacheTag(ctx.orgId),
+      ],
     },
   )();
 }

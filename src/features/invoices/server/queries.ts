@@ -1,4 +1,6 @@
-import { createDrizzleClient } from "@/db/createDrizzleClient";
+import { hasActiveOrgAccess } from "@/db/tenantReferences";
+import { clientAccessCacheTag } from "@/lib/client-access-cache";
+import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { unstable_cache } from "next/cache";
 import { and, eq, desc, sql } from "drizzle-orm";
 import { invoices } from "@/db/schema";
@@ -9,8 +11,16 @@ import { invoices } from "@/db/schema";
  * Cache Tag: `org-{orgId}-invoices`
  * Invalidation: Invalidated by invoice creations or status updates.
  */
-export const getInvoiceList = (orgId: string, userId: string, status?: string, clientId?: string, projectId?: string) =>
-  unstable_cache(
+export async function getInvoiceList(
+  orgId: string,
+  userId: string,
+  status?: string,
+  clientId?: string,
+  projectId?: string,
+) {
+  const ctx = { orgId, userId };
+  if (!(await withRLS(ctx, (tx) => hasActiveOrgAccess(tx, ctx)))) return [];
+  return unstable_cache(
     async () => {
       try {
         const db = await createDrizzleClient({ orgId, userId });
@@ -64,8 +74,12 @@ export const getInvoiceList = (orgId: string, userId: string, status?: string, c
       clientId ?? "all",
       projectId ?? "all",
     ],
-    { tags: [`org-${orgId}-invoices`], revalidate: false },
+    {
+      tags: [`org-${orgId}-invoices`, clientAccessCacheTag(orgId)],
+      revalidate: false,
+    },
   )();
+}
 
 /**
  * Queries a single invoice by ID with line items.
@@ -73,8 +87,19 @@ export const getInvoiceList = (orgId: string, userId: string, status?: string, c
  * Cache Tag: `org-{orgId}-invoice-{invoiceId}`
  * Invalidation: Invalidated by updating status or deleting the invoice.
  */
-export const getInvoiceDetail = (orgId: string, userId: string, invoiceId: string) =>
-  unstable_cache(
+export async function getInvoiceDetail(
+  orgId: string,
+  userId: string,
+  invoiceId: string,
+) {
+  const invoice = await withRLS({ orgId, userId }, (tx) =>
+    tx.query.invoices.findFirst({
+      where: and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)),
+      columns: { id: true },
+    }),
+  );
+  if (!invoice) return null;
+  return unstable_cache(
     async () => {
       try {
         const db = await createDrizzleClient({ orgId, userId });
@@ -127,8 +152,12 @@ export const getInvoiceDetail = (orgId: string, userId: string, invoiceId: strin
       }
     },
     ["invoice-detail", orgId, userId, invoiceId],
-    { tags: [`org-${orgId}-invoice-${invoiceId}`], revalidate: false },
+    {
+      tags: [`org-${orgId}-invoice-${invoiceId}`, clientAccessCacheTag(orgId)],
+      revalidate: false,
+    },
   )();
+}
 
 /**
  * Queries financial summary for a project.
@@ -136,8 +165,22 @@ export const getInvoiceDetail = (orgId: string, userId: string, invoiceId: strin
  * Cache Tag: `org-{orgId}-invoices`
  * Invalidation: Invalidated by invoice creations, status updates, or deletions.
  */
-export const getProjectFinancialsCached = (orgId: string, userId: string, projectId: string) =>
-  unstable_cache(
+export async function getProjectFinancialsCached(
+  orgId: string,
+  userId: string,
+  projectId: string,
+) {
+  const ctx = { orgId, userId };
+  if (!(await withRLS(ctx, (tx) => hasActiveOrgAccess(tx, ctx)))) {
+    return {
+      totalBilled: 0,
+      totalPaid: 0,
+      outstanding: 0,
+      overdueAmount: 0,
+      invoiceCount: 0,
+    };
+  }
+  return unstable_cache(
     async () => {
       try {
         const db = await createDrizzleClient({ orgId, userId });
@@ -170,5 +213,9 @@ export const getProjectFinancialsCached = (orgId: string, userId: string, projec
       }
     },
     ["project-financials", orgId, userId, projectId],
-    { tags: [`org-${orgId}-invoices`], revalidate: false },
+    {
+      tags: [`org-${orgId}-invoices`, clientAccessCacheTag(orgId)],
+      revalidate: false,
+    },
   )();
+}

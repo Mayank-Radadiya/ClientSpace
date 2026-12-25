@@ -1,4 +1,6 @@
-import { createDrizzleClient } from "@/db/createDrizzleClient";
+import { findOrgProject, hasActiveOrgAccess } from "@/db/tenantReferences";
+import { clientAccessCacheTag } from "@/lib/client-access-cache";
+import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { unstable_cache } from "next/cache";
 import { and, eq, gt, desc } from "drizzle-orm";
 import { projects, projectMembers } from "@/db/schema";
@@ -9,8 +11,14 @@ import { projects, projectMembers } from "@/db/schema";
  * Cache Tag: `org-{orgId}-projects`
  * Invalidation: Invalidated by `createProject`, `updateProject`, `deleteProject` Server Actions.
  */
-export const getProjectList = (orgId: string, userId: string, cursor?: string) =>
-  unstable_cache(
+export async function getProjectList(
+  orgId: string,
+  userId: string,
+  cursor?: string,
+) {
+  const ctx = { orgId, userId };
+  if (!(await withRLS(ctx, (tx) => hasActiveOrgAccess(tx, ctx)))) return [];
+  return unstable_cache(
     async () => {
       try {
         const db = await createDrizzleClient({ orgId, userId });
@@ -53,8 +61,12 @@ export const getProjectList = (orgId: string, userId: string, cursor?: string) =
       }
     },
     ["projects-list", orgId, userId, cursor ?? ""],
-    { tags: [`org-${orgId}-projects`], revalidate: false },
+    {
+      tags: [`org-${orgId}-projects`, clientAccessCacheTag(orgId)],
+      revalidate: false,
+    },
   )();
+}
 
 /**
  * Queries a single project by ID.
@@ -62,8 +74,18 @@ export const getProjectList = (orgId: string, userId: string, cursor?: string) =
  * Cache Tag: `org-{orgId}-project-{projectId}`
  * Invalidation: Invalidated by `updateProject`, `deleteProject` Server Actions.
  */
-export const getProjectDetail = (orgId: string, userId: string, projectId: string) =>
-  unstable_cache(
+export async function getProjectDetail(
+  orgId: string,
+  userId: string,
+  projectId: string,
+) {
+  if (
+    !(await withRLS({ orgId, userId }, (tx) =>
+      findOrgProject(tx, orgId, projectId),
+    ))
+  )
+    return null;
+  return unstable_cache(
     async () => {
       try {
         const db = await createDrizzleClient({ orgId, userId });
@@ -105,8 +127,12 @@ export const getProjectDetail = (orgId: string, userId: string, projectId: strin
       }
     },
     ["project-detail", orgId, userId, projectId],
-    { tags: [`org-${orgId}-project-${projectId}`], revalidate: false },
+    {
+      tags: [`org-${orgId}-project-${projectId}`, clientAccessCacheTag(orgId)],
+      revalidate: false,
+    },
   )();
+}
 
 /**
  * Queries the list of project members assigned to a project.
@@ -114,8 +140,18 @@ export const getProjectDetail = (orgId: string, userId: string, projectId: strin
  * Cache Tag: `org-{orgId}-project-{projectId}-members`
  * Invalidation: Invalidated by member updates on `revalidateMembersCache`.
  */
-export const getProjectMembers = (orgId: string, userId: string, projectId: string) =>
-  unstable_cache(
+export async function getProjectMembers(
+  orgId: string,
+  userId: string,
+  projectId: string,
+) {
+  if (
+    !(await withRLS({ orgId, userId }, (tx) =>
+      findOrgProject(tx, orgId, projectId),
+    ))
+  )
+    return [];
+  return unstable_cache(
     async () => {
       try {
         const db = await createDrizzleClient({ orgId, userId });
@@ -143,5 +179,12 @@ export const getProjectMembers = (orgId: string, userId: string, projectId: stri
       }
     },
     ["project-members", orgId, userId, projectId],
-    { tags: [`org-${orgId}-project-${projectId}-members`], revalidate: false },
+    {
+      tags: [
+        `org-${orgId}-project-${projectId}-members`,
+        clientAccessCacheTag(orgId),
+      ],
+      revalidate: false,
+    },
   )();
+}
