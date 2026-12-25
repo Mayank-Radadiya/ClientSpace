@@ -292,8 +292,8 @@ export function testActionAndPdfIsolation() {
       storagePath(a),
     ]);
     expect(
-      await sql`SELECT deleted_at FROM assets WHERE id = ${a.asset}`,
-    ).toEqual([{ deleted_at: expect.any(Date) }]);
+      await sql`SELECT deleted_at IS NOT NULL AS deleted FROM assets WHERE id = ${a.asset}`,
+    ).toEqual([{ deleted: true }]);
     expect(
       await sql`SELECT deleted_at FROM assets WHERE id = ${b.asset}`,
     ).toEqual([{ deleted_at: null }]);
