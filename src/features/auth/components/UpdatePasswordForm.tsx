@@ -13,10 +13,7 @@ import { PasswordField } from "./PasswordField";
 const MotionButton = motion(Button);
 
 export function UpdatePasswordForm() {
-  const [state, formAction, pending] = useActionState(
-    updatePasswordAction,
-    {},
-  );
+  const [state, formAction, pending] = useActionState(updatePasswordAction, {});
 
   return (
     <motion.div

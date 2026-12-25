@@ -183,7 +183,7 @@ export function Pricing() {
                   className={`block py-3 text-center text-[11px] font-medium tracking-tight transition-all duration-200 ${
                     plan.recommended
                       ? "bg-cs-cta-bg text-cs-cta-text hover:opacity-90"
-                      : "border border-cs-line-strong text-cs-ink-muted hover:border-cs-faint hover:text-cs-accent-ink"
+                      : "border-cs-line-strong text-cs-ink-muted hover:border-cs-faint hover:text-cs-accent-ink border"
                   }`}
                 >
                   {plan.cta}

@@ -15,7 +15,7 @@ function authNavigation(page: Page) {
 }
 
 for (const width of [360, 1440]) {
-  test.describe(`Public marketing and auth at ${width}px`, () => {
+  test.describe(`Unauthenticated marketing and auth at ${width}px`, () => {
     test.use({ viewport: { width, height: 800 } });
 
     test("landing CTAs use auth routes and section links have targets", async ({
