@@ -1,4 +1,8 @@
-import { createDrizzleClient, withSystemRLS } from "@/db/createDrizzleClient";
+import {
+  createDrizzleClient,
+  withRLS,
+  withSystemRLS,
+} from "@/db/createDrizzleClient";
 import { and, eq, inArray } from "drizzle-orm";
 import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
 import { projects, projectMembers, orgMemberships, users } from "@/db/schema";
@@ -67,22 +71,52 @@ export async function createProject(orgId: string, input: {
   }
 }
 
+export class ProjectStatusForbidden extends Error {
+  constructor() {
+    super("Only owners and admins can complete or archive projects.");
+  }
+}
+
 /**
  * Updates an existing project in the database and returns the modified record.
  */
-export async function updateProject(orgId: string, projectId: string, input: {
-  name?: string;
-  description?: string;
-  clientId?: string;
-  status?: "not_started" | "in_progress" | "review" | "completed" | "on_hold" | "archived";
-  priority?: "low" | "medium" | "high" | "urgent";
-  startDate?: Date | null;
-  deadline?: Date;
-  budget?: number | null;
-  tags?: string[];
-}) {
-  try {
-    const db = await createDrizzleClient();
+export async function updateProject(
+  ctx: { orgId: string; userId: string; role: string },
+  projectId: string,
+  input: {
+    name?: string;
+    description?: string;
+    clientId?: string;
+    status?:
+      | "not_started"
+      | "in_progress"
+      | "review"
+      | "completed"
+      | "on_hold"
+      | "archived";
+    priority?: "low" | "medium" | "high" | "urgent";
+    startDate?: Date | null;
+    deadline?: Date;
+    budget?: number | null;
+    tags?: string[];
+  },
+) {
+  const { orgId } = ctx;
+  return withRLS(ctx, async (db) => {
+    const scope = and(eq(projects.id, projectId), eq(projects.orgId, orgId));
+    if (
+      ctx.role === "member" &&
+      (input.status === "completed" || input.status === "archived")
+    ) {
+      const [current] = await db
+        .select({ status: projects.status })
+        .from(projects)
+        .where(scope)
+        .for("update");
+      if (!current) throw new Error("Project not found or update failed.");
+      if (current.status !== input.status) throw new ProjectStatusForbidden();
+    }
+
     if (input.clientId && !(await findOrgClient(db, orgId, input.clientId))) {
       throw new Error("Client not found in this organization.");
     }
@@ -91,7 +125,9 @@ export async function updateProject(orgId: string, projectId: string, input: {
       return date.toISOString().split("T")[0]!;
     };
 
-    const updateValues: Record<string, any> = { updatedAt: new Date() };
+    const updateValues: Partial<typeof projects.$inferInsert> = {
+      updatedAt: new Date(),
+    };
     if (input.name !== undefined) updateValues.name = input.name;
     if (input.description !== undefined) updateValues.description = input.description;
     if (input.clientId !== undefined) updateValues.clientId = input.clientId;
@@ -109,7 +145,7 @@ export async function updateProject(orgId: string, projectId: string, input: {
     const [updated] = await db
       .update(projects)
       .set(updateValues)
-      .where(and(eq(projects.id, projectId), eq(projects.orgId, orgId)))
+      .where(scope)
       .returning({
         id: projects.id,
         orgId: projects.orgId,
@@ -130,10 +166,7 @@ export async function updateProject(orgId: string, projectId: string, input: {
       throw new Error("Project not found or update failed.");
     }
     return updated;
-  } catch (error) {
-    console.error("[updateProject] Database update failed:", error);
-    throw error;
-  }
+  });
 }
 
 /**

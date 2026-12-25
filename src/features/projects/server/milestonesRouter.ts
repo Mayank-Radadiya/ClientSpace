@@ -3,10 +3,10 @@
 
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
-import { withRLS } from "@/db/createDrizzleClient";
+import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import { findOrgProject } from "@/db/tenantReferences";
-import { milestones, projectMembers } from "@/db/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { milestones, orgMemberships } from "@/db/schema";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import {
   listMilestonesSchema,
   createMilestoneSchema,
@@ -102,28 +102,36 @@ export const milestonesRouter = createTRPCRouter({
         throw new TRPCError({ code: "FORBIDDEN" });
       }
       const { id, ...fields } = input;
-      return withRLS(ctx, async (tx) => {
-        if (fields.assigneeId) {
-          const milestone = await tx.query.milestones.findFirst({
+      if (fields.assigneeId) {
+        const assigneeId = fields.assigneeId;
+        const milestone = await withRLS(ctx, (tx) =>
+          tx.query.milestones.findFirst({
             where: and(eq(milestones.id, id), eq(milestones.orgId, ctx.orgId)),
-            columns: { projectId: true },
-          });
-          if (!milestone) throw new TRPCError({ code: "NOT_FOUND" });
-          const assignee = await tx.query.projectMembers.findFirst({
+            columns: { id: true },
+          }),
+        );
+        if (!milestone) throw new TRPCError({ code: "NOT_FOUND" });
+
+        // Membership RLS only exposes the caller's own row.
+        const assignee = await withSystemRLS((tx) =>
+          tx.query.orgMemberships.findFirst({
             where: and(
-              eq(projectMembers.projectId, milestone.projectId),
-              eq(projectMembers.userId, fields.assigneeId),
+              eq(orgMemberships.orgId, ctx.orgId),
+              eq(orgMemberships.userId, assigneeId),
+              inArray(orgMemberships.role, ["owner", "admin", "member"]),
             ),
             columns: { userId: true },
+          }),
+        );
+        if (!assignee) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Assignee must be a team member of this organization.",
           });
-          if (!assignee) {
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: "Assignee must be a member of the project.",
-            });
-          }
         }
+      }
 
+      return withRLS(ctx, async (tx) => {
         const [updated] = await tx
           .update(milestones)
           .set(fields)

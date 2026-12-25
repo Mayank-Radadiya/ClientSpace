@@ -649,6 +649,10 @@ export function ProjectDetailPage({
         <ClientApprovalCentre
           pendingAssets={pendingAssets}
           projectId={projectId}
+          previewMode={
+            isPreviewMode &&
+            (effectiveRole === "owner" || effectiveRole === "admin")
+          }
         />
       )}
 

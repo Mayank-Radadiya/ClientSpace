@@ -85,11 +85,6 @@ export async function updateProjectAction(
   if (!ctx) return { error: "You must be logged in to update a project." };
   if (ctx.role === "client") return { error: "Clients cannot edit projects." };
 
-  const newStatus = formData.get("status") as string | null;
-  if (newStatus && (newStatus === "completed" || newStatus === "archived") && ctx.role === "member") {
-    return { error: "Only Admins can mark projects as Completed or Archived." };
-  }
-
   const raw: Record<string, any> = {};
   for (const field of ["name", "description", "clientId", "status", "priority"] as const) {
     const val = formData.get(field);
@@ -115,7 +110,7 @@ export async function updateProjectAction(
   }
 
   try {
-    await updateProject(ctx.orgId, projectId, parsed.data);
+    await updateProject(ctx, projectId, parsed.data);
     revalidateTag(`org-${ctx.orgId}-projects`, "max");
     revalidateTag(`org-${ctx.orgId}-project-${projectId}`, "max");
     return { success: true };
