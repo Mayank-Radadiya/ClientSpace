@@ -69,6 +69,15 @@ export const projectsRouter = createTRPCRouter({
           message: "Clients cannot create projects.",
         });
       }
+      if (
+        ctx.role === "member" &&
+        (input.status === "completed" || input.status === "archived")
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only owners and admins can complete or archive projects.",
+        });
+      }
       try {
         return await createProject(ctx.orgId, input);
       } catch (error) {
@@ -91,6 +100,15 @@ export const projectsRouter = createTRPCRouter({
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "Clients cannot update projects.",
+        });
+      }
+      if (
+        ctx.role === "member" &&
+        (input.data.status === "completed" || input.data.status === "archived")
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only owners and admins can complete or archive projects.",
         });
       }
       try {
@@ -161,7 +179,7 @@ export const projectsRouter = createTRPCRouter({
         });
       }
       try {
-        return await addProjectMember(ctx.orgId, input.projectId, input.email);
+        return await addProjectMember(ctx, input.projectId, input.email);
       } catch (error) {
         // Surface descriptive messages from addProjectMember verbatim
         throw new TRPCError({

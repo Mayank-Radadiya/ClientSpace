@@ -1,11 +1,14 @@
 import { z } from "zod";
 import { and, eq, desc } from "drizzle-orm";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
+import { TRPCError } from "@trpc/server";
 import { withRLS } from "@/db/createDrizzleClient";
+import { findOrgClient } from "@/db/tenantReferences";
 import { contacts } from "@/db/schema";
 
 export const contactsRouter = createTRPCRouter({
   getAll: protectedProcedure.query(async ({ ctx }) => {
+    if (ctx.role === "client") throw new TRPCError({ code: "FORBIDDEN" });
     return withRLS(ctx, async (tx) => {
       return await tx.query.contacts.findMany({
         where: eq(contacts.orgId, ctx.orgId),
@@ -36,7 +39,17 @@ export const contactsRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (ctx.role === "client") throw new TRPCError({ code: "FORBIDDEN" });
       return withRLS(ctx, async (tx) => {
+        if (
+          input.clientId &&
+          !(await findOrgClient(tx, ctx.orgId, input.clientId))
+        ) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Client not found.",
+          });
+        }
         const [newContact] = await tx
           .insert(contacts)
           .values({
@@ -67,7 +80,17 @@ export const contactsRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (ctx.role === "client") throw new TRPCError({ code: "FORBIDDEN" });
       return withRLS(ctx, async (tx) => {
+        if (
+          input.clientId &&
+          !(await findOrgClient(tx, ctx.orgId, input.clientId))
+        ) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Client not found.",
+          });
+        }
         const [updatedContact] = await tx
           .update(contacts)
           .set({
@@ -83,7 +106,10 @@ export const contactsRouter = createTRPCRouter({
           .returning();
 
         if (!updatedContact) {
-          throw new Error("Contact not found or unauthorized.");
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Contact not found.",
+          });
         }
         return updatedContact;
       });
@@ -96,6 +122,7 @@ export const contactsRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (ctx.role === "client") throw new TRPCError({ code: "FORBIDDEN" });
       return withRLS(ctx, async (tx) => {
         const [deleted] = await tx
           .delete(contacts)
@@ -103,7 +130,10 @@ export const contactsRouter = createTRPCRouter({
           .returning({ id: contacts.id });
 
         if (!deleted) {
-          throw new Error("Contact not found or unauthorized.");
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Contact not found.",
+          });
         }
         return deleted;
       });

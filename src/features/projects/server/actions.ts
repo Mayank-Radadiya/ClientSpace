@@ -57,8 +57,15 @@ export async function createProjectAction(
     };
   }
 
+  if (
+    ctx.role === "member" &&
+    (parsed.data.status === "completed" || parsed.data.status === "archived")
+  ) {
+    return { error: "Only Admins can mark projects as Completed or Archived." };
+  }
+
   try {
-    const newProject = await createProject(ctx.orgId, parsed.data);
+    await createProject(ctx.orgId, parsed.data);
     revalidateTag(`org-${ctx.orgId}-projects`, "max");
     return { success: true };
   } catch (error: any) {

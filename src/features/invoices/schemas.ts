@@ -138,8 +138,8 @@ export type InvoiceLineItemInput = z.infer<typeof invoiceLineItemSchema>;
 
 export const createInvoiceSchema = z
   .object({
-    clientId: z.string(),
-    projectId: z.string().optional(),
+    clientId: z.uuid(),
+    projectId: z.union([z.uuid(), z.literal("")]).optional(),
     currency: z.enum(CURRENCIES),
     taxRateBasisPoints: z
       .number()

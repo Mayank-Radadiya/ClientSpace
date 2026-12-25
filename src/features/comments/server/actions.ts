@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNull } from "drizzle-orm";
+import type { TransactionScope } from "@/db/rls";
 import { withRLS } from "@/db/createDrizzleClient";
 import {
   activityLogs,
@@ -24,23 +25,26 @@ import {
 } from "../schemas";
 
 async function verifyAssetAccess(
-  tx: any,
+  tx: TransactionScope,
   userId: string,
   orgId: string,
   assetId: string,
 ) {
   const asset = await tx.query.assets.findFirst({
-    where: and(eq(assets.id, assetId), isNull(assets.deletedAt)),
+    where: and(
+      eq(assets.id, assetId),
+      eq(assets.orgId, orgId),
+      isNull(assets.deletedAt),
+    ),
     columns: { id: true, name: true, projectId: true, orgId: true },
   });
   if (!asset) throw new Error("Asset not found.");
 
   const project = await tx.query.projects.findFirst({
-    where: eq(projects.id, asset.projectId),
+    where: and(eq(projects.id, asset.projectId), eq(projects.orgId, orgId)),
     columns: { id: true, name: true, orgId: true, clientId: true },
   });
   if (!project) throw new Error("Project not found.");
-  if (project.orgId !== orgId) throw new Error("Access denied.");
 
   const userRow = await tx.query.users.findFirst({
     where: eq(users.id, userId),
@@ -52,7 +56,7 @@ async function verifyAssetAccess(
 }
 
 async function dispatchMentionNotifications(args: {
-  tx: any;
+  tx: TransactionScope;
   body: string;
   actorId: string;
   actorName: string;
@@ -93,23 +97,27 @@ async function dispatchMentionNotifications(args: {
 }
 
 async function dispatchCommentNotification(args: {
-  tx: any;
+  tx: TransactionScope;
   actorId: string;
   actorName: string;
   actorRole: "owner" | "admin" | "member" | "client";
   commentBody: string;
   asset: { id: string; name: string; projectId: string };
-  project: { id: string; name: string; orgId: string; clientId: string };
+  project: { id: string; name: string; orgId: string; clientId: string | null };
 }) {
   try {
     let recipientUserId: string | null = null;
 
     if (args.actorRole === "client") {
       const owner = await resolveProjectOwner(args.project.orgId);
-      if (owner && owner.userId !== args.actorId) recipientUserId = owner.userId;
-    } else {
+      if (owner && owner.userId !== args.actorId)
+        recipientUserId = owner.userId;
+    } else if (args.project.clientId) {
       const clientRow = await args.tx.query.clients.findFirst({
-        where: eq(clients.id, args.project.clientId),
+        where: and(
+          eq(clients.id, args.project.clientId),
+          eq(clients.orgId, args.project.orgId),
+        ),
         columns: { userId: true },
       });
       if (clientRow?.userId && clientRow.userId !== args.actorId) {
@@ -137,6 +145,7 @@ async function dispatchCommentNotification(args: {
   }
 }
 
+/** Create a comment on a file in the active organization. */
 export async function createCommentAction(rawInput: unknown) {
   const ctx = await getSessionContext();
   if (!ctx) return { error: "Unauthorized." };
@@ -169,6 +178,7 @@ export async function createCommentAction(rawInput: unknown) {
       const parent = await tx.query.comments.findFirst({
         where: and(
           eq(comments.id, parentId),
+          eq(comments.orgId, ctx.orgId),
           eq(comments.assetId, assetId),
           isNull(comments.parentId),
           isNull(comments.deletedAt),
@@ -233,6 +243,7 @@ export async function createCommentAction(rawInput: unknown) {
   });
 }
 
+/** Edit a comment authored by the current user. */
 export async function editCommentAction(rawInput: unknown) {
   const ctx = await getSessionContext();
   if (!ctx) return { error: "Unauthorized." };
@@ -244,7 +255,11 @@ export async function editCommentAction(rawInput: unknown) {
     const { commentId, body } = parsed.data;
 
     const existing = await tx.query.comments.findFirst({
-      where: and(eq(comments.id, commentId), isNull(comments.deletedAt)),
+      where: and(
+        eq(comments.id, commentId),
+        eq(comments.orgId, ctx.orgId),
+        isNull(comments.deletedAt),
+      ),
       columns: { id: true, authorId: true, assetId: true, projectId: true },
     });
     if (!existing) return { error: "Comment not found." };
@@ -255,13 +270,14 @@ export async function editCommentAction(rawInput: unknown) {
     await tx
       .update(comments)
       .set({ body, editedAt: new Date() })
-      .where(eq(comments.id, commentId));
+      .where(and(eq(comments.id, commentId), eq(comments.orgId, ctx.orgId)));
 
     revalidatePath(`/projects/${existing.projectId}/files/${existing.assetId}`);
     return { success: true as const };
   });
 }
 
+/** Hide a comment in the active organization. */
 export async function deleteCommentAction(rawInput: unknown) {
   const ctx = await getSessionContext();
   if (!ctx) return { error: "Unauthorized." };
@@ -276,7 +292,11 @@ export async function deleteCommentAction(rawInput: unknown) {
     const { commentId } = parsed.data;
 
     const existing = await tx.query.comments.findFirst({
-      where: and(eq(comments.id, commentId), isNull(comments.deletedAt)),
+      where: and(
+        eq(comments.id, commentId),
+        eq(comments.orgId, ctx.orgId),
+        isNull(comments.deletedAt),
+      ),
       columns: { id: true, assetId: true, projectId: true },
     });
     if (!existing) return { error: "Comment not found." };
@@ -284,7 +304,7 @@ export async function deleteCommentAction(rawInput: unknown) {
     await tx
       .update(comments)
       .set({ deletedAt: new Date() })
-      .where(eq(comments.id, commentId));
+      .where(and(eq(comments.id, commentId), eq(comments.orgId, ctx.orgId)));
 
     revalidatePath(`/projects/${existing.projectId}/files/${existing.assetId}`);
     return { success: true as const };

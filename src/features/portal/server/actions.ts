@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getSessionContext } from "@/lib/auth/session";
 import { withRLS } from "@/db/createDrizzleClient";
-import { activityLogs, assets, clients, orgMemberships, projects, users } from "@/db/schema";
+import { activityLogs, assets, clients, projects, users } from "@/db/schema";
 import {
   dispatchNotification,
   resolveNotificationRecipients,
@@ -13,6 +13,7 @@ import {
 import { NOTIFICATION_EVENTS } from "@/features/notifications/events";
 import { updateAssetStatusSchema } from "../schemas";
 
+/** Record an approval or change request for an accessible project asset. */
 export async function updateAssetStatusAction(
   rawInput: unknown,
 ): Promise<{ success: true } | { error: string }> {
@@ -25,33 +26,25 @@ export async function updateAssetStatusAction(
   const { assetId, projectId, status, previewMode } = parsed.data;
 
   return withRLS(ctx, async (tx) => {
-    // ── Identity resolution ───────────────────────────────────────────────────
-    // Normal path:  caller is a genuine client user → look up the clients table.
-    // Preview path: caller is an org member previewing the portal → verify via
-    //               org_memberships and proceed as an org actor (no client row needed).
-
-    let orgId: string;
+    const { orgId } = ctx;
+    let clientId: string | undefined;
     let contactName: string | null = null;
 
     if (previewMode) {
-      // Verify the caller is an active org member
-      const membership = await tx.query.orgMemberships.findFirst({
-        where: and(
-          eq(orgMemberships.userId, ctx.userId),
-          eq(orgMemberships.orgId, ctx.orgId),
-        ),
-        columns: { orgId: true, role: true },
-      });
-      if (!membership) return { error: "Access denied." };
-      orgId = membership.orgId;
+      if (ctx.role !== "owner" && ctx.role !== "admin")
+        return { error: "Access denied." };
     } else {
-      // Normal client path
+      if (ctx.role !== "client") return { error: "Access denied." };
       const client = await tx.query.clients.findFirst({
-        where: and(eq(clients.userId, ctx.userId), eq(clients.orgId, ctx.orgId)),
-        columns: { id: true, orgId: true, contactName: true, email: true },
+        where: and(
+          eq(clients.userId, ctx.userId),
+          eq(clients.orgId, orgId),
+          eq(clients.status, "active"),
+        ),
+        columns: { id: true, contactName: true },
       });
       if (!client) return { error: "Access denied." };
-      orgId = client.orgId;
+      clientId = client.id;
       contactName = client.contactName;
     }
 
@@ -59,13 +52,20 @@ export async function updateAssetStatusAction(
       where: and(
         eq(projects.id, projectId),
         eq(projects.orgId, orgId),
+        clientId ? eq(projects.clientId, clientId) : undefined,
       ),
       columns: { id: true, name: true },
     });
     if (!project) return { error: "Access denied." };
 
+    const assetScope = and(
+      eq(assets.id, assetId),
+      eq(assets.projectId, projectId),
+      eq(assets.orgId, orgId),
+      isNull(assets.deletedAt),
+    );
     const asset = await tx.query.assets.findFirst({
-      where: and(eq(assets.id, assetId), eq(assets.projectId, projectId)),
+      where: assetScope,
       columns: { id: true, name: true, approvalStatus: true },
     });
     if (!asset) return { error: "Asset not found." };
@@ -100,7 +100,7 @@ export async function updateAssetStatusAction(
       await trx
         .update(assets)
         .set({ approvalStatus: status, updatedAt: new Date() })
-        .where(eq(assets.id, assetId));
+        .where(assetScope);
 
       await trx.insert(activityLogs).values({
         orgId,

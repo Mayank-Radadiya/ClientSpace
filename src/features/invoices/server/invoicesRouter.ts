@@ -103,6 +103,9 @@ export const invoicesRouter = createTRPCRouter({
           dueDate: input.dueDate ? new Date(input.dueDate) : undefined,
         });
       } catch (error) {
+        if (error instanceof InvoiceMutationConflict) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+        }
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to create invoice.",

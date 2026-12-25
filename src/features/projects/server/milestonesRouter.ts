@@ -4,7 +4,8 @@
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
 import { withRLS } from "@/db/createDrizzleClient";
-import { milestones } from "@/db/schema";
+import { findOrgProject } from "@/db/tenantReferences";
+import { milestones, projectMembers } from "@/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import {
   listMilestonesSchema,
@@ -45,6 +46,12 @@ export const milestonesRouter = createTRPCRouter({
         throw new TRPCError({ code: "FORBIDDEN", message: "Clients cannot create milestones." });
       }
       return withRLS(ctx, async (tx) => {
+        if (!(await findOrgProject(tx, ctx.orgId, input.projectId))) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Project not found.",
+          });
+        }
         const [created] = await tx
           .insert(milestones)
           .values({
@@ -96,6 +103,27 @@ export const milestonesRouter = createTRPCRouter({
       }
       const { id, ...fields } = input;
       return withRLS(ctx, async (tx) => {
+        if (fields.assigneeId) {
+          const milestone = await tx.query.milestones.findFirst({
+            where: and(eq(milestones.id, id), eq(milestones.orgId, ctx.orgId)),
+            columns: { projectId: true },
+          });
+          if (!milestone) throw new TRPCError({ code: "NOT_FOUND" });
+          const assignee = await tx.query.projectMembers.findFirst({
+            where: and(
+              eq(projectMembers.projectId, milestone.projectId),
+              eq(projectMembers.userId, fields.assigneeId),
+            ),
+            columns: { userId: true },
+          });
+          if (!assignee) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "Assignee must be a member of the project.",
+            });
+          }
+        }
+
         const [updated] = await tx
           .update(milestones)
           .set(fields)

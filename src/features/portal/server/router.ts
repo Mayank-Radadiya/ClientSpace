@@ -55,78 +55,47 @@ async function getSignedProjectAssetUrl(key: string): Promise<string | null> {
   }
 }
 
-async function resolveClient(userId: string, orgId: string) {
-  // 1. Direct search by userId and orgId (bypassing RLS)
-  console.info(
-    `[resolveClient] Searching by userId: ${userId} in org: ${orgId}`,
-  );
-  const rows = await pool`
-    SELECT id, org_id, email, contact_name, status, user_id
-    FROM clients 
-    WHERE user_id = ${userId} AND org_id = ${orgId}
-    LIMIT 1
-  `;
-
-  let client = rows[0];
-
-  if (!client) {
-    console.warn(
-      `[resolveClient] No record found by userId: ${userId} in org: ${orgId}. Trying email fallback...`,
-    );
-
-    // 2. Fetch user's email to try email-based lookup (in case of unlinked record)
-    const userRows =
-      await pool`SELECT email FROM users WHERE id = ${userId} LIMIT 1`;
-    const userEmail = userRows[0]?.email;
-
-    if (userEmail) {
-      console.info(
-        `[resolveClient] Searching by user email: ${userEmail} in org: ${orgId}`,
-      );
-      const emailRows = await pool`
-        SELECT id, org_id, email, contact_name, status, user_id
-        FROM clients 
-        WHERE LOWER(email) = LOWER(${userEmail}) AND org_id = ${orgId}
-        LIMIT 1
-      `;
-      client = emailRows[0];
-
-      if (client && client.user_id !== userId) {
-        console.warn(
-          `[resolveClient] Found client by email (${userEmail}) in org ${orgId} but userId was ${client.user_id === null ? "NULL" : "DIFFERENT"}. Fixing link now.`,
-        );
-        try {
-          await pool`UPDATE clients SET user_id = ${userId} WHERE id = ${client.id}`;
-        } catch (e) {
-          console.error(`[resolveClient] Failed to fix client link:`, e);
-        }
-      }
-    }
-  }
-
-  if (!client) {
-    console.error(
-      `[resolveClient] ABSOLUTELY NO client record found for user: ${userId}`,
-    );
+async function resolveClient(ctx: {
+  userId: string;
+  orgId: string;
+  role: string;
+}) {
+  const { userId, orgId } = ctx;
+  if (ctx.role !== "client") {
     throw new TRPCError({ code: "FORBIDDEN", message: "Access denied." });
   }
 
-  if (client.status !== "active") {
-    console.error(
-      `[resolveClient] Client record found but status is ${client.status} for user: ${userId}`,
-    );
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message: "Access denied. Your account is not active.",
-    });
+  // The server can resolve legacy client profiles without an existing user link.
+  const rows = await pool`
+    SELECT id, email, contact_name, status
+    FROM clients
+    WHERE user_id = ${userId} AND org_id = ${orgId}
+    LIMIT 1
+  `;
+  let client = rows[0];
+
+  if (!client) {
+    const linked = await pool`
+      UPDATE clients SET user_id = ${userId}
+      WHERE id = (
+        SELECT clients.id
+        FROM clients JOIN users ON lower(clients.email) = lower(users.email)
+        WHERE users.id = ${userId} AND clients.org_id = ${orgId}
+          AND clients.status = 'active' AND clients.user_id IS NULL
+        LIMIT 1
+      ) AND org_id = ${orgId} AND user_id IS NULL AND status = 'active'
+      RETURNING id, email, contact_name, status
+    `;
+    client = linked[0];
   }
 
-  console.info(
-    `[resolveClient] Success: Resolved to client ${client.id} in org ${client.org_id}`,
-  );
+  if (!client || client.status !== "active") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Access denied." });
+  }
+
   return {
     id: client.id as string,
-    orgId: client.org_id as string,
+    orgId,
     email: client.email as string,
     contactName: client.contact_name as string | null,
   };
@@ -134,7 +103,7 @@ async function resolveClient(userId: string, orgId: string) {
 
 export const portalRouter = createTRPCRouter({
   orgBranding: protectedProcedure.query(async ({ ctx }) => {
-    const client = await resolveClient(ctx.userId, ctx.orgId);
+    const client = await resolveClient(ctx);
 
     return withRLS({ userId: ctx.userId, orgId: client.orgId }, async (tx) => {
       return (
@@ -147,12 +116,13 @@ export const portalRouter = createTRPCRouter({
   }),
 
   activeProjects: protectedProcedure.query(async ({ ctx }) => {
-    const client = await resolveClient(ctx.userId, ctx.orgId);
+    const client = await resolveClient(ctx);
 
     return withRLS({ userId: ctx.userId, orgId: client.orgId }, async (tx) => {
       return tx.query.projects.findMany({
         where: and(
           eq(projects.clientId, client.id),
+          eq(projects.orgId, client.orgId),
           ne(projects.status, "archived"),
         ),
         orderBy: [desc(projects.updatedAt)],
@@ -162,12 +132,13 @@ export const portalRouter = createTRPCRouter({
   }),
 
   openInvoices: protectedProcedure.query(async ({ ctx }) => {
-    const client = await resolveClient(ctx.userId, ctx.orgId);
+    const client = await resolveClient(ctx);
 
     return withRLS({ userId: ctx.userId, orgId: client.orgId }, async (tx) => {
       const rows = await tx.query.invoices.findMany({
         where: and(
           eq(invoices.clientId, client.id),
+          eq(invoices.orgId, client.orgId),
           inArray(invoices.status, ["sent", "overdue"]),
         ),
         orderBy: [desc(invoices.dueDate), desc(invoices.createdAt)],
@@ -187,11 +158,14 @@ export const portalRouter = createTRPCRouter({
   }),
 
   allInvoices: protectedProcedure.query(async ({ ctx }) => {
-    const client = await resolveClient(ctx.userId, ctx.orgId);
+    const client = await resolveClient(ctx);
 
     return withRLS({ userId: ctx.userId, orgId: client.orgId }, async (tx) => {
       const rows = await tx.query.invoices.findMany({
-        where: eq(invoices.clientId, client.id),
+        where: and(
+          eq(invoices.clientId, client.id),
+          eq(invoices.orgId, client.orgId),
+        ),
         orderBy: [desc(invoices.createdAt)],
       });
 
@@ -209,7 +183,7 @@ export const portalRouter = createTRPCRouter({
   }),
 
   recentActivity: protectedProcedure.query(async ({ ctx }) => {
-    const client = await resolveClient(ctx.userId, ctx.orgId);
+    const client = await resolveClient(ctx);
 
     return withRLS({ userId: ctx.userId, orgId: client.orgId }, async (tx) => {
       return tx
@@ -224,6 +198,7 @@ export const portalRouter = createTRPCRouter({
         .from(activityLogs)
         .where(
           and(
+            eq(activityLogs.orgId, client.orgId),
             inArray(activityLogs.eventType, [...CLIENT_VISIBLE_EVENTS]),
             exists(
               tx
@@ -233,6 +208,7 @@ export const portalRouter = createTRPCRouter({
                   and(
                     eq(projects.id, activityLogs.projectId),
                     eq(projects.clientId, client.id),
+                    eq(projects.orgId, client.orgId),
                   ),
                 ),
             ),
@@ -246,7 +222,7 @@ export const portalRouter = createTRPCRouter({
   projectById: protectedProcedure
     .input(z.object({ projectId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
-      const client = await resolveClient(ctx.userId, ctx.orgId);
+      const client = await resolveClient(ctx);
 
       return withRLS(
         { userId: ctx.userId, orgId: client.orgId },
@@ -255,6 +231,7 @@ export const portalRouter = createTRPCRouter({
             where: and(
               eq(projects.id, input.projectId),
               eq(projects.clientId, client.id),
+              eq(projects.orgId, client.orgId),
             ),
             with: {
               milestones: true,
@@ -277,7 +254,7 @@ export const portalRouter = createTRPCRouter({
     projectAssets: protectedProcedure
     .input(z.object({ projectId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
-      const client = await resolveClient(ctx.userId, ctx.orgId);
+      const client = await resolveClient(ctx);
 
       return withRLS(
         { userId: ctx.userId, orgId: client.orgId },
@@ -286,6 +263,7 @@ export const portalRouter = createTRPCRouter({
             where: and(
               eq(projects.id, input.projectId),
               eq(projects.clientId, client.id),
+              eq(projects.orgId, client.orgId),
             ),
             columns: { id: true },
           });
@@ -328,12 +306,24 @@ export const portalRouter = createTRPCRouter({
             .from(assets)
             .leftJoin(
               fileVersions,
-              eq(assets.currentVersionId, fileVersions.id),
+              and(
+                eq(assets.currentVersionId, fileVersions.id),
+                eq(fileVersions.orgId, client.orgId),
+                eq(fileVersions.assetId, assets.id),
+              ),
             )
-            .leftJoin(folders, eq(assets.folderId, folders.id))
+            .leftJoin(
+              folders,
+              and(
+                eq(assets.folderId, folders.id),
+                eq(folders.orgId, client.orgId),
+                eq(folders.projectId, assets.projectId),
+              ),
+            )
             .where(
               and(
                 eq(assets.projectId, input.projectId),
+                eq(assets.orgId, client.orgId),
                 isNull(assets.deletedAt),
               )
             )
@@ -354,6 +344,7 @@ export const portalRouter = createTRPCRouter({
                 .where(
                   and(
                     eq(commentsModule.comments.assetId, row.id),
+                    eq(commentsModule.comments.orgId, client.orgId),
                     isNull(commentsModule.comments.parentId),
                     eq(commentsModule.comments.resolved, false)
                   )
@@ -365,13 +356,15 @@ export const portalRouter = createTRPCRouter({
                 .where(
                   and(
                     eq(commentsModule.comments.assetId, row.id),
-                    isNull(commentsModule.comments.parentId)
-                  )
+                    eq(commentsModule.comments.orgId, client.orgId),
+                    isNull(commentsModule.comments.parentId),
+                  ),
                 );
 
               const annotationsList = await tx.query.comments.findMany({
                 where: and(
                   eq(commentsModule.comments.assetId, row.id),
+                  eq(commentsModule.comments.orgId, client.orgId),
                   isNull(commentsModule.comments.parentId),
                   eq(commentsModule.comments.resolved, false)
                 ),
@@ -460,7 +453,7 @@ export const portalRouter = createTRPCRouter({
   createPaymentIntent: rateLimitedProcedure
     .input(z.object({ invoiceId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
-      const client = await resolveClient(ctx.userId, ctx.orgId);
+      const client = await resolveClient(ctx);
       return createInvoicePaymentIntent({
         userId: ctx.userId,
         client,
@@ -481,7 +474,7 @@ export const portalRouter = createTRPCRouter({
   bulkApproveForProject: protectedProcedure
     .input(z.object({ projectId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
-      const client = await resolveClient(ctx.userId, ctx.orgId);
+      const client = await resolveClient(ctx);
 
       return withRLS(
         { userId: ctx.userId, orgId: client.orgId },
@@ -491,6 +484,7 @@ export const portalRouter = createTRPCRouter({
             where: and(
               eq(projects.id, input.projectId),
               eq(projects.clientId, client.id),
+              eq(projects.orgId, client.orgId),
             ),
             columns: { id: true, name: true, orgId: true },
           });
@@ -506,6 +500,7 @@ export const portalRouter = createTRPCRouter({
           const projectAssets = await tx.query.assets.findMany({
             where: and(
               eq(assets.projectId, input.projectId),
+              eq(assets.orgId, client.orgId),
               isNull(assets.deletedAt),
             ),
             columns: { id: true, name: true, approvalStatus: true },
@@ -533,6 +528,8 @@ export const portalRouter = createTRPCRouter({
               .where(
                 and(
                   eq(assets.projectId, input.projectId),
+                  eq(assets.orgId, client.orgId),
+                  isNull(assets.deletedAt),
                   inArray(assets.approvalStatus, [
                     "pending_review",
                     "changes_requested",
@@ -561,6 +558,7 @@ export const portalRouter = createTRPCRouter({
             const nextMilestone = await trx.query.milestones.findFirst({
               where: and(
                 eq(milestones.projectId, input.projectId),
+                eq(milestones.orgId, client.orgId),
                 eq(milestones.completed, false),
               ),
               orderBy: [milestones.order],
@@ -575,7 +573,12 @@ export const portalRouter = createTRPCRouter({
                   status: "done",
                   completedAt: new Date(),
                 })
-                .where(eq(milestones.id, nextMilestone.id));
+                .where(
+                  and(
+                    eq(milestones.id, nextMilestone.id),
+                    eq(milestones.orgId, client.orgId),
+                  ),
+                );
             }
           });
 

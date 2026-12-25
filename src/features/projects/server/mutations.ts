@@ -1,5 +1,6 @@
-import { createDrizzleClient } from "@/db/createDrizzleClient";
-import { and, eq } from "drizzle-orm";
+import { createDrizzleClient, withSystemRLS } from "@/db/createDrizzleClient";
+import { and, eq, inArray } from "drizzle-orm";
+import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
 import { projects, projectMembers, orgMemberships, users } from "@/db/schema";
 
 /**
@@ -18,6 +19,9 @@ export async function createProject(orgId: string, input: {
 }) {
   try {
     const db = await createDrizzleClient();
+    if (!(await findOrgClient(db, orgId, input.clientId))) {
+      throw new Error("Client not found in this organization.");
+    }
 
     const toDateString = (date: Date): string => {
       return date.toISOString().split("T")[0]!;
@@ -79,6 +83,9 @@ export async function updateProject(orgId: string, projectId: string, input: {
 }) {
   try {
     const db = await createDrizzleClient();
+    if (input.clientId && !(await findOrgClient(db, orgId, input.clientId))) {
+      throw new Error("Client not found in this organization.");
+    }
 
     const toDateString = (date: Date): string => {
       return date.toISOString().split("T")[0]!;
@@ -155,54 +162,52 @@ export async function deleteProject(orgId: string, projectId: string) {
  * Throws descriptive errors for: user not found, not in org, already a member.
  */
 export async function addProjectMember(
-  orgId: string,
+  ctx: { orgId: string; userId: string; role: string },
   projectId: string,
   email: string,
 ) {
-  const db = await createDrizzleClient();
-
-  // 1. Resolve email → user
-  const [user] = await db
-    .select({ id: users.id, email: users.email })
-    .from(users)
-    .where(eq(users.email, email.toLowerCase().trim()))
-    .limit(1);
-
-  if (!user) {
-    throw new Error("No account found with that email address.");
+  if (ctx.role !== "owner" && ctx.role !== "admin") {
+    throw new Error("Only owners and admins can add project members.");
   }
 
-  // 2. Must already belong to this org
-  const [membership] = await db
-    .select({ role: orgMemberships.role })
-    .from(orgMemberships)
-    .where(
-      and(eq(orgMemberships.userId, user.id), eq(orgMemberships.orgId, orgId)),
-    )
-    .limit(1);
-
-  if (!membership) {
-    throw new Error("That user is not a member of your organisation.");
-  }
-
-  // 3. Guard duplicate
-  const [existing] = await db
-    .select({ projectId: projectMembers.projectId })
-    .from(projectMembers)
-    .where(
-      and(
-        eq(projectMembers.projectId, projectId),
-        eq(projectMembers.userId, user.id),
+  return withSystemRLS(async (tx) => {
+    // The regular user role cannot see another user's profile or membership.
+    const actor = await tx.query.orgMemberships.findFirst({
+      where: and(
+        eq(orgMemberships.orgId, ctx.orgId),
+        eq(orgMemberships.userId, ctx.userId),
+        inArray(orgMemberships.role, ["owner", "admin"]),
       ),
-    )
-    .limit(1);
+      columns: { userId: true },
+    });
+    if (!actor || !(await findOrgProject(tx, ctx.orgId, projectId))) {
+      throw new Error("Project not found in this organization.");
+    }
 
-  if (existing) {
-    throw new Error("That person is already a member of this project.");
-  }
+    const [user] = await tx
+      .select({ id: users.id, email: users.email })
+      .from(orgMemberships)
+      .innerJoin(users, eq(users.id, orgMemberships.userId))
+      .where(
+        and(
+          eq(orgMemberships.orgId, ctx.orgId),
+          inArray(orgMemberships.role, ["owner", "admin", "member"]),
+          eq(users.email, email.toLowerCase().trim()),
+        ),
+      )
+      .limit(1);
 
-  // 4. Insert
-  await db.insert(projectMembers).values({ projectId, userId: user.id });
+    if (!user)
+      throw new Error("That user is not a team member of your organisation.");
 
-  return { userId: user.id, email: user.email };
+    const [added] = await tx
+      .insert(projectMembers)
+      .values({ projectId, userId: user.id })
+      .onConflictDoNothing()
+      .returning({ userId: projectMembers.userId });
+    if (!added)
+      throw new Error("That person is already a member of this project.");
+
+    return { userId: user.id, email: user.email };
+  });
 }
