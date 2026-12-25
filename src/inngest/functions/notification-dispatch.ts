@@ -15,6 +15,7 @@
 //   - slackWebhookUrl read from organizations.slackWebhookUrl (server-only)
 
 import { eq, and } from "drizzle-orm";
+import { invoicePaymentScope, withUnpaidInvoicePayment } from "@/lib/stripe/payment-intents";
 import { getResend } from "@/lib/resend/server";
 import { postSlackWebhook } from "@/lib/security/slack-webhook";
 import { db } from "@/db";
@@ -213,7 +214,7 @@ export const processNotification = inngest.createFunction(
 
     // ── Step 3: Fan-out to external channels ──────────────────────────────────
     await step.run("fan-out-channels", async () => {
-      const tasks: Promise<{ channel: string; ok: boolean; error?: string }>[] = [];
+      const tasks: Promise<{ channel: string; ok: boolean; skipped?: boolean; error?: string }>[] = [];
 
       // ─ Email ───────────────────────────────────────────────────────────────
       if (prefs.email && user.email && process.env.RESEND_API_KEY) {
@@ -235,15 +236,28 @@ export const processNotification = inngest.createFunction(
                 process.env.ONBOARDING_FROM_EMAIL ??
                 "ClientSpace <hello@clientspace.qzz.io>";
 
-              const { error } = await getResend().emails.send({
+              const sendEmail = () => getResend().emails.send({
                 from: fromEmail,
                 to: user.email,
                 subject: emailContent.subject,
                 html: emailContent.html,
               });
-
-              if (error) {
-                return { channel: "email", ok: false, error: error.message };
+              const failureScope = payload.paymentFailure === undefined
+                ? null
+                : invoicePaymentScope.safeParse({
+                    orgId,
+                    invoiceId: payload.paymentFailure?.invoiceId,
+                    paymentIntentId: payload.paymentFailure?.paymentIntentId,
+                  });
+              if (failureScope && !failureScope.success) {
+                return { channel: "email", ok: true, skipped: true };
+              }
+              const result = failureScope
+                ? await withUnpaidInvoicePayment(failureScope.data, sendEmail)
+                : await sendEmail();
+              if (result === null) return { channel: "email", ok: true, skipped: true };
+              if (result.error) {
+                return { channel: "email", ok: false, error: result.error.message };
               }
 
               return { channel: "email", ok: true };
@@ -288,8 +302,10 @@ export const processNotification = inngest.createFunction(
             : { channel: "unknown", error: "unknown" },
         );
 
-      // Update in-app notification delivery status if all external channels failed
-      if (notificationId && failures.length === tasks.length && tasks.length > 0) {
+      const skipped = results.filter((result) => result.status === "fulfilled" && result.value.skipped).length;
+      const attempted = results.length - skipped;
+      // Update in-app notification delivery status if all attempted external channels failed
+      if (notificationId && failures.length === attempted && attempted > 0) {
         await db
           .update(notifications)
           .set({
@@ -299,7 +315,7 @@ export const processNotification = inngest.createFunction(
       }
 
       return {
-        delivered: results.length - failures.length,
+        delivered: attempted - failures.length,
         failed: failures.length,
         details: failures,
       };

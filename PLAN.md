@@ -87,7 +87,7 @@ Note: serialize any task touching `src/db/` or `drizzle/` (combine or sequence s
 1. Zero lint errors (`.agents/lint-baseline` driven `271 -> 0`), fix all 42 `boundaries/element-types` errors.
 2. No `any` in changed code; split touched files over 400 lines.
 3. Remove unused packages (verify build + tests after removal).
-4. Keep `.env.example` accurate and update `README.md` to match verified reality (remove unsubstantiated MFA/OAuth claims).
+4. Keep `.env.example` accurate. Document `STRIPE_CONNECT_WEBHOOK_SECRET` for `/api/webhooks/stripe/connect` alongside the platform `STRIPE_WEBHOOK_SECRET` in `.env.example`. Update `README.md` to match verified reality (remove unsubstantiated MFA/OAuth claims).
 5. Add `.github/workflows/ci.yml` (allow in `.gitignore` if ignored).
 6. Check page speed (Next build sizes + Playwright load timings).
 7. Final read-only review (`.agents/skills/review-change/SKILL.md`, `gpt-6.3-astra`, high) + `RELEASE.md` (no merge to `main`).

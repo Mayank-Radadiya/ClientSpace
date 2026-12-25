@@ -22,6 +22,7 @@ import {
 } from "@/db/schema";
 import { AssetStatusEmail } from "@/emails/AssetStatusEmail";
 import { inngest } from "@/inngest/client";
+import type { InvoicePaymentScope } from "@/lib/stripe/payment-intents";
 import type { NotificationEventType } from "@/features/notifications/events";
 
 // ─── Public payload interface ─────────────────────────────────────────────────
@@ -34,6 +35,8 @@ export interface NotificationPayload {
   body:             string;
   actionUrl?:       string;
   actionLabel?:     string;
+  /** Present on Stripe failure events so delivery can recheck the originating payment. */
+  paymentFailure?: Omit<InvoicePaymentScope, "orgId">;
   /** Optional extra context, e.g. { assetName, projectName } — stored in metadata */
   metadata?:        Record<string, unknown>;
 }
