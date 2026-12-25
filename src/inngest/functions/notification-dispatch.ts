@@ -15,7 +15,8 @@
 //   - slackWebhookUrl read from organizations.slackWebhookUrl (server-only)
 
 import { eq, and } from "drizzle-orm";
-import { Resend } from "resend";
+import { getResend } from "@/lib/resend/server";
+import { postSlackWebhook } from "@/lib/security/slack-webhook";
 import { db } from "@/db";
 import {
   notifications,
@@ -107,8 +108,6 @@ function buildSlackBlocks(payload: NotificationPayload) {
 }
 
 // ─── Inngest worker ───────────────────────────────────────────────────────────
-
-const resend = new Resend(process.env.RESEND_API_KEY);
 
 export const processNotification = inngest.createFunction(
   {
@@ -236,7 +235,7 @@ export const processNotification = inngest.createFunction(
                 process.env.ONBOARDING_FROM_EMAIL ??
                 "ClientSpace <hello@clientspace.qzz.io>";
 
-              const { error } = await resend.emails.send({
+              const { error } = await getResend().emails.send({
                 from: fromEmail,
                 to: user.email,
                 subject: emailContent.subject,
@@ -259,20 +258,12 @@ export const processNotification = inngest.createFunction(
       // ─ Slack ───────────────────────────────────────────────────────────────
       // SECURITY: slackWebhookUrl is read server-side only. Never sent to client.
       // SECURITY: Block Kit payload contains ONLY title + actionUrl — no PII.
-      if (prefs.slack && org?.slackWebhookUrl) {
+      const slackWebhookUrl = org?.slackWebhookUrl;
+      if (prefs.slack && slackWebhookUrl) {
         tasks.push(
           (async () => {
             try {
-              const body = buildSlackBlocks(payload);
-              const res = await fetch(org.slackWebhookUrl!, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-              });
-              const text = await res.text();
-              if (!res.ok || text !== "ok") {
-                return { channel: "slack", ok: false, error: `HTTP ${res.status}: ${text}` };
-              }
+              await postSlackWebhook(slackWebhookUrl, buildSlackBlocks(payload));
               return { channel: "slack", ok: true };
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);

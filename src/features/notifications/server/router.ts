@@ -8,6 +8,7 @@
 //   notifications.testSlackWebhook       — fire a test message to configured webhook
 
 import { z } from "zod";
+import { parseSlackWebhookUrl, postSlackWebhook } from "@/lib/security/slack-webhook";
 import { and, eq } from "drizzle-orm";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { withRLS, createDrizzleClient } from "@/db/createDrizzleClient";
@@ -112,7 +113,10 @@ export const notificationsRouter = createTRPCRouter({
     .input(
       z.object({
         webhookUrl: z.union([
-          z.string().url("Must be a valid URL").startsWith("https://hooks.slack.com/", "Must be a Slack webhook URL"),
+          z.string().max(2048).refine(
+            (value) => parseSlackWebhookUrl(value) !== null,
+            "Must be a Slack webhook URL",
+          ),
           z.literal(""),
         ]),
       }),
@@ -155,36 +159,27 @@ export const notificationsRouter = createTRPCRouter({
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
-    const res = await fetch(org.slackWebhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        blocks: [
-          {
-            type: "section",
-            text: {
-              type: "mrkdwn",
-              text: `✅ *ClientSpace Slack integration is working!*\nNotifications for *${org.name}* will appear here.`,
+    await postSlackWebhook(org.slackWebhookUrl, {
+      blocks: [
+        {
+          type: "section",
+          text: {
+            type: "mrkdwn",
+            text: `✅ *ClientSpace Slack integration is working!*\nNotifications for *${org.name}* will appear here.`,
+          },
+        },
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "button",
+              text: { type: "plain_text", text: "Manage notifications", emoji: true },
+              url: `${appUrl}/settings/notifications`,
             },
-          },
-          {
-            type: "actions",
-            elements: [
-              {
-                type: "button",
-                text: { type: "plain_text", text: "Manage notifications", emoji: true },
-                url: `${appUrl}/settings/notifications`,
-              },
-            ],
-          },
-        ],
-      }),
+          ],
+        },
+      ],
     });
-
-    const text = await res.text();
-    if (!res.ok || text !== "ok") {
-      throw new Error(`Slack returned an error: ${text}`);
-    }
 
     return { ok: true };
   }),
