@@ -1,12 +1,13 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { acceptInviteSignUpAction } from "./actions";
+import { acceptInviteSignInAction, acceptInviteSignUpAction } from "./actions";
 
 const mocks = vi.hoisted(() => ({
   pool: vi.fn(),
   withSystemRLS: vi.fn(),
   createUser: vi.fn(),
   updateUserById: vi.fn(),
+  signUp: vi.fn(),
   signInWithPassword: vi.fn(),
   setActiveOrg: vi.fn(),
   redirect: vi.fn(),
@@ -36,7 +37,10 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    auth: { signInWithPassword: mocks.signInWithPassword },
+    auth: {
+      signUp: mocks.signUp,
+      signInWithPassword: mocks.signInWithPassword,
+    },
   }),
 }));
 
@@ -48,45 +52,61 @@ const reservation = {
   reservationVersion: "710",
 };
 
-function signUp() {
+function inviteForm() {
   const form = new FormData();
   form.set("token", "invite-token");
   form.set("email", reservation.email);
   form.set("name", "Example Client");
   form.set("password", "example-password");
   form.set("confirmPassword", "example-password");
-  return acceptInviteSignUpAction({}, form);
+  return form;
 }
+
+const user = {
+  id: "user",
+  email: reservation.email,
+  email_confirmed_at: "2026-12-25T00:00:00Z",
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.redirect.mockImplementation(() => {
+    throw new Error("NEXT_REDIRECT");
+  });
 });
+
+function signUp() {
+  return acceptInviteSignUpAction({}, inviteForm());
+}
+
+function expectRelease(callIndex: number) {
+  const [rollback, ...parameters] = mocks.pool.mock.calls[callIndex]!;
+  expect(rollback.join("?")).toMatch(
+    /SET status = 'pending'[\s\S]+org_id = \?[\s\S]+xmin::text = \?[\s\S]+status = 'in_use'/,
+  );
+  expect(parameters).toEqual([
+    reservation.id,
+    reservation.orgId,
+    reservation.reservationVersion,
+  ]);
+}
 
 describe("client invitation signup", () => {
   it("preserves an existing password and releases only this reservation after failed sign-in", async () => {
     mocks.pool.mockResolvedValueOnce([reservation]).mockResolvedValueOnce([]);
-    mocks.createUser.mockResolvedValue({ error: { code: "email_exists" } });
     mocks.signInWithPassword.mockResolvedValue({
       data: { user: null },
       error: { message: "Invalid login credentials" },
     });
 
-    const result = await signUp();
+    const result = await acceptInviteSignInAction({}, inviteForm());
     expect(result.error).toContain("Sign In");
     expect(result.error).toContain("/forgot-password");
     expect(mocks.signInWithPassword).toHaveBeenCalledOnce();
     expect(mocks.updateUserById).not.toHaveBeenCalled();
     expect(mocks.withSystemRLS).not.toHaveBeenCalled();
     expect(mocks.pool).toHaveBeenCalledTimes(2);
-    const [rollback, ...parameters] = mocks.pool.mock.calls[1]!;
-    expect(rollback.join("?")).toMatch(
-      /SET status = 'pending'[\s\S]+org_id = \?[\s\S]+xmin::text = \?[\s\S]+status = 'in_use'/,
-    );
-    expect(parameters).toEqual([
-      reservation.id,
-      reservation.orgId,
-      reservation.reservationVersion,
-    ]);
+    expectRelease(1);
   });
 
   it("rejects invitations with no matching client, tenant, or email before any auth call", async () => {
@@ -102,6 +122,7 @@ describe("client invitation signup", () => {
     expect(sql.join("?")).toContain("lower(invitation.email) = lower(?)");
     expect(email).toBe(reservation.email);
     expect(mocks.createUser).not.toHaveBeenCalled();
+    expect(mocks.signUp).not.toHaveBeenCalled();
     expect(mocks.signInWithPassword).not.toHaveBeenCalled();
   });
 
@@ -110,9 +131,8 @@ describe("client invitation signup", () => {
       .mockResolvedValueOnce([reservation])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: "user" }]);
-    mocks.createUser.mockResolvedValue({ error: null });
-    mocks.signInWithPassword.mockResolvedValue({
-      data: { user: { id: "user", email: reservation.email } },
+    mocks.signUp.mockResolvedValue({
+      data: { session: { user } },
       error: null,
     });
     const returning = vi.fn().mockResolvedValue([{ id: "matched" }]);
@@ -126,7 +146,14 @@ describe("client invitation signup", () => {
       }),
     );
 
-    await signUp();
+    await expect(signUp()).rejects.toThrow("NEXT_REDIRECT");
+    expect(mocks.signUp).toHaveBeenCalledWith({
+      email: reservation.email,
+      password: "example-password",
+      options: { data: { name: "Example Client" } },
+    });
+    expect(mocks.createUser).not.toHaveBeenCalled();
+    expect(mocks.pool).toHaveBeenCalledTimes(3);
 
     const dialect = new PgDialect();
     const claim = dialect.sqlToQuery(where.mock.calls[0]![0]);
@@ -142,5 +169,49 @@ describe("client invitation signup", () => {
     });
     expect(mocks.setActiveOrg).toHaveBeenCalledWith(reservation.orgId);
     expect(mocks.redirect).toHaveBeenCalledWith("/portal");
+  });
+  it("releases an unconfirmed signup and asks the user to confirm their email", async () => {
+    mocks.pool.mockResolvedValueOnce([reservation]).mockResolvedValueOnce([]);
+    mocks.signUp.mockResolvedValue({
+      data: { user: { ...user, email_confirmed_at: undefined }, session: null },
+      error: null,
+    });
+
+    expect((await signUp()).error).toMatch(/confirm your email.*Sign In tab/i);
+    expect(mocks.createUser).not.toHaveBeenCalled();
+    expect(mocks.signInWithPassword).not.toHaveBeenCalled();
+    expect(mocks.withSystemRLS).not.toHaveBeenCalled();
+    expectRelease(1);
+  });
+
+  it("releases the invitation when the post-reservation profile lookup throws", async () => {
+    mocks.pool
+      .mockResolvedValueOnce([reservation])
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error("Profile lookup failed"))
+      .mockResolvedValueOnce([]);
+    mocks.signUp.mockResolvedValue({
+      data: { session: { user } },
+      error: null,
+    });
+
+    expect((await signUp()).error).toMatch(
+      /failed to complete invitation acceptance/i,
+    );
+    expect(mocks.withSystemRLS).not.toHaveBeenCalled();
+    expectRelease(3);
+  });
+
+  it("does not link membership for an unconfirmed sign-in", async () => {
+    mocks.pool.mockResolvedValueOnce([reservation]).mockResolvedValueOnce([]);
+    mocks.signInWithPassword.mockResolvedValue({
+      data: { user: { ...user, email_confirmed_at: undefined } },
+      error: null,
+    });
+
+    const result = await acceptInviteSignInAction({}, inviteForm());
+    expect(result.error).toMatch(/confirm your email.*Sign In tab/i);
+    expect(mocks.withSystemRLS).not.toHaveBeenCalled();
+    expectRelease(1);
   });
 });

@@ -22,7 +22,6 @@ import {
   type ClientInvitationReservation,
 } from "./queries";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { orgMemberships, organizations } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { pool } from "@/db/pool";
@@ -390,6 +389,9 @@ export type AcceptInviteResult = {
   >;
 };
 
+const CONFIRM_INVITE_EMAIL =
+  "Confirm your email, then return to this invitation and sign in on the Sign In tab.";
+
 /**
  * Accept client invitation by creating a new account (sign up flow)
  */
@@ -428,158 +430,82 @@ export async function acceptInviteSignUpAction(
     };
   }
 
-  // 2. Verify email matches invitation
-  if (invitation.email.toLowerCase() !== email.toLowerCase()) {
-    await rollbackInvitationToPending(invitation);
-    return {
-      error: "Email address does not match the invitation.",
-    };
-  }
-
-  const adminClient = createAdminClient();
-  const supabase = await createClient();
-  const { error: createError } = await adminClient.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    user_metadata: { name },
-  });
-
-  if (
-    createError &&
-    createError.code !== "email_exists" &&
-    createError.code !== "user_already_exists"
-  ) {
-    await rollbackInvitationToPending(invitation);
-    return {
-      error: "Failed to create account. Please try again or contact support.",
-    };
-  }
-
-  const { data: authData, error: signInError } =
-    await supabase.auth.signInWithPassword({ email, password });
-  if (
-    signInError ||
-    authData.user?.email?.toLowerCase() !== invitation.email.toLowerCase()
-  ) {
-    await rollbackInvitationToPending(invitation);
-    return {
-      error:
-        "Sign-in failed. Use the Sign In tab or reset your password at /forgot-password.",
-    };
-  }
-  const userId = authData.user.id;
-
-  // 4. Ensure the user exists in public.users before the RLS-scoped transaction.
-  // withRLS switches to the 'authenticated' role, which is blocked by the RLS
-  // policy on the users table. Using pool (service role) bypasses RLS safely.
-  // This is an upsert — if the Supabase trigger already ran it's a no-op.
+  let accepted = false;
   try {
+    if (invitation.email.toLowerCase() !== email.toLowerCase()) {
+      return { error: "Email address does not match the invitation." };
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { name } },
+    });
+
+    if (error) {
+      if (
+        error.code === "email_exists" ||
+        error.code === "user_already_exists"
+      ) {
+        return {
+          error:
+            "Use the Sign In tab or reset your password at /forgot-password.",
+        };
+      }
+      return {
+        error: "Failed to create account. Please try again or contact support.",
+      };
+    }
+
+    const user = data.session?.user;
+    if (!user?.email_confirmed_at) return { error: CONFIRM_INVITE_EMAIL };
+    if (user.email?.toLowerCase() !== invitation.email.toLowerCase()) {
+      await supabase.auth.signOut();
+      return {
+        error:
+          "Authentication email mismatch. Please contact support for assistance.",
+      };
+    }
+    const userId = user.id;
+
+    // The auth trigger may already have created this profile.
     await pool`
       INSERT INTO users (id, email, name)
       VALUES (${userId}, ${email}, ${name})
       ON CONFLICT (id) DO NOTHING
     `;
-  } catch (userInsertErr) {
-    console.error(
-      "[acceptInviteSignUpAction] Failed to upsert user record:",
-      userInsertErr,
-    );
-    await rollbackInvitationToPending(invitation);
-    return {
-      error:
-        "Failed to create user profile. Please try again or contact support.",
-    };
-  }
+    const [profile] = await pool`
+      SELECT id FROM users WHERE id = ${userId} LIMIT 1
+    `;
+    if (!profile) {
+      return {
+        error:
+          "Failed to create user profile. Please try again or contact support.",
+      };
+    }
 
-  // 4.5. Verify user exists in database before proceeding to RLS transaction
-  // Small delay to ensure trigger has completed if it was running async
-  await new Promise((resolve) => setTimeout(resolve, 100));
-
-  // Verify user actually exists by querying with service role
-  const userVerification = await pool`
-    SELECT id, email, name FROM users WHERE id = ${userId} LIMIT 1
-  `;
-
-  if (!userVerification || userVerification.length === 0) {
-    console.error(
-      "[acceptInviteSignUpAction] User record not found after insert:",
-      {
-        userId,
-        email,
-        triggerMayHaveFailed: true,
-        manualInsertAttempted: true,
-      },
-    );
-    await rollbackInvitationToPending(invitation);
-    return {
-      error:
-        "Failed to create user profile. The account was created but profile setup failed. Please contact support.",
-    };
-  }
-
-  console.info("[acceptInviteSignUpAction] User verified in public.users:", {
-    userId,
-    email: userVerification[0]?.email,
-    name: userVerification[0]?.name,
-  });
-
-  // 5. Link client record and create org membership atomically
-  try {
     await acceptReservedClientInvitation(invitation, token, userId);
-  } catch (err) {
-    console.error("[acceptInviteSignUpAction] Database error:", {
-      error: err,
-      errorMessage: err instanceof Error ? err.message : String(err),
-      userId,
+    accepted = true;
+    await setActiveOrg(invitation.orgId);
+    logClientInviteAccepted({
+      method: "signup",
+      invitationId: invitation.id,
       orgId: invitation.orgId,
       clientId: invitation.clientId,
-      invitationId: invitation.id,
-      // PostgreSQL error details
-      code: (err as any)?.code,
-      detail: (err as any)?.detail,
-      constraint: (err as any)?.constraint,
-      table: (err as any)?.table_name,
+      userId,
+      ip: requestMeta.ip,
+      userAgent: requestMeta.userAgent,
     });
-    await rollbackInvitationToPending(invitation);
-
-    if (err instanceof Error && err.message === "CLIENT_ALREADY_LINKED") {
-      return {
-        error:
-          "This client is already linked to another account. Please contact the organization for assistance.",
-      };
-    }
-
-    // Check if it's the specific FK constraint error for missing user
-    if (
-      (err as any)?.code === "23503" &&
-      (err as any)?.constraint === "org_memberships_user_id_users_id_fk"
-    ) {
-      return {
-        error:
-          "Account creation incomplete. The user profile was not found in the database. Please try again or contact support. (Error: FK constraint violation)",
-      };
-    }
-
-    return {
-      error:
-        "Failed to complete invitation acceptance. Please try again or contact support.",
-    };
+    revalidatePath("/portal");
+    return redirect("/portal");
+  } catch (error) {
+    // Next.js throws on redirect after the invitation has been committed.
+    if (accepted) throw error;
+    return inviteAcceptanceError(error);
+  } finally {
+    if (!accepted) await rollbackInvitationToPending(invitation);
   }
-
-  // 6. Set active org cookie and redirect to client portal
-  await setActiveOrg(invitation.orgId);
-  logClientInviteAccepted({
-    method: "signup",
-    invitationId: invitation.id,
-    orgId: invitation.orgId,
-    clientId: invitation.clientId,
-    userId,
-    ip: requestMeta.ip,
-    userAgent: requestMeta.userAgent,
-  });
-  revalidatePath("/portal");
-  redirect("/portal");
 }
 
 /**
@@ -620,96 +546,71 @@ export async function acceptInviteSignInAction(
     };
   }
 
-  // 2. Verify email matches invitation
-  if (invitation.email.toLowerCase() !== email.toLowerCase()) {
-    await rollbackInvitationToPending(invitation);
-    return {
-      error: "Email address does not match the invitation.",
-    };
-  }
+  let accepted = false;
+  try {
+    if (invitation.email.toLowerCase() !== email.toLowerCase()) {
+      return { error: "Email address does not match the invitation." };
+    }
 
-  // 3. Sign in with existing account
-  const supabase = await createClient();
-  const { data: authData, error: authError } =
-    await supabase.auth.signInWithPassword({
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
-
-  if (authError || !authData.user) {
-    console.error("[acceptInviteSignInAction] Auth error:", authError);
-    await rollbackInvitationToPending(invitation);
-    return {
-      error:
-        authError?.message === "Invalid login credentials"
-          ? "Invalid password. Try again on the Sign In tab or reset your password at /forgot-password."
-          : authError?.message || "Failed to sign in. Please try again.",
-    };
-  }
-
-  const userId = authData.user.id;
-
-  // DEBUG: Log auth state for sign-in flow
-  console.info("[acceptInviteSignInAction] User signed in:", {
-    userId,
-    email,
-    invitationId: invitation.id,
-    orgId: invitation.orgId,
-  });
-
-  // 4. Verify authenticated email matches invitation (security check)
-  if (authData.user.email?.toLowerCase() !== email.toLowerCase()) {
-    await supabase.auth.signOut();
-    await rollbackInvitationToPending(invitation);
-    return {
-      error:
-        "Authentication email mismatch. Please contact support for assistance.",
-    };
-  }
-
-  // 5. Link client record and create org membership atomically
-  try {
-    await acceptReservedClientInvitation(invitation, token, userId);
-  } catch (err) {
-    console.error("[acceptInviteSignInAction] Database error:", {
-      error: err,
-      errorMessage: err instanceof Error ? err.message : String(err),
-      userId,
-      orgId: invitation.orgId,
-      clientId: invitation.clientId,
-      invitationId: invitation.id,
-      // PostgreSQL error details
-      code: (err as any)?.code,
-      detail: (err as any)?.detail,
-      constraint: (err as any)?.constraint,
-      table: (err as any)?.table_name,
-    });
-    await rollbackInvitationToPending(invitation);
-
-    if (err instanceof Error && err.message === "CLIENT_ALREADY_LINKED") {
+    const user = data.user;
+    if (error || !user) {
+      if (error?.code === "email_not_confirmed")
+        return { error: CONFIRM_INVITE_EMAIL };
       return {
         error:
-          "This client is already linked to another account. Please contact the organization for assistance.",
+          error?.message === "Invalid login credentials"
+            ? "Invalid password. Try again on the Sign In tab or reset your password at /forgot-password."
+            : error?.message || "Failed to sign in. Please try again.",
       };
     }
 
+    if (!user.email_confirmed_at) return { error: CONFIRM_INVITE_EMAIL };
+    if (user.email?.toLowerCase() !== invitation.email.toLowerCase()) {
+      await supabase.auth.signOut();
+      return {
+        error:
+          "Authentication email mismatch. Please contact support for assistance.",
+      };
+    }
+
+    await acceptReservedClientInvitation(invitation, token, user.id);
+    accepted = true;
+    await setActiveOrg(invitation.orgId);
+    logClientInviteAccepted({
+      method: "signin",
+      invitationId: invitation.id,
+      orgId: invitation.orgId,
+      clientId: invitation.clientId,
+      userId: user.id,
+      ip: requestMeta.ip,
+      userAgent: requestMeta.userAgent,
+    });
+    revalidatePath("/portal");
+    return redirect("/portal");
+  } catch (error) {
+    if (accepted) throw error;
+    return inviteAcceptanceError(error);
+  } finally {
+    if (!accepted) await rollbackInvitationToPending(invitation);
+  }
+}
+
+function inviteAcceptanceError(error: unknown): AcceptInviteResult {
+  if (error instanceof Error && error.message === "CLIENT_ALREADY_LINKED") {
     return {
       error:
-        "Failed to complete invitation acceptance. Please try again or contact support.",
+        "This client is already linked to another account. Please contact the organization for assistance.",
     };
   }
 
-  // 6. Set active org cookie and redirect to client portal
-  await setActiveOrg(invitation.orgId);
-  logClientInviteAccepted({
-    method: "signin",
-    invitationId: invitation.id,
-    orgId: invitation.orgId,
-    clientId: invitation.clientId,
-    userId,
-    ip: requestMeta.ip,
-    userAgent: requestMeta.userAgent,
-  });
-  revalidatePath("/portal");
-  redirect("/portal");
+  console.error("[clientInvite] Acceptance failed:", error);
+  return {
+    error:
+      "Failed to complete invitation acceptance. Please try again or contact support.",
+  };
 }
