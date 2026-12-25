@@ -42,6 +42,7 @@ function GridCard({
 }: GridCardProps) {
   const router = useRouter();
   const canManage = role === "owner" || role === "admin";
+  const outstanding = formatCents(Math.max(client.outstandingAmountCents, 0));
   const [hovered, setHovered] = useState(false);
 
   // Capitalize properly
@@ -168,34 +169,32 @@ function GridCard({
 
         <div className="flex-1" />
 
-        {/* ROW 5: KPI Cells */}
-        <div className="mb-4 grid grid-cols-2 gap-2">
-          <div className="border-border min-w-0 rounded-[8px] border px-2 py-2.5 sm:px-3">
-            <p className="text-muted-foreground mb-1 text-[10px] tracking-[0.08em] uppercase">
+        <dl className="border-border divide-border mb-4 divide-y rounded-lg border">
+          <div className="flex items-baseline justify-between gap-2 px-2 py-2.5 sm:px-3">
+            <dt className="text-muted-foreground text-[10px] tracking-[0.08em] uppercase">
               Projects
-            </p>
-            <p className="text-foreground text-[22px] leading-none font-(--font-metrics) tabular-nums">
+            </dt>
+            <dd className="text-foreground text-lg leading-none font-(--font-metrics) tabular-nums">
               {client.activeProjectCount}
-            </p>
+            </dd>
           </div>
-          <div className="border-border min-w-0 rounded-[8px] border px-2 py-2.5 sm:px-3">
-            <p className="text-muted-foreground mb-1 text-[10px] tracking-[0.08em] break-words uppercase">
+          <div className="px-2 py-2.5 sm:px-3">
+            <dt className="text-muted-foreground mb-1 text-[10px] tracking-[0.08em] uppercase">
               Outstanding
-            </p>
-            <p
+            </dt>
+            <dd
               className={cn(
-                "text-[22px] leading-none font-(--font-metrics) break-all tabular-nums",
+                "leading-none font-(--font-metrics) whitespace-nowrap tabular-nums",
+                outstanding.length > 16 ? "text-sm" : "text-xl",
                 client.outstandingAmountCents > 0
                   ? "text-warning"
                   : "text-muted-foreground",
               )}
             >
-              {client.outstandingAmountCents > 0
-                ? formatCents(client.outstandingAmountCents)
-                : "$0.00"}
-            </p>
+              {outstanding}
+            </dd>
           </div>
-        </div>
+        </dl>
 
         {/* ROW 6: Footer Meta */}
         <div className="text-muted-foreground mb-8 flex items-center gap-1.5 text-[11px] tabular-nums">

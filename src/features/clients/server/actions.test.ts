@@ -4,6 +4,7 @@ import {
   acceptInviteSignInAction,
   acceptInviteSignUpAction,
   inviteClientAction,
+  resendInviteAction,
 } from "./actions";
 
 const mocks = vi.hoisted(() => ({
@@ -137,8 +138,10 @@ describe("client invitation delivery", () => {
     mocks.pool.mockResolvedValueOnce([{ "?column?": 1 }]);
 
     expect(await inviteClientAction(input)).toEqual({
-      success: true,
-      warning: expect.stringMatching(/previously bounced.*different address/i),
+      delivery: "suppressed_bounce",
+      warning: expect.stringMatching(
+        /previously bounced.*separate client record/i,
+      ),
     });
     expect(mocks.pool.mock.calls[0]?.[0].join("?")).toContain("bounced_emails");
     expect(mocks.sendEmail).not.toHaveBeenCalled();
@@ -147,7 +150,7 @@ describe("client invitation delivery", () => {
   it("uses the saved company and contact names for an existing client", async () => {
     mocks.sendClientInviteEmail.mockResolvedValue("sent");
 
-    expect(await inviteClientAction(input)).toEqual({ success: true });
+    expect(await inviteClientAction(input)).toEqual({ delivery: "sent" });
     expect(mocks.sendClientInviteEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         companyName: existingClient.companyName,
@@ -155,6 +158,33 @@ describe("client invitation delivery", () => {
         to: input.email,
       }),
     );
+  });
+
+  it("reports the invitation as saved without an email when the app URL is missing", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+
+    expect(await inviteClientAction(input)).toEqual({
+      delivery: "not_sent",
+      warning: expect.stringContaining("Invitation saved"),
+    });
+    expect(mocks.sendClientInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("reports suppression when resending a pending invitation", async () => {
+    mocks.withRLS
+      .mockResolvedValueOnce({
+        status: "pending",
+        email: input.email,
+        client: existingClient,
+      })
+      .mockResolvedValueOnce(undefined);
+    mocks.sendClientInviteEmail.mockResolvedValue("suppressed_bounce");
+
+    expect(await resendInviteAction(reservation.id)).toEqual({
+      delivery: "suppressed_bounce",
+      warning: expect.stringContaining("separate client record"),
+    });
+    expect(mocks.sendClientInviteEmail).toHaveBeenCalledOnce();
   });
 });
 

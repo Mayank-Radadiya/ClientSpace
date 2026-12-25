@@ -71,10 +71,10 @@ function InviteForm({
         return;
       }
 
-      if (result.warning) {
-        toast.warning(result.warning);
-      } else {
+      if (result.delivery === "sent") {
         toast.success(`Invitation sent to ${parsed.data.email}`);
+      } else {
+        toast.warning(result.warning);
       }
 
       onSuccess();

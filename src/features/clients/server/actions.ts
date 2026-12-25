@@ -96,9 +96,14 @@ async function acceptReservedClientInvitation(
   });
 }
 
-export type InviteActionResult =
-  | { success: true; warning?: string }
-  | { error: string | Record<string, string[]> };
+type InviteActionError = { error: string | Record<string, string[]> };
+
+// A delivery outcome means the invitation was saved before email was attempted.
+type InviteDelivery =
+  | { delivery: "sent" }
+  | { delivery: "suppressed_bounce" | "not_sent"; warning: string };
+
+export type InviteActionResult = InviteDelivery | InviteActionError;
 
 async function getRequestMetadata() {
   const requestHeaders = await headers();
@@ -129,8 +134,41 @@ function logClientInviteAccepted(event: {
   });
 }
 
-const bouncedInviteWarning =
-  "Invitation email was not sent because this address previously bounced. Ask your client for a different address and send a new invitation.";
+async function deliverClientInvite(
+  rawToken: string,
+  recipient: Omit<Parameters<typeof sendClientInviteEmail>[0], "inviteUrl">,
+): Promise<InviteDelivery> {
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+  if (!appUrl) {
+    return {
+      delivery: "not_sent",
+      warning:
+        "Invitation saved, but the email was not sent. Ask your workspace administrator to check the app URL configuration.",
+    };
+  }
+
+  try {
+    const delivery = await sendClientInviteEmail({
+      ...recipient,
+      inviteUrl: `${appUrl}/client/auth?token=${rawToken}`,
+    });
+    if (delivery === "suppressed_bounce") {
+      return {
+        delivery,
+        warning:
+          "Invitation email was not sent because this address previously bounced. Ask your client to confirm their email address. Inviting a new address creates a separate client record.",
+      };
+    }
+    return { delivery };
+  } catch (err) {
+    console.error("[deliverClientInvite] Email delivery failed:", err);
+    return {
+      delivery: "not_sent",
+      warning:
+        "Invitation saved, but the email could not be sent. Contact your workspace administrator for help.",
+    };
+  }
+}
 
 /** Create an invitation using the organization’s existing client record when available. */
 export async function inviteClientAction(
@@ -236,41 +274,16 @@ export async function inviteClientAction(
 
   revalidatePath("/dashboard/clients");
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-  if (!appUrl) {
-    return {
-      success: true,
-      warning:
-        "Invitation saved, but the email was not sent. Ask your workspace administrator to check the app URL configuration.",
-    };
-  }
-
-  const inviteUrl = `${appUrl}/client/auth?token=${rawToken}`;
-
-  try {
-    const delivery = await sendClientInviteEmail({
-      to: email,
-      contactName,
-      companyName,
-      inviterName,
-      inviteUrl,
-      orgId: ctx.orgId,
-    });
-    if (delivery === "suppressed_bounce") {
-      return { success: true, warning: bouncedInviteWarning };
-    }
-  } catch (err) {
-    console.error("[inviteClientAction] Email delivery failed:", err);
-    return {
-      success: true,
-      warning:
-        "Invitation saved, but the email could not be sent. Contact your workspace administrator for help.",
-    };
-  }
-
-  return { success: true };
+  return deliverClientInvite(rawToken, {
+    to: email,
+    contactName,
+    companyName,
+    inviterName,
+    orgId: ctx.orgId,
+  });
 }
 
+/** Refresh a pending invitation and report its email delivery outcome. */
 export async function resendInviteAction(
   invitationId: string,
 ): Promise<InviteActionResult> {
@@ -316,37 +329,23 @@ export async function resendInviteAction(
         .where(eq(invitations.id, invitationId));
     });
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-    if (!appUrl) {
-      return {
-        success: true,
-        warning: "Token updated but NEXT_PUBLIC_APP_URL is missing.",
-      };
-    }
-
-    const inviteUrl = `${appUrl}/client/auth?token=${rawToken}`;
-
-    const delivery = await sendClientInviteEmail({
+    return deliverClientInvite(rawToken, {
       to: invitation.email,
-      contactName: (invitation.client as any)?.contactName ?? "Client",
-      companyName: (invitation.client as any)?.companyName ?? "Company",
+      contactName: invitation.client?.contactName ?? "Client",
+      companyName: invitation.client?.companyName ?? "Company",
       inviterName: "ClientSpace",
-      inviteUrl,
       orgId: ctx.orgId,
     });
-
-    return delivery === "suppressed_bounce"
-      ? { success: true, warning: bouncedInviteWarning }
-      : { success: true };
   } catch (err) {
     console.error("[resendInviteAction] Failed:", err);
     return { error: "Failed to resend invitation. Please try again." };
   }
 }
 
+/** Revoke a pending invitation in the active organization. */
 export async function revokeInviteAction(
   invitationId: string,
-): Promise<InviteActionResult> {
+): Promise<{ success: true } | InviteActionError> {
   const ctx = await getSessionContext();
   if (!ctx) return { error: "Unauthorized." };
   if (ctx.role !== "owner" && ctx.role !== "admin") {
