@@ -33,15 +33,7 @@ const sections = [
   { key: "notifications", label: "Notifications", icon: Bell },
 ] as const;
 
-const emailEvents = [
-  NOTIFICATION_EVENTS.ASSET_UPLOADED,
-  NOTIFICATION_EVENTS.COMMENT_ADDED,
-  NOTIFICATION_EVENTS.MILESTONE_COMPLETED,
-  NOTIFICATION_EVENTS.MILESTONE_OVERDUE,
-  NOTIFICATION_EVENTS.INVOICE_SENT,
-  NOTIFICATION_EVENTS.INVOICE_PAID,
-  NOTIFICATION_EVENTS.INVOICE_OVERDUE,
-];
+const commentEvent = NOTIFICATION_EVENTS.COMMENT_ADDED;
 
 const notificationSaveError =
   "Couldn’t save your notification preference. Try again.";
@@ -150,14 +142,19 @@ function NotificationSettings({ active }: { active: boolean }) {
     onError: () => toast.error(notificationSaveError),
   });
 
+  const preference = query.data?.preferences[commentEvent];
+
   return (
     <div className="space-y-4" aria-busy={query.isFetching || update.isPending}>
-      <h2 className="font-semibold">Email notification preferences</h2>
+      <div className="space-y-1">
+        <h2 className="font-semibold">Email notification preferences</h2>
+        <p className="text-muted-foreground text-sm">
+          Email preferences for other client notifications aren’t available yet.
+        </p>
+      </div>
       {query.isPending ? (
         <div role="status" className="space-y-3">
           <span className="sr-only">Loading notification preferences</span>
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
           <Skeleton className="h-8 w-full" />
         </div>
       ) : query.isError ? (
@@ -175,30 +172,23 @@ function NotificationSettings({ active }: { active: boolean }) {
         </div>
       ) : (
         <>
-          <ul className="divide-border divide-y">
-            {emailEvents.map((event) => {
-              const preference = query.data.preferences[event];
-              if (!preference) return null;
-              return (
-                <li
-                  key={event}
-                  className="flex items-center justify-between gap-4 py-3"
-                >
-                  <Label htmlFor={event}>{EVENT_LABELS[event].label}</Label>
-                  <Switch
-                    id={event}
-                    checked={preference.email}
-                    disabled={update.isPending || query.isFetching}
-                    onCheckedChange={(email) =>
-                      update.mutate({
-                        preferences: { [event]: { ...preference, email } },
-                      })
-                    }
-                  />
-                </li>
-              );
-            })}
-          </ul>
+          {preference && (
+            <div className="flex items-center justify-between gap-4 py-3">
+              <Label htmlFor={commentEvent}>
+                {EVENT_LABELS[commentEvent].label}
+              </Label>
+              <Switch
+                id={commentEvent}
+                checked={preference.email}
+                disabled={update.isPending || query.isFetching}
+                onCheckedChange={(email) =>
+                  update.mutate({
+                    preferences: { [commentEvent]: { ...preference, email } },
+                  })
+                }
+              />
+            </div>
+          )}
           {update.isPending && (
             <p role="status" className="text-muted-foreground text-sm">
               Saving preference…
