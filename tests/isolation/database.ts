@@ -1,0 +1,177 @@
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  appendFileSync,
+} from "node:fs";
+import { delimiter, join } from "node:path";
+import postgres from "postgres";
+import journal from "../../drizzle/meta/_journal.json";
+
+const configuredBin = process.env.CLIENTSPACE_TEST_PG_BIN;
+const candidates = configuredBin
+  ? [configuredBin]
+  : [
+      "/opt/homebrew/opt/postgresql@18/bin",
+      "/usr/local/opt/postgresql@18/bin",
+      "/usr/lib/postgresql/18/bin",
+      ...(process.env.PATH ?? "").split(delimiter).filter(Boolean),
+    ];
+
+const bin = candidates.find((dir) => {
+  const postgresBinary = join(dir, "postgres");
+  return (
+    existsSync(join(dir, "initdb")) &&
+    existsSync(join(dir, "pg_ctl")) &&
+    existsSync(postgresBinary) &&
+    /PostgreSQL\) 18\./.test(
+      execFileSync(postgresBinary, ["--version"], { encoding: "utf8" }),
+    )
+  );
+});
+if (configuredBin && !bin)
+  throw new Error(
+    "CLIENTSPACE_TEST_PG_BIN must point to PostgreSQL 18 binaries.",
+  );
+
+export const hasPostgres18 = Boolean(bin) && process.getuid?.() !== 0;
+const directory = hasPostgres18 ? mkdtempSync("/tmp/clientspace-rls-") : null;
+const dataDir = directory && join(directory, "db");
+const port = 5432;
+
+export const isolationPool = postgres({
+  host: directory ?? "/nonexistent/clientspace-test",
+  path: directory
+    ? join(directory, `.s.PGSQL.${port}`)
+    : "/nonexistent/clientspace-test",
+  username: "isolation",
+  database: "postgres",
+  port,
+  ssl: false,
+  max: 5,
+  connect_timeout: 3,
+  prepare: false,
+  onnotice: () => {},
+});
+
+function sqlFile(path: string) {
+  return readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+}
+
+async function applySql(path: string) {
+  const connection = await isolationPool.reserve();
+  try {
+    await connection.unsafe(sqlFile(path));
+  } catch (cause) {
+    await connection`ROLLBACK`;
+    throw new Error(`Failed to load isolation fixture SQL: ${path}`, { cause });
+  } finally {
+    connection.release();
+  }
+}
+
+let started = false;
+
+export async function startIsolationDatabase() {
+  if (!hasPostgres18 || !bin || !dataDir || !directory) {
+    throw new Error("The isolation suite needs local PostgreSQL 18 binaries.");
+  }
+  execFileSync(
+    join(bin, "initdb"),
+    [
+      "-D",
+      dataDir,
+      "--username=isolation",
+      "--auth-local=trust",
+      "--auth-host=reject",
+      "--no-locale",
+      "--encoding=UTF8",
+    ],
+    { stdio: "pipe" },
+  );
+
+  appendFileSync(
+    join(dataDir, "postgresql.conf"),
+    [
+      "",
+      "listen_addresses = ''",
+      `unix_socket_directories = '${directory}'`,
+      `port = ${port}`,
+    ].join("\n"),
+  );
+  execFileSync(
+    join(bin, "pg_ctl"),
+    ["-D", dataDir, "-l", join(directory, "postgres.log"), "-w", "start"],
+    { stdio: "pipe" },
+  );
+  started = true;
+
+  await isolationPool.unsafe(`
+    CREATE ROLE anon;
+    CREATE ROLE authenticated;
+    CREATE ROLE service_role BYPASSRLS;
+    CREATE SCHEMA auth;
+    CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+      SELECT (nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'sub')::uuid;
+    $$;
+    CREATE TABLE auth.users (id uuid, email text, raw_user_meta_data jsonb);
+    GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+
+    CREATE SCHEMA storage;
+    CREATE TABLE storage.buckets (id text PRIMARY KEY, name text, public boolean);
+    CREATE TABLE storage.objects (id uuid DEFAULT gen_random_uuid() PRIMARY KEY, bucket_id text, name text);
+    ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+    CREATE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $$
+      SELECT (string_to_array(name, '/'))[1:cardinality(string_to_array(name, '/'))-1];
+    $$;
+    GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
+    GRANT SELECT, INSERT ON storage.objects TO authenticated, service_role;
+  `);
+  const commentBackfill = "0003_comments_soft_delete";
+  for (const { tag } of journal.entries) {
+    // Both migrations add the same column and constraint. The older one is
+    // idempotent, so apply it after the generated migration in fresh fixtures.
+    if (tag !== commentBackfill) await applySql(`drizzle/${tag}.sql`);
+    if (tag === "0004_funny_thena") {
+      await applySql(`drizzle/${commentBackfill}.sql`);
+    }
+  }
+  await isolationPool.unsafe(`
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated, service_role;
+    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;
+  `);
+  await applySql("supabase/rls-policies.sql");
+  for (const migration of [
+    "phase5-security-hardening.sql",
+    "phase7-token-reuse-prevention.sql",
+    "phase8-fix-rls-auth-users.sql",
+    "phase9-fix-user-insert-policy.sql",
+    "phase10-client-portal-rls.sql",
+    "phase11-v2-rls-completeness.sql",
+  ]) {
+    await applySql(`supabase/migrations/${migration}`);
+  }
+}
+
+export async function installStorageLock() {
+  await applySql("supabase/migrations/phase12-lock-project-files-uploads.sql");
+}
+
+export async function stopIsolationDatabase() {
+  try {
+    await isolationPool.end({ timeout: 2 });
+  } finally {
+    if (directory && dataDir && bin) {
+      if (started) {
+        execFileSync(
+          join(bin, "pg_ctl"),
+          ["-D", dataDir, "-m", "fast", "-w", "stop"],
+          { stdio: "pipe" },
+        );
+      }
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+}
