@@ -7,6 +7,10 @@ test.describe("Smoke routes", () => {
 
     const response = await page.goto("/", { waitUntil: "domcontentloaded" });
     expect(response?.status()).toBeLessThan(400);
+    const policy = response?.headers()["content-security-policy"] ?? "";
+    expect(policy).toContain("object-src 'none'");
+    expect(policy).toContain("form-action 'self'");
+    expect(policy).not.toContain("'unsafe-eval'");
     await expect(page.locator("body")).toContainText(/ClientSpace/i);
     expect(pageErrors).toEqual([]);
   });
@@ -15,7 +19,9 @@ test.describe("Smoke routes", () => {
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
-    const response = await page.goto("/login", { waitUntil: "domcontentloaded" });
+    const response = await page.goto("/login", {
+      waitUntil: "domcontentloaded",
+    });
     expect(response?.status()).toBeLessThan(400);
     await expect(page.getByRole("textbox", { name: /email/i })).toBeVisible();
     await expect(page.locator('input[type="password"]')).toBeVisible();
