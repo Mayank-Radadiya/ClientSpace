@@ -344,6 +344,22 @@ export function testRouterReads(rpc: IsolationCaller) {
     expect(integrations.signDownload).not.toHaveBeenCalled();
   });
 
+  it("returns a colleague's client note with a fallback when RLS hides their profile", async () => {
+    become(a.member, a.id);
+    await expect(
+      rpc.clientNotes.list({ clientId: a.client }),
+    ).resolves.toMatchObject({
+      items: [
+        {
+          id: a.note,
+          authorId: dualMember,
+          authorName: "Team member",
+          authorAvatarUrl: null,
+        },
+      ],
+    });
+  });
+
   it("returns only the active organization's notes, contacts, comments and milestones", async () => {
     become(dualMember, a.id);
     await expect(
