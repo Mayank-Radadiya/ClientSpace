@@ -27,8 +27,8 @@ Orca item: `item:4`
 
 ## Running
 
-- `p2-db` (`fix/db-stripe-storage-signing-schema`, `gpt-6.3-astra` high): Wave 2.1 DB/RLS/service-client/cycle/private-buckets
-- `p2-sec-edge` (`fix/security-proxy-csp-webhooks-resend`, `gpt-6.3-astra` high): Wave 2.1 proxy/CSP/Resend webhook/lazy SDK/health/reset/Slack SSRF
+- `p2-db` (`fix/db-stripe-storage-signing-schema`, `gpt-6.2-sol` medium): Wave 2.1 DB/RLS/service-client/cycle/private-buckets
+- `p2-sec-edge` (`fix/security-proxy-csp-webhooks-resend`, `gpt-6.2-sol` medium): Wave 2.1 proxy/CSP/Resend webhook/lazy SDK/health/reset/Slack SSRF
 
 ## Blocked / Needs Owner Confirmation
 
