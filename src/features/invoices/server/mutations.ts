@@ -1,6 +1,37 @@
-import { createDrizzleClient } from "@/db/createDrizzleClient";
+import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { sql, and, eq, inArray } from "drizzle-orm";
 import { invoices, invoiceLineItems, organizations } from "@/db/schema";
+import { resolveRequestContext } from "@/db/requestContext";
+import type { TransactionScope } from "@/db/rls";
+import {
+  cancelInvoicePaymentIntent,
+  InvoicePaymentConflict,
+} from "@/lib/stripe/payment-intents";
+
+async function withLockedInvoice<T>(
+  orgId: string,
+  invoiceId: string,
+  operation: (
+    tx: TransactionScope,
+    invoice: typeof invoices.$inferSelect,
+  ) => Promise<T>,
+) {
+  const ctx = await resolveRequestContext();
+  if (!ctx || ctx.orgId !== orgId)
+    throw new Error("Invoice not found or unauthorized.");
+
+  return withRLS(ctx, async (tx) => {
+    // Portal intent creation holds the same row lock. Read the current intent
+    // and finish canceling it before any invoice change can become visible.
+    const [invoice] = await tx
+      .select()
+      .from(invoices)
+      .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
+      .for("update");
+    if (!invoice) throw new Error("Invoice not found or unauthorized.");
+    return operation(tx, invoice);
+  });
+}
 
 /**
  * Creates a new invoice, assigning a sequential invoice number atomically
@@ -120,48 +151,57 @@ export async function updateInvoiceStatusInDb(
   newStatus: "draft" | "sent" | "paid" | "overdue",
 ) {
   try {
-    const db = await createDrizzleClient();
-    const updateValues: Record<string, unknown> = {
-      status: newStatus,
-      updatedAt: new Date(),
-    };
-    if (newStatus === "paid") {
-      updateValues.paidAt = new Date();
-    }
+    return await withLockedInvoice(orgId, invoiceId, async (tx, existing) => {
+      const intentId = existing.stripePaymentIntentId;
+      const retirePayment =
+        intentId &&
+        existing.status !== newStatus &&
+        (newStatus === "draft" || newStatus === "paid");
+      if (retirePayment) await cancelInvoicePaymentIntent(intentId);
 
-    const [updated] = await db
-      .update(invoices)
-      .set(updateValues)
-      .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
-      .returning({
-        id: invoices.id,
-        orgId: invoices.orgId,
-        clientId: invoices.clientId,
-        projectId: invoices.projectId,
-        number: invoices.number,
-        status: invoices.status,
-        dueDate: invoices.dueDate,
-        currency: invoices.currency,
-        amountCents: invoices.amountCents,
-        taxRateBasisPoints: invoices.taxRateBasisPoints,
-        notes: invoices.notes,
-        pdfUrl: invoices.pdfUrl,
-        pdfStatus: invoices.pdfStatus,
-        pdfGeneratedAt: invoices.pdfGeneratedAt,
-        createdAt: invoices.createdAt,
-        updatedAt: invoices.updatedAt,
-      });
+      const updateValues: Partial<typeof invoices.$inferInsert> = {
+        ...(retirePayment ? { stripePaymentIntentId: null } : {}),
+        status: newStatus,
+        updatedAt: new Date(),
+      };
+      if (newStatus === "paid") {
+        updateValues.paidAt = new Date();
+      }
 
-    if (!updated) {
-      throw new Error("Invoice not found or update failed.");
-    }
-    return updated;
+      const [updated] = await tx
+        .update(invoices)
+        .set(updateValues)
+        .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
+        .returning({
+          id: invoices.id,
+          orgId: invoices.orgId,
+          clientId: invoices.clientId,
+          projectId: invoices.projectId,
+          number: invoices.number,
+          status: invoices.status,
+          dueDate: invoices.dueDate,
+          currency: invoices.currency,
+          amountCents: invoices.amountCents,
+          taxRateBasisPoints: invoices.taxRateBasisPoints,
+          notes: invoices.notes,
+          pdfUrl: invoices.pdfUrl,
+          pdfStatus: invoices.pdfStatus,
+          pdfGeneratedAt: invoices.pdfGeneratedAt,
+          createdAt: invoices.createdAt,
+          updatedAt: invoices.updatedAt,
+        });
+
+      if (!updated) {
+        throw new Error("Invoice not found or update failed.");
+      }
+      return updated;
+    });
   } catch (error) {
-    console.error("[updateInvoiceStatusInDb] Database update failed:", error);
-    throw error;
+    if (error instanceof InvoicePaymentConflict) throw error;
+    console.error("[updateInvoiceStatusInDb] Invoice status update failed");
+    throw new Error("Failed to update invoice status.");
   }
 }
-
 
 /**
  * Deletes invoices bulk/single.
@@ -240,28 +280,28 @@ export async function updateInvoiceInDb(
       quantity: number;
       unitPriceCents: number;
     }>;
-  }
+  },
 ) {
   try {
-    const db = await createDrizzleClient();
-
-    return await db.transaction(async (tx) => {
-      // 1. Fetch current invoice to verify ownership
-      const existing = await tx.query.invoices.findFirst({
-        where: and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)),
-      });
-      if (!existing) {
-        throw new Error("Invoice not found or unauthorized.");
-      }
-
+    return await withLockedInvoice(orgId, invoiceId, async (tx, existing) => {
       // 2. Calculate totals
       const totalCents = input.items.reduce((sum, item) => {
         const itemTotal = Math.round(item.quantity * item.unitPriceCents);
         return sum + itemTotal;
       }, 0);
 
-      const taxAmount = Math.round((totalCents * (input.taxRateBasisPoints ?? 0)) / 10000);
+      const taxAmount = Math.round(
+        (totalCents * (input.taxRateBasisPoints ?? 0)) / 10000,
+      );
       const grandTotalCents = totalCents + taxAmount;
+
+      const intentId = existing.stripePaymentIntentId;
+      const retirePayment =
+        intentId &&
+        (existing.amountCents !== grandTotalCents ||
+          existing.currency !== input.currency ||
+          existing.clientId !== input.clientId);
+      if (retirePayment) await cancelInvoicePaymentIntent(intentId);
 
       const toDateString = (date: Date): string => {
         return date.toISOString().split("T")[0]!;
@@ -271,6 +311,7 @@ export async function updateInvoiceInDb(
       const [updatedInvoice] = await tx
         .update(invoices)
         .set({
+          ...(retirePayment ? { stripePaymentIntentId: null } : {}),
           clientId: input.clientId,
           projectId: input.projectId ?? null,
           dueDate: input.dueDate ? toDateString(input.dueDate) : null,
@@ -312,14 +353,14 @@ export async function updateInvoiceInDb(
           description: item.description,
           quantity: item.quantity.toString(),
           unitPriceCents: item.unitPriceCents,
-        }))
+        })),
       );
 
       return updatedInvoice;
     });
   } catch (error) {
-    console.error("[updateInvoiceInDb] Database update failed:", error);
-    throw error;
+    if (error instanceof InvoicePaymentConflict) throw error;
+    console.error("[updateInvoiceInDb] Invoice update failed");
+    throw new Error("Failed to update invoice.");
   }
 }
-

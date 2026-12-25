@@ -41,6 +41,7 @@ const invoice = {
   status: "sent",
   amountCents: 5800,
   currency: "USD",
+  updatedAt: new Date("2026-01-01T00:00:00.000Z"),
   stripePaymentIntentId: "pi_current",
 };
 const platformIntent = {
@@ -51,6 +52,11 @@ const platformIntent = {
   on_behalf_of: "acct_fixture",
   transfer_data: { destination: "acct_fixture" },
   client_secret: "current-secret",
+  metadata: {
+    invoiceId: input.invoiceId,
+    clientId: client.id,
+    orgId: client.orgId,
+  },
 };
 
 beforeEach(() => {
@@ -153,7 +159,11 @@ describe("portal Stripe payments", () => {
           on_behalf_of: "acct_fixture",
           transfer_data: { destination: "acct_fixture" },
         }),
-        { idempotencyKey: "invoice:invoice-fixture:5800:usd:v1:pi_current" },
+        {
+          idempotencyKey: expect.stringMatching(
+            /^invoice:invoice-fixture:v2:[0-9a-f]{64}$/,
+          ),
+        },
       );
       expect(update).toHaveBeenCalledExactlyOnceWith({
         stripePaymentIntentId: "pi_replacement",
@@ -167,9 +177,51 @@ describe("portal Stripe payments", () => {
     ]);
     await createInvoicePaymentIntent(input);
     expect(create).toHaveBeenCalledWith(expect.anything(), {
-      idempotencyKey: "invoice:invoice-fixture:5800:usd:v1",
+      idempotencyKey: expect.stringMatching(
+        /^invoice:invoice-fixture:v2:[0-9a-f]{64}$/,
+      ),
     });
     expect(retrieve).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { metadata: { ...platformIntent.metadata, clientId: "other-client" } },
+    { metadata: { ...platformIntent.metadata, orgId: "other-org" } },
+    { transfer_data: { destination: "acct_other" } },
+  ])(
+    "does not reuse an intent with mismatched ownership (%o)",
+    async (mismatch) => {
+      retrieve.mockResolvedValue({ ...platformIntent, ...mismatch });
+      await expect(createInvoicePaymentIntent(input)).resolves.toMatchObject({
+        clientSecret: "new-secret",
+      });
+      expect(cancel).toHaveBeenCalledWith("pi_current");
+    },
+  );
+
+  it("survives a DB rollback followed by changed Stripe creation parameters", async () => {
+    selectInvoice.mockResolvedValue([
+      { ...invoice, stripePaymentIntentId: null },
+    ]);
+    update.mockRejectedValueOnce(new Error("transaction rolled back"));
+    await expect(createInvoicePaymentIntent(input)).rejects.toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+    });
+    const firstKey = create.mock.calls[0]?.[1].idempotencyKey;
+
+    const reassigned = { ...client, id: "new-client" };
+    findVisibleInvoice.mockResolvedValue({ clientId: reassigned.id });
+    findOrg.mockResolvedValue({
+      stripeAccountId: "acct_new",
+      stripeOnboardingComplete: true,
+    });
+    await createInvoicePaymentIntent({ ...input, client: reassigned });
+    const secondCall = create.mock.calls[1];
+    expect(secondCall?.[1].idempotencyKey).not.toBe(firstKey);
+    expect(secondCall?.[0]).toMatchObject({
+      metadata: { clientId: reassigned.id },
+      transfer_data: { destination: "acct_new" },
+    });
   });
 
   it("does not expose a new client secret before persisting the Stripe intent", async () => {
@@ -189,7 +241,9 @@ describe("portal Stripe payments", () => {
     });
     expect(cancel).not.toHaveBeenCalled();
     expect(create).toHaveBeenCalledWith(expect.anything(), {
-      idempotencyKey: "invoice:invoice-fixture:5800:usd:v1:pi_current",
+      idempotencyKey: expect.stringMatching(
+        /^invoice:invoice-fixture:v2:[0-9a-f]{64}$/,
+      ),
     });
   });
 

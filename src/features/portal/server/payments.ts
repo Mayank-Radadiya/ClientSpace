@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import Stripe from "stripe";
 import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import { invoices, organizations } from "@/db/schema";
 import { stripe } from "@/lib/stripe/server";
+import { isSettlingPaymentIntent } from "@/lib/stripe/payment-intents";
 
 async function retrievePlatformIntent(id: string) {
   try {
@@ -21,14 +23,6 @@ async function retrievePlatformIntent(id: string) {
       message: "Could not verify the current payment. Please try again.",
     });
   }
-}
-
-function isSettling(intent: Stripe.PaymentIntent) {
-  return (
-    intent.status === "succeeded" ||
-    intent.status === "processing" ||
-    intent.status === "requires_capture"
-  );
 }
 
 /** Get a payable platform PaymentIntent for the portal client's current invoice. */
@@ -74,6 +68,7 @@ export async function createInvoicePaymentIntent({
       .select({
         id: invoices.id,
         number: invoices.number,
+        updatedAt: invoices.updatedAt,
         status: invoices.status,
         amountCents: invoices.amountCents,
         currency: invoices.currency,
@@ -121,7 +116,7 @@ export async function createInvoicePaymentIntent({
     const existing = invoice.stripePaymentIntentId
       ? await retrievePlatformIntent(invoice.stripePaymentIntentId)
       : null;
-    if (existing && isSettling(existing)) {
+    if (existing && isSettlingPaymentIntent(existing)) {
       throw new TRPCError({
         code: "CONFLICT",
         message: "A payment is already being processed for this invoice.",
@@ -136,6 +131,9 @@ export async function createInvoicePaymentIntent({
       if (
         existing.amount === amount &&
         existing.currency === currency &&
+        existing.metadata?.clientId === client.id &&
+        existing.metadata?.orgId === client.orgId &&
+        existing.metadata?.invoiceId === invoice.id &&
         onBehalfOf === accountId &&
         existing.transfer_data?.destination === accountId &&
         existing.client_secret
@@ -159,30 +157,34 @@ export async function createInvoicePaymentIntent({
       }
     }
 
-    // Include the predecessor on replacements so canceled intents and totals that
-    // cycle back to an earlier value cannot reuse an already canceled Stripe result.
-    const baseKey = `invoice:${invoice.id}:${amount}:${currency}:v1`;
-    const idempotencyKey = invoice.stripePaymentIntentId
-      ? `${baseKey}:${invoice.stripePaymentIntentId}`
-      : baseKey;
+    // Include the full create payload and invoice revision so a rollback or a
+    // later edit cannot replay a cached Stripe response for earlier terms.
+    const params = {
+      amount,
+      currency,
+      on_behalf_of: accountId,
+      transfer_data: { destination: accountId },
+      metadata: {
+        invoiceId: invoice.id,
+        invoiceNumber: String(invoice.number),
+        orgId: client.orgId,
+        clientId: client.id,
+      },
+      automatic_payment_methods: { enabled: true },
+    };
+    const identity = createHash("sha256")
+      .update(
+        JSON.stringify([
+          params,
+          invoice.updatedAt,
+          invoice.stripePaymentIntentId,
+        ]),
+      )
+      .digest("hex");
+    const idempotencyKey = `invoice:${invoice.id}:v2:${identity}`;
     let intent;
     try {
-      intent = await stripe.paymentIntents.create(
-        {
-          amount,
-          currency,
-          on_behalf_of: accountId,
-          transfer_data: { destination: accountId },
-          metadata: {
-            invoiceId: invoice.id,
-            invoiceNumber: String(invoice.number),
-            orgId: client.orgId,
-            clientId: client.id,
-          },
-          automatic_payment_methods: { enabled: true },
-        },
-        { idempotencyKey },
-      );
+      intent = await stripe.paymentIntents.create(params, { idempotencyKey });
     } catch {
       throw new TRPCError({
         code: "BAD_GATEWAY",
@@ -192,7 +194,7 @@ export async function createInvoicePaymentIntent({
     if (
       !intent.client_secret ||
       intent.status === "canceled" ||
-      isSettling(intent)
+      isSettlingPaymentIntent(intent)
     ) {
       throw new TRPCError({
         code: "CONFLICT",
