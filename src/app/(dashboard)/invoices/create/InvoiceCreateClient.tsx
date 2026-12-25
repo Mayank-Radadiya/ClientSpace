@@ -22,9 +22,13 @@ interface Project {
 export function InvoiceCreateClient({
   clients,
   projects,
+  defaultClientId,
+  defaultProjectId,
 }: {
   clients: Client[];
   projects: Project[];
+  defaultClientId?: string;
+  defaultProjectId?: string;
 }) {
   const router = useRouter();
 
@@ -34,7 +38,11 @@ export function InvoiceCreateClient({
       <div className="sticky top-0 z-30 flex items-center justify-between border-b border-[var(--inv-divider)] bg-[var(--inv-modal-bg)]/80 px-6 py-4 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <Link href="/invoices" passHref legacyBehavior>
-            <Button variant="ghost" size="icon" className="h-8 w-8 text-[var(--inv-text-muted)] hover:bg-[var(--inv-surface-elevated)]">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-[var(--inv-text-muted)] hover:bg-[var(--inv-surface-elevated)]"
+            >
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
@@ -43,7 +51,7 @@ export function InvoiceCreateClient({
               Create New Invoice
             </h1>
             <p className="font-dm-mono text-[11px] text-[var(--inv-text-muted)]">
-              Draft and issue a new invoice to your client
+              Prepare and save a draft invoice
             </p>
           </div>
         </div>
@@ -51,8 +59,11 @@ export function InvoiceCreateClient({
 
       <div className="flex flex-1 overflow-hidden">
         <InvoiceBuilder
+          key={`${defaultClientId ?? ""}:${defaultProjectId ?? ""}`}
           clients={clients}
           projects={projects}
+          defaultClientId={defaultClientId}
+          defaultProjectId={defaultProjectId}
           previewOpen={true}
           onSuccess={() => router.push("/invoices")}
           onCancel={() => router.push("/invoices")}

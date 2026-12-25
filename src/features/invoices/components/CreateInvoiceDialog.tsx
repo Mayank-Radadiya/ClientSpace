@@ -29,12 +29,16 @@ interface CreateInvoiceDialogProps {
   clients: Client[];
   projects: Project[];
   triggerId?: string;
+  defaultClientId?: string;
+  defaultProjectId?: string;
 }
 
 export function CreateInvoiceDialog({
   clients,
   projects,
   triggerId,
+  defaultClientId,
+  defaultProjectId,
 }: CreateInvoiceDialogProps) {
   const [open, setOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -152,6 +156,8 @@ export function CreateInvoiceDialog({
                 <InvoiceBuilder
                   clients={clients}
                   projects={projects}
+                  defaultClientId={defaultClientId}
+                  defaultProjectId={defaultProjectId}
                   onSuccess={forceClose}
                   onCancel={handleCloseAttempt}
                   previewOpen={previewOpen}
