@@ -28,6 +28,7 @@ import {
 } from "./database";
 import { brandingInput, contactInput, invoiceInput } from "./inputs";
 import { testRouterReads } from "./router-reads";
+import { testProjectRegressions } from "./project-regressions";
 import { testRouterWrites } from "./router-writes";
 import { testActionAndPdfIsolation } from "./actions-and-pdfs";
 import {
@@ -226,6 +227,7 @@ describe.runIf(hasPostgres18)(
     });
 
     testRouterReads(rpc);
+    testProjectRegressions(rpc);
     testRouterWrites(rpc);
     testActionAndPdfIsolation();
   },

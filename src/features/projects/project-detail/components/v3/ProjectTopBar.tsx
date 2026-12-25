@@ -262,6 +262,7 @@ export function ProjectTopBar({
                     editForm.setValue(
                       "status",
                       val as UpdateProjectInput["status"],
+                      { shouldDirty: true },
                     )
                   }
                 >
@@ -283,6 +284,7 @@ export function ProjectTopBar({
                     editForm.setValue(
                       "priority",
                       val as UpdateProjectInput["priority"],
+                      { shouldDirty: true },
                     )
                   }
                 >
@@ -300,7 +302,10 @@ export function ProjectTopBar({
 
                 {/* Budget */}
                 <Input
-                  {...editForm.register("budget", { valueAsNumber: true })}
+                  {...editForm.register("budget", {
+                    setValueAs: (value: string | null) =>
+                      value === "" || value === null ? null : Number(value),
+                  })}
                   type="number"
                   min={0}
                   placeholder="Budget"

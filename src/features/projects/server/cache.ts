@@ -1,4 +1,4 @@
-import { findOrgProject } from "@/db/tenantReferences";
+import { findOrgProject, getActiveOrgRole } from "@/db/tenantReferences";
 import { clientAccessCacheTag } from "@/lib/client-access-cache";
 import { unstable_cache, revalidateTag } from "next/cache";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
@@ -172,7 +172,13 @@ export async function getCachedProject(
             clientEmail: clients.email,
           })
           .from(projects)
-          .leftJoin(clients, eq(projects.clientId, clients.id))
+          .leftJoin(
+            clients,
+            and(
+              eq(projects.clientId, clients.id),
+              eq(clients.orgId, ctx.orgId),
+            ),
+          )
           .where(and(eq(projects.id, projectId), eq(projects.orgId, ctx.orgId)))
           .limit(1);
 
@@ -203,7 +209,7 @@ export async function getCachedProject(
         };
       });
     },
-    ["project-detail", ctx.orgId, projectId, ctx.userId],
+    ["project-detail-v2", ctx.orgId, projectId, ctx.userId],
     {
       revalidate: 60,
       tags: [
@@ -212,6 +218,41 @@ export async function getCachedProject(
       ],
     },
   )();
+}
+
+/** Resolve the current active recipient and report fields from the same tenant. */
+export async function getProjectReportRecipient(
+  ctx: SessionCtx,
+  projectId: string,
+) {
+  return withRLS(ctx, async (tx) => {
+    const role = await getActiveOrgRole(tx, ctx);
+    if (!role || role === "client") return undefined;
+    const [row] = await tx
+      .select({
+        name: projects.name,
+        description: projects.description,
+        deadline: projects.deadline,
+        status: projects.status,
+        priority: projects.priority,
+        clientId: clients.id,
+        email: clients.email,
+        companyName: clients.companyName,
+        contactName: clients.contactName,
+      })
+      .from(projects)
+      .innerJoin(
+        clients,
+        and(
+          eq(clients.id, projects.clientId),
+          eq(clients.orgId, ctx.orgId),
+          eq(clients.status, "active"),
+        ),
+      )
+      .where(and(eq(projects.id, projectId), eq(projects.orgId, ctx.orgId)))
+      .limit(1);
+    return row;
+  });
 }
 
 /** Reads the project milestone snapshot after checking current project access. */
@@ -436,9 +477,11 @@ export async function getProjectComments(
   });
 }
 
+/** Read project invoices, optionally limited to a particular recipient. */
 export async function getProjectInvoices(
   ctx: SessionCtx,
   projectId: string,
+  clientId?: string,
 ): Promise<ProjectInvoice[]> {
   return withRLS(ctx, async (tx) => {
     const rows = await tx
@@ -457,7 +500,11 @@ export async function getProjectInvoices(
       })
       .from(invoices)
       .where(
-        and(eq(invoices.orgId, ctx.orgId), eq(invoices.projectId, projectId)),
+        and(
+          eq(invoices.orgId, ctx.orgId),
+          eq(invoices.projectId, projectId),
+          clientId ? eq(invoices.clientId, clientId) : undefined,
+        ),
       )
       .orderBy(desc(invoices.createdAt));
 

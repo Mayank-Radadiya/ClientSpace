@@ -74,7 +74,7 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
   );
   const clientQuery = trpc.project.getBootstrap.useQuery(
     {},
-    { initialData: bootstrap, enabled: !bootstrap },
+    { initialData: bootstrap },
   );
   const {
     data,
@@ -127,31 +127,13 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
     }
   }
 
-  const stats = useMemo(
-    () => ({
-      total: projects.length,
-      inProgress: projects.filter((p) => p.status === "in_progress").length,
-      completed: projects.filter((p) => p.status === "completed").length,
-      overdue: projects.filter((p) => p.isOverdue).length,
-    }),
-    [projects],
-  );
-
-  const activeCount = useMemo(
-    () =>
-      projects.filter(
-        (p) => p.status === "in_progress" || p.status === "review",
-      ).length,
-    [projects],
-  );
-
-  const statusCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const p of projects) {
-      counts[p.status] = (counts[p.status] ?? 0) + 1;
-    }
-    return counts;
-  }, [projects]);
+  const counts = clientQuery.data?.counts;
+  const stats = counts && {
+    total: counts.total,
+    inProgress: counts.statusCounts.in_progress ?? 0,
+    completed: counts.statusCounts.completed ?? 0,
+    overdue: counts.overdue,
+  };
 
   return (
     <div className="space-y-6">
@@ -161,10 +143,15 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
         onFiltersChange={setFilters}
         viewMode={viewMode}
         onViewModeChange={handleViewModeChange}
-        totalCount={projects.length}
-        activeCount={activeCount}
-        overdueCount={stats.overdue}
-        statusCounts={statusCounts}
+        totalCount={counts?.total}
+        activeCount={
+          counts
+            ? (counts.statusCounts.in_progress ?? 0) +
+              (counts.statusCounts.review ?? 0)
+            : undefined
+        }
+        overdueCount={counts?.overdue}
+        statusCounts={counts?.statusCounts}
         onExportClick={exportProjects}
         exportDisabled={exporting || projects.length === 0 || isError}
         onCreateClick={
@@ -187,13 +174,14 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
         </div>
       )}
 
-      {/* Plan limit banner — shows at ≥80% of free-tier project limit */}
-      <PlanLimitBanner
-        current={projects.length}
-        limit={3}
-        feature="Projects"
-        className="mb-4"
-      />
+      {counts?.planLimit != null && counts.planLimit > 0 && (
+        <PlanLimitBanner
+          current={counts.total}
+          limit={counts.planLimit}
+          feature="Projects"
+          className="mb-4"
+        />
+      )}
 
       {/* Create dialog */}
       <CreateProjectDialog
@@ -203,10 +191,11 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
       />
 
       {/* Stats */}
-      {isLoading ? (
+      {clientQuery.isPending ? (
         <ProjectsStatsSkeleton />
       ) : (
-        projects.length > 0 && (
+        stats &&
+        stats.total > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}

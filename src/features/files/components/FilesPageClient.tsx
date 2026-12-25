@@ -73,6 +73,8 @@ export function FilesPageClient({
     { projectId, folderId },
     {
       getNextPageParam: (page) => page.nextCursor,
+      refetchOnMount: "always",
+      refetchOnWindowFocus: "always",
       initialData:
         folderId === null && initialFiles
           ? { pages: [initialFiles], pageParams: [undefined] }

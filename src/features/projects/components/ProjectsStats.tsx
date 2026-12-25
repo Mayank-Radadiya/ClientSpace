@@ -75,7 +75,7 @@ const STAT_CARDS: StatCardDef[] = [
     icon: BarChart3,
     accentColor: "#6C63FF",
     glowColor: "rgba(108,99,255,0.25)",
-    subText: (s) => `${s.total} loaded`,
+    subText: (s) => `${s.total} in portfolio`,
   },
   {
     key: "inProgress",

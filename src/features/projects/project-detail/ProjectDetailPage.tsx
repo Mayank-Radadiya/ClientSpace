@@ -221,7 +221,8 @@ export function ProjectDetailPage({
   });
 
   const deleteProject = trpc.projects.delete.useMutation({
-    onSuccess: () => {
+    onSuccess: async () => {
+      await invalidateProjectList();
       toast.success("Project permanently deleted.");
       router.push("/projects");
     },
@@ -308,7 +309,7 @@ export function ProjectDetailPage({
       description: initialProject.description ?? "",
       status: initialProject.status,
       priority: initialProject.priority,
-      budget: initialProject.budget ?? 0,
+      budget: initialProject.budget,
     },
   });
 
@@ -360,8 +361,18 @@ export function ProjectDetailPage({
   const handleEdit = () => setIsEditing(true);
   const handleArchive = () => setIsArchiveDialogOpen(true);
 
+  const { dirtyFields } = editForm.formState;
   const handleProjectSave = editForm.handleSubmit((values) => {
-    updateProject.mutate({ id: projectId, data: values });
+    const data = Object.fromEntries(
+      (Object.keys(dirtyFields) as (keyof UpdateProjectInput)[]).map(
+        (field) => [field, values[field]],
+      ),
+    );
+    if (Object.keys(data).length === 0) {
+      setIsEditing(false);
+      return;
+    }
+    updateProject.mutate({ id: projectId, data });
   });
   const handleDelete = () => setIsDeleteDialogOpen(true);
   const handleCreateInvoice = () =>

@@ -2,9 +2,77 @@ import { findOrgProject, getActiveOrgRole } from "@/db/tenantReferences";
 import { clientAccessCacheTag } from "@/lib/client-access-cache";
 import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { unstable_cache } from "next/cache";
-import { and, eq, desc, inArray, or, sql } from "drizzle-orm";
-import { projects, projectMembers } from "@/db/schema";
+import { and, count, eq, desc, inArray, or, sql } from "drizzle-orm";
+import {
+  clients,
+  milestones,
+  organizations,
+  planLimits,
+  projects,
+  projectMembers,
+} from "@/db/schema";
 import { paginateProjects, type ProjectListInput } from "./projectPagination";
+
+const projectColumns = {
+  id: projects.id,
+  orgId: projects.orgId,
+  clientId: projects.clientId,
+  name: projects.name,
+  description: projects.description,
+  status: projects.status,
+  priority: projects.priority,
+  startDate: projects.startDate,
+  deadline: projects.deadline,
+  budget: projects.budget,
+  tags: projects.tags,
+  createdAt: projects.createdAt,
+  updatedAt: projects.updatedAt,
+};
+
+const clientColumns = {
+  id: clients.id,
+  companyName: clients.companyName,
+  email: clients.email,
+  contactName: clients.contactName,
+};
+
+function isProjectOverdue(today = new Date().toISOString().slice(0, 10)) {
+  return sql<boolean>`${projects.deadline} < ${today}::date
+    and ${projects.status} not in ('completed', 'archived')`;
+}
+
+/** Count visible projects independently of the current search or page. */
+export async function getProjectCounts(ctx: { orgId: string; userId: string }) {
+  return withRLS(ctx, async (tx) => {
+    const role = await getActiveOrgRole(tx, ctx);
+    if (!role) return null;
+    const rows = await tx
+      .select({
+        status: projects.status,
+        count: count(),
+        overdue: sql<number>`(count(*) filter (where ${isProjectOverdue()}))::int`,
+      })
+      .from(projects)
+      .where(eq(projects.orgId, ctx.orgId))
+      .groupBy(projects.status);
+    const total = rows.reduce((sum, row) => sum + row.count, 0);
+    const overdue = rows.reduce((sum, row) => sum + row.overdue, 0);
+    const statusCounts = Object.fromEntries(
+      rows.map((row) => [row.status, row.count]),
+    );
+
+    const [limits] =
+      role === "owner" || role === "admin"
+        ? await tx
+            .select({ limit: planLimits.maxProjects })
+            .from(organizations)
+            .innerJoin(planLimits, eq(organizations.plan, planLimits.plan))
+            .where(eq(organizations.id, ctx.orgId))
+            .limit(1)
+        : [];
+    return { total, overdue, statusCounts, planLimit: limits?.limit ?? null };
+  });
+}
 
 /**
  * Queries a list of projects for an organization.
@@ -19,8 +87,7 @@ export async function getProjectList(
 ) {
   const ctx = { orgId, userId };
   const today = new Date().toISOString().slice(0, 10);
-  const overdueCondition = sql<boolean>`${projects.deadline} < ${today}::date
-    and ${projects.status} not in ('completed', 'archived')`;
+  const overdueCondition = isProjectOverdue(today);
   const [cursorTime, cursorId] = cursor?.split("/") ?? [];
   const pattern = search ? `%${search.replace(/[\\%_]/g, "\\$&")}%` : undefined;
   const scope = and(
@@ -37,6 +104,14 @@ export async function getProjectList(
       ? or(
           sql`${projects.name} ilike ${pattern}`,
           sql`${projects.description} ilike ${pattern}`,
+          sql`exists (select 1 from unnest(${projects.tags}) as project_tag(value)
+            where project_tag.value ilike ${pattern})`,
+          sql`exists (select 1 from ${clients} as search_client
+            where search_client.id = ${projects.clientId}
+              and search_client.org_id = ${orgId}::uuid
+              and (search_client.company_name ilike ${pattern}
+                or search_client.contact_name ilike ${pattern}
+                or search_client.email ilike ${pattern}))`,
         )
       : undefined,
     status?.length ? inArray(projects.status, status) : undefined,
@@ -65,57 +140,43 @@ export async function getProjectList(
     async () => {
       try {
         const db = await createDrizzleClient({ orgId, userId });
-        return await db.query.projects.findMany({
-          where: and(
-            scope,
-            access.visibleIds
-              ? inArray(projects.id, access.visibleIds)
-              : undefined,
-          ),
-          columns: {
-            id: true,
-            orgId: true,
-            clientId: true,
-            name: true,
-            description: true,
-            status: true,
-            priority: true,
-            startDate: true,
-            deadline: true,
-            budget: true,
-            tags: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-          extras: {
-            isOverdue: sql<boolean>`(${overdueCondition})`.as("is_overdue"),
+        return await db
+          .select({
+            ...projectColumns,
+            client: clientColumns,
+            isOverdue: sql<boolean>`(${overdueCondition})`,
+            milestoneProgress: sql<number | null>`(
+            select round(100.0 * count(*) filter (where progress.completed or progress.status = 'done')
+              / nullif(count(*), 0))::int
+            from ${milestones} as progress
+            where progress.project_id = ${projects.id}
+              and progress.org_id = ${orgId}::uuid
+          )`,
             // Preserve PostgreSQL's microsecond precision across page boundaries.
-            cursorTime:
-              sql<string>`to_char(${projects.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
-                "cursor_time",
-              ),
-          },
-          with: {
-            milestones: { columns: { completed: true, status: true } },
-            client: {
-              columns: {
-                id: true,
-                companyName: true,
-                email: true,
-                contactName: true,
-              },
-            },
-          },
-          orderBy: order,
-          limit: limit + 1,
-        });
+            cursorTime: sql<string>`to_char(${projects.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+          })
+          .from(projects)
+          .leftJoin(
+            clients,
+            and(eq(clients.id, projects.clientId), eq(clients.orgId, orgId)),
+          )
+          .where(
+            and(
+              scope,
+              access.visibleIds
+                ? inArray(projects.id, access.visibleIds)
+                : undefined,
+            ),
+          )
+          .orderBy(...order)
+          .limit(limit + 1);
       } catch (error) {
         console.error("[getProjectList] Database read failed:", error);
         throw new Error("Failed to fetch projects list.");
       }
     },
     [
-      "projects-list",
+      "projects-list-v2",
       orgId,
       userId,
       access.role,
@@ -137,19 +198,7 @@ export async function getProjectList(
   )();
   const { items, nextCursor } = paginateProjects(rows, limit);
   return {
-    items: items.map(({ cursorTime: _cursorTime, milestones, ...project }) => ({
-      ...project,
-      milestoneProgress: milestones.length
-        ? Math.round(
-            (100 *
-              milestones.filter(
-                (milestone) =>
-                  milestone.completed || milestone.status === "done",
-              ).length) /
-              milestones.length,
-          )
-        : null,
-    })),
+    items: items.map(({ cursorTime: _cursorTime, ...project }) => project),
     nextCursor,
   };
 }
@@ -175,41 +224,22 @@ export async function getProjectDetail(
     async () => {
       try {
         const db = await createDrizzleClient({ orgId, userId });
-        const project = await db.query.projects.findFirst({
-          where: and(eq(projects.id, projectId), eq(projects.orgId, orgId)),
-          columns: {
-            id: true,
-            orgId: true,
-            clientId: true,
-            name: true,
-            description: true,
-            status: true,
-            priority: true,
-            startDate: true,
-            deadline: true,
-            budget: true,
-            tags: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-          with: {
-            client: {
-              columns: {
-                id: true,
-                companyName: true,
-                email: true,
-                contactName: true,
-              },
-            },
-          },
-        });
+        const [project] = await db
+          .select({ ...projectColumns, client: clientColumns })
+          .from(projects)
+          .leftJoin(
+            clients,
+            and(eq(clients.id, projects.clientId), eq(clients.orgId, orgId)),
+          )
+          .where(and(eq(projects.id, projectId), eq(projects.orgId, orgId)))
+          .limit(1);
         return project ?? null;
       } catch (error) {
         console.error("[getProjectDetail] Database read failed:", error);
         throw new Error("Failed to fetch project details.");
       }
     },
-    ["project-detail", orgId, userId, projectId],
+    ["project-detail-v2", orgId, userId, projectId],
     {
       tags: [`org-${orgId}-project-${projectId}`, clientAccessCacheTag(orgId)],
       revalidate: false,

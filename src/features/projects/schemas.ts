@@ -37,8 +37,8 @@ export const baseProjectSchema = z.object({
     .max(5000, "Description must be 5000 characters or less")
     .trim(),
   clientId: z.string().uuid("Please select a valid client"),
-  status: z.enum(PROJECT_STATUSES).default("not_started"),
-  priority: z.enum(PROJECT_PRIORITIES).default("medium"),
+  status: z.enum(PROJECT_STATUSES),
+  priority: z.enum(PROJECT_PRIORITIES),
   startDate: z.coerce.date().nullable(),
   deadline: z.coerce.date(),
   budget: z.coerce
@@ -55,11 +55,15 @@ export const baseProjectSchema = z.object({
         .min(1, "Tag cannot be empty")
         .max(50, "Tag must be 50 characters or less"),
     )
-    .max(10, "Maximum 10 tags allowed")
-    .default([]),
+    .max(10, "Maximum 10 tags allowed"),
 });
 
 export const projectSchema = baseProjectSchema
+  .extend({
+    status: baseProjectSchema.shape.status.default("not_started"),
+    priority: baseProjectSchema.shape.priority.default("medium"),
+    tags: baseProjectSchema.shape.tags.default([]),
+  })
   .refine(
     (data) => {
       // Deadline must be after start date if start date is provided

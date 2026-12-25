@@ -39,3 +39,23 @@ it("exports formula-safe fields, escaped quotes and CRLF", () => {
       '"\'=SUM(1,2) ""launch""","Acme","in_progress","high","2026-12-25"',
   );
 });
+
+it.each(["   ", ", , ,"])(
+  "falls back from an empty company name %j",
+  (companyName) => {
+    const client = {
+      companyName,
+      contactName: "Alicia",
+      email: "alicia@example.com",
+    };
+    expect(getProjectCardViewModel({ ...project, client }).clientName).toBe(
+      "Alicia",
+    );
+    expect(
+      getProjectCardViewModel({
+        ...project,
+        client: { ...client, contactName: " , " },
+      }).clientName,
+    ).toBe("alicia@example.com");
+  },
+);

@@ -34,10 +34,10 @@ type ProjectsHeaderProps = {
   onFiltersChange: (filters: FilterState) => void;
   viewMode: "grid" | "list";
   onViewModeChange: (mode: "grid" | "list") => void;
-  totalCount: number;
-  activeCount: number;
-  overdueCount: number;
-  statusCounts: StatusCounts;
+  totalCount?: number;
+  activeCount?: number;
+  overdueCount?: number;
+  statusCounts?: StatusCounts;
   onCreateClick?: () => void;
   onExportClick: () => void;
   exportDisabled: boolean;
@@ -133,10 +133,10 @@ export function ProjectsHeader({
   const activeFilterCount =
     filters.status.length + filters.priority.length + Number(filters.overdue);
 
-  const getTabCount = (tabKey: string): number => {
+  const getTabCount = (tabKey: string) => {
     if (tabKey === "all") return totalCount;
     if (tabKey === "overdue") return overdueCount;
-    return statusCounts[tabKey] ?? 0;
+    return statusCounts ? (statusCounts[tabKey] ?? 0) : undefined;
   };
 
   return (
@@ -165,49 +165,51 @@ export function ProjectsHeader({
           </h1>
 
           {/* Live stats line */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.15, duration: 0.4 }}
-            className="mt-2.5 flex items-center gap-3"
-          >
-            <span
-              className="text-[11px] tracking-[0.08em] text-gray-500 uppercase dark:text-white/45"
-              style={{
-                fontFamily: "var(--font-data, monospace)",
-              }}
-            >
-              {totalCount} {totalCount === 1 ? "project" : "projects"}
-            </span>
-            <span className="text-gray-400 dark:text-white/15">·</span>
-            <span
-              className="flex items-center gap-1.5 text-[11px] tracking-[0.08em] uppercase"
-              style={{
-                color: "#6C63FF",
-                fontFamily: "var(--font-data, monospace)",
-              }}
+          {totalCount !== undefined && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.15, duration: 0.4 }}
+              className="mt-2.5 flex items-center gap-3"
             >
               <span
-                className="h-1.5 w-1.5 animate-pulse rounded-full"
-                style={{ background: "#6C63FF" }}
-              />
-              {activeCount} active
-            </span>
-            {overdueCount > 0 && (
-              <>
-                <span className="text-gray-400 dark:text-white/15">·</span>
+                className="text-[11px] tracking-[0.08em] text-gray-500 uppercase dark:text-white/45"
+                style={{
+                  fontFamily: "var(--font-data, monospace)",
+                }}
+              >
+                {totalCount} {totalCount === 1 ? "project" : "projects"}
+              </span>
+              <span className="text-gray-400 dark:text-white/15">·</span>
+              <span
+                className="flex items-center gap-1.5 text-[11px] tracking-[0.08em] uppercase"
+                style={{
+                  color: "#6C63FF",
+                  fontFamily: "var(--font-data, monospace)",
+                }}
+              >
                 <span
-                  className="text-[11px] tracking-[0.08em] uppercase"
-                  style={{
-                    color: "#FF4D6D",
-                    fontFamily: "var(--font-data, monospace)",
-                  }}
-                >
-                  {overdueCount} overdue
-                </span>
-              </>
-            )}
-          </motion.div>
+                  className="h-1.5 w-1.5 animate-pulse rounded-full"
+                  style={{ background: "#6C63FF" }}
+                />
+                {activeCount} active
+              </span>
+              {(overdueCount ?? 0) > 0 && (
+                <>
+                  <span className="text-gray-400 dark:text-white/15">·</span>
+                  <span
+                    className="text-[11px] tracking-[0.08em] uppercase"
+                    style={{
+                      color: "#FF4D6D",
+                      fontFamily: "var(--font-data, monospace)",
+                    }}
+                  >
+                    {overdueCount} overdue
+                  </span>
+                </>
+              )}
+            </motion.div>
+          )}
         </div>
 
         {/* Action group */}

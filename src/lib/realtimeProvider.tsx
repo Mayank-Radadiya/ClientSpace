@@ -2,6 +2,7 @@
 
 import React, { useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { trpc } from "@/lib/trpc/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { projectKeys } from "@/features/projects/hooks/queryKeys";
 import { fileKeys } from "@/features/files/hooks/queryKeys";
@@ -17,8 +18,12 @@ type RealtimeProviderProps = {
  * scoped by orgId, and invalidates corresponding TanStack Query cache keys.
  * Removes channels cleanly on unmount or orgId switch.
  */
-export function GlobalRealtimeProvider({ children, orgId }: RealtimeProviderProps) {
+export function GlobalRealtimeProvider({
+  children,
+  orgId,
+}: RealtimeProviderProps) {
   const queryClient = useQueryClient();
+  const utils = trpc.useUtils();
 
   useEffect(() => {
     if (!orgId) return;
@@ -37,8 +42,10 @@ export function GlobalRealtimeProvider({ children, orgId }: RealtimeProviderProp
           filter: `org_id=eq.${orgId}`,
         },
         () => {
-          void queryClient.invalidateQueries({ queryKey: projectKeys.list(orgId) });
-        }
+          void queryClient.invalidateQueries({
+            queryKey: projectKeys.list(orgId),
+          });
+        },
       )
       .subscribe();
 
@@ -53,9 +60,16 @@ export function GlobalRealtimeProvider({ children, orgId }: RealtimeProviderProp
           table: "assets",
           filter: `org_id=eq.${orgId}`,
         },
-        () => {
+        (payload) => {
+          const projectId =
+            "project_id" in payload.new &&
+            typeof payload.new.project_id === "string"
+              ? payload.new.project_id
+              : undefined;
+          const input = projectId ? { projectId } : undefined;
           void queryClient.invalidateQueries({ queryKey: fileKeys.all(orgId) });
-        }
+          void utils.file.list.invalidate(input);
+        },
       )
       .subscribe();
 
@@ -71,8 +85,10 @@ export function GlobalRealtimeProvider({ children, orgId }: RealtimeProviderProp
           filter: `org_id=eq.${orgId}`,
         },
         () => {
-          void queryClient.invalidateQueries({ queryKey: invoiceKeys.list(orgId) });
-        }
+          void queryClient.invalidateQueries({
+            queryKey: invoiceKeys.list(orgId),
+          });
+        },
       )
       .subscribe();
 
@@ -82,7 +98,7 @@ export function GlobalRealtimeProvider({ children, orgId }: RealtimeProviderProp
       void supabase.removeChannel(filesChannel);
       void supabase.removeChannel(invoicesChannel);
     };
-  }, [orgId, queryClient]);
+  }, [orgId, queryClient, utils]);
 
   return <>{children}</>;
 }

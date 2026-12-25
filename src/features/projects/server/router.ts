@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { projectSchema } from "../schemas";
+import { getProjectCounts } from "./queries";
 import { projectsRouter } from "./projectsRouter";
 import { projectListInput } from "./projectPagination";
 import { withRLS } from "@/db/createDrizzleClient";
@@ -30,7 +31,7 @@ export const projectRouter = createTRPCRouter({
     .input(projectListInput)
     .query(async ({ ctx, input }) => {
       const caller = projectsRouter.createCaller(ctx);
-      const [orgClients, firstPage] = await Promise.all([
+      const [orgClients, firstPage, counts] = await Promise.all([
         withRLS(ctx, async (tx) =>
           tx
             .select({
@@ -42,10 +43,12 @@ export const projectRouter = createTRPCRouter({
             .where(eq(clients.orgId, ctx.orgId)),
         ),
         caller.list(input),
+        getProjectCounts(ctx),
       ]);
 
       return {
         clients: orgClients,
+        counts,
         firstPage: {
           projects: firstPage.items,
           nextCursor: firstPage.nextCursor,

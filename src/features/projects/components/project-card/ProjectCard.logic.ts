@@ -68,12 +68,11 @@ function getDeadlineInfo(
  * Parse a raw name string that may contain comma-separated junk (e.g. "Jon,,,,,").
  * Returns the display name.
  */
-function cleanName(raw: string): string {
-  const cleaned = raw
+function cleanName(raw: string) {
+  return raw
     .split(",")
     .map((s) => s.trim())
     .find((s) => s.length > 0);
-  return cleaned || "Unassigned";
 }
 
 function getClientInitials(name: string) {

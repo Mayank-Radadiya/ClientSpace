@@ -3,6 +3,7 @@
 import { createElement } from "react";
 import { z } from "zod";
 import { getSessionContext } from "@/lib/auth/session";
+import { getResend } from "@/lib/resend/server";
 import { getMutationRateLimiter } from "@/lib/redis";
 import {
   formatReportAmount,
@@ -11,7 +12,7 @@ import {
 import { PRIORITY_LABELS, STATUS_LABELS } from "../schemas";
 import {
   getCachedMilestones,
-  getCachedProject,
+  getProjectReportRecipient,
   getProjectActivity,
   getProjectAssets,
   getProjectInvoices,
@@ -51,11 +52,11 @@ async function buildReport(input: ProjectReportInput, forClient: boolean) {
     return { error: "You do not have access to generate this report." };
 
   const { projectId, sections } = request.data;
-  const project = await getCachedProject(ctx, projectId);
-  if (!project) return { error: "Project not found." };
+  const project = await getProjectReportRecipient(ctx, projectId);
+  if (!project) return { error: "Project or active client not found." };
+  if (!z.email().safeParse(project.email).success)
+    return { error: "The project client has no valid email address." };
   if (forClient) {
-    if (!project.client?.email)
-      return { error: "The project client has no email address." };
     const rate = await getMutationRateLimiter().limit(ctx.userId);
     if (!rate.success)
       return { error: "Too many attempts. Try again shortly." };
@@ -67,7 +68,11 @@ async function buildReport(input: ProjectReportInput, forClient: boolean) {
       : undefined,
     sections.includes("files") ? getProjectAssets(ctx, projectId) : undefined,
     sections.includes("invoices")
-      ? getProjectInvoices(ctx, projectId)
+      ? getProjectInvoices(
+          ctx,
+          projectId,
+          forClient ? project.clientId : undefined,
+        )
       : undefined,
     sections.includes("activity")
       ? getProjectActivity(ctx, projectId, 50)
@@ -94,8 +99,7 @@ async function buildReport(input: ProjectReportInput, forClient: boolean) {
     row: { marginBottom: 4 },
   });
   const today = new Date().toISOString().slice(0, 10);
-  const clientName =
-    project.client?.company_name || project.client?.contact_name || "Client";
+  const clientName = project.companyName || project.contactName || "Client";
   function section(title: string, lines: string[]) {
     return createElement(
       View,
@@ -178,7 +182,9 @@ async function buildReport(input: ProjectReportInput, forClient: boolean) {
     buffer: await renderToBuffer(doc),
     filename: `${project.name.replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase() || "project"}-report.pdf`,
     projectName: project.name,
-    recipient: project.client?.email,
+    recipient: project.email,
+    clientId: project.clientId,
+    ctx,
   };
 }
 
@@ -206,9 +212,21 @@ export async function sendReportToClient(input: ProjectReportInput) {
     const report = await buildReport(input, true);
     if (!report.buffer || !report.recipient)
       return { success: false, error: report.error };
-    const { Resend } = await import("resend");
-    const resend = new Resend(process.env.RESEND_API_KEY);
-    const { error } = await resend.emails.send({
+    // Rendering may take long enough for the client assignment or access to change.
+    const current = await getProjectReportRecipient(
+      report.ctx,
+      input.projectId,
+    );
+    if (
+      !current ||
+      current.clientId !== report.clientId ||
+      current.email !== report.recipient
+    )
+      return {
+        success: false,
+        error: "The project client changed. Try again.",
+      };
+    const { error } = await getResend().emails.send({
       from:
         process.env.RESEND_FROM_EMAIL ??
         process.env.DEFAULT_FROM_EMAIL ??
