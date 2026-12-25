@@ -129,6 +129,10 @@ function logClientInviteAccepted(event: {
   });
 }
 
+const bouncedInviteWarning =
+  "Invitation email was not sent because this address previously bounced. Ask your client for a different address and send a new invitation.";
+
+/** Create an invitation using the organization’s existing client record when available. */
 export async function inviteClientAction(
   rawInput: unknown,
 ): Promise<InviteActionResult> {
@@ -149,8 +153,7 @@ export async function inviteClientAction(
   }
 
   const email = parsed.data.email.toLowerCase();
-  const companyName = parsed.data.companyName;
-  const contactName = parsed.data.contactName;
+  let { companyName, contactName } = parsed.data;
   const rawToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(rawToken).digest("hex");
   const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
@@ -174,6 +177,9 @@ export async function inviteClientAction(
       let clientId = existingClient?.id;
 
       if (existingClient) {
+        companyName = existingClient.companyName ?? inviterName;
+        contactName = existingClient.contactName ?? "there";
+
         const pendingInvite = await tx.query.invitations.findFirst({
           where: and(
             eq(invitations.clientId, existingClient.id),
@@ -235,14 +241,14 @@ export async function inviteClientAction(
     return {
       success: true,
       warning:
-        "Client was created, but NEXT_PUBLIC_APP_URL is missing so the invitation email was not sent.",
+        "Invitation saved, but the email was not sent. Ask your workspace administrator to check the app URL configuration.",
     };
   }
 
   const inviteUrl = `${appUrl}/client/auth?token=${rawToken}`;
 
   try {
-    await sendClientInviteEmail({
+    const delivery = await sendClientInviteEmail({
       to: email,
       contactName,
       companyName,
@@ -250,12 +256,15 @@ export async function inviteClientAction(
       inviteUrl,
       orgId: ctx.orgId,
     });
+    if (delivery === "suppressed_bounce") {
+      return { success: true, warning: bouncedInviteWarning };
+    }
   } catch (err) {
     console.error("[inviteClientAction] Email delivery failed:", err);
     return {
       success: true,
       warning:
-        'Client record created, but the invitation email could not be delivered. Use "Resend Invite" from the client list.',
+        "Invitation saved, but the email could not be sent. Contact your workspace administrator for help.",
     };
   }
 
@@ -317,7 +326,7 @@ export async function resendInviteAction(
 
     const inviteUrl = `${appUrl}/client/auth?token=${rawToken}`;
 
-    await sendClientInviteEmail({
+    const delivery = await sendClientInviteEmail({
       to: invitation.email,
       contactName: (invitation.client as any)?.contactName ?? "Client",
       companyName: (invitation.client as any)?.companyName ?? "Company",
@@ -326,7 +335,9 @@ export async function resendInviteAction(
       orgId: ctx.orgId,
     });
 
-    return { success: true };
+    return delivery === "suppressed_bounce"
+      ? { success: true, warning: bouncedInviteWarning }
+      : { success: true };
   } catch (err) {
     console.error("[resendInviteAction] Failed:", err);
     return { error: "Failed to resend invitation. Please try again." };

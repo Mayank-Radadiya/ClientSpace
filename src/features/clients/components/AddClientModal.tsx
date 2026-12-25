@@ -72,7 +72,7 @@ function InviteForm({
       }
 
       if (result.warning) {
-        toast.warning("Invitation created, but the email could not be sent.");
+        toast.warning(result.warning);
       } else {
         toast.success(`Invitation sent to ${parsed.data.email}`);
       }
@@ -94,7 +94,9 @@ function InviteForm({
       >
         <DialogTitle className="text-lg font-semibold">Add client</DialogTitle>
         <DialogDescription className="text-muted-foreground mt-1 text-sm">
-          We’ll email the primary contact an invitation to the client portal.
+          We’ll email the primary contact an invitation to the client portal. If
+          the email is already on your client list, we’ll use the saved company
+          and contact names.
         </DialogDescription>
 
         <form noValidate onSubmit={handleSubmit} className="mt-5 space-y-4">

@@ -130,7 +130,7 @@ async function resolveOrgEmailConfig(
 
 /**
  * Check if an email address has previously bounced.
- * Returns true if the address has at least one bounce record.
+ * Returns true if the address has a permanent bounce record.
  */
 async function hasBounced(email: string): Promise<boolean> {
   try {
@@ -149,22 +149,20 @@ async function hasBounced(email: string): Promise<boolean> {
 
 // ─── Send functions ───────────────────────────────────────────────────────────
 
+/** Send an invitation unless the recipient has a permanent bounce record. */
 export async function sendClientInviteEmail(opts: SendClientInviteOptions) {
   if (!process.env.RESEND_API_KEY) {
     throw new Error("RESEND_API_KEY is not configured.");
+  }
+
+  if (await hasBounced(opts.to)) {
+    return "suppressed_bounce";
   }
 
   const { fromAddress, replyTo } = await resolveOrgEmailConfig(
     opts.orgId,
     opts.companyName,
   );
-
-  if (await hasBounced(opts.to)) {
-    console.warn(
-      `[send.ts] Skipping invite to ${opts.to} — address has bounced previously`,
-    );
-    return;
-  }
 
   const { error } = await getResend().emails.send({
     from: fromAddress,
@@ -201,6 +199,7 @@ export async function sendClientInviteEmail(opts: SendClientInviteOptions) {
   if (error) {
     throw new Error(`Resend API error: ${error.message}`);
   }
+  return "sent";
 }
 
 export async function sendFirstClientAddedEmail(
