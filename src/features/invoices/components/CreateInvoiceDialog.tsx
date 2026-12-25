@@ -29,12 +29,16 @@ interface CreateInvoiceDialogProps {
   clients: Client[];
   projects: Project[];
   triggerId?: string;
+  defaultClientId?: string;
+  defaultProjectId?: string;
 }
 
 export function CreateInvoiceDialog({
   clients,
   projects,
   triggerId,
+  defaultClientId,
+  defaultProjectId,
 }: CreateInvoiceDialogProps) {
   const [open, setOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -132,7 +136,7 @@ export function CreateInvoiceDialog({
                 <div className="flex items-center gap-3">
                   <button
                     onClick={() => setPreviewOpen(!previewOpen)}
-                    className="flex h-10 w-10 items-center justify-center rounded-full text-(--inv-text-secondary) transition-colors hover:bg-[var(--inv-accent-primary)]/10 hover:text-(--inv-accent-primary)"
+                    className="hidden h-10 w-10 items-center justify-center rounded-full text-(--inv-text-secondary) transition-colors hover:bg-[var(--inv-accent-primary)]/10 hover:text-(--inv-accent-primary) md:flex"
                     title="Toggle Preview"
                   >
                     <EyeIcon className="h-5 w-5" />
@@ -152,6 +156,8 @@ export function CreateInvoiceDialog({
                 <InvoiceBuilder
                   clients={clients}
                   projects={projects}
+                  defaultClientId={defaultClientId}
+                  defaultProjectId={defaultProjectId}
                   onSuccess={forceClose}
                   onCancel={handleCloseAttempt}
                   previewOpen={previewOpen}
