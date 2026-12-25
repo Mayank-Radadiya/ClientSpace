@@ -21,66 +21,30 @@
 //   for O(1) tenant checks, replacing inline org_memberships lookups.
 // ============================================================================
 
-import { drizzle } from "drizzle-orm/postgres-js";
+import { db } from "./index";
+import { resolveRequestContext } from "./requestContext";
+import { withRLS, type SessionContext, type TransactionScope } from "./rls";
 import { sql } from "drizzle-orm";
-import { pool } from "./pool";
-import * as schema from "./schema";
-import * as relations from "./relations";
 
-const db = drizzle(pool, { schema: { ...schema, ...relations } });
-
-type SessionContext = {
-  userId: string;
-  orgId: string;
-};
-
-const UUID_V4_LIKE_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function isUuid(value: string) {
-  return UUID_V4_LIKE_REGEX.test(value);
-}
-
-type DbType = typeof db;
-type TransactionScope = Parameters<Parameters<DbType["transaction"]>[0]>[0];
+export { withRLS } from "./rls";
+export { db } from "./index";
 
 /**
- * Execute database operations within an RLS-scoped transaction.
- *
- * Sets `app.current_org_id` and `app.current_user_id` as transaction-local
- * Postgres config variables so that RLS policies can enforce tenant isolation.
- *
- * @example
- * ```ts
- * const projects = await withRLS(
- *   { userId: session.userId, orgId: session.orgId },
- *   async (tx) => {
- *     return tx.query.projects.findMany();
- *   }
- * );
- * ```
+ * Runs a trusted background operation as service_role without a user session.
+ * The caller must constrain record access because this role bypasses RLS.
  */
-export async function withRLS<T>(
-  ctx: SessionContext,
+export async function withSystemRLS<T>(
   callback: (tx: TransactionScope) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
-    const jwtClaims = isUuid(ctx.userId) ? { sub: ctx.userId } : {};
-
-    // 1. Switch to authenticated role
-    // 2. Inject tenant context (orgId & userId) into transaction scope (is_local = true)
-    // 3. Inject JWT claims so Supabase's auth.uid() function resolves naturally in RLS.
-    //
-    // Optimization: Executing all configuration variables in a single query saves 3 network round-trips per transaction.
     await tx.execute(sql`
-      SELECT 
-        set_config('role', 'authenticated', true),
-        set_config('app.current_org_id', ${ctx.orgId}::text, true),
-        set_config('app.current_user_id', ${ctx.userId}::text, true),
-        set_config('request.jwt.claims', ${JSON.stringify(jwtClaims)}::text, true)
+      SELECT
+        set_config('role', 'service_role', true),
+        set_config('app.current_org_id', '', true),
+        set_config('app.current_user_id', '', true),
+        set_config('request.jwt.claim.sub', '', true),
+        set_config('request.jwt.claims', '{"role":"service_role"}', true)
     `);
-
-    // Execute the caller's query within the secured transaction.
     return callback(tx);
   });
 }
@@ -112,11 +76,15 @@ function wrapQueryBuilder(builder: any, ctx: SessionContext): any {
         };
       }
       return value;
-    }
+    },
   });
 }
 
-function wrapRelationalQuery(modelQueries: any, qProp: string, ctx: SessionContext): any {
+function wrapRelationalQuery(
+  modelQueries: any,
+  qProp: string,
+  ctx: SessionContext,
+): any {
   return new Proxy(modelQueries, {
     get(target, prop) {
       const method = target[prop as keyof typeof target];
@@ -129,7 +97,7 @@ function wrapRelationalQuery(modelQueries: any, qProp: string, ctx: SessionConte
         };
       }
       return Reflect.get(target, prop);
-    }
+    },
   });
 }
 
@@ -139,11 +107,7 @@ function wrapRelationalQuery(modelQueries: any, qProp: string, ctx: SessionConte
  * where the active session context is injected.
  */
 export async function createDrizzleClient(providedCtx?: SessionContext) {
-  let ctx = providedCtx;
-  if (!ctx) {
-    const { getSessionContext } = await import("@/lib/auth/session");
-    ctx = (await getSessionContext()) ?? undefined;
-  }
+  const ctx = providedCtx ?? (await resolveRequestContext());
   if (!ctx) {
     throw new Error("Unauthorized: No session context found");
   }
@@ -155,7 +119,7 @@ export async function createDrizzleClient(providedCtx?: SessionContext) {
           get(qTarget, qProp) {
             const modelQueries = qTarget[qProp as keyof typeof qTarget];
             return wrapRelationalQuery(modelQueries, qProp as string, ctx);
-          }
+          },
         });
       }
 
@@ -170,6 +134,6 @@ export async function createDrizzleClient(providedCtx?: SessionContext) {
         };
       }
       return value;
-    }
+    },
   });
 }
