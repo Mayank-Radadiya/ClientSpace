@@ -154,16 +154,9 @@ No stack migration or replacement is in scope. The state to document is the curr
 | A1 | An isolated non-production host will become available for browser checks. | Environment Availability | Manual evidence cannot be collected; checks remain blocked. [ASSUMED] |
 | A2 | A fresh sign-up account, a separate returning-user account, and mail capture can be provisioned without altering production data. | Journey Handoff Map | Required paths cannot be safely observed. [ASSUMED] |
 
-## Open Questions
+## Execution Prerequisites — Resolved for Planning
 
-1. **Which isolated host is approved for manual verification?**
-   - What we know: the environment address is still unconfirmed. [VERIFIED: .planning/phases/01-current-authentication-journeys/01-CONTEXT.md:65-70]
-   - What's unclear: host URL and isolation confirmation.
-   - Recommendation: do not begin any browser check until D-01 is positively recorded.
-2. **Which accounts and capture tool are approved?**
-   - What we know: D-02 and D-03 require separate accounts and environment mail capture. [VERIFIED: .planning/phases/01-current-authentication-journeys/01-CONTEXT.md:18-20]
-   - What's unclear: their availability and operator access.
-   - Recommendation: retain `blocked` status for affected observations and record the exact missing item.
+D-01 through D-04 establish how execution should proceed. Check access to the isolated non-production environment, the relevant designated account, and email capture when the observation depends on a message. Their availability remains unconfirmed. Continue static review and any eligible browser observations. Record each unavailable prerequisite against the specific observation it blocks. [VERIFIED: .planning/phases/01-current-authentication-journeys/01-CONTEXT.md:16-21]
 
 ## Environment Availability
 

@@ -29,9 +29,9 @@ created: "2026-12-25"
 
 | Task | Requirement | Verification | Status |
 |---|---|---|---|
-| First journey | FLOW-01 | Verify the evidence document records the login entry, source handoff, expected transitions, and an observed result or named blocker. | Pending |
-| Remaining journeys | FLOW-01 | Check that all six journeys have distinct records, method labels, evidence, and outcomes or blockers. | Pending |
-| Evidence review | FLOW-01 | Check completeness, traceability, and whitespace. Confirm recorded observations contain neither secrets nor recovery codes or links. | Pending |
+| 01-01-01 | FLOW-01 | Check the login source trace and the separate manual rows for entry, success, ordinary error, and transition. | Pending |
+| 01-01-02 | FLOW-01 | Check all six journeys for distinct source traces and manual rows, including mail delivery and recovery session where applicable. | Pending |
+| 01-01-03 | FLOW-01 | Check provenance, source paths, and row completeness. Review the evidence for secrets, recovery codes, and reset links. | Pending |
 
 ## Wave 0 Requirements
 
@@ -48,12 +48,12 @@ The existing repository tools cover local document checks. Record the environmen
 | Update password | Complete the authorized recovery flow and observe the update form’s outcome and destination. | Isolated host, designated returning-user account, and access to a recovery message or a valid test recovery session |
 | Onboarding | Trace the existing steps and observe the workspace-creation transition when the test account can complete the flow. | Isolated host and fresh signup account with an authenticated session and no organization |
 
-Run independent checks when a prerequisite is missing. Record a blocker and name the missing prerequisite for each affected browser observation. Keep a separate entry for static evidence.
+Run independent checks when a prerequisite is missing. Record each manual observation as `observed`, `blocked`, or `not-run`. An observed row records the visible outcome with a non-sensitive environment label and account category. A blocked row names the missing prerequisite. A not-run row gives its reason. Keep source citations in the static record.
 
 ## Validation Sign-Off
 
 - [ ] Local evidence checks run at each plan task.
-- [ ] All six journeys have source references and a browser outcome or specific blocker.
+- [ ] All six journeys have source references and a result for each planned browser observation.
 - [ ] Methods, environments, and known gaps are recorded separately.
 - [ ] Evidence excludes credentials, codes, and reset links.
 
