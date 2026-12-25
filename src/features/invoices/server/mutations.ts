@@ -1,12 +1,16 @@
 import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
-import { sql, and, eq, inArray } from "drizzle-orm";
+import { sql, and, asc, eq, inArray } from "drizzle-orm";
 import { invoices, invoiceLineItems, organizations } from "@/db/schema";
 import { resolveRequestContext } from "@/db/requestContext";
 import type { TransactionScope } from "@/db/rls";
 import {
-  cancelInvoicePaymentIntent,
+  cancelInvoicePaymentIntents,
   InvoicePaymentConflict,
 } from "@/lib/stripe/payment-intents";
+
+import { canTransition, type InvoiceStatus } from "../schemas";
+
+export class InvoiceMutationConflict extends Error {}
 
 async function withLockedInvoice<T>(
   orgId: string,
@@ -148,16 +152,19 @@ export async function createInvoiceInDb(
 export async function updateInvoiceStatusInDb(
   orgId: string,
   invoiceId: string,
-  newStatus: "draft" | "sent" | "paid" | "overdue",
+  newStatus: InvoiceStatus,
 ) {
   try {
     return await withLockedInvoice(orgId, invoiceId, async (tx, existing) => {
+      if (!canTransition(existing.status, newStatus)) {
+        throw new InvoiceMutationConflict(
+          `Cannot transition invoice from "${existing.status}" to "${newStatus}".`,
+        );
+      }
+
       const intentId = existing.stripePaymentIntentId;
-      const retirePayment =
-        intentId &&
-        existing.status !== newStatus &&
-        (newStatus === "draft" || newStatus === "paid");
-      if (retirePayment) await cancelInvoicePaymentIntent(intentId);
+      const retirePayment = intentId && newStatus === "paid";
+      if (retirePayment) await cancelInvoicePaymentIntents([intentId]);
 
       const updateValues: Partial<typeof invoices.$inferInsert> = {
         ...(retirePayment ? { stripePaymentIntentId: null } : {}),
@@ -197,35 +204,59 @@ export async function updateInvoiceStatusInDb(
       return updated;
     });
   } catch (error) {
-    if (error instanceof InvoicePaymentConflict) throw error;
+    if (
+      error instanceof InvoiceMutationConflict ||
+      error instanceof InvoicePaymentConflict
+    ) throw error;
     console.error("[updateInvoiceStatusInDb] Invoice status update failed");
     throw new Error("Failed to update invoice status.");
   }
 }
 
-/**
- * Deletes invoices bulk/single.
- */
+/** Delete unpaid invoices and their line items after retiring outstanding Stripe intents. */
 export async function deleteInvoicesInDb(orgId: string, invoiceIds: string[]) {
+  if (!invoiceIds.length) return [];
+
+  const ids = [...new Set(invoiceIds)];
+  const invoiceScope = and(inArray(invoices.id, ids), eq(invoices.orgId, orgId));
   try {
-    const db = await createDrizzleClient();
-    return await db.transaction(async (tx) => {
-      // Delete line items first
-      await tx
-        .delete(invoiceLineItems)
-        .where(inArray(invoiceLineItems.invoiceId, invoiceIds));
+    const ctx = await resolveRequestContext();
+    if (!ctx || ctx.orgId !== orgId) {
+      throw new InvoiceMutationConflict("Invoices not found or unauthorized.");
+    }
 
-      // Delete invoices
-      const deleted = await tx
-        .delete(invoices)
-        .where(and(inArray(invoices.id, invoiceIds), eq(invoices.orgId, orgId)))
-        .returning({ id: invoices.id });
+    return await withRLS(ctx, async (tx) => {
+      // Lock in a consistent order so overlapping bulk deletes cannot deadlock.
+      const locked = await tx
+        .select({ status: invoices.status, stripePaymentIntentId: invoices.stripePaymentIntentId })
+        .from(invoices)
+        .where(invoiceScope)
+        .orderBy(asc(invoices.id))
+        .for("update");
 
+      if (locked.length !== ids.length) {
+        throw new InvoiceMutationConflict("Invoices not found or unauthorized.");
+      }
+      if (locked.some((invoice) => invoice.status === "paid")) {
+        throw new InvoiceMutationConflict("Paid invoices cannot be deleted.");
+      }
+
+      await cancelInvoicePaymentIntents(
+        locked.map((invoice) => invoice.stripePaymentIntentId).filter((id) => id !== null),
+      );
+
+      // The invoice foreign key cascades line item deletion in the same transaction.
+      const deleted = await tx.delete(invoices).where(invoiceScope).returning({ id: invoices.id });
+      if (deleted.length !== locked.length) throw new Error("Invoice delete did not affect every locked row.");
       return deleted;
     });
   } catch (error) {
-    console.error("[deleteInvoicesInDb] Database delete failed:", error);
-    throw error;
+    if (
+      error instanceof InvoiceMutationConflict ||
+      error instanceof InvoicePaymentConflict
+    ) throw error;
+    console.error("[deleteInvoicesInDb] Invoice delete failed");
+    throw new Error("Failed to delete invoices.");
   }
 }
 
@@ -301,7 +332,7 @@ export async function updateInvoiceInDb(
         (existing.amountCents !== grandTotalCents ||
           existing.currency !== input.currency ||
           existing.clientId !== input.clientId);
-      if (retirePayment) await cancelInvoicePaymentIntent(intentId);
+      if (retirePayment) await cancelInvoicePaymentIntents([intentId]);
 
       const toDateString = (date: Date): string => {
         return date.toISOString().split("T")[0]!;

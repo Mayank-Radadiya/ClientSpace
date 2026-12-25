@@ -11,6 +11,7 @@ import {
   canTransition,
   createInvoiceSchema,
   type CreateInvoiceInput,
+  deleteInvoicesSchema,
   editInvoiceSchema,
   type EditInvoiceInput,
   type InvoiceStatus,
@@ -308,7 +309,9 @@ export async function bulkUpdateInvoiceStatus(input: {
  * Server Action to delete invoices bulk/single.
  */
 export async function deleteInvoices(invoiceIds: string[]): Promise<ActionState> {
-  if (!invoiceIds.length) return { success: true };
+  if (Array.isArray(invoiceIds) && invoiceIds.length === 0) return { success: true };
+  const parsed = deleteInvoicesSchema.safeParse({ invoiceIds });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid invoice IDs." };
 
   const ctx = await getSessionContext();
   if (!ctx) return { error: "You must be logged in." };
@@ -317,11 +320,11 @@ export async function deleteInvoices(invoiceIds: string[]): Promise<ActionState>
   }
 
   try {
-    await deleteInvoicesInDb(ctx.orgId, invoiceIds);
+    await deleteInvoicesInDb(ctx.orgId, parsed.data.invoiceIds);
 
     // Revalidate lists & detail caches
     revalidateTag(`org-${ctx.orgId}-invoices`, "max");
-    for (const id of invoiceIds) {
+    for (const id of parsed.data.invoiceIds) {
       revalidateTag(`org-${ctx.orgId}-invoice-${id}`, "max");
     }
 

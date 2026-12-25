@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoices } from "@/db/schema";
-import { updateInvoiceInDb, updateInvoiceStatusInDb } from "./mutations";
+import {
+  deleteInvoicesInDb,
+  updateInvoiceInDb,
+  updateInvoiceStatusInDb,
+} from "./mutations";
 
 const { withRLS, resolveRequestContext, select, update, retrieve, cancel } =
   vi.hoisted(() => ({
@@ -83,14 +87,24 @@ describe("invoice mutations and outstanding Stripe payments", () => {
     },
   );
 
-  it.each(["draft", "paid"] as const)(
-    "cancels before changing a payable invoice to %s",
+  it("cancels before marking a payable invoice paid", async () => {
+    await updateInvoiceStatusInDb(invoice.orgId, invoice.id, "paid");
+    expect(cancel).toHaveBeenCalledBefore(update);
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "paid", stripePaymentIntentId: null }),
+    );
+  });
+
+  it.each(["sent", "overdue"] as const)(
+    "rejects a paid invoice transition to %s after locking",
     async (status) => {
-      await updateInvoiceStatusInDb(invoice.orgId, invoice.id, status);
-      expect(cancel).toHaveBeenCalledBefore(update);
-      expect(update).toHaveBeenCalledWith(
-        expect.objectContaining({ status, stripePaymentIntentId: null }),
-      );
+      select.mockResolvedValue([{ ...invoice, status: "paid" }]);
+      await expect(
+        updateInvoiceStatusInDb(invoice.orgId, invoice.id, status),
+      ).rejects.toThrow(`Cannot transition invoice from "paid" to "${status}"`);
+      expect(select).toHaveBeenCalledWith("update");
+      expect(retrieve).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
     },
   );
 
@@ -136,5 +150,134 @@ describe("invoice mutations and outstanding Stripe payments", () => {
     await updateInvoiceStatusInDb(invoice.orgId, invoice.id, "paid");
     expect(retrieve).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalled();
+  });
+});
+
+describe("invoice deletion and outstanding Stripe payments", () => {
+  const second = {
+    ...invoice,
+    id: "second-invoice",
+    stripePaymentIntentId: "pi_second",
+  };
+  const deleteParents = vi.fn();
+  let currentInvoices: (typeof invoice)[];
+  let lineItems: { invoiceId: string }[];
+
+  beforeEach(() => {
+    currentInvoices = [{ ...invoice }];
+    lineItems = [{ invoiceId: invoice.id }];
+    select.mockImplementation(() => currentInvoices.map((row) => ({ ...row })));
+    deleteParents.mockImplementation(() => {
+      const deleted = currentInvoices.map(({ id }) => ({ id }));
+      currentInvoices = [];
+      lineItems = [];
+      return deleted;
+    });
+    withRLS.mockImplementation(async (_ctx, operation) => {
+      const snapshot = structuredClone({ currentInvoices, lineItems });
+      try {
+        return await operation({
+          select: () => ({
+            from: () => ({
+              where: () => ({ orderBy: () => ({ for: select }) }),
+            }),
+          }),
+          delete: (table: object) => {
+            expect(table).toBe(invoices);
+            return { where: () => ({ returning: deleteParents }) };
+          },
+        });
+      } catch (error) {
+        ({ currentInvoices, lineItems } = snapshot);
+        throw error;
+      }
+    });
+  });
+
+  it("retires an open intent after locking the invoice and before its line items cascade", async () => {
+    await expect(
+      deleteInvoicesInDb(invoice.orgId, [invoice.id]),
+    ).resolves.toEqual([{ id: invoice.id }]);
+    expect(select).toHaveBeenCalledWith("update");
+    expect(select).toHaveBeenCalledBefore(retrieve);
+    expect(cancel).toHaveBeenCalledExactlyOnceWith("pi_fixture");
+    expect(cancel).toHaveBeenCalledBefore(deleteParents);
+    expect(lineItems).toHaveLength(0);
+  });
+
+  it.each(["processing", "succeeded"])(
+    "rejects deletion while Stripe reports %s",
+    async (status) => {
+      retrieve.mockResolvedValue({ id: invoice.stripePaymentIntentId, status });
+      await expect(
+        deleteInvoicesInDb(invoice.orgId, [invoice.id]),
+      ).rejects.toThrow("payment in progress");
+      expect(cancel).not.toHaveBeenCalled();
+      expect(deleteParents).not.toHaveBeenCalled();
+      expect(lineItems).toHaveLength(1);
+    },
+  );
+
+  it("rejects a batch containing an invoice outside the locked tenant scope", async () => {
+    await expect(
+      deleteInvoicesInDb(invoice.orgId, [invoice.id, "unmatched-invoice"]),
+    ).rejects.toThrow("Invoices not found or unauthorized");
+    expect(retrieve).not.toHaveBeenCalled();
+    expect(deleteParents).not.toHaveBeenCalled();
+  });
+
+  it("checks the whole batch for paid invoices before contacting Stripe", async () => {
+    currentInvoices.push({ ...second, status: "paid" });
+    await expect(
+      deleteInvoicesInDb(invoice.orgId, [invoice.id, second.id]),
+    ).rejects.toThrow("Paid invoices");
+    expect(retrieve).not.toHaveBeenCalled();
+    expect(deleteParents).not.toHaveBeenCalled();
+  });
+
+  it("keeps the entire batch when a later intent is already settling", async () => {
+    currentInvoices.push(second);
+    lineItems.push({ invoiceId: second.id });
+    retrieve
+      .mockResolvedValueOnce({
+        id: "pi_fixture",
+        status: "requires_payment_method",
+      })
+      .mockResolvedValueOnce({ id: "pi_second", status: "processing" });
+    await expect(
+      deleteInvoicesInDb(invoice.orgId, [invoice.id, second.id]),
+    ).rejects.toThrow("payment in progress");
+    expect(cancel).not.toHaveBeenCalled();
+    expect(deleteParents).not.toHaveBeenCalled();
+    expect(currentInvoices).toHaveLength(2);
+    expect(lineItems).toHaveLength(2);
+  });
+
+  it("rolls back parent and cascaded line item deletions when a bulk delete fails", async () => {
+    currentInvoices.push(second);
+    lineItems.push({ invoiceId: second.id });
+    retrieve.mockImplementation(async (id: string) => ({
+      id,
+      status: "requires_payment_method",
+    }));
+    deleteParents.mockImplementationOnce(() => {
+      currentInvoices.shift();
+      lineItems.shift();
+      throw new Error("database delete failed");
+    });
+
+    await expect(
+      deleteInvoicesInDb(invoice.orgId, [invoice.id, second.id]),
+    ).rejects.toThrow("Failed to delete invoices");
+    expect(cancel.mock.calls).toEqual([["pi_fixture"], ["pi_second"]]);
+    expect(deleteParents).toHaveBeenCalledOnce();
+    expect(currentInvoices.map(({ id }) => id)).toEqual([
+      invoice.id,
+      second.id,
+    ]);
+    expect(lineItems.map(({ invoiceId }) => invoiceId)).toEqual([
+      invoice.id,
+      second.id,
+    ]);
   });
 });

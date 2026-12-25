@@ -1,7 +1,7 @@
 import { createTRPCRouter, protectedProcedure, rateLimitedProcedure } from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
 import { getInvoiceList, getInvoiceDetail, getProjectFinancialsCached } from "./queries";
-import { createInvoiceInDb, updateInvoiceStatusInDb, deleteInvoicesInDb } from "./mutations";
+import { createInvoiceInDb, updateInvoiceStatusInDb, deleteInvoicesInDb, InvoiceMutationConflict } from "./mutations";
 import {
   createInvoiceSchema,
   listInvoicesSchema,
@@ -14,6 +14,7 @@ import { createDrizzleClient } from "@/db/createDrizzleClient";
 import { clients, invoices } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { inngest } from "@/inngest/client";
+import { InvoicePaymentConflict } from "@/lib/stripe/payment-intents";
 
 export const invoicesRouter = createTRPCRouter({
   list: protectedProcedure
@@ -122,6 +123,9 @@ export const invoicesRouter = createTRPCRouter({
         // pdfUrl is now managed exclusively by the Inngest worker
         return await updateInvoiceStatusInDb(ctx.orgId, input.id, input.status);
       } catch (error) {
+        if (error instanceof InvoiceMutationConflict || error instanceof InvoicePaymentConflict) {
+          throw new TRPCError({ code: "CONFLICT", message: error.message });
+        }
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to update invoice status.",
@@ -141,6 +145,9 @@ export const invoicesRouter = createTRPCRouter({
       try {
         return await deleteInvoicesInDb(ctx.orgId, input.invoiceIds);
       } catch (error) {
+        if (error instanceof InvoiceMutationConflict || error instanceof InvoicePaymentConflict) {
+          throw new TRPCError({ code: "CONFLICT", message: error.message });
+        }
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to delete invoices.",
