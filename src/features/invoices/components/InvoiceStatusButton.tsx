@@ -5,7 +5,7 @@
 // Shows context-appropriate label, handles loading state, shows toast feedback.
 
 import React, { useTransition } from "react";
-import { toast } from "sonner";
+import { gooeyToast } from "goey-toast";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -64,15 +64,15 @@ export function InvoiceStatusButton({
             draft: "",
             overdue: "",
           };
-          toast.success(
+          gooeyToast.success(
             messages[nextStatus as InvoiceStatus] ?? "Invoice updated.",
           );
           onSuccess?.();
         } else {
-          toast.error(result.error ?? "Failed to update invoice status.");
+          gooeyToast.error(result.error ?? "Failed to update invoice status.");
         }
       } catch {
-        toast.error("An unexpected error occurred. Please try again.");
+        gooeyToast.error("An unexpected error occurred. Please try again.");
       }
     });
   };

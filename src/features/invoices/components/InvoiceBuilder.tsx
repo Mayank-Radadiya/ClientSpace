@@ -1,13 +1,10 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { z } from "zod";
+import React, { useEffect, useMemo, useState, useTransition } from "react";
 import { useForm, useFieldArray, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { toast } from "sonner";
-import { format, parseISO } from "date-fns";
+import { gooeyToast } from "goey-toast";
+import { format } from "date-fns";
 import {
   PlusIcon,
   TrashIcon,
@@ -31,7 +28,6 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc/client";
-import { invalidateInvoiceQueries } from "../lib/invalidate-invoice-queries";
 
 import {
   CURRENCIES,
@@ -39,6 +35,8 @@ import {
   calculateTotals,
   createInvoiceSchema,
   type CreateInvoiceInput,
+  editInvoiceSchema,
+  type EditInvoiceInput,
   formatCents,
 } from "../schemas";
 import { createInvoice, updateInvoice } from "../server/actions";
@@ -48,11 +46,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { InvoicePreview } from "./InvoicePreview";
-import {
-  INVOICE_DECIMAL_STEP,
-  stepInvoiceQuantity,
-  taxBasisPoints,
-} from "../lib/invoice-form";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -78,9 +71,7 @@ interface InvoiceBuilderProps {
   previewOpen?: boolean;
   setIsDirty?: (dirty: boolean) => void;
   invoiceId?: string;
-  initialData?: CreateInvoiceInput;
-  defaultClientId?: string;
-  defaultProjectId?: string;
+  initialData?: any;
 }
 
 // ─── Default Values ───────────────────────────────────────────────────────────
@@ -127,9 +118,11 @@ function FieldError({ message }: { message?: string }) {
 }
 
 // ─── Client Schema for both Edit and Create Form ──────────────────────────────
-const clientInvoiceSchema = createInvoiceSchema.safeExtend({
-  clientId: z.uuid("Select a client"),
+import { z } from "zod";
+const clientInvoiceSchema = createInvoiceSchema.extend({
+  id: z.string().uuid().optional(),
 });
+type FormValues = CreateInvoiceInput & { id?: string };
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -143,26 +136,19 @@ export function InvoiceBuilder({
   setIsDirty,
   invoiceId,
   initialData,
-  defaultClientId = "",
-  defaultProjectId = "",
 }: InvoiceBuilderProps) {
   const utils = trpc.useUtils();
-  const router = useRouter();
-  const formId = useId();
-  const formRef = useRef<HTMLFormElement>(null);
-  const saving = useRef(false);
+  const [isPending, startTransition] = useTransition();
   const [dueDateOpen, setDueDateOpen] = useState(false);
-  const [notesExpanded, setNotesExpanded] = useState(!!initialData?.notes);
+  const [notesExpanded, setNotesExpanded] = useState(false);
   const { history, saveToHistory } = useDescriptionHistory();
 
-  const defaultValues = initialData ?? {
-    clientId: defaultClientId,
-    projectId: defaultProjectId,
-    currency: defaultCurrency,
-    taxRateBasisPoints: 0,
-    notes: "",
-    items: [{ ...DEFAULT_ITEM }],
-  };
+  // If notes exist in initialData, expand the notes field
+  useEffect(() => {
+    if (initialData?.notes) {
+      setNotesExpanded(true);
+    }
+  }, [initialData]);
 
   const {
     register,
@@ -172,10 +158,18 @@ export function InvoiceBuilder({
     reset,
     setValue,
     setError,
-    formState: { errors, isDirty, isSubmitting },
-  } = useForm<CreateInvoiceInput>({
+    formState: { errors, isDirty },
+  } = useForm<FormValues>({
     resolver: zodResolver(clientInvoiceSchema),
-    defaultValues,
+    defaultValues: initialData || {
+      clientId: "",
+      projectId: "",
+      currency: defaultCurrency,
+      taxRateBasisPoints: 0,
+      dueDate: undefined,
+      notes: "",
+      items: [{ ...DEFAULT_ITEM }],
+    },
   });
 
   const { fields, append, remove } = useFieldArray({
@@ -190,23 +184,18 @@ export function InvoiceBuilder({
   // ── Keyboard Shortcuts ──────────────────────────────────────────
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.defaultPrevented ||
-        e.repeat ||
-        e.altKey ||
-        e.shiftKey ||
-        !(e.metaKey || e.ctrlKey)
-      )
-        return;
-      const save =
-        e.key === "Enter" || (!invoiceId && e.key.toLowerCase() === "d");
-      if (!save || !formRef.current) return;
-      e.preventDefault();
-      if (!saving.current) formRef.current.requestSubmit();
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        handleSubmit(onSubmit)();
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === "d") {
+        e.preventDefault();
+        gooeyToast.info("Draft saved locally (demo)");
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [invoiceId]);
+  }, [handleSubmit]);
 
   // ── Live Preview Data ─────────────────────────────────────────────
 
@@ -264,46 +253,55 @@ export function InvoiceBuilder({
 
   // ── Submit ────────────────────────────────────────────────────────
 
-  const onSubmit = async (data: CreateInvoiceInput) => {
-    if (saving.current) return;
-    saving.current = true;
+  const onSubmit = (data: FormValues) => {
+    const normalized = {
+      ...data,
+      projectId: data.projectId?.trim() ? data.projectId : undefined,
+    };
 
-    try {
-      const normalized = { ...data, projectId: data.projectId || undefined };
-      const result = invoiceId
-        ? await updateInvoice({ ...normalized, id: invoiceId })
-        : await createInvoice(normalized);
+    // Save items to history
+    normalized.items.forEach((item) => {
+      saveToHistory(item.description, item.unitPriceCents);
+    });
 
-      if (!result.success || !result.data) {
-        toast.error(result.error ?? "Failed to save invoice.");
-        for (const [field, messages] of Object.entries(
-          result.fieldErrors ?? {},
-        )) {
-          setError(field as keyof CreateInvoiceInput, {
-            message: messages?.[0] ?? "Invalid value",
-          });
+    startTransition(async () => {
+      try {
+        const result = invoiceId
+          ? await updateInvoice({ id: invoiceId, ...normalized } as any)
+          : await createInvoice(normalized as any);
+
+        if (result.success && result.data) {
+          await utils.invoice.getAll.invalidate();
+          gooeyToast.success(
+            `Invoice ${result.data.formattedNumber} ${invoiceId ? "updated" : "created"} successfully!`,
+          );
+          setIsDirty?.(false);
+          if (!invoiceId) {
+            reset({
+              clientId: "",
+              projectId: "",
+              currency: defaultCurrency,
+              taxRateBasisPoints: 0,
+              dueDate: undefined,
+              notes: "",
+              items: [{ ...DEFAULT_ITEM }],
+            });
+          }
+          onSuccess?.(result.data.invoiceId);
+        } else {
+          gooeyToast.error(result.error ?? "Failed to save invoice.");
+          if (result.fieldErrors) {
+            Object.entries(result.fieldErrors).forEach(([field, messages]) => {
+              setError(field as keyof FormValues, {
+                message: messages?.[0] ?? "Invalid value",
+              });
+            });
+          }
         }
-        return;
+      } catch {
+        gooeyToast.error("An unexpected error occurred. Please try again.");
       }
-
-      normalized.items.forEach((item) =>
-        saveToHistory(item.description, item.unitPriceCents),
-      );
-      await invalidateInvoiceQueries(utils, invoiceId);
-      toast.success(
-        invoiceId
-          ? `Invoice ${result.data.formattedNumber} updated.`
-          : `Draft ${result.data.formattedNumber} saved.`,
-      );
-      reset(invoiceId ? data : defaultValues);
-      setIsDirty?.(false);
-      onSuccess?.(result.data.invoiceId);
-      router.refresh();
-    } catch {
-      toast.error("Could not save the invoice. Please try again.");
-    } finally {
-      saving.current = false;
-    }
+    });
   };
 
   const taxPercent = ((Number(watchedTax) || 0) / 100).toFixed(2);
@@ -311,15 +309,12 @@ export function InvoiceBuilder({
   return (
     <>
       <div
-        className={`flex min-w-0 flex-1 flex-col transition-all duration-300 ${previewOpen ? "w-full md:w-1/2 md:border-r md:border-[var(--inv-divider)]" : "w-full"}`}
+        className={`flex min-w-0 flex-1 flex-col transition-all duration-300 ${previewOpen ? "w-1/2 border-r border-[var(--inv-divider)]" : "w-full"}`}
       >
         <form
-          onSubmit={handleSubmit(onSubmit, () =>
-            toast.error("Review the highlighted fields and try again."),
-          )}
+          onSubmit={handleSubmit(onSubmit)}
           className="relative flex flex-1 flex-col"
-          id={formId}
-          ref={formRef}
+          id="invoice-form"
         >
           <div className="flex-1 space-y-12 p-6 pb-[140px]">
             {/* SECTION 1 */}
@@ -353,8 +348,6 @@ export function InvoiceBuilder({
                       >
                         <SelectTrigger
                           id="clientId"
-                          aria-label="Client"
-                          aria-invalid={!!errors.clientId}
                           className="inv-input-focus h-12 rounded-[10px] border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-[var(--inv-text-primary)]"
                         >
                           <span
@@ -391,17 +384,16 @@ export function InvoiceBuilder({
                               );
                             })
                           )}
+                          <div className="mt-1 border-t border-[var(--inv-divider)] p-1">
+                            <button className="font-dm-mono w-full rounded-sm px-2 py-1.5 text-left text-sm text-(--inv-accent-primary) transition-colors hover:bg-[var(--inv-accent-primary)]/10">
+                              Add new client →
+                            </button>
+                          </div>
                         </SelectContent>
                       </Select>
                     )}
                   />
                   <FieldError message={errors.clientId?.message} />
-                  <Link
-                    href="/clients"
-                    className="inline-flex text-sm text-(--inv-accent-primary) underline-offset-4 hover:underline"
-                  >
-                    Add new client
-                  </Link>
                 </div>
 
                 <div className="space-y-1.5">
@@ -418,7 +410,6 @@ export function InvoiceBuilder({
                       >
                         <SelectTrigger
                           id="projectId"
-                          aria-label="Project"
                           className="inv-input-focus h-12 rounded-[10px] border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-[var(--inv-text-primary)] disabled:opacity-50"
                         >
                           <span
@@ -467,7 +458,6 @@ export function InvoiceBuilder({
                       >
                         <SelectTrigger
                           id="currency"
-                          aria-label="Currency"
                           className="inv-input-focus font-dm-mono h-12 rounded-[10px] border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)]"
                         >
                           <SelectValue />
@@ -497,7 +487,7 @@ export function InvoiceBuilder({
                     name="dueDate"
                     render={({ field }) => {
                       const dateValue = field.value
-                        ? parseISO(field.value)
+                        ? new Date(field.value)
                         : undefined;
                       return (
                         <Popover
@@ -564,7 +554,7 @@ export function InvoiceBuilder({
                         <Input
                           id="taxRate"
                           type="number"
-                          step={INVOICE_DECIMAL_STEP}
+                          step="0.5"
                           min="0"
                           max="100"
                           placeholder="Tax Rate"
@@ -574,9 +564,12 @@ export function InvoiceBuilder({
                               ? ""
                               : (Number(field.value) / 100).toString()
                           }
-                          onChange={(event) =>
-                            field.onChange(taxBasisPoints(event.target.value))
-                          }
+                          onChange={(e) => {
+                            const pct = parseFloat(e.target.value);
+                            field.onChange(
+                              isNaN(pct) ? 0 : Math.round(pct * 100),
+                            );
+                          }}
                         />
                         <span className="font-dm-mono absolute top-1/2 right-3 -translate-y-1/2 text-sm text-[var(--inv-text-muted)]">
                           %
@@ -600,7 +593,8 @@ export function InvoiceBuilder({
                 </span>
               </div>
 
-              <div className="font-dm-mono hidden grid-cols-[minmax(0,1fr)_64px_88px_80px_32px] gap-3 border-b border-[var(--inv-divider)] px-3 pb-2 text-[10px] tracking-wide text-[var(--inv-text-muted)] uppercase sm:grid">
+              <div className="font-dm-mono hidden grid-cols-[16px_minmax(0,1fr)_90px_110px_100px_32px] gap-3 border-b border-[var(--inv-divider)] px-3 pb-2 text-[10px] tracking-wide text-[var(--inv-text-muted)] uppercase sm:grid">
+                <span />
                 <span>Description</span>
                 <span className="text-center">Qty</span>
                 <span className="text-right">Unit Price</span>
@@ -618,8 +612,13 @@ export function InvoiceBuilder({
                   return (
                     <div
                       key={field.id}
-                      className="group animate-inv-slide-down flex flex-col gap-3 rounded-[10px] border border-[var(--inv-divider)]/50 bg-[var(--inv-modal-section)] p-3 sm:grid sm:grid-cols-[minmax(0,1fr)_64px_88px_80px_32px] sm:items-start"
+                      className="group animate-inv-slide-down flex flex-col gap-3 rounded-[10px] border border-[var(--inv-divider)]/50 bg-[var(--inv-modal-section)] p-3 sm:grid sm:grid-cols-[16px_minmax(0,1fr)_90px_110px_100px_32px] sm:items-start"
                     >
+                      {/* Drag Handle (Desktop) */}
+                      <div className="hidden h-10 w-4 cursor-grab items-center justify-center text-[var(--inv-text-muted)] opacity-0 transition-opacity group-hover:opacity-100 sm:flex">
+                        ⠿
+                      </div>
+
                       {/* Description with Autocomplete */}
                       <div className="relative">
                         <Label className="font-dm-mono mb-1 text-[10px] text-[var(--inv-text-muted)] uppercase sm:hidden">
@@ -627,7 +626,6 @@ export function InvoiceBuilder({
                         </Label>
                         <Input
                           placeholder="Service or item description"
-                          aria-label={`Item ${idx + 1} description`}
                           {...register(`items.${idx}.description`)}
                           className="inv-input-focus font-dm-mono h-10 rounded-lg border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)]"
                           list={`desc-history-${idx}`}
@@ -659,21 +657,18 @@ export function InvoiceBuilder({
                                 size="icon"
                                 className="flex h-full w-5 items-center justify-center rounded-[6px] text-(--inv-text-secondary)"
                                 onClick={() =>
-                                  f.onChange(stepInvoiceQuantity(f.value, -1))
+                                  f.onChange(Math.max(1, (f.value || 0) - 1))
                                 }
                               >
                                 −
                               </Button>
                               <input
-                                type="number"
-                                step={INVOICE_DECIMAL_STEP}
-                                min={INVOICE_DECIMAL_STEP}
-                                inputMode="decimal"
-                                aria-label={`Item ${idx + 1} quantity`}
-                                className="no-spinners font-dm-mono h-full w-full min-w-0 flex-1 appearance-none border-none bg-transparent p-0 text-center text-sm text-[var(--inv-text-primary)] shadow-none outline-none focus:ring-0 focus:outline-none"
+                                type="text"
+                                inputMode="numeric"
+                                className="font-dm-mono h-full w-full min-w-0 flex-1 appearance-none border-none bg-transparent p-0 text-center text-sm text-[var(--inv-text-primary)] shadow-none outline-none focus:ring-0 focus:outline-none"
                                 value={f.value === 0 ? "" : f.value}
                                 onChange={(e) => {
-                                  const val = parseFloat(e.target.value);
+                                  const val = parseInt(e.target.value, 10);
                                   f.onChange(isNaN(val) ? 0 : val);
                                 }}
                               />
@@ -682,17 +677,12 @@ export function InvoiceBuilder({
                                 variant="ghost"
                                 size="icon"
                                 className="flex h-full w-5 items-center justify-center rounded-[6px] text-(--inv-text-secondary)"
-                                onClick={() =>
-                                  f.onChange(stepInvoiceQuantity(f.value, 1))
-                                }
+                                onClick={() => f.onChange((f.value || 0) + 1)}
                               >
                                 +
                               </Button>
                             </div>
                           )}
-                        />
-                        <FieldError
-                          message={errors.items?.[idx]?.quantity?.message}
                         />
                       </div>
 
@@ -706,13 +696,15 @@ export function InvoiceBuilder({
                           name={`items.${idx}.unitPriceCents`}
                           render={({ field: f }) => (
                             <div className="relative">
+                              <span className="font-dm-mono absolute top-1/2 left-3 -translate-y-1/2 text-sm text-[var(--inv-text-muted)]">
+                                $
+                              </span>
                               <Input
                                 type="number"
                                 step="0.01"
                                 min="0"
                                 placeholder="0.00"
-                                aria-label={`Item ${idx + 1} unit price in ${watchedCurrency}`}
-                                className="inv-input-focus no-spinners font-dm-mono h-10 rounded-lg border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-right text-sm text-[var(--inv-text-primary)]"
+                                className="inv-input-focus no-spinners font-dm-mono h-10 rounded-lg border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] pl-7 text-right text-sm text-[var(--inv-text-primary)]"
                                 value={
                                   f.value === 0
                                     ? ""
@@ -729,9 +721,6 @@ export function InvoiceBuilder({
                               />
                             </div>
                           )}
-                        />
-                        <FieldError
-                          message={errors.items?.[idx]?.unitPriceCents?.message}
                         />
                       </div>
 
@@ -765,9 +754,6 @@ export function InvoiceBuilder({
                 })}
               </div>
 
-              <FieldError
-                message={errors.items?.root?.message ?? errors.items?.message}
-              />
               {fields.length < 50 && (
                 <button
                   type="button"
@@ -859,30 +845,34 @@ export function InvoiceBuilder({
         </form>
 
         {/* FOOTER */}
-        <div className="flex shrink-0 items-center justify-end border-t border-[var(--inv-divider)] bg-[var(--inv-modal-bg)] p-4 px-6">
+        <div className="flex shrink-0 items-center justify-between border-t border-[var(--inv-divider)] bg-[var(--inv-modal-bg)] p-4 px-6">
+          <button
+            type="button"
+            className="font-dm-mono text-sm text-[var(--inv-text-muted)] transition-colors hover:text-[var(--inv-text-primary)]"
+            onClick={() => gooeyToast.info("Draft saved locally (demo)")}
+          >
+            Save as Draft
+          </button>
           <div className="flex gap-3">
             <button
               type="button"
               onClick={onCancel}
               className="h-10 rounded-full border border-[var(--inv-input-border)] px-6 text-sm font-medium text-[var(--inv-text-muted)] transition-colors hover:bg-[var(--inv-text-primary)]/5"
-              disabled={isSubmitting}
+              disabled={isPending}
             >
               Cancel
             </button>
             <button
               type="submit"
-              form={formId}
-              disabled={isSubmitting}
+              form="invoice-form"
+              disabled={isPending}
               className="group flex h-10 min-w-[160px] items-center justify-center gap-2 rounded-full bg-[var(--inv-accent-primary)] px-6 text-sm font-medium text-white transition-all hover:bg-[var(--inv-accent-hover)] disabled:opacity-70 dark:shadow-[0_0_15px_rgba(79,127,255,0.4)]"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Saving…
-                </>
+              {isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <>
-                  {invoiceId ? "Save changes" : "Save as draft"}
+                  {invoiceId ? "Update Invoice" : "Create Invoice"}
                   <ArrowRightIcon className="h-4 w-4 transition-transform group-hover:translate-x-[3px]" />
                 </>
               )}

@@ -3,11 +3,10 @@
 
 import { redirect } from "next/navigation";
 import { createTRPCContext } from "@/lib/trpc/init";
-import { getServerCaller } from "@/lib/trpc/server";
+import { getInvoiceDetail } from "@/features/invoices/server/queries";
 import { InvoiceDetailPageClient } from "@/features/invoices/components/InvoiceDetailPageClient";
 
-// PDF generation updates the invoice asynchronously.
-export const fetchCache = "force-no-store";
+// FIX: Missing invoice detail page — no route existed for viewing individual invoices
 
 export const metadata = { title: "Invoice Details" };
 
@@ -20,16 +19,5 @@ export default async function InvoiceDetailPage({
   const ctx = await createTRPCContext();
   if (!ctx || !ctx.orgId) redirect("/onboarding");
 
-  const caller = await getServerCaller();
-  const invoice = await caller?.invoices
-    .byId({ id: invoiceId })
-    .catch(() => null);
-
-  return (
-    <InvoiceDetailPageClient
-      canManage={ctx.role === "owner" || ctx.role === "admin"}
-      invoiceId={invoiceId}
-      invoice={invoice ?? null}
-    />
-  );
+  return <InvoiceDetailPageClient orgId={ctx.orgId} invoiceId={invoiceId} />;
 }

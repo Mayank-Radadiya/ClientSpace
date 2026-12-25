@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 import { gooeyToast } from "goey-toast";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -64,7 +63,6 @@ interface InvoiceRowData {
 
 interface InvoiceRowProps {
   invoice: InvoiceRowData;
-  canManage: boolean;
   isSelected?: boolean;
   onSelectChange?: (selected: boolean) => void;
   onStatusUpdate?: () => void;
@@ -225,7 +223,6 @@ function PdfStatusBadge({ pdfStatus }: { pdfStatus: PdfStatus }) {
 
 export function InvoiceRow({
   invoice,
-  canManage,
   isSelected,
   onSelectChange,
   onStatusUpdate,
@@ -238,11 +235,11 @@ export function InvoiceRow({
 
   const regeneratePdfMutation = trpc.invoices.regeneratePdf.useMutation({
     onSuccess: () => {
-      toast.success("PDF regeneration queued — this takes a few seconds.");
+      gooeyToast.success("PDF regeneration queued — this takes a few seconds.");
       onStatusUpdate?.();
     },
     onError: (err) => {
-      toast.error(err.message || "Failed to queue PDF regeneration.");
+      gooeyToast.error(err.message || "Failed to queue PDF regeneration.");
     },
   });
 
@@ -271,7 +268,7 @@ export function InvoiceRow({
   const primaryAction =
     status === "draft"
       ? {
-          label: "Mark as sent",
+          label: "Send",
           next: "sent" as const,
           icon: Send,
         }
@@ -305,10 +302,10 @@ export function InvoiceRow({
       });
 
       if (result.success) {
-        toast.success(`${invoiceCode} updated.`);
+        gooeyToast.success(`${invoiceCode} updated.`);
         onStatusUpdate?.();
       } else {
-        toast.error(result.error ?? "Failed to update invoice.");
+        gooeyToast.error(result.error ?? "Failed to update invoice.");
       }
     });
   };
@@ -320,7 +317,7 @@ export function InvoiceRow({
       setCopied(true);
       setTimeout(() => setCopied(false), 1400);
     } catch {
-      toast.error("Could not copy invoice number.");
+      gooeyToast.error("Could not copy invoice number.");
     }
   };
 
@@ -336,14 +333,12 @@ export function InvoiceRow({
       data-state={isSelected ? "selected" : undefined}
     >
       <TableCell className="w-[40px] pl-4" onClick={(e) => e.stopPropagation()}>
-        {onSelectChange && (
-          <Checkbox
-            checked={isSelected}
-            onCheckedChange={(checked) => onSelectChange?.(!!checked)}
-            aria-label={`Select invoice ${invoiceCode}`}
-            className="border-(--inv-border) text-white data-[state=checked]:border-[var(--inv-accent-primary)] data-[state=checked]:bg-[var(--inv-accent-primary)]"
-          />
-        )}
+        <Checkbox
+          checked={isSelected}
+          onCheckedChange={(checked) => onSelectChange?.(!!checked)}
+          aria-label={`Select invoice ${invoiceCode}`}
+          className="border-(--inv-border) text-white data-[state=checked]:border-[var(--inv-accent-primary)] data-[state=checked]:bg-[var(--inv-accent-primary)]"
+        />
       </TableCell>
 
       <TableCell className="w-[140px]">
@@ -434,133 +429,127 @@ export function InvoiceRow({
 
       <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-end gap-2">
-          {(!primaryAction.next || canManage) && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={runStatusAction}
-              disabled={isActionPending}
-              className="h-8 gap-1.5 rounded-full border-[var(--inv-accent-primary)] bg-transparent text-(--inv-accent-primary) transition-colors hover:bg-[var(--inv-accent-primary)] hover:text-white dark:hover:text-white"
-              aria-label={`${primaryAction.label} ${invoiceCode}`}
-            >
-              {isActionPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <primaryAction.icon className="h-3.5 w-3.5 shrink-0" />
-              )}
-              <span
-                className={cn("hidden font-medium tracking-wide lg:inline")}
-              >
-                {primaryAction.label}
-              </span>
-            </Button>
-          )}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={runStatusAction}
+            disabled={isActionPending}
+            className="h-8 gap-1.5 rounded-full border-[var(--inv-accent-primary)] bg-transparent text-(--inv-accent-primary) transition-colors hover:bg-[var(--inv-accent-primary)] hover:text-white dark:hover:text-white"
+            aria-label={`${primaryAction.label} ${invoiceCode}`}
+          >
+            {isActionPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <primaryAction.icon className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className={cn("hidden font-medium tracking-wide lg:inline")}>
+              {primaryAction.label}
+            </span>
+          </Button>
 
-          {canManage && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="hidden h-8 w-8 text-(--inv-text-secondary) hover:bg-[var(--inv-surface-elevated)] lg:inline-flex"
-                  aria-label={`Open actions for ${invoiceCode}`}
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                className="w-[180px] border-(--inv-border) bg-[var(--inv-surface)]/90 shadow-xl backdrop-blur-md"
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="hidden h-8 w-8 text-(--inv-text-secondary) hover:bg-[var(--inv-surface-elevated)] lg:inline-flex"
+                aria-label={`Open actions for ${invoiceCode}`}
               >
-                <DropdownMenuItem
-                  className="cursor-pointer text-[var(--inv-text-primary)] focus:bg-[var(--inv-accent-subtle)] focus:text-(--inv-accent-primary)"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    router.push(`/invoices/${invoice.id}/edit`);
-                  }}
-                >
-                  <Pencil className="mr-2 h-4 w-4" />
-                  Edit
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="cursor-pointer text-[var(--inv-text-primary)] focus:bg-[var(--inv-accent-subtle)] focus:text-(--inv-accent-primary)"
-                  onClick={() => gooeyToast.info("Duplicate coming soon")}
-                >
-                  <CopyPlus className="mr-2 h-4 w-4" />
-                  Duplicate
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  asChild
-                  className="cursor-pointer text-[var(--inv-text-primary)] focus:bg-[var(--inv-accent-subtle)] focus:text-(--inv-accent-primary)"
-                >
-                  {invoice.pdfStatus === "ready" ? (
-                    <a
-                      href={`/api/invoices/${invoice.id}/pdf`}
-                      download={`INV-${invoice.number}.pdf`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      id={`download-pdf-${invoice.id}`}
-                    >
-                      <FileDownIcon className="mr-2 h-4 w-4" />
-                      Download PDF
-                    </a>
-                  ) : invoice.pdfStatus === "failed" ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        regeneratePdfMutation.mutate({ id: invoice.id });
-                      }}
-                      disabled={regeneratePdfMutation.isPending}
-                      id={`retry-pdf-${invoice.id}`}
-                    >
-                      {regeneratePdfMutation.isPending ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      ) : (
-                        <RefreshCw className="mr-2 h-4 w-4" />
-                      )}
-                      Retry PDF
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled
-                      className="cursor-not-allowed opacity-50"
-                      id={`pdf-pending-${invoice.id}`}
-                    >
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="w-[180px] border-(--inv-border) bg-[var(--inv-surface)]/90 shadow-xl backdrop-blur-md"
+            >
+              <DropdownMenuItem
+                className="cursor-pointer text-[var(--inv-text-primary)] focus:bg-[var(--inv-accent-subtle)] focus:text-(--inv-accent-primary)"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  router.push(`/invoices/${invoice.id}/edit`);
+                }}
+              >
+                <Pencil className="mr-2 h-4 w-4" />
+                Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="cursor-pointer text-[var(--inv-text-primary)] focus:bg-[var(--inv-accent-subtle)] focus:text-(--inv-accent-primary)"
+                onClick={() => gooeyToast.info("Duplicate coming soon")}
+              >
+                <CopyPlus className="mr-2 h-4 w-4" />
+                Duplicate
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                asChild
+                className="cursor-pointer text-[var(--inv-text-primary)] focus:bg-[var(--inv-accent-subtle)] focus:text-(--inv-accent-primary)"
+              >
+                {invoice.pdfStatus === "ready" ? (
+                  <a
+                    href={`/api/invoices/${invoice.id}/pdf`}
+                    download={`INV-${invoice.number}.pdf`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    id={`download-pdf-${invoice.id}`}
+                  >
+                    <FileDownIcon className="mr-2 h-4 w-4" />
+                    Download PDF
+                  </a>
+                ) : invoice.pdfStatus === "failed" ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      regeneratePdfMutation.mutate({ id: invoice.id });
+                    }}
+                    disabled={regeneratePdfMutation.isPending}
+                    id={`retry-pdf-${invoice.id}`}
+                  >
+                    {regeneratePdfMutation.isPending ? (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Preparing PDF…
-                    </button>
-                  )}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-[var(--inv-border)]" />
-                <DropdownMenuItem
-                  className="cursor-pointer text-red-500 focus:bg-red-500/10 focus:text-red-600 dark:text-red-400 dark:focus:text-red-300"
-                  disabled={isDeleting}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    startDeleteTransition(async () => {
-                      const result = await deleteInvoices([invoice.id]);
-                      if (result.success) {
-                        toast.success(`${invoiceCode} deleted.`);
-                        onStatusUpdate?.();
-                      } else {
-                        toast.error(result.error ?? "Failed to delete.");
-                      }
-                    });
-                  }}
-                >
-                  {isDeleting ? (
+                    ) : (
+                      <RefreshCw className="mr-2 h-4 w-4" />
+                    )}
+                    Retry PDF
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    className="cursor-not-allowed opacity-50"
+                    id={`pdf-pending-${invoice.id}`}
+                  >
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Trash2 className="mr-2 h-4 w-4" />
-                  )}
-                  Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+                    Preparing PDF…
+                  </button>
+                )}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="bg-[var(--inv-border)]" />
+              <DropdownMenuItem
+                className="cursor-pointer text-red-500 focus:bg-red-500/10 focus:text-red-600 dark:text-red-400 dark:focus:text-red-300"
+                disabled={isDeleting}
+                onClick={(e) => {
+                  e.preventDefault();
+                  startDeleteTransition(async () => {
+                    const result = await deleteInvoices([invoice.id]);
+                    if (result.success) {
+                      gooeyToast.success(`${invoiceCode} deleted.`);
+                      onStatusUpdate?.();
+                    } else {
+                      gooeyToast.error(result.error ?? "Failed to delete.");
+                    }
+                  });
+                }}
+              >
+                {isDeleting ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="mr-2 h-4 w-4" />
+                )}
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </TableCell>
     </TableRow>

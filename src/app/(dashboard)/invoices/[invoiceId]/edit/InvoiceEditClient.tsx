@@ -2,10 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { InvoiceBuilder } from "@/features/invoices/components/InvoiceBuilder";
-import {
-  CURRENCIES,
-  type CreateInvoiceInput,
-} from "@/features/invoices/schemas";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -53,28 +49,16 @@ export function InvoiceEditClient({
 }) {
   const router = useRouter();
 
-  const currency = CURRENCIES.find((value) => value === invoice.currency);
-  if (!currency) {
-    return (
-      <div className="space-y-3 p-6">
-        <p>This invoice uses an unsupported currency.</p>
-        <Button asChild variant="outline">
-          <Link href="/invoices">Back to invoices</Link>
-        </Button>
-      </div>
-    );
-  }
-
-  const initialData: CreateInvoiceInput = {
+  const initialData = {
     clientId: invoice.clientId,
     projectId: invoice.projectId || "",
-    currency,
+    currency: invoice.currency,
     taxRateBasisPoints: invoice.taxRateBasisPoints,
     dueDate: invoice.dueDate || undefined,
     notes: invoice.notes || "",
     items: invoice.lineItems.map((item) => ({
       description: item.description,
-      quantity: Number(item.quantity),
+      quantity: Number(item.quantity) || 1,
       unitPriceCents: item.unitPriceCents,
     })),
   };
@@ -85,11 +69,7 @@ export function InvoiceEditClient({
       <div className="sticky top-0 z-30 flex items-center justify-between border-b border-[var(--inv-divider)] bg-[var(--inv-modal-bg)]/80 px-6 py-4 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <Link href="/invoices" passHref legacyBehavior>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-[var(--inv-text-muted)] hover:bg-[var(--inv-surface-elevated)]"
-            >
+            <Button variant="ghost" size="icon" className="h-8 w-8 text-[var(--inv-text-muted)] hover:bg-[var(--inv-surface-elevated)]">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
