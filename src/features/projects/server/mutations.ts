@@ -6,6 +6,7 @@ import {
 import { and, eq, inArray } from "drizzle-orm";
 import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
 import { projects, projectMembers, orgMemberships, users } from "@/db/schema";
+import { revalidateProjectCache } from "./cache";
 
 /**
  * Inserts a new project into the database with explicit column mapping.
@@ -102,7 +103,7 @@ export async function updateProject(
   },
 ) {
   const { orgId } = ctx;
-  return withRLS(ctx, async (db) => {
+  const updatedProject = await withRLS(ctx, async (db) => {
     const scope = and(eq(projects.id, projectId), eq(projects.orgId, orgId));
     if (
       ctx.role === "member" &&
@@ -167,6 +168,8 @@ export async function updateProject(
     }
     return updated;
   });
+  revalidateProjectCache(orgId, projectId);
+  return updatedProject;
 }
 
 /**

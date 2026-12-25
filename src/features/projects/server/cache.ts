@@ -550,7 +550,9 @@ export async function getProjectActivity(
 }
 
 export function revalidateProjectCache(orgId: string, projectId: string): void {
-  revalidateTag(cacheTag("project", orgId, projectId), "max");
+  revalidateTag(`org-${orgId}-projects`, { expire: 0 });
+  revalidateTag(`org-${orgId}-project-${projectId}`, { expire: 0 });
+  revalidateTag(cacheTag("project", orgId, projectId), { expire: 0 });
 }
 
 export function revalidateMilestonesCache(

@@ -111,8 +111,6 @@ export async function updateProjectAction(
 
   try {
     await updateProject(ctx, projectId, parsed.data);
-    revalidateTag(`org-${ctx.orgId}-projects`, "max");
-    revalidateTag(`org-${ctx.orgId}-project-${projectId}`, "max");
     return { success: true };
   } catch (error: any) {
     return { error: error.message || "Failed to update project." };

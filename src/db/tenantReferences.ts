@@ -26,8 +26,8 @@ export function findOrgProject(
   });
 }
 
-/** Check whether an active membership can still read organization data. */
-export async function hasActiveOrgAccess(
+/** Resolve the current role, requiring an active client record for client access. */
+export async function getActiveOrgRole(
   db: Pick<TransactionScope, "query">,
   { orgId, userId }: { orgId: string; userId: string },
 ) {
@@ -38,15 +38,24 @@ export async function hasActiveOrgAccess(
     ),
     columns: { role: true },
   });
-  if (!membership) return false;
-  if (membership.role !== "client") return true;
+  if (!membership) return null;
+  if (membership.role !== "client") return membership.role;
 
-  return !!(await db.query.clients.findFirst({
+  const client = await db.query.clients.findFirst({
     where: and(
       eq(clients.orgId, orgId),
       eq(clients.userId, userId),
       eq(clients.status, "active"),
     ),
     columns: { id: true },
-  }));
+  });
+  return client ? membership.role : null;
+}
+
+/** Check whether an active membership can still read organization data. */
+export async function hasActiveOrgAccess(
+  db: Pick<TransactionScope, "query">,
+  ctx: { orgId: string; userId: string },
+) {
+  return (await getActiveOrgRole(db, ctx)) !== null;
 }

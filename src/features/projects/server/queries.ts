@@ -1,8 +1,8 @@
-import { findOrgProject, hasActiveOrgAccess } from "@/db/tenantReferences";
+import { findOrgProject, getActiveOrgRole } from "@/db/tenantReferences";
 import { clientAccessCacheTag } from "@/lib/client-access-cache";
 import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { unstable_cache } from "next/cache";
-import { and, eq, gt, desc } from "drizzle-orm";
+import { and, eq, gt, desc, inArray } from "drizzle-orm";
 import { projects, projectMembers } from "@/db/schema";
 
 /**
@@ -17,15 +17,37 @@ export async function getProjectList(
   cursor?: string,
 ) {
   const ctx = { orgId, userId };
-  if (!(await withRLS(ctx, (tx) => hasActiveOrgAccess(tx, ctx)))) return [];
+  const scope = and(
+    eq(projects.orgId, orgId),
+    cursor ? gt(projects.id, cursor) : undefined,
+  );
+  const order = [desc(projects.createdAt), desc(projects.id)];
+  const access = await withRLS(ctx, async (tx) => {
+    const role = await getActiveOrgRole(tx, ctx);
+    if (!role) return null;
+    if (role === "owner" || role === "admin") return { role };
+
+    // Key restricted lists by their currently visible rows so a reassignment
+    // takes effect even before cache invalidation propagates.
+    const rows = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(scope)
+      .orderBy(...order)
+      .limit(50);
+    return { role, visibleIds: rows.map(({ id }) => id) };
+  });
+  if (!access || access.visibleIds?.length === 0) return [];
   return unstable_cache(
     async () => {
       try {
         const db = await createDrizzleClient({ orgId, userId });
         return await db.query.projects.findMany({
           where: and(
-            eq(projects.orgId, orgId),
-            cursor ? gt(projects.id, cursor) : undefined
+            scope,
+            access.visibleIds
+              ? inArray(projects.id, access.visibleIds)
+              : undefined,
           ),
           columns: {
             id: true,
@@ -52,7 +74,7 @@ export async function getProjectList(
               },
             },
           },
-          orderBy: [desc(projects.createdAt)],
+          orderBy: order,
           limit: 50,
         });
       } catch (error) {
@@ -60,7 +82,14 @@ export async function getProjectList(
         throw new Error("Failed to fetch projects list.");
       }
     },
-    ["projects-list", orgId, userId, cursor ?? ""],
+    [
+      "projects-list",
+      orgId,
+      userId,
+      access.role,
+      cursor ?? "",
+      ...(access.visibleIds ?? []),
+    ],
     {
       tags: [`org-${orgId}-projects`, clientAccessCacheTag(orgId)],
       revalidate: false,
