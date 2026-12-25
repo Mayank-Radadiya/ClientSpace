@@ -13,6 +13,8 @@ type NotificationHandler = (args: {
 
 const mocks = vi.hoisted(() => ({
   sendEmail: vi.fn(),
+  sendSlack: vi.fn(),
+  insertNotification: vi.fn(),
   withSystemRLS: vi.fn(),
   loadUser: vi.fn(),
   loadOrg: vi.fn(),
@@ -33,6 +35,9 @@ vi.mock("@/inngest/client", () => ({
 }));
 vi.mock("@/lib/resend/server", () => ({
   getResend: () => ({ emails: { send: mocks.sendEmail } }),
+}));
+vi.mock("@/lib/security/slack-webhook", () => ({
+  postSlackWebhook: mocks.sendSlack,
 }));
 vi.mock("@/db/createDrizzleClient", () => ({
   withSystemRLS: mocks.withSystemRLS,
@@ -63,6 +68,10 @@ const payload: NotificationPayload = {
 beforeEach(() => {
   vi.stubEnv("RESEND_API_KEY", "re_test_fixture");
   mocks.sendEmail.mockReset().mockResolvedValue({ error: null });
+  mocks.sendSlack.mockReset().mockResolvedValue(undefined);
+  mocks.insertNotification
+    .mockReset()
+    .mockResolvedValue([{ id: "fixture-notification" }]);
   mocks.loadUser.mockResolvedValue({
     name: "Fixture",
     email: "fixture@example.invalid",
@@ -79,6 +88,9 @@ beforeEach(() => {
   mocks.invoiceWhere.mockReset().mockReturnValue({ for: mocks.lock });
   mocks.withSystemRLS.mockClear().mockImplementation(async (operation) =>
     operation({
+      insert: () => ({
+        values: () => ({ returning: mocks.insertNotification }),
+      }),
       select: () => ({
         from: (table: object) => {
           expect(table).toBe(invoices);
@@ -97,7 +109,7 @@ function deliver(data: NotificationPayload = payload) {
   return handler({ event: { data }, step: { run: (_name, run) => run() } });
 }
 
-describe("Stripe failure email delivery", () => {
+describe("Stripe payment failure delivery", () => {
   it("skips the queued email when the invoice became paid", async () => {
     mocks.lock.mockResolvedValue([
       { status: "paid", intentId: paymentIntentId },
@@ -127,6 +139,72 @@ describe("Stripe failure email delivery", () => {
     mocks.lock.mockResolvedValue([{ status: "sent", intentId: "pi_replaced" }]);
     await deliver();
     expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  function enableAllChannels() {
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", undefined);
+    mocks.loadOrg.mockResolvedValue({
+      id: orgId,
+      slackWebhookUrl: "https://hooks.slack.com/services/fixture",
+    });
+    mocks.loadPreferences.mockResolvedValue({
+      preferences: {
+        "invoice.overdue": { in_app: true, email: true, slack: true },
+      },
+    });
+  }
+
+  it.each([
+    { status: "paid", intentId: paymentIntentId },
+    { status: "sent", intentId: "pi_replaced" },
+  ])(
+    "skips each delivery channel for a stale failure ($status)",
+    async (invoice) => {
+      enableAllChannels();
+      mocks.lock.mockResolvedValue([invoice]);
+      await expect(deliver()).resolves.toEqual({
+        ok: true,
+        notificationId: null,
+      });
+      expect(mocks.lock.mock.calls).toEqual([
+        ["update"],
+        ["update"],
+        ["update"],
+      ]);
+      for (const [predicate] of mocks.invoiceWhere.mock.calls) {
+        expect(new PgDialect().sqlToQuery(predicate).params).toEqual([
+          invoiceId,
+          orgId,
+        ]);
+      }
+      expect(mocks.insertNotification).not.toHaveBeenCalled();
+      expect(mocks.sendEmail).not.toHaveBeenCalled();
+      expect(mocks.sendSlack).not.toHaveBeenCalled();
+    },
+  );
+
+  it("writes in-app and posts Slack only while the failed intent remains current", async () => {
+    enableAllChannels();
+    await expect(deliver()).resolves.toEqual({
+      ok: true,
+      notificationId: "fixture-notification",
+    });
+    expect(mocks.lock).toHaveBeenCalledBefore(mocks.insertNotification);
+    expect(mocks.lock).toHaveBeenCalledBefore(mocks.sendSlack);
+    expect(mocks.insertNotification).toHaveBeenCalledOnce();
+    expect(mocks.sendSlack).toHaveBeenCalledOnce();
+  });
+
+  it("skips all channels for malformed payment failure metadata", async () => {
+    enableAllChannels();
+    await deliver({
+      ...payload,
+      paymentFailure: { invoiceId: "invalid", paymentIntentId },
+    });
+    expect(mocks.lock).not.toHaveBeenCalled();
+    expect(mocks.insertNotification).not.toHaveBeenCalled();
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+    expect(mocks.sendSlack).not.toHaveBeenCalled();
   });
 
   it("keeps ordinary overdue notifications on the existing delivery path", async () => {

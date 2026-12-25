@@ -14,6 +14,7 @@
 //   - Slack payloads: title + actionUrl ONLY — no PII, no financial amounts
 //   - slackWebhookUrl read from organizations.slackWebhookUrl (server-only)
 
+import type { TransactionScope } from "@/db/rls";
 import { eq, and } from "drizzle-orm";
 import { invoicePaymentScope, withUnpaidInvoicePayment } from "@/lib/stripe/payment-intents";
 import { getResend } from "@/lib/resend/server";
@@ -167,27 +168,47 @@ export const processNotification = inngest.createFunction(
     });
 
     const { user, org, prefs } = context;
+    const failureScope =
+      payload.paymentFailure === undefined
+        ? null
+        : invoicePaymentScope.safeParse({
+            orgId,
+            invoiceId: payload.paymentFailure?.invoiceId,
+            paymentIntentId: payload.paymentFailure?.paymentIntentId,
+          });
+
+    function deliverIfCurrent<T>(
+      deliver: (writer: Pick<TransactionScope, "insert">) => Promise<T>,
+    ) {
+      if (!failureScope) return deliver(db);
+      if (!failureScope.success) return Promise.resolve(null);
+      return withUnpaidInvoicePayment(failureScope.data, deliver);
+    }
 
     // ── Step 2: Insert in-app notification (always, unless user opted out) ────
     const notificationId = await step.run("insert-in-app", async () => {
       if (!prefs.in_app) return null;
 
-      const [row] = await db
-        .insert(notifications)
-        .values({
-          userId: recipientUserId,
-          orgId,
-          type,
-          title: payload.title,
-          body: payload.body,
-          actionUrl: payload.actionUrl,
-          actionLabel: payload.actionLabel,
-          link: payload.actionUrl, // backwards-compat alias
-          channel: "in_app",
-          deliveryStatus: "delivered",
-          metadata: payload.metadata ?? null,
-        })
-        .returning({ id: notifications.id });
+      const [row] =
+        (await deliverIfCurrent((writer) =>
+          writer
+            .insert(notifications)
+            .values({
+              userId: recipientUserId,
+              orgId,
+              type,
+              title: payload.title,
+              body: payload.body,
+              actionUrl: payload.actionUrl,
+              actionLabel: payload.actionLabel,
+              link: payload.actionUrl, // backwards-compat alias
+              channel: "in_app",
+              deliveryStatus: "delivered",
+              metadata: payload.metadata ?? null,
+            })
+            .returning({ id: notifications.id }),
+        )) ?? [];
+      if (!row) return null;
 
       // Broadcast to Supabase Realtime so the bell updates instantly
       // We import dynamically to avoid pulling the Supabase SDK into the worker bundle
@@ -196,20 +217,18 @@ export const processNotification = inngest.createFunction(
         if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
           const { createAdminClient } = await import("@/lib/supabase/admin");
           const supabase = createAdminClient();
-          await supabase
-            .channel(`notifications:${recipientUserId}`)
-            .send({
-              type: "broadcast",
-              event: "new_notification",
-              payload: { notificationId: row?.id, type, title: payload.title },
-            });
+          await supabase.channel(`notifications:${recipientUserId}`).send({
+            type: "broadcast",
+            event: "new_notification",
+            payload: { notificationId: row.id, type, title: payload.title },
+          });
         }
       } catch (err) {
         // Non-fatal: Realtime broadcast failure should not block delivery
         console.warn("[processNotification] Realtime broadcast failed:", err);
       }
 
-      return row?.id ?? null;
+      return row.id;
     });
 
     // ── Step 3: Fan-out to external channels ──────────────────────────────────
@@ -236,26 +255,16 @@ export const processNotification = inngest.createFunction(
                 process.env.ONBOARDING_FROM_EMAIL ??
                 "ClientSpace <hello@clientspace.qzz.io>";
 
-              const sendEmail = () => getResend().emails.send({
-                from: fromEmail,
-                to: user.email,
-                subject: emailContent.subject,
-                html: emailContent.html,
-              });
-              const failureScope = payload.paymentFailure === undefined
-                ? null
-                : invoicePaymentScope.safeParse({
-                    orgId,
-                    invoiceId: payload.paymentFailure?.invoiceId,
-                    paymentIntentId: payload.paymentFailure?.paymentIntentId,
-                  });
-              if (failureScope && !failureScope.success) {
+              const sendEmail = () =>
+                getResend().emails.send({
+                  from: fromEmail,
+                  to: user.email,
+                  subject: emailContent.subject,
+                  html: emailContent.html,
+                });
+              const result = await deliverIfCurrent(sendEmail);
+              if (result === null)
                 return { channel: "email", ok: true, skipped: true };
-              }
-              const result = failureScope
-                ? await withUnpaidInvoicePayment(failureScope.data, sendEmail)
-                : await sendEmail();
-              if (result === null) return { channel: "email", ok: true, skipped: true };
               if (result.error) {
                 return { channel: "email", ok: false, error: result.error.message };
               }
@@ -277,7 +286,11 @@ export const processNotification = inngest.createFunction(
         tasks.push(
           (async () => {
             try {
-              await postSlackWebhook(slackWebhookUrl, buildSlackBlocks(payload));
+              const result = await deliverIfCurrent(() =>
+                postSlackWebhook(slackWebhookUrl, buildSlackBlocks(payload)),
+              );
+              if (result === null)
+                return { channel: "slack", ok: true, skipped: true };
               return { channel: "slack", ok: true };
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
