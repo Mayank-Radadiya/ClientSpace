@@ -33,11 +33,15 @@ Orca item: `item:4`
 - Phase 3 **P3-PORTAL-UI** merged into `v2.0.0` (`0f2e721`/`7679d16`; real grouped RLS document counts replacing mock categories, honest profile & comment-only email prefs, `/update-password` link, active-org `/portal/invoices/[id]` ownership, currency-partitioned dashboard totals, milestone empty copy, upload refresh, 5 Playwright portal guards; `20/20` Playwright tests, lint baseline lowered `232 -> 231`)
 - Phase 2 **P2-ISOLATION** merged into `v2.0.0` (`test/two-org-isolation-and-review`; `phase12` direct `project-files` INSERT dropped, immutable `org_id` triggers on `projects`/`invoices`/`assets`/`clients`, owner/admin RLS for org settings/branding/`invoices`/`invoice_line_items`/project statuses, warm-cache revocation & reassignment invalidation, Resend post-stream freshness, failure-email/in-app/Slack `paid` guard, AI health org scoping, 2-org isolation suite verified on disposable PostgreSQL 18.7 with `REQUIRE_ISOLATION_DB=1`)
 
-## Running
+## Running / Paused on Codex Usage Limit (resets `2026-12-25T20:16:40.000Z` / `2026-12-26 01:46:40 IST`)
 
-- `review-p3-invoices-ui` (`ctx_2dbddbd9a205`, `gpt-6.2-sol` high, read-only): reviewing `fix/invoices-ui-and-connect-returns` (`644f1ce`, lint `220`)
-- `p3-clients-ui` (`ctx_4f53551487ad`, `gpt-6.2-sol` high, `fix/clients-and-contacts-ui`): Clients & Contacts UI repairs
-- Next spec ready: `p3-projects-ui` (and `p3-contracts-ui`, `p3-settings-domain`)
+- **Dispatching paused per Section 4** after Codex accounts hit their usage limit (`resetsAt: 2026-12-25T20:16:40.000Z`; `orcaContinues: true` — do NOT stop workers or touch auth files).
+- `p3-invoices-ui` (`fix/invoices-ui-and-connect-returns`, `ctx_b2f040fd282c`): reviewed `MERGE` (`ca5777d`), merged (`5d4c235`), lint dropped `225 -> 213`, reverted (`565c4b1`) because 1 unit test (`invoice-form.test.ts:30`) used `clientId: "client"` after `P2-ISOLATION` tightened `createInvoiceSchema.clientId` to `z.uuid()`. When `p3-invoices-ui` finishes fixing that fixture: **`git revert 565c4b1 --no-edit`**, then merge its fixture commit (or cherry-pick the fixture commit) -> verify -> lower lint baseline to `213` -> push.
+- `p3-projects-files` (`fix/projects-milestones-and-files`, `ctx_9e2a1dcbaa09`): paused at limit; Orca auto-resumes at `2026-12-25T20:16:40.000Z`.
+- `p3-clients-ui` (`fix/clients-and-contacts-ui`, `ctx_80ab974b2834`): last sent 7 review fixes (`26896f2` -> fixes); check status on resume.
+- Ready next spec (not yet launched): `p3-settings-domain` (drafted in coordinator scratch).
+
+## Done (Phase 2 complete at `9ef254f`, lint baseline `225`, 20/20 Playwright, `REQUIRE_ISOLATION_DB=1` PostgreSQL 18.7 pass)
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
