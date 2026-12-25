@@ -28,6 +28,7 @@ interface InvoiceCardData {
 
 interface InvoiceCardProps {
   invoice: InvoiceCardData;
+  canManage: boolean;
   onStatusUpdate?: () => void;
 }
 
@@ -127,7 +128,11 @@ function StatusBadge({ status }: { status: InvoiceUiStatus }) {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export function InvoiceCard({ invoice, onStatusUpdate }: InvoiceCardProps) {
+export function InvoiceCard({
+  invoice,
+  canManage,
+  onStatusUpdate,
+}: InvoiceCardProps) {
   const status = normalizeStatus(invoice.status);
   const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.draft;
 
@@ -211,32 +216,36 @@ export function InvoiceCard({ invoice, onStatusUpdate }: InvoiceCardProps) {
         </div>
 
         {/* Actions */}
-        <div className="flex items-center gap-2 border-t px-4 py-3">
-          {canDownload && (
-            <Link
-              href={`/api/invoices/${invoice.id}/pdf`}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Download PDF for INV-${invoice.number}`}
-              className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:ring-1 focus-visible:outline-none"
-            >
-              <FileDownIcon className="h-4 w-4" />
-            </Link>
-          )}
+        {(canDownload || canManage) && (
+          <div className="flex items-center gap-2 border-t px-4 py-3">
+            {canDownload && (
+              <Link
+                href={`/api/invoices/${invoice.id}/pdf`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Download PDF for INV-${invoice.number}`}
+                className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:ring-1 focus-visible:outline-none"
+              >
+                <FileDownIcon className="h-4 w-4" />
+              </Link>
+            )}
 
-          <div className="flex-1">
-            <InvoiceStatusButton
-              invoice={{
-                id: invoice.id,
-                status: toCoreStatus(status),
-                number: invoice.number,
-              }}
-              onSuccess={onStatusUpdate}
-              variant={status === "draft" ? "default" : "outline"}
-              size="sm"
-            />
+            {canManage && (
+              <div className="flex-1">
+                <InvoiceStatusButton
+                  invoice={{
+                    id: invoice.id,
+                    status: toCoreStatus(status),
+                    number: invoice.number,
+                  }}
+                  onSuccess={onStatusUpdate}
+                  variant={status === "draft" ? "default" : "outline"}
+                  size="sm"
+                />
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </div>
     </Card>
   );
