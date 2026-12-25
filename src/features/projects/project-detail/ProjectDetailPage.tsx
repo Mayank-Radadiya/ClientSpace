@@ -19,7 +19,7 @@ import type {
 } from "./types";
 import { gooeyToast } from "goey-toast";
 import { trpc } from "@/lib/trpc/client";
-import { createClient } from "@/lib/supabase/client";
+import { getUploadToken } from "@/features/files/server/actions";
 import type { MilestoneStatus } from "@/features/projects/schemas";
 import type { ActivityEventMetadata } from "@/db/schema";
 import { differenceInDays } from "date-fns";
@@ -430,26 +430,44 @@ export function ProjectDetailPage({
   };
 
   const onUpload = async (uploadedFiles: File[]) => {
-    const supabase = createClient();
     for (const file of uploadedFiles) {
-      const path = `projects/${projectId}/${Date.now()}-${file.name}`;
       setUploadProgress(0);
-      const { data, error } = await supabase.storage
-        .from("project-files")
-        .upload(path, file, { upsert: false });
-      if (error || !data) {
+      const upload = await getUploadToken({
+        projectId,
+        fileName: file.name,
+        fileSize: file.size,
+        fileType: file.type,
+      });
+      const { signedUrl, storagePath } = upload.data ?? {};
+      if (typeof signedUrl !== "string" || typeof storagePath !== "string") {
+        gooeyToast.error(upload.error ?? `Failed to upload ${file.name}`);
+        setUploadProgress(null);
+        continue;
+      }
+
+      try {
+        const result = await fetch(signedUrl, {
+          method: "PUT",
+          headers: { "Content-Type": file.type },
+          body: file,
+        });
+        if (!result.ok) throw new Error("File upload failed.");
+      } catch {
         gooeyToast.error(`Failed to upload ${file.name}`);
         setUploadProgress(null);
         continue;
       }
+
       setUploadProgress(100);
-      createFile.mutate({
-        projectId,
-        storagePath: data.path,
-        fileSize: file.size,
-        fileType: file.type || "application/octet-stream",
-        fileName: file.name,
-      });
+      await createFile
+        .mutateAsync({
+          projectId,
+          storagePath,
+          fileSize: file.size,
+          fileType: file.type,
+          fileName: file.name,
+        })
+        .catch(() => undefined);
     }
   };
 
