@@ -75,8 +75,8 @@ export const getFileList = (orgId: string, userId: string, projectId: string, fo
         throw new Error("Failed to fetch files list.");
       }
     },
-    ["files-list", orgId, projectId, folderId ?? "root", cursor ?? ""],
-    { tags: [`org-${orgId}-files`], revalidate: false }
+    ["files-list", orgId, userId, projectId, folderId ?? "root", cursor ?? ""],
+    { tags: [`org-${orgId}-files`], revalidate: false },
   )();
 
 /**
@@ -122,8 +122,8 @@ export const getFileVersionHistory = (orgId: string, userId: string, assetId: st
         throw new Error("Failed to fetch file version history.");
       }
     },
-    ["file-versions", orgId, assetId],
-    { tags: [`org-${orgId}-asset-${assetId}`], revalidate: false }
+    ["file-versions", orgId, userId, assetId],
+    { tags: [`org-${orgId}-asset-${assetId}`], revalidate: false },
   )();
 
 /**

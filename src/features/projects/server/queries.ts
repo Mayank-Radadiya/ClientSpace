@@ -52,8 +52,8 @@ export const getProjectList = (orgId: string, userId: string, cursor?: string) =
         throw new Error("Failed to fetch projects list.");
       }
     },
-    ["projects-list", orgId, cursor ?? ""],
-    { tags: [`org-${orgId}-projects`], revalidate: false }
+    ["projects-list", orgId, userId, cursor ?? ""],
+    { tags: [`org-${orgId}-projects`], revalidate: false },
   )();
 
 /**
@@ -104,8 +104,8 @@ export const getProjectDetail = (orgId: string, userId: string, projectId: strin
         throw new Error("Failed to fetch project details.");
       }
     },
-    ["project-detail", orgId, projectId],
-    { tags: [`org-${orgId}-project-${projectId}`], revalidate: false }
+    ["project-detail", orgId, userId, projectId],
+    { tags: [`org-${orgId}-project-${projectId}`], revalidate: false },
   )();
 
 /**
@@ -142,6 +142,6 @@ export const getProjectMembers = (orgId: string, userId: string, projectId: stri
         throw new Error("Failed to fetch project members.");
       }
     },
-    ["project-members", orgId, projectId],
-    { tags: [`org-${orgId}-project-${projectId}-members`], revalidate: false }
+    ["project-members", orgId, userId, projectId],
+    { tags: [`org-${orgId}-project-${projectId}-members`], revalidate: false },
   )();

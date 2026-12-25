@@ -81,6 +81,13 @@ export const getActivityLogsCached = (
         throw new Error("Failed to fetch activity logs.");
       }
     },
-    ["activity-logs", orgId, projectId ?? "all", String(limit), cursor ?? ""],
-    { tags: [`org-${orgId}-activity`], revalidate: false }
+    [
+      "activity-logs",
+      orgId,
+      userId,
+      projectId ?? "all",
+      String(limit),
+      cursor ?? "",
+    ],
+    { tags: [`org-${orgId}-activity`], revalidate: false },
   )();

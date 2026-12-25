@@ -56,8 +56,15 @@ export const getInvoiceList = (orgId: string, userId: string, status?: string, c
         throw new Error("Failed to fetch invoices list.");
       }
     },
-    ["invoices-list", orgId, status ?? "all", clientId ?? "all", projectId ?? "all"],
-    { tags: [`org-${orgId}-invoices`], revalidate: false }
+    [
+      "invoices-list",
+      orgId,
+      userId,
+      status ?? "all",
+      clientId ?? "all",
+      projectId ?? "all",
+    ],
+    { tags: [`org-${orgId}-invoices`], revalidate: false },
   )();
 
 /**
@@ -119,8 +126,8 @@ export const getInvoiceDetail = (orgId: string, userId: string, invoiceId: strin
         throw new Error("Failed to fetch invoice details.");
       }
     },
-    ["invoice-detail", orgId, invoiceId],
-    { tags: [`org-${orgId}-invoice-${invoiceId}`], revalidate: false }
+    ["invoice-detail", orgId, userId, invoiceId],
+    { tags: [`org-${orgId}-invoice-${invoiceId}`], revalidate: false },
   )();
 
 /**
@@ -162,6 +169,6 @@ export const getProjectFinancialsCached = (orgId: string, userId: string, projec
         throw new Error("Failed to fetch project financials.");
       }
     },
-    ["project-financials", orgId, projectId],
-    { tags: [`org-${orgId}-invoices`], revalidate: false }
+    ["project-financials", orgId, userId, projectId],
+    { tags: [`org-${orgId}-invoices`], revalidate: false },
   )();

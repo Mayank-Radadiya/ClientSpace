@@ -8,7 +8,7 @@ import { clients, invoices, projects } from "@/db/schema";
  * Uses Upstash Redis with a 60s TTL.
  */
 export async function getDashboardStatsCached(orgId: string, userId: string) {
-  const cacheKey = `analytics:${orgId}:dashboard_stats`;
+  const cacheKey = `analytics:${orgId}:${userId}:dashboard_stats`;
 
   if (redis) {
     try {
@@ -81,7 +81,7 @@ export async function getDashboardStatsCached(orgId: string, userId: string) {
  * Uses Upstash Redis with a 60s TTL.
  */
 export async function getRevenueChartCached(orgId: string, userId: string) {
-  const cacheKey = `analytics:${orgId}:revenue_chart`;
+  const cacheKey = `analytics:${orgId}:${userId}:revenue_chart`;
 
   if (redis) {
     try {
