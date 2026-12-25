@@ -550,7 +550,9 @@ export const invoices = pgTable(
     taxRateBasisPoints: integer("tax_rate_basis_points").default(0),
     notes: text("notes"),
     paidAt: timestamp("paid_at", { withTimezone: true }), // Set when status → "paid"; used for revenue chart grouping
-    pdfUrl: text("pdf_url"), // Public URL of the pre-compiled PDF in Supabase Storage
+    pdfUrl: text("pdf_url"), // Legacy invoice PDF URL
+    pdfStorageBucket: text("pdf_storage_bucket"),
+    pdfStorageKey: text("pdf_storage_key"),
     pdfGeneratedAt: timestamp("pdf_generated_at", { withTimezone: true }), // When the PDF was last compiled by Inngest
     pdfStatus: text("pdf_status").default("pending").notNull(), // 'pending' | 'generating' | 'ready' | 'failed'
     // Stripe payment tracking
@@ -576,6 +578,25 @@ export const invoices = pgTable(
     index("invoices_pdf_status_idx").on(t.orgId, t.pdfStatus),
   ],
 ).enableRLS();
+
+// Stripe webhook receipts survive retries and retain unmatched event references.
+export const stripeWebhookEvents = pgTable("stripe_webhook_events", {
+  eventId: text("event_id").primaryKey(),
+  eventType: text("event_type").notNull(),
+  status: text("status", {
+    enum: ["received", "processed", "failed", "ignored"],
+  })
+    .default("received")
+    .notNull(),
+  processedAt: timestamp("processed_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  // Webhook receipts must persist even if the referenced records are absent.
+  invoiceId: uuid("invoice_id"),
+  orgId: uuid("org_id"),
+}).enableRLS();
 
 // Invoice Line Items
 export const invoiceLineItems = pgTable("invoice_line_items", {
@@ -737,7 +758,7 @@ export const planLimits = pgTable("plan_limits", {
   maxClients: integer("max_clients").notNull(),
   maxStorageGb: integer("max_storage_gb").notNull(),
   maxMembers: integer("max_members").notNull(),
-});
+}).enableRLS();
 
 // Project Notes (internal team notes per project — never visible to clients)
 export const projectNotes = pgTable(
@@ -835,6 +856,8 @@ export const contracts = pgTable(
     // This is an INTEGRITY PROOF, not a legal signature.
     // E-sign legality depends on jurisdiction (ESIGN Act, eIDAS, etc.).
     signatureHash: text("signature_hash"),
+    documentSnapshot: text("document_snapshot"), // Frozen document content used for signing evidence
+    signingHashVersion: text("signing_hash_version"), // v1 legacy, v2 snapshot and canonical timestamp
     // Stores SHA-256 hash of signer IP (GDPR compliant — raw IP is never persisted).
     signerIp: text("signer_ip"), // AGENCY-ONLY — never expose in client-facing UI
     signerUserAgent: text("signer_user_agent"),
@@ -884,6 +907,8 @@ export const authEventEnum = pgEnum("auth_event", [
   "password_change",
   "password_reset_request",
   "password_reset_complete",
+  "mfa_enrollment",
+  "mfa_verification",
   "role_change",
   "invite_accepted",
   "account_locked",

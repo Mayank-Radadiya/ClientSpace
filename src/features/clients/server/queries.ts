@@ -122,105 +122,52 @@ export async function getInvitationByToken(
   }
 }
 
-/**
- * Reserves invitation token for acceptance flow.
- * Uses SELECT FOR UPDATE NOWAIT + immediate status=in_use update.
- */
+export type ClientInvitationReservation = Pick<
+  InvitationWithDetails,
+  "id" | "email" | "clientId" | "orgId"
+> & { reservationVersion: string };
+
+/** Reserves an unexpired client invitation whose tenant and email match its client. */
 export async function reserveInvitationByToken(
   rawToken: string,
-): Promise<InvitationWithDetails | null> {
+  email: string,
+): Promise<ClientInvitationReservation | null> {
   const ip = await getRequestIp();
 
-  if (!shouldBypassTokenRateLimit(ip)) {
-    const rateLimitAllowed = await tokenValidationRateLimitRedis(ip);
-    if (!rateLimitAllowed) {
-      console.warn(
-        `[reserveInvitationByToken] Rate limit exceeded for IP: ${ip}`,
-      );
-      return null;
-    }
+  if (
+    !shouldBypassTokenRateLimit(ip) &&
+    !(await tokenValidationRateLimitRedis(ip))
+  ) {
+    return null;
   }
 
   const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-
   try {
-    const lockResult = await pool`
-      WITH locked AS (
-        SELECT id
-        FROM invitations
-        WHERE token_hash = ${tokenHash}
-          AND type = 'client'
-          AND status = 'pending'
-          AND expires_at > NOW()
-        FOR UPDATE NOWAIT
+    // The row version ties follow-up writes to this exact reservation.
+    const [reservation] = await pool<ClientInvitationReservation[]>`
+      WITH eligible AS (
+        SELECT invitation.id
+        FROM invitations AS invitation
+        JOIN clients AS client
+          ON client.id = invitation.client_id
+          AND client.org_id = invitation.org_id
+          AND lower(client.email) = lower(invitation.email)
+        WHERE invitation.token_hash = ${tokenHash}
+          AND lower(invitation.email) = lower(${email})
+          AND invitation.type = 'client'
+          AND invitation.status = 'pending'
+          AND invitation.expires_at > now()
+        FOR UPDATE OF invitation NOWAIT
       )
-      UPDATE invitations i
+      UPDATE invitations AS invitation
       SET status = 'in_use'
-      FROM locked
-      WHERE i.id = locked.id
-      RETURNING i.id, i.email, i.client_id, i.org_id, i.status, i.expires_at, i.accepted_at
+      FROM eligible
+      WHERE invitation.id = eligible.id
+      RETURNING invitation.id, invitation.email,
+        invitation.org_id AS "orgId", invitation.client_id AS "clientId",
+        invitation.xmin::text AS "reservationVersion"
     `;
-
-    const row = lockResult[0];
-    if (!row) {
-      return null;
-    }
-
-    const detailsResult = await pool`
-      SELECT
-        i.id,
-        i.email,
-        i.client_id,
-        i.org_id,
-        i.status,
-        i.expires_at,
-        i.accepted_at,
-        o.id AS organization_id,
-        o.name AS organization_name,
-        o.slug AS organization_slug,
-        c.id AS client_id_,
-        c.company_name AS client_company_name,
-        c.contact_name AS client_contact_name,
-        c.email AS client_email
-      FROM invitations i
-      INNER JOIN organizations o ON i.org_id = o.id
-      INNER JOIN clients c ON i.client_id = c.id
-      WHERE i.id = ${row.id}
-      LIMIT 1
-    `;
-
-    const details = detailsResult[0] ?? null;
-
-    if (!details) {
-      await pool`
-        UPDATE invitations
-        SET status = 'pending'
-        WHERE id = ${row.id}
-          AND status = 'in_use'
-      `;
-      return null;
-    }
-
-    return {
-      id: details.id,
-      email: details.email,
-      clientId: details.client_id,
-      orgId: details.org_id,
-      status: details.status,
-      expiresAt: details.expires_at,
-      acceptedAt: details.accepted_at,
-      organization: {
-        id: details.organization_id,
-        name: details.organization_name,
-        slug: details.organization_slug,
-      },
-      client: {
-        id: details.client_id_,
-        companyName: details.client_company_name,
-        contactName: details.client_contact_name,
-        email: details.client_email,
-      },
-    };
+    return reservation ?? null;
   } catch (error) {
     console.warn("[reserveInvitationByToken] Token lock failed:", error);
     return null;

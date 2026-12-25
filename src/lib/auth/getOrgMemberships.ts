@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { withRLS } from "@/db/createDrizzleClient";
+import { withRLS } from "@/db/rls";
 import { orgMemberships } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -8,22 +8,19 @@ import { eq } from "drizzle-orm";
  * ponytail: one query per request instead of two (session.ts + init.ts both need this)
  */
 export const getOrgMemberships = cache(async (userId: string) => {
-  return withRLS(
-    { userId, orgId: "SYSTEM" },
-    async (tx) => {
-      return tx.query.orgMemberships.findMany({
-        where: eq(orgMemberships.userId, userId),
-        columns: { orgId: true, role: true },
-        with: {
-          organization: {
-            columns: {
-              id: true,
-              name: true,
-              slug: true,
-            },
+  return withRLS({ userId, orgId: "SYSTEM" }, async (tx) => {
+    return tx.query.orgMemberships.findMany({
+      where: eq(orgMemberships.userId, userId),
+      columns: { orgId: true, role: true },
+      with: {
+        organization: {
+          columns: {
+            id: true,
+            name: true,
+            slug: true,
           },
         },
-      });
-    },
-  );
+      },
+    });
+  });
 });

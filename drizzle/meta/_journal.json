@@ -148,6 +148,13 @@
       "when": 1782614640518,
       "tag": "0020_swift_doctor_doom",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798205310632,
+      "tag": "0021_stripe_receipts_and_private_documents",
+      "breakpoints": true
     }
   ]
 }
