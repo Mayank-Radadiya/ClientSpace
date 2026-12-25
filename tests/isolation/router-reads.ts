@@ -144,6 +144,103 @@ export function testRouterReads(rpc: IsolationCaller) {
     ).resolves.toMatchObject({ totalBilled: 0 });
   });
 
+  it("keys invoice detail by the requesting user even when both users can read the invoice", async () => {
+    for (const userId of [b.owner, b.clientUser]) {
+      become(userId, b.id);
+      await expect(rpc.invoices.byId({ id: b.invoice })).resolves.toMatchObject(
+        { id: b.invoice },
+      );
+      expect(
+        integrations.cache.has(
+          JSON.stringify(["invoice-detail", b.id, userId, b.invoice]),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("checks client access before returning warm activity and analytics", async () => {
+    await sql`UPDATE invoices SET status = 'paid', paid_at = now() WHERE id = ${a.invoice}`;
+    become(a.clientUser, a.id);
+    try {
+      await expect(rpc.activity.getActivityLogs({})).resolves.toMatchObject({
+        logs: [expect.objectContaining({ id: a.activity })],
+        total: 1,
+      });
+      await expect(
+        rpc.activity.byProject({ projectId: a.project }),
+      ).resolves.toMatchObject({
+        items: [expect.objectContaining({ id: a.activity })],
+      });
+      await expect(rpc.activity.dashboard({})).resolves.toHaveLength(1);
+      await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+        activeProjects: 1,
+        revenueTotalCents: 1200,
+      });
+      await expect(rpc.analytics.getRevenueChart()).resolves.toMatchObject([
+        { amountCents: 1200 },
+      ]);
+
+      become(a.owner, a.id);
+      await rpc.clients.archiveClient({ clientId: a.client });
+      become(a.clientUser, a.id);
+
+      await expect(rpc.activity.getActivityLogs({})).resolves.toEqual({
+        logs: [],
+        total: 0,
+      });
+      await expect(
+        rpc.activity.byProject({ projectId: a.project }),
+      ).resolves.toMatchObject({ items: [] });
+      await expect(rpc.activity.dashboard({})).resolves.toEqual([]);
+      await expect(rpc.analytics.getDashboardStats()).resolves.toEqual({
+        activeClients: 0,
+        activeProjects: 0,
+        outstandingCents: 0,
+        revenueTotalCents: 0,
+      });
+      await expect(rpc.analytics.getRevenueChart()).resolves.toEqual([]);
+    } finally {
+      await sql`UPDATE clients SET status = 'active' WHERE id = ${a.client}`;
+      await sql`UPDATE invoices SET status = 'sent', paid_at = NULL WHERE id = ${a.invoice}`;
+    }
+  });
+
+  it("checks warm project lists against current visibility after client reassignment", async () => {
+    become(b.clientUser, b.id);
+    await expect(rpc.projects.list({})).resolves.toMatchObject({
+      items: [expect.objectContaining({ id: b.project })],
+    });
+    become(dualClient, b.id);
+    await expect(rpc.projects.list({})).resolves.toMatchObject({
+      items: [expect.objectContaining({ id: secondaryProject })],
+    });
+
+    become(b.owner, b.id);
+    try {
+      await expect(
+        rpc.projects.update({
+          id: b.project,
+          data: { clientId: secondaryClient },
+        }),
+      ).resolves.toMatchObject({ id: b.project, clientId: secondaryClient });
+      expect(integrations.revokeCache).toHaveBeenCalledWith(
+        `org-${b.id}-projects`,
+        { expire: 0 },
+      );
+
+      // The test deliberately keeps cached entries after invalidation.
+      become(b.clientUser, b.id);
+      await expect(rpc.projects.list({})).resolves.toMatchObject({ items: [] });
+      become(dualClient, b.id);
+      const { items } = await rpc.projects.list({});
+      expect(items.map(({ id }) => id).sort()).toEqual(
+        [b.project, secondaryProject].sort(),
+      );
+    } finally {
+      await sql`UPDATE projects SET client_id = ${b.client} WHERE id = ${b.project}`;
+    }
+  });
+
   it.each(["archiveClient", "updateLifecycle"] as const)(
     "immediately denies a revoked client with warm project and file caches (%s)",
     async (method) => {
