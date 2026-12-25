@@ -2,7 +2,6 @@ import { differenceInDays, format, isToday } from "date-fns";
 import {
   DEADLINE_ICONS,
   PRIORITY_CONFIG,
-  STATUS_PROGRESS,
   STATUS_CONFIG,
   type ProjectCardData,
   type ProjectPriority,
@@ -89,10 +88,23 @@ function getClientInitials(name: string) {
   return name.slice(0, 2).toUpperCase();
 }
 
-function getFormattedClientName(project: ProjectCardData): string {
-  const raw = project.clientCompanyName ?? project.clientEmail ?? "";
-  if (!raw) return "Unassigned";
-  return cleanName(raw);
+export function getFormattedClientName(
+  project: Pick<
+    ProjectCardData,
+    "client" | "clientCompanyName" | "clientEmail"
+  >,
+): string {
+  return (
+    [
+      project.client?.companyName,
+      project.client?.contactName,
+      project.client?.email,
+      project.clientCompanyName,
+      project.clientEmail,
+    ]
+      .map((name) => name && cleanName(name))
+      .find(Boolean) || "Unassigned"
+  );
 }
 
 function getClientAvatarColor(name: string) {
@@ -173,7 +185,9 @@ export function getProjectCardViewModel(project: ProjectCardData) {
     priorityLabel: getPriorityLabel(project.priority),
     deadlineDate,
     startDate,
-    progressValue: STATUS_PROGRESS[project.status],
+    progressValue:
+      project.milestoneProgress ??
+      (project.status === "completed" ? 100 : null),
     deadlineInfo: getDeadlineInfo(deadlineDate, project.isOverdue),
     timelineLabel: getTimelineLabel(startDate, deadlineDate),
     createdAtLabel: format(

@@ -3,7 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
-import { TrendingUp, Clock, CheckCircle2, AlertCircle, BarChart3 } from "lucide-react";
+import {
+  TrendingUp,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  BarChart3,
+} from "lucide-react";
 
 type ProjectStats = {
   total: number;
@@ -50,32 +56,6 @@ function useCountUp(target: number, delay: number = 0) {
   return value;
 }
 
-/* ─── Mini Sparkline ────────────────────────────────────────────────── */
-
-function MiniSparkline({ color, value, max }: { color: string; value: number; max: number }) {
-  const pct = max > 0 ? (value / max) * 100 : 0;
-  const points = [20, 35, 15, 50, 30, 65, 40, pct].map((v, i) => `${i * 14},${80 - v}`).join(" ");
-
-  return (
-    <svg width="98" height="28" viewBox="0 0 98 80" fill="none" className="opacity-60">
-      <defs>
-        <linearGradient id={`sg-${color}`} x1="0" y1="0" x2="98" y2="0" gradientUnits="userSpaceOnUse">
-          <stop stopColor={color} stopOpacity="0.3" />
-          <stop offset="1" stopColor={color} stopOpacity="1" />
-        </linearGradient>
-      </defs>
-      <polyline
-        points={points}
-        fill="none"
-        stroke={`url(#sg-${color})`}
-        strokeWidth="2.5"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 /* ─── Stat Card Definitions ─────────────────────────────────────────── */
 
 type StatCardDef = {
@@ -95,7 +75,7 @@ const STAT_CARDS: StatCardDef[] = [
     icon: BarChart3,
     accentColor: "#6C63FF",
     glowColor: "rgba(108,99,255,0.25)",
-    subText: (s) => `${s.total} in portfolio`,
+    subText: (s) => `${s.total} loaded`,
   },
   {
     key: "inProgress",
@@ -189,7 +169,9 @@ function StatCard({
     }
   }, [card.isCompletion, completionRate]);
 
-  const displayValue = card.isCompletion ? `${animatedValue}%` : animatedValue.toString();
+  const displayValue = card.isCompletion
+    ? `${animatedValue}%`
+    : animatedValue.toString();
 
   return (
     <motion.div
@@ -204,10 +186,10 @@ function StatCard({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       className={cn(
-        "group relative overflow-hidden rounded-2xl border cursor-default",
+        "group relative cursor-default overflow-hidden rounded-2xl border",
         "transition-all duration-300 ease-out",
-        "bg-white border-black/5 shadow-sm dark:bg-white/[0.03] dark:border-white/[0.07] dark:shadow-none",
-        hovered && "dark:bg-white/[0.055] bg-black/[0.02]",
+        "border-black/5 bg-white shadow-sm dark:border-white/[0.07] dark:bg-white/[0.03] dark:shadow-none",
+        hovered && "bg-black/[0.02] dark:bg-white/[0.055]",
         card.isCompletion && "col-span-2 lg:col-span-1",
       )}
       style={{
@@ -220,7 +202,7 @@ function StatCard({
     >
       {/* Top accent line */}
       <div
-        className="absolute top-0 left-0 right-0 h-[1.5px] transition-opacity duration-300"
+        className="absolute top-0 right-0 left-0 h-[1.5px] transition-opacity duration-300"
         style={{
           background: `linear-gradient(90deg, transparent, ${card.accentColor}, transparent)`,
           opacity: hovered ? 1 : 0.5,
@@ -241,7 +223,7 @@ function StatCard({
         {/* Header row */}
         <div className="mb-4 flex items-center justify-between">
           <p
-            className="text-[10px] tracking-[0.1em] uppercase text-gray-500 dark:text-[#F4F4FF]/45"
+            className="text-[10px] tracking-[0.1em] text-gray-500 uppercase dark:text-[#F4F4FF]/45"
             style={{ fontFamily: "var(--font-data, monospace)" }}
           >
             {card.label}
@@ -249,14 +231,17 @@ function StatCard({
           <div
             className={cn(
               "flex h-7 w-7 items-center justify-center rounded-lg transition-colors duration-300",
-              hovered ? "" : "bg-black/5 dark:bg-white/5"
+              hovered ? "" : "bg-black/5 dark:bg-white/5",
             )}
             style={{
               background: hovered ? card.accentColor + "20" : undefined,
             }}
           >
             <Icon
-              className={cn("h-3.5 w-3.5 transition-colors duration-300", !hovered && "text-gray-400 dark:text-[#F4F4FF]/35")}
+              className={cn(
+                "h-3.5 w-3.5 transition-colors duration-300",
+                !hovered && "text-gray-400 dark:text-[#F4F4FF]/35",
+              )}
               style={{ color: hovered ? card.accentColor : undefined }}
             />
           </div>
@@ -265,8 +250,8 @@ function StatCard({
         {/* Value */}
         <span
           className={cn(
-            "block font-bold leading-none tabular-nums transition-colors duration-300",
-            !hovered && "text-gray-900 dark:text-[#F4F4FF]"
+            "block leading-none font-bold tabular-nums transition-colors duration-300",
+            !hovered && "text-gray-900 dark:text-[#F4F4FF]",
           )}
           style={{
             fontSize: 44,
@@ -293,9 +278,7 @@ function StatCard({
         {/* Completion progress bar */}
         {card.isCompletion && (
           <div className="mt-4">
-            <div
-              className="h-[3px] w-full overflow-hidden rounded-full bg-black/5 dark:bg-white/[0.06]"
-            >
+            <div className="h-[3px] w-full overflow-hidden rounded-full bg-black/5 dark:bg-white/[0.06]">
               <div
                 className="h-full rounded-full transition-all duration-1000 ease-out"
                 style={{
@@ -304,13 +287,6 @@ function StatCard({
                 }}
               />
             </div>
-          </div>
-        )}
-
-        {/* Sparkline for non-completion cards */}
-        {!card.isCompletion && (
-          <div className="mt-3 -mx-1">
-            <MiniSparkline color={card.accentColor} value={rawValue} max={stats.total || 1} />
           </div>
         )}
       </div>
@@ -328,7 +304,7 @@ export function ProjectsStatsSkeleton() {
           key={i}
           className={cn(
             "relative overflow-hidden rounded-2xl border p-5",
-            "bg-white border-black/5 dark:bg-white/[0.03] dark:border-white/[0.07]",
+            "border-black/5 bg-white dark:border-white/[0.07] dark:bg-white/[0.03]",
             i === 4 && "col-span-2 lg:col-span-1",
           )}
         >

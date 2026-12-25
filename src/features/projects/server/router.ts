@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
-import { projectSchema, updateProjectSchema } from "../schemas";
+import { projectSchema } from "../schemas";
 import { projectsRouter } from "./projectsRouter";
+import { projectListInput } from "./projectPagination";
 import { withRLS } from "@/db/createDrizzleClient";
 import { clients } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -15,21 +16,10 @@ export const projectRouter = createTRPCRouter({
     }),
 
   getAll: protectedProcedure
-    .input(
-      z.object({
-        search: z.string().optional(),
-        status: z.array(z.string()).optional(),
-        priority: z.array(z.string()).optional(),
-        limit: z.number().int().min(1).max(100).default(50),
-        cursor: z.string().optional(),
-      })
-    )
+    .input(projectListInput)
     .query(async ({ ctx, input }) => {
       const caller = projectsRouter.createCaller(ctx);
-      const result = await caller.list({
-        cursor: input.cursor,
-        limit: input.limit,
-      });
+      const result = await caller.list(input);
       return {
         projects: result.items,
         nextCursor: result.nextCursor,
@@ -37,15 +27,7 @@ export const projectRouter = createTRPCRouter({
     }),
 
   getBootstrap: protectedProcedure
-    .input(
-      z.object({
-        search: z.string().optional(),
-        status: z.array(z.string()).optional(),
-        priority: z.array(z.string()).optional(),
-        limit: z.number().int().min(1).max(100).default(50),
-        cursor: z.string().optional(),
-      })
-    )
+    .input(projectListInput)
     .query(async ({ ctx, input }) => {
       const caller = projectsRouter.createCaller(ctx);
       const [orgClients, firstPage] = await Promise.all([
@@ -57,12 +39,9 @@ export const projectRouter = createTRPCRouter({
               email: clients.email,
             })
             .from(clients)
-            .where(eq(clients.orgId, ctx.orgId))
+            .where(eq(clients.orgId, ctx.orgId)),
         ),
-        caller.list({
-          cursor: input.cursor,
-          limit: input.limit,
-        }),
+        caller.list(input),
       ]);
 
       return {

@@ -2,15 +2,27 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Calendar, Eye, FileText, MoreHorizontal, Pencil, Zap } from "lucide-react";
+import {
+  Calendar,
+  Eye,
+  FileText,
+  MoreHorizontal,
+  Pencil,
+  Zap,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   STATUS_CONFIG,
-  STATUS_PROGRESS,
   PRIORITY_CONFIG,
   type ProjectStatus,
 } from "./ProjectCard.constants";
 import type { getProjectCardViewModel } from "./ProjectCard.logic";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "./StatusBadge";
 import { useState } from "react";
 
@@ -19,6 +31,7 @@ type ProjectCardViewModel = ReturnType<typeof getProjectCardViewModel>;
 type ProjectCardUIProps = {
   vm: ProjectCardViewModel;
   viewMode: "grid" | "list";
+  canManage: boolean;
 };
 
 /* ─── Budget formatter ──────────────────────────────────────────────── */
@@ -51,19 +64,68 @@ function getClientGradient(name: string): string {
 function getStatusAccent(status: string, isOverdue: boolean): string {
   if (isOverdue) return "#FF4D6D";
   switch (status) {
-    case "completed": return "#34D399";
-    case "in_progress": return "#6C63FF";
-    case "review": return "#00F5D4";
-    case "on_hold": return "#F59E0B";
-    default: return "rgba(255,255,255,0.2)";
+    case "completed":
+      return "#34D399";
+    case "in_progress":
+      return "#6C63FF";
+    case "review":
+      return "#00F5D4";
+    case "on_hold":
+      return "#F59E0B";
+    default:
+      return "rgba(255,255,255,0.2)";
   }
+}
+
+function ProjectCardMenu({
+  vm,
+  canManage,
+}: Pick<ProjectCardUIProps, "vm" | "canManage">) {
+  const detail = `/projects/${vm.project.id}`;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`Actions for ${vm.project.name}`}
+        className="text-muted-foreground hover:bg-muted focus-visible:ring-ring relative z-20 flex size-7 shrink-0 items-center justify-center rounded-lg focus-visible:ring-2"
+      >
+        <MoreHorizontal className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {canManage && (
+          <>
+            <DropdownMenuItem asChild>
+              <Link href={`${detail}?edit=1`}>
+                <Pencil />
+                Edit
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href={`/invoices/create?projectId=${vm.project.id}`}>
+                <FileText />
+                Invoice
+              </Link>
+            </DropdownMenuItem>
+          </>
+        )}
+        <DropdownMenuItem asChild>
+          <Link href={detail}>
+            <Eye />
+            View
+          </Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 /* ─── Grid View ────────────────────────────────────────────────────── */
 
-function GridProjectCard({ vm }: { vm: ProjectCardViewModel }) {
+function GridProjectCard({
+  vm,
+  canManage,
+}: Pick<ProjectCardUIProps, "vm" | "canManage">) {
   const router = useRouter();
-  const progress = STATUS_PROGRESS[vm.project.status];
+  const progress = vm.progressValue;
   const priorityCfg = PRIORITY_CONFIG[vm.project.priority];
   const isOverdue = vm.project.isOverdue;
   const accentColor = getStatusAccent(vm.project.status, isOverdue);
@@ -77,12 +139,11 @@ function GridProjectCard({ vm }: { vm: ProjectCardViewModel }) {
   };
 
   return (
-    <Link
-      href={`/projects/${vm.project.id}`}
+    <article
       onMouseEnter={handleMouseEnter}
       onMouseLeave={() => setHovered(false)}
       className={cn(
-        "group block h-full rounded-2xl outline-hidden bg-white dark:bg-transparent",
+        "group block h-full rounded-2xl bg-white outline-hidden dark:bg-transparent",
         "focus-visible:ring-2 focus-visible:ring-[#6C63FF] focus-visible:ring-offset-2",
         "focus-visible:ring-offset-[#08090D]",
       )}
@@ -90,8 +151,11 @@ function GridProjectCard({ vm }: { vm: ProjectCardViewModel }) {
       <div
         className={cn(
           "relative flex h-full flex-col overflow-hidden rounded-2xl transition-all duration-300 ease-out",
-          hovered ? "dark:bg-white/[0.06] bg-black/[0.02]" : "dark:bg-white/[0.03] bg-white",
-          !hovered && "shadow-sm border border-black/5 dark:shadow-none dark:border-white/[0.07]"
+          hovered
+            ? "bg-black/[0.02] dark:bg-white/[0.06]"
+            : "bg-white dark:bg-white/[0.03]",
+          !hovered &&
+            "border border-black/5 shadow-sm dark:border-white/[0.07] dark:shadow-none",
         )}
         style={{
           border: hovered ? `1px solid ${accentColor}40` : undefined,
@@ -131,7 +195,7 @@ function GridProjectCard({ vm }: { vm: ProjectCardViewModel }) {
                 {vm.clientInitials}
               </div>
               <span
-                className="truncate text-[10px] tracking-[0.08em] uppercase text-gray-500 dark:text-[#F4F4FF]/45"
+                className="truncate text-[10px] tracking-[0.08em] text-gray-500 uppercase dark:text-[#F4F4FF]/45"
                 style={{
                   fontFamily: "var(--font-data, monospace)",
                 }}
@@ -139,21 +203,18 @@ function GridProjectCard({ vm }: { vm: ProjectCardViewModel }) {
                 {vm.clientName}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={(e) => e.preventDefault()}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-all duration-200 text-gray-400 dark:text-[#F4F4FF]/30 hover:bg-black/5 dark:hover:bg-white/10 hover:text-gray-900 dark:hover:text-[#F4F4FF]"
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </button>
+            <ProjectCardMenu vm={vm} canManage={canManage} />
           </div>
 
           {/* ── ROW 2: Project Name + Status Pill ────────────────── */}
           <div className="mb-4 flex items-start justify-between gap-3">
-            <h3
-              className="min-w-0 flex-1 text-lg font-semibold leading-tight text-gray-900 dark:text-[#F4F4FF]"
-            >
-              {vm.project.name}
+            <h3 className="min-w-0 flex-1 text-lg leading-tight font-semibold text-gray-900 dark:text-[#F4F4FF]">
+              <Link
+                href={`/projects/${vm.project.id}`}
+                className="focus-visible:outline-ring after:absolute after:inset-0 after:z-10 focus-visible:outline-2"
+              >
+                {vm.project.name}
+              </Link>
             </h3>
             <StatusBadge
               status={vm.project.status}
@@ -163,11 +224,11 @@ function GridProjectCard({ vm }: { vm: ProjectCardViewModel }) {
           </div>
 
           {/* ── ROW 3: Progress ──────────────────────────────────── */}
-          {progress > 0 && (
+          {progress !== null && (
             <div className="mb-4">
               <div className="mb-1.5 flex items-center justify-between">
                 <span
-                  className="text-[10px] tracking-[0.08em] uppercase text-gray-500 dark:text-white/35"
+                  className="text-[10px] tracking-[0.08em] text-gray-500 uppercase dark:text-white/35"
                   style={{
                     fontFamily: "var(--font-data, monospace)",
                   }}
@@ -178,16 +239,15 @@ function GridProjectCard({ vm }: { vm: ProjectCardViewModel }) {
                   className="text-[13px] font-bold tabular-nums"
                   style={{
                     color: accentColor,
-                    fontFamily: "var(--font-metrics, 'Barlow Condensed', sans-serif)",
+                    fontFamily:
+                      "var(--font-metrics, 'Barlow Condensed', sans-serif)",
                   }}
                 >
                   {progress}%
                 </span>
               </div>
               {/* Precision progress bar */}
-              <div
-                className="h-[3px] w-full overflow-hidden rounded-full bg-black/5 dark:bg-white/[0.07]"
-              >
+              <div className="h-[3px] w-full overflow-hidden rounded-full bg-black/5 dark:bg-white/[0.07]">
                 <div
                   className="h-full rounded-full transition-[width] duration-700 ease-out"
                   style={{
@@ -205,9 +265,7 @@ function GridProjectCard({ vm }: { vm: ProjectCardViewModel }) {
           <div className="flex-1" />
 
           {/* ── ROW 4: Footer metadata ─────────────────────────── */}
-          <div
-            className="border-t border-black/10 dark:border-white/[0.06] pt-4"
-          >
+          <div className="border-t border-black/10 pt-4 dark:border-white/[0.06]">
             <div className="grid grid-cols-3 gap-2">
               {/* Priority */}
               <div className="flex min-w-0 items-center gap-1.5">
@@ -219,7 +277,7 @@ function GridProjectCard({ vm }: { vm: ProjectCardViewModel }) {
                   style={{ backgroundColor: priorityCfg.hex ?? accentColor }}
                 />
                 <span
-                  className="truncate text-[10px] tracking-[0.08em] uppercase text-gray-500 dark:text-white/40"
+                  className="truncate text-[10px] tracking-[0.08em] text-gray-500 uppercase dark:text-white/40"
                   style={{
                     fontFamily: "var(--font-data, monospace)",
                   }}
@@ -231,10 +289,20 @@ function GridProjectCard({ vm }: { vm: ProjectCardViewModel }) {
               {/* Due Date */}
               <div className="flex min-w-0 items-center justify-center gap-1">
                 <Calendar
-                  className={cn("h-3 w-3 shrink-0", isOverdue ? "text-[#FF4D6D]" : "text-gray-400 dark:text-white/30")}
+                  className={cn(
+                    "h-3 w-3 shrink-0",
+                    isOverdue
+                      ? "text-[#FF4D6D]"
+                      : "text-gray-400 dark:text-white/30",
+                  )}
                 />
                 <span
-                  className={cn("truncate text-[10px] tracking-[0.08em] uppercase", isOverdue ? "text-[#FF4D6D]" : "text-gray-500 dark:text-white/40")}
+                  className={cn(
+                    "truncate text-[10px] tracking-[0.08em] uppercase",
+                    isOverdue
+                      ? "text-[#FF4D6D]"
+                      : "text-gray-500 dark:text-white/40",
+                  )}
                   style={{
                     fontFamily: "var(--font-data, monospace)",
                   }}
@@ -247,17 +315,16 @@ function GridProjectCard({ vm }: { vm: ProjectCardViewModel }) {
               <div className="flex min-w-0 items-center justify-end">
                 {vm.budgetFormatted ? (
                   <span
-                    className="text-[13px] font-bold tabular-nums text-gray-900 dark:text-[#F4F4FF]"
+                    className="text-[13px] font-bold text-gray-900 tabular-nums dark:text-[#F4F4FF]"
                     style={{
-                      fontFamily: "var(--font-metrics, 'Barlow Condensed', sans-serif)",
+                      fontFamily:
+                        "var(--font-metrics, 'Barlow Condensed', sans-serif)",
                     }}
                   >
                     {formatBudgetShort(vm.budgetFormatted)}
                   </span>
                 ) : (
-                  <span
-                    className="text-[10px] text-gray-400 dark:text-white/20"
-                  >
+                  <span className="text-[10px] text-gray-400 dark:text-white/20">
                     —
                   </span>
                 )}
@@ -265,61 +332,19 @@ function GridProjectCard({ vm }: { vm: ProjectCardViewModel }) {
             </div>
           </div>
         </div>
-
-        {/* ── Hover Action Tray ─────────────────────────────────── */}
-        <div
-          className={cn(
-            "absolute right-0 bottom-0 left-0 z-20",
-            "translate-y-[8px] opacity-0 transition-all duration-250",
-            "group-hover:translate-y-0 group-hover:opacity-100",
-          )}
-        >
-          <div
-            className="flex items-center border-t border-black/5 dark:border-white/[0.08] bg-white/95 dark:bg-black/90"
-            style={{
-              backdropFilter: "blur(12px)",
-            }}
-          >
-            {[
-              { icon: Pencil, label: "Edit", accent: false },
-              { icon: FileText, label: "Invoice", accent: false },
-              { icon: Eye, label: "View", accent: true },
-            ].map((action, i) => (
-              <div key={action.label} className="flex flex-1 items-center">
-                {i > 0 && (
-                  <div
-                    className="h-4 w-px bg-black/10 dark:bg-white/[0.07]"
-                  />
-                )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                  }}
-                  className="flex w-full items-center justify-center gap-1.5 py-2.5 text-[10px] tracking-[0.08em] uppercase transition-colors duration-150 text-gray-500 hover:text-gray-900 hover:bg-black/5 dark:text-white/45 dark:hover:text-[#F4F4FF] dark:hover:bg-white/[0.04]"
-                  style={{
-                    fontFamily: "var(--font-data, monospace)",
-                    color: action.accent ? accentColor : undefined,
-                  }}
-                >
-                  <action.icon className="h-3.5 w-3.5" />
-                  {action.label}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
       </div>
-    </Link>
+    </article>
   );
 }
 
 /* ─── List View ────────────────────────────────────────────────────── */
 
-function ListProjectCard({ vm }: { vm: ProjectCardViewModel }) {
+function ListProjectCard({
+  vm,
+  canManage,
+}: Pick<ProjectCardUIProps, "vm" | "canManage">) {
   const router = useRouter();
-  const progress = STATUS_PROGRESS[vm.project.status];
+  const progress = vm.progressValue;
   const priorityCfg = PRIORITY_CONFIG[vm.project.priority];
   const isOverdue = vm.project.isOverdue;
   const accentColor = getStatusAccent(vm.project.status, isOverdue);
@@ -333,12 +358,11 @@ function ListProjectCard({ vm }: { vm: ProjectCardViewModel }) {
   };
 
   return (
-    <Link
-      href={`/projects/${vm.project.id}`}
+    <article
       onMouseEnter={handleMouseEnter}
       onMouseLeave={() => setHovered(false)}
       className={cn(
-        "group block rounded-xl outline-hidden bg-white dark:bg-transparent",
+        "group block rounded-xl bg-white outline-hidden dark:bg-transparent",
         "focus-visible:ring-2 focus-visible:ring-[#6C63FF] focus-visible:ring-offset-2",
         "focus-visible:ring-offset-[#08090D]",
       )}
@@ -346,8 +370,11 @@ function ListProjectCard({ vm }: { vm: ProjectCardViewModel }) {
       <div
         className={cn(
           "relative flex items-center gap-4 overflow-hidden rounded-xl px-5 py-3 transition-all duration-300 ease-out md:gap-6",
-          hovered ? "dark:bg-white/[0.055] bg-black/[0.02]" : "dark:bg-white/[0.025] bg-white",
-          !hovered && "shadow-sm border border-black/5 dark:shadow-none dark:border-white/[0.07]"
+          hovered
+            ? "bg-black/[0.02] dark:bg-white/[0.055]"
+            : "bg-white dark:bg-white/[0.025]",
+          !hovered &&
+            "border border-black/5 shadow-sm dark:border-white/[0.07] dark:shadow-none",
         )}
         style={{
           border: hovered ? `1px solid ${accentColor}35` : undefined,
@@ -359,7 +386,7 @@ function ListProjectCard({ vm }: { vm: ProjectCardViewModel }) {
       >
         {/* Left accent line */}
         <div
-          className="absolute left-0 top-0 bottom-0 w-[3px] rounded-l-xl transition-opacity duration-300"
+          className="absolute top-0 bottom-0 left-0 w-[3px] rounded-l-xl transition-opacity duration-300"
           style={{
             background: accentColor,
             opacity: hovered ? 1 : 0.4,
@@ -368,7 +395,7 @@ function ListProjectCard({ vm }: { vm: ProjectCardViewModel }) {
 
         {/* Status dot */}
         <div
-          className="h-[6px] w-[6px] shrink-0 rounded-full ml-1"
+          className="ml-1 h-[6px] w-[6px] shrink-0 rounded-full"
           style={{ backgroundColor: accentColor }}
         />
 
@@ -378,7 +405,12 @@ function ListProjectCard({ vm }: { vm: ProjectCardViewModel }) {
             className="truncate text-[15px] font-medium transition-colors duration-200"
             style={{ color: hovered ? "#F4F4FF" : "rgba(244,244,255,0.85)" }}
           >
-            {vm.project.name}
+            <Link
+              href={`/projects/${vm.project.id}`}
+              className="focus-visible:outline-ring after:absolute after:inset-0 after:z-10 focus-visible:outline-2"
+            >
+              {vm.project.name}
+            </Link>
           </h3>
         </div>
 
@@ -391,7 +423,7 @@ function ListProjectCard({ vm }: { vm: ProjectCardViewModel }) {
             {vm.clientInitials}
           </div>
           <span
-            className="truncate text-[10px] tracking-[0.08em] uppercase text-gray-500 dark:text-white/40"
+            className="truncate text-[10px] tracking-[0.08em] text-gray-500 uppercase dark:text-white/40"
             style={{
               fontFamily: "var(--font-data, monospace)",
             }}
@@ -412,7 +444,7 @@ function ListProjectCard({ vm }: { vm: ProjectCardViewModel }) {
             style={{ backgroundColor: priorityCfg.hex ?? accentColor }}
           />
           <span
-            className="text-[10px] tracking-[0.08em] uppercase text-gray-500 dark:text-white/40"
+            className="text-[10px] tracking-[0.08em] text-gray-500 uppercase dark:text-white/40"
             style={{
               fontFamily: "var(--font-data, monospace)",
             }}
@@ -424,7 +456,10 @@ function ListProjectCard({ vm }: { vm: ProjectCardViewModel }) {
         {/* Deadline */}
         <div className="hidden min-w-[100px] shrink-0 xl:block">
           <span
-            className={cn("text-[10px] tracking-[0.08em] uppercase", isOverdue ? "text-[#FF4D6D]" : "text-gray-500 dark:text-white/40")}
+            className={cn(
+              "text-[10px] tracking-[0.08em] uppercase",
+              isOverdue ? "text-[#FF4D6D]" : "text-gray-500 dark:text-white/40",
+            )}
             style={{
               fontFamily: "var(--font-data, monospace)",
             }}
@@ -433,7 +468,7 @@ function ListProjectCard({ vm }: { vm: ProjectCardViewModel }) {
           </span>
           {isOverdue && (
             <span
-              className="block text-[9px] tracking-[0.08em] uppercase text-[#FF4D6D]"
+              className="block text-[9px] tracking-[0.08em] text-[#FF4D6D] uppercase"
               style={{ fontFamily: "var(--font-data, monospace)" }}
             >
               overdue
@@ -445,9 +480,10 @@ function ListProjectCard({ vm }: { vm: ProjectCardViewModel }) {
         {vm.budgetFormatted && (
           <div className="hidden min-w-[80px] shrink-0 text-right xl:block">
             <span
-              className="text-[14px] font-bold tabular-nums text-gray-900 dark:text-[#F4F4FF]"
+              className="text-[14px] font-bold text-gray-900 tabular-nums dark:text-[#F4F4FF]"
               style={{
-                fontFamily: "var(--font-metrics, 'Barlow Condensed', sans-serif)",
+                fontFamily:
+                  "var(--font-metrics, 'Barlow Condensed', sans-serif)",
               }}
             >
               {formatBudgetShort(vm.budgetFormatted)}
@@ -456,58 +492,40 @@ function ListProjectCard({ vm }: { vm: ProjectCardViewModel }) {
         )}
 
         {/* Progress mini */}
-        <div className="hidden min-w-[80px] shrink-0 items-center gap-2 xl:flex">
-          <div
-            className="h-[2px] w-[60px] overflow-hidden rounded-full bg-black/5 dark:bg-white/[0.07]"
-          >
-            <div
-              className="h-full rounded-full"
+        {progress !== null && (
+          <div className="hidden min-w-[80px] shrink-0 items-center gap-2 xl:flex">
+            <div className="h-[2px] w-[60px] overflow-hidden rounded-full bg-black/5 dark:bg-white/[0.07]">
+              <div
+                className="h-full rounded-full"
+                style={{
+                  width: `${progress}%`,
+                  background: `linear-gradient(90deg, ${accentColor}60, ${accentColor})`,
+                }}
+              />
+            </div>
+            <span
+              className="text-[10px] text-gray-500 tabular-nums dark:text-white/40"
               style={{
-                width: `${progress}%`,
-                background: `linear-gradient(90deg, ${accentColor}60, ${accentColor})`,
+                fontFamily: "var(--font-data, monospace)",
               }}
-            />
+            >
+              {progress}%
+            </span>
           </div>
-          <span
-            className="text-[10px] tabular-nums text-gray-500 dark:text-white/40"
-            style={{
-              fontFamily: "var(--font-data, monospace)",
-            }}
-          >
-            {progress}%
-          </span>
-        </div>
+        )}
 
-        {/* View pill */}
-        <button
-          type="button"
-          onClick={(e) => e.preventDefault()}
-          className="shrink-0 rounded-full border px-3 py-1 text-[10px] tracking-[0.08em] uppercase opacity-0 transition-all duration-200 group-hover:opacity-100"
-          style={{
-            borderColor: accentColor + "40",
-            color: accentColor,
-            fontFamily: "var(--font-data, monospace)",
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = accentColor + "15";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = "transparent";
-          }}
-        >
-          View
-        </button>
+        <ProjectCardMenu vm={vm} canManage={canManage} />
       </div>
-    </Link>
+    </article>
   );
 }
 
 /* ─── Export ─────────────────────────────────────────────────────────── */
 
-export function ProjectCardUI({ vm, viewMode }: ProjectCardUIProps) {
+export function ProjectCardUI({ vm, viewMode, canManage }: ProjectCardUIProps) {
   if (viewMode === "list") {
-    return <ListProjectCard vm={vm} />;
+    return <ListProjectCard vm={vm} canManage={canManage} />;
   }
 
-  return <GridProjectCard vm={vm} />;
+  return <GridProjectCard vm={vm} canManage={canManage} />;
 }

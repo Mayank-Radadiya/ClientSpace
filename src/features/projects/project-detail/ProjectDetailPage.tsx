@@ -339,7 +339,9 @@ export function ProjectDetailPage({
   );
   const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [reportPanelOpen, setReportPanelOpen] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(
+    () => effectiveRole !== "client" && searchParams.get("edit") === "1",
+  );
   const [isArchiveDialogOpen, setIsArchiveDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
