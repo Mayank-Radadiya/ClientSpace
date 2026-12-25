@@ -12,6 +12,9 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
+/blob-report/
 
 # next.js
 /.next/
@@ -50,7 +53,10 @@ ctx_tmp
 opencode.json
 .agent
 # *.md  # NOTE: do not ignore .md files - AGENTS.md and graphify-out/GRAPH_REPORT.md must be tracked
-.agents
+.agents/*
+!.agents/lint-baseline
+!.agents/state/
+!.agents/state/**
 .opencode
 # graphify — commit graph outputs so AI agents read the report across sessions
 # DO NOT ignore graphify-out/ itself; only skip heavy/local-only sub-files:
