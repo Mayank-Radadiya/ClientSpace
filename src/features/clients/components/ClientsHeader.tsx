@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutGrid, List, Download, Upload, Plus } from "lucide-react";
+import { LayoutGrid, List, Download, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCents } from "../utils/formatters";
 
@@ -10,7 +10,9 @@ type ClientsHeaderProps = {
   search: string;
   setSearch: (s: string) => void;
   onAddClient: () => void;
-  onExport?: () => void;
+  onExport: () => void;
+  exportDisabled: boolean;
+  selectedCount: number;
   role: "owner" | "admin" | "member" | "client";
   stats: {
     totalClients: number;
@@ -26,6 +28,8 @@ export function ClientsHeader({
   setSearch,
   onAddClient,
   onExport,
+  exportDisabled,
+  selectedCount,
   role,
   stats,
 }: ClientsHeaderProps) {
@@ -39,7 +43,7 @@ export function ClientsHeader({
           <h1 className="text-[44px] leading-none font-extrabold tracking-[-0.02em] text-[#0D0D14] dark:text-[#F2F2F5]">
             Clients
           </h1>
-          <p className="mt-2 text-[13px] text-[#6B6B7E]">
+          <p className="mt-2 text-[13px] text-[#6B6B7E] tabular-nums">
             {String(stats.totalClients).padStart(2, "0")} clients ·{" "}
             {String(stats.activeClients).padStart(2, "0")} active ·{" "}
             {formatCents(stats.outstandingInvoicesCents)} outstanding
@@ -48,13 +52,20 @@ export function ClientsHeader({
 
         <div className="flex items-center gap-2">
           {/* Export */}
-          {canManage && onExport && (
+          {canManage && (
             <button
+              type="button"
               onClick={onExport}
-              className="flex h-9 items-center gap-1.5 rounded-full border border-[rgba(0,0,0,0.12)] bg-transparent px-4 text-[11px] tracking-wide text-[#6B6B7E] transition-colors hover:bg-black/5 hover:text-[#0D0D14] dark:border-[rgba(255,255,255,0.12)] dark:hover:bg-white/5 dark:hover:text-[#F2F2F5]"
-              title="Export clients"
+              disabled={exportDisabled}
+              aria-label={
+                selectedCount > 0
+                  ? "Export selected clients as CSV"
+                  : "Export filtered clients as CSV"
+              }
+              className="flex h-9 items-center gap-1.5 rounded-full border border-[rgba(0,0,0,0.12)] bg-transparent px-4 text-[11px] tracking-wide text-[#6B6B7E] transition-colors hover:bg-black/5 hover:text-[#0D0D14] disabled:opacity-50 dark:border-[rgba(255,255,255,0.12)] dark:hover:bg-white/5 dark:hover:text-[#F2F2F5]"
             >
-              Export <Download className="h-3.5 w-3.5" />
+              {selectedCount > 0 ? "Export selected" : "Export CSV"}{" "}
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           )}
 
@@ -90,6 +101,7 @@ export function ClientsHeader({
           </svg>
           <input
             id="client-search"
+            aria-label="Search clients"
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -105,6 +117,7 @@ export function ClientsHeader({
           )}
           {search && (
             <button
+              aria-label="Clear client search"
               onClick={() => setSearch("")}
               className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#6B6B7E] transition-colors hover:bg-black/5 hover:text-[#0D0D14] dark:hover:bg-white/5 dark:hover:text-[#F2F2F5]"
             >
@@ -130,7 +143,8 @@ export function ClientsHeader({
                 ? "bg-[rgba(79,127,255,0.15)] text-[#4F7FFF]"
                 : "text-muted-foreground hover:text-foreground",
             )}
-            title="Grid view"
+            aria-label="Grid view"
+            aria-pressed={view === "grid"}
           >
             <LayoutGrid className="h-4 w-4" />
           </button>
@@ -143,7 +157,8 @@ export function ClientsHeader({
                 ? "bg-[rgba(79,127,255,0.15)] text-[#4F7FFF]"
                 : "text-muted-foreground hover:text-foreground",
             )}
-            title="List view"
+            aria-label="List view"
+            aria-pressed={view === "list"}
           >
             <List className="h-4 w-4" />
           </button>

@@ -1,4 +1,4 @@
-import { Mail, MoreHorizontal, List, Loader2 } from "lucide-react";
+import { Mail, List, Loader2 } from "lucide-react";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -82,7 +82,7 @@ export function ClientDetailSheet({
                 {/* Typographic Avatar */}
                 <div className="border-border bg-muted relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border shadow-sm">
                   <div className="absolute inset-0" />
-                  <span className="text-2xl font-bold text-foreground">
+                  <span className="text-foreground text-2xl font-bold">
                     {(
                       selectedClient.companyName ||
                       selectedClient.contactName ||
@@ -219,23 +219,7 @@ export function ClientDetailSheet({
                       <h4 className="text-muted-foreground mb-4 text-[9px] tracking-[0.2em] uppercase">
                         Quick Actions
                       </h4>
-                      <div className="grid grid-cols-3 gap-3">
-                        <button className="border-border bg-muted/30 hover:bg-primary/5 hover:text-primary flex flex-col items-center justify-center gap-2 rounded-lg border py-4 transition-colors hover:border-[primary]/40">
-                          <div className="bg-muted/50 flex h-8 w-8 items-center justify-center rounded-full">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </div>
-                          <span className="text-muted-foreground text-[10px] tracking-widest uppercase">
-                            Edit
-                          </span>
-                        </button>
-                        <button className="group border-border bg-muted/30 flex flex-col items-center justify-center gap-2 rounded-lg border py-4 transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400">
-                          <div className="bg-muted/50 flex h-8 w-8 items-center justify-center rounded-full group-hover:bg-red-500/20">
-                            <div className="h-1.5 w-1.5 rounded-full bg-[muted-foreground] group-hover:bg-red-400" />
-                          </div>
-                          <span className="text-muted-foreground text-[10px] tracking-widest uppercase group-hover:text-red-400">
-                            Delete
-                          </span>
-                        </button>
+                      <div className="grid gap-3">
                         <button
                           onClick={() =>
                             selectedClient &&

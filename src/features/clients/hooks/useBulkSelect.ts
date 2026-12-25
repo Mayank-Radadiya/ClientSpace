@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 type UseBulkSelectOptions = {
   ids: string[];
@@ -13,31 +12,20 @@ export function useBulkSelect({ ids }: UseBulkSelectOptions) {
 
   const toggle = useCallback(
     (id: string, shiftHeld: boolean) => {
-      setSelected((prev) => {
-        const next = new Set(prev);
+      const previousId = lastClickedRef.current;
+      lastClickedRef.current = id;
+      const from = shiftHeld && previousId ? ids.indexOf(previousId) : -1;
+      const to = from >= 0 ? ids.indexOf(id) : -1;
+      const range =
+        to >= 0 ? ids.slice(Math.min(from, to), Math.max(from, to) + 1) : [id];
 
-        if (shiftHeld && lastClickedRef.current) {
-          const fromIdx = ids.indexOf(lastClickedRef.current);
-          const toIdx = ids.indexOf(id);
-          if (fromIdx !== -1 && toIdx !== -1) {
-            const [start, end] = fromIdx < toIdx ? [fromIdx, toIdx] : [toIdx, fromIdx];
-            const rangeIds = ids.slice(start, end + 1);
-            const allSelected = rangeIds.every((rid) => prev.has(rid));
-            if (allSelected) {
-              rangeIds.forEach((rid) => next.delete(rid));
-            } else {
-              rangeIds.forEach((rid) => next.add(rid));
-            }
-          }
-        } else {
-          if (next.has(id)) {
-            next.delete(id);
-          } else {
-            next.add(id);
-          }
+      setSelected((previous) => {
+        const next = new Set(previous);
+        const remove = range.every((rangeId) => previous.has(rangeId));
+        for (const rangeId of range) {
+          if (remove) next.delete(rangeId);
+          else next.add(rangeId);
         }
-
-        lastClickedRef.current = id;
         return next;
       });
     },
@@ -45,23 +33,31 @@ export function useBulkSelect({ ids }: UseBulkSelectOptions) {
   );
 
   const selectAll = useCallback(() => {
-    setSelected(new Set(ids));
+    setSelected((previous) => new Set([...previous, ...ids]));
   }, [ids]);
 
   const clearAll = useCallback(() => {
+    lastClickedRef.current = null;
     setSelected(new Set());
   }, []);
 
-  const isSelected = useCallback((id: string) => selected.has(id), [selected]);
+  const removeSelected = useCallback((removedIds: string[]) => {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      for (const id of removedIds) next.delete(id);
+      return next;
+    });
+  }, []);
+
+  const visibleSelectedCount = ids.filter((id) => selected.has(id)).length;
 
   return {
     selected,
     toggle,
     selectAll,
     clearAll,
-    isSelected,
-    count: selected.size,
-    allSelected: ids.length > 0 && selected.size === ids.length,
-    someSelected: selected.size > 0 && selected.size < ids.length,
+    removeSelected,
+    allSelected: ids.length > 0 && visibleSelectedCount === ids.length,
+    someSelected: visibleSelectedCount > 0 && visibleSelectedCount < ids.length,
   };
 }

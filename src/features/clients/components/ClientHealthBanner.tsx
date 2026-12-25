@@ -2,9 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { AlertTriangle, Info, X, AlertCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  Info,
+  X,
+  AlertCircle,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCents } from "../utils/formatters";
+import { getOldestOverdueDays } from "../utils/overdue-days";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -32,7 +39,7 @@ export function computeHealthAlert(client: {
   activeProjectCount: number;
   invitedAt: string | null;
   lifecycleStatus?: string;
-  oldestOverdueDays?: number;
+  invoices?: Parameters<typeof getOldestOverdueDays>[0];
   onSendReminder?: () => void;
   onCreateProject?: () => void;
   onAddNote?: () => void;
@@ -44,22 +51,27 @@ export function computeHealthAlert(client: {
     activeProjectCount,
     invitedAt,
     lifecycleStatus,
-    oldestOverdueDays = 0,
+    invoices = [],
   } = client;
 
+  const oldestOverdueDays = getOldestOverdueDays(invoices);
+
   // CRITICAL: overdue invoice > 30 days AND amount > $500
-  if (
-    oldestOverdueDays > 30 &&
-    outstandingAmountCents > 50_000
-  ) {
+  if (oldestOverdueDays > 30 && outstandingAmountCents > 50_000) {
     return {
       severity: "critical",
       alertType: "overdue_invoice",
-      message: `Payment overdue by ${oldestOverdueDays} days — ${formatCents(outstandingAmountCents)} outstanding.`,
+      message: `Oldest overdue invoice is ${oldestOverdueDays} days late. ${formatCents(outstandingAmountCents)} total outstanding.`,
       actions: [
-        { label: "Send reminder", onClick: client.onSendReminder ?? (() => {}) },
-        { label: "View invoice", onClick: client.onViewInvoice ?? (() => {}) },
-      ],
+        client.onSendReminder && {
+          label: "Send reminder",
+          onClick: client.onSendReminder,
+        },
+        client.onViewInvoice && {
+          label: "View invoices",
+          onClick: client.onViewInvoice,
+        },
+      ].filter((action) => action !== undefined),
     };
   }
 
@@ -74,9 +86,12 @@ export function computeHealthAlert(client: {
         alertType: "no_activity",
         message: `No activity in ${daysSinceActivity} days. This client may need a check-in.`,
         actions: [
-          { label: "Create project", onClick: client.onCreateProject ?? (() => {}) },
-          { label: "Add note", onClick: client.onAddNote ?? (() => {}) },
-        ],
+          client.onCreateProject && {
+            label: "Create project",
+            onClick: client.onCreateProject,
+          },
+          client.onAddNote && { label: "Add note", onClick: client.onAddNote },
+        ].filter((action) => action !== undefined),
       };
     }
   }
@@ -92,8 +107,11 @@ export function computeHealthAlert(client: {
       alertType: "no_projects",
       message: "No projects started yet. Ready to kick things off?",
       actions: [
-        { label: "New project", onClick: client.onCreateProject ?? (() => {}) },
-      ],
+        client.onCreateProject && {
+          label: "New project",
+          onClick: client.onCreateProject,
+        },
+      ].filter((action) => action !== undefined),
     };
   }
 
@@ -104,7 +122,7 @@ export function computeHealthAlert(client: {
 
 const SEVERITY_STYLES: Record<
   AlertSeverity,
-  { wrapper: string; icon: React.ComponentType<any>; iconClass: string }
+  { wrapper: string; icon: LucideIcon; iconClass: string }
 > = {
   critical: {
     wrapper:
@@ -133,43 +151,33 @@ export function ClientHealthBanner({
   alert,
   role,
 }: ClientHealthBannerProps) {
-  const [dismissed, setDismissed] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const [visibleKey, setVisibleKey] = useState<string | null>(null);
+  const today = new Date().toISOString().slice(0, 10);
+  const key =
+    alert && `client_alert_dismissed_${clientId}_${alert.alertType}_${today}`;
 
-  // Check sessionStorage dismissal on mount (SSR-safe)
   useEffect(() => {
-    setMounted(true);
-    if (!alert) return;
-    const today = new Date().toISOString().slice(0, 10);
-    const key = `client_alert_dismissed_${clientId}_${alert.alertType}_${today}`;
-    if (typeof sessionStorage !== "undefined" && sessionStorage.getItem(key)) {
-      setDismissed(true);
-    }
-  }, [clientId, alert]);
+    setVisibleKey(key && !sessionStorage.getItem(key) ? key : null);
+  }, [key]);
 
   function handleDismiss() {
-    if (!alert) return;
-    const today = new Date().toISOString().slice(0, 10);
-    const key = `client_alert_dismissed_${clientId}_${alert.alertType}_${today}`;
-    if (typeof sessionStorage !== "undefined") {
-      sessionStorage.setItem(key, "true");
-    }
-    setDismissed(true);
+    if (!key) return;
+    sessionStorage.setItem(key, "true");
+    setVisibleKey(null);
   }
 
-  // Hidden for client role or no alert
-  if (!alert || role === "client" || !mounted) return null;
+  if (!alert || role === "client") return null;
 
   const styles = SEVERITY_STYLES[alert.severity];
   const Icon = styles.icon;
 
   return (
     <AnimatePresence>
-      {!dismissed && (
+      {visibleKey === key && (
         <motion.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+          exit={{ opacity: 0, y: -8 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
           role={alert.severity === "critical" ? "alert" : "status"}
           aria-live={alert.severity === "critical" ? "assertive" : "polite"}
@@ -184,7 +192,9 @@ export function ClientHealthBanner({
               aria-hidden="true"
             />
             <div>
-              <p className="text-[13px] font-medium">{alert.message}</p>
+              <p className="text-[13px] font-medium tabular-nums">
+                {alert.message}
+              </p>
               {alert.actions.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {alert.actions.map((action) => (
@@ -194,7 +204,7 @@ export function ClientHealthBanner({
                       onClick={action.onClick}
                       className={cn(
                         "rounded-lg border border-current/20 px-3 py-1 text-[11px] font-semibold",
-                        "hover:bg-current/10 transition-colors",
+                        "transition-colors hover:bg-current/10",
                       )}
                     >
                       {action.label}
@@ -209,7 +219,7 @@ export function ClientHealthBanner({
             type="button"
             aria-label={`Dismiss ${alert.severity} alert`}
             onClick={handleDismiss}
-            className="mt-0.5 shrink-0 rounded-lg p-1 hover:bg-current/10 transition-colors"
+            className="mt-0.5 shrink-0 rounded-lg p-1 transition-colors hover:bg-current/10"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

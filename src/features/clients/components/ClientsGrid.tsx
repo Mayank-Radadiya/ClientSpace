@@ -1,28 +1,21 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import {
   AnimatedListItem,
   listContainerVariants,
 } from "@/components/AnimatedListItem";
-import {
-  Edit2,
-  FileText,
-  Trash2,
-  Archive,
-  Eye,
-  MoreHorizontal,
-  Clock,
-} from "lucide-react";
+import { Edit2, FileText, Eye, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CUBIC_BEZIER } from "../constants";
 import { formatRelative, formatCents } from "../utils/formatters";
 import type { ClientListItem } from "../client.types";
 import { ClientAvatar } from "./ClientAvatar";
+import { ClientActionsMenu } from "./ClientActionsMenu";
 import { StatusDropdown } from "./StatusDropdown";
 import type { ClientDisplayStatus } from "../client.types";
-import { useState, useRef, useEffect } from "react";
 
 type GridCardProps = {
   client: ClientListItem;
@@ -35,110 +28,6 @@ type GridCardProps = {
   onStatusChange: (id: string, status: ClientDisplayStatus) => void;
   role: "owner" | "admin" | "member" | "client";
 };
-
-function MoreMenu({
-  client,
-  onEdit,
-  onDelete,
-  onArchive,
-  role,
-}: {
-  client: ClientListItem;
-  onEdit: (c: ClientListItem) => void;
-  onDelete: (c: ClientListItem) => void;
-  onArchive: (c: ClientListItem) => void;
-  role: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node))
-        setOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
-        className="text-muted-foreground flex h-7 w-7 items-center justify-center rounded-[8px] bg-black/5 transition-colors hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
-      >
-        <MoreHorizontal className="h-4 w-4" />
-      </button>
-      {open && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="border-border bg-card dark:border-border dark:bg-card absolute top-full right-0 z-20 mt-1 w-44 overflow-hidden rounded-xl border py-1 shadow-lg"
-        >
-          <button
-            className="text-muted-foreground hover:text-foreground dark:hover:text-foreground flex w-full items-center gap-2 px-3 py-2 text-[11px] tracking-wide transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-            onClick={() => {
-              router.push(`/clients/${client.id}`);
-              setOpen(false);
-            }}
-          >
-            <Eye className="h-3.5 w-3.5" /> View Profile
-          </button>
-          {(role === "owner" || role === "admin") && (
-            <button
-              className="text-muted-foreground hover:text-foreground dark:hover:text-foreground flex w-full items-center gap-2 px-3 py-2 text-[11px] tracking-wide transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-              onClick={() => {
-                onEdit(client);
-                setOpen(false);
-              }}
-            >
-              <Edit2 className="h-3.5 w-3.5" /> Edit
-            </button>
-          )}
-          <button
-            className="text-muted-foreground hover:text-foreground dark:hover:text-foreground flex w-full items-center gap-2 px-3 py-2 text-[11px] tracking-wide transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-            onClick={() => {
-              router.push(`/invoices/new?clientId=${client.id}`);
-              setOpen(false);
-            }}
-          >
-            <FileText className="h-3.5 w-3.5" /> Create Invoice
-          </button>
-          {(role === "owner" || role === "admin") &&
-            client.displayStatus !== "archived" && (
-              <button
-                className="text-muted-foreground hover:text-foreground dark:hover:text-foreground flex w-full items-center gap-2 px-3 py-2 text-[11px] tracking-wide transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-                onClick={() => {
-                  onArchive(client);
-                  setOpen(false);
-                }}
-              >
-                <Archive className="h-3.5 w-3.5" /> Archive
-              </button>
-            )}
-          {(role === "owner" || role === "admin") && (
-            <>
-              <div className="border-border my-1 border-t" />
-              <button
-                className="flex w-full items-center gap-2 px-3 py-2 text-[11px] tracking-wide text-[#EF4444] transition-colors hover:bg-[rgba(239,68,68,0.06)]"
-                onClick={() => {
-                  onDelete(client);
-                  setOpen(false);
-                }}
-              >
-                <Trash2 className="h-3.5 w-3.5" /> Delete
-              </button>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function GridCard({
   client,
@@ -184,11 +73,13 @@ function GridCard({
 
       {/* ROW 1: Top Meta */}
       <div className="flex items-center justify-between px-5 pt-5 pb-2">
-        <div
-          className={cn(
-            "z-10 transition-opacity duration-150",
-            hovered || selected ? "opacity-100" : "opacity-0",
-          )}
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={selected}
+          aria-label={`Select ${client.companyName || client.email}`}
+          hidden={role !== "owner" && role !== "admin"}
+          className="focus-visible:ring-primary z-10 rounded-sm focus-visible:ring-2"
           onClick={(e) => {
             e.stopPropagation();
             onToggle(client.id, e.shiftKey);
@@ -218,13 +109,10 @@ function GridCard({
               </svg>
             )}
           </div>
-        </div>
-
-        {/* If not hovered and not selected, keep space but hide checkbox */}
-        {!hovered && !selected && <div className="h-4 w-4" />}
+        </button>
 
         <div className="z-10" onClick={(e) => e.stopPropagation()}>
-          <MoreMenu
+          <ClientActionsMenu
             client={client}
             onEdit={onEdit}
             onDelete={onDelete}
@@ -321,7 +209,7 @@ function GridCard({
           "divide-border border-border bg-muted/50 dark:bg-muted/30 absolute inset-x-0 bottom-0 grid grid-cols-3 divide-x border-t transition-all duration-180 ease-out",
           hovered
             ? "translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-2 opacity-0",
+            : "sm:pointer-events-none sm:translate-y-2 sm:opacity-0 sm:group-focus-within:pointer-events-auto sm:group-focus-within:translate-y-0 sm:group-focus-within:opacity-100",
         )}
       >
         <button
@@ -338,7 +226,7 @@ function GridCard({
         <button
           onClick={(e) => {
             e.stopPropagation();
-            router.push(`/invoices/new?clientId=${client.id}`);
+            router.push(`/invoices/create?clientId=${client.id}`);
           }}
           className="group/btn text-muted-foreground hover:text-foreground dark:hover:text-foreground flex items-center justify-center gap-1.5 py-3 transition-colors hover:bg-black/5 dark:hover:bg-white/5"
         >
