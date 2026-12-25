@@ -1,99 +1,145 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { type NextRequest, NextResponse } from "next/server";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
 import { pool } from "@/db/pool";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+const TOLERANCE_SECONDS = 5 * 60;
+const eventSchema = z.object({ type: z.string() });
+const bounceSchema = z.object({
+  data: z.object({
+    to: z.array(z.string().trim().max(320).email()).min(1).max(1000),
+    bounce: z
+      .object({
+        type: z.enum(["Permanent", "Temporary", "Undetermined"]).optional(),
+        subType: z.string().max(256).optional(),
+      })
+      .optional(),
+    bounce_type: z.enum(["permanent", "transient"]).optional(),
+    bounce_code: z.string().max(256).optional(),
+    bounce_reason: z.string().max(2048).optional(),
+  }),
+});
 
-type ResendWebhookPayload = {
-  type: string;
-  created_at: string;
-  data: {
-    created_at: string;
-    email_id: string;
-    from: string;
-    to: string[];
-    subject?: string;
-    bounce_type?: "permanent" | "transient";
-    bounce_reason?: string;
-    bounce_code?: string;
-  };
-};
+function decodeBase64(value: string): Buffer | null {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return null;
+  const decoded = Buffer.from(value, "base64");
+  const canonical = decoded.toString("base64");
+  return value === canonical || value === canonical.replace(/=+$/, "")
+    ? decoded
+    : null;
+}
 
-// ─── Webhook handler ──────────────────────────────────────────────────────────
-
-export async function POST(req: NextRequest) {
-  const body = await req.text();
-
-  // Optional: verify Resend webhook signature
-  const secret = process.env.RESEND_WEBHOOK_SECRET;
-  if (secret) {
-    const signature = req.headers.get("Resend-Signature");
-    if (!signature) {
-      console.warn("[resend-webhook] Missing signature header");
-      return NextResponse.json({ error: "missing signature" }, { status: 401 });
-    }
-
-    const expected = createHash("sha256")
-      .update(body + secret)
-      .digest("hex");
-
-    try {
-      const sigBytes = Buffer.from(signature, "utf-8");
-      const expectedBytes = Buffer.from(expected, "utf-8");
-      if (
-        sigBytes.length !== expectedBytes.length ||
-        !timingSafeEqual(sigBytes, expectedBytes)
-      ) {
-        console.warn("[resend-webhook] Invalid signature");
-        return NextResponse.json(
-          { error: "invalid signature" },
-          { status: 401 },
-        );
-      }
-    } catch {
-      console.warn("[resend-webhook] Signature verification error");
-      return NextResponse.json(
-        { error: "verification error" },
-        { status: 401 },
-      );
-    }
+function hasValidSignature(
+  key: Buffer,
+  id: string,
+  timestamp: string,
+  signatures: string,
+  body: Buffer,
+): boolean {
+  if (!/^\d+$/.test(timestamp)) return false;
+  const sentAt = Number(timestamp);
+  if (
+    !Number.isSafeInteger(sentAt) ||
+    Math.abs(Math.floor(Date.now() / 1000) - sentAt) > TOLERANCE_SECONDS
+  ) {
+    return false;
   }
 
-  let payload: ResendWebhookPayload;
+  const expected = createHmac("sha256", key)
+    .update(`${id}.${timestamp}.`)
+    .update(body)
+    .digest();
+
+  return signatures.split(/\s+/).some((entry) => {
+    if (!entry.startsWith("v1,")) return false;
+    const signature = decodeBase64(entry.slice(3));
+    return (
+      signature !== null &&
+      signature.length === expected.length &&
+      timingSafeEqual(signature, expected)
+    );
+  });
+}
+
+/** Verify provider authenticity before recording bounced addresses. */
+export async function POST(req: NextRequest) {
+  const secret = process.env.RESEND_WEBHOOK_SECRET;
+  const key = secret && decodeBase64(secret.replace(/^whsec_/, ""));
+  if (!key) {
+    return NextResponse.json({ error: "webhook unavailable" }, { status: 503 });
+  }
+
+  const id = req.headers.get("svix-id");
+  const timestamp = req.headers.get("svix-timestamp");
+  const signatures = req.headers.get("svix-signature");
+  if (!id || !timestamp || !signatures) {
+    return NextResponse.json(
+      { error: "missing signature headers" },
+      { status: 401 },
+    );
+  }
+
+  const body = Buffer.from(await req.arrayBuffer());
+  if (!hasValidSignature(key, id, timestamp, signatures, body)) {
+    return NextResponse.json({ error: "invalid signature" }, { status: 401 });
+  }
+
+  let payload: unknown;
   try {
-    payload = JSON.parse(body) as ResendWebhookPayload;
+    payload = JSON.parse(body.toString("utf8"));
   } catch {
     return NextResponse.json({ error: "invalid JSON" }, { status: 400 });
   }
 
-  // Only handle bounce events
-  if (payload.type !== "email.bounced") {
+  const event = eventSchema.safeParse(payload);
+  if (!event.success) {
+    return NextResponse.json({ error: "invalid event" }, { status: 400 });
+  }
+  if (event.data.type !== "email.bounced") {
     return NextResponse.json({ received: true });
   }
 
-  if (!payload.data?.to?.length) {
-    return NextResponse.json({ error: "missing recipient" }, { status: 400 });
+  const bounceEvent = bounceSchema.safeParse(payload);
+  if (!bounceEvent.success) {
+    return NextResponse.json(
+      { error: "invalid bounce event" },
+      { status: 400 },
+    );
   }
 
-  const recipients = payload.data.to;
-  const reason =
-    payload.data.bounce_reason ?? payload.data.bounce_code ?? "unknown";
-  const bounceType = payload.data.bounce_type ?? "transient";
-
-  console.log(
-    `[resend-webhook] Bounce: ${recipients.join(", ")} type=${bounceType} reason=${reason}`,
-  );
+  const data = bounceEvent.data.data;
+  const recipients = [...new Set(data.to.map((email) => email.toLowerCase()))];
+  const rows = recipients.map((email) => ({
+    // Use the existing UUID primary key to make this recipient write retry-safe.
+    id: createHash("sha256")
+      .update(JSON.stringify(["resend-bounce", id, email]))
+      .digest("hex")
+      .slice(0, 32),
+    email,
+    reason:
+      data.bounce?.subType ??
+      data.bounce_code ??
+      data.bounce_reason ??
+      "unknown",
+    bounce_type:
+      data.bounce?.type === "Permanent"
+        ? "permanent"
+        : (data.bounce_type ?? "transient"),
+  }));
 
   try {
-    for (const email of recipients) {
-      await pool`
-        INSERT INTO bounced_emails (email, reason, bounce_type, created_at)
-        VALUES (${email.toLowerCase()}, ${reason}, ${bounceType}, NOW())
-      `;
-    }
-  } catch (err) {
-    console.error("[resend-webhook] Failed to record bounce:", err);
+    // One statement persists the entire batch or lets Resend retry it in full.
+    await pool`
+      INSERT INTO bounced_emails ${pool(rows, "id", "email", "reason", "bounce_type")}
+      ON CONFLICT (id) DO NOTHING
+    `;
+  } catch {
+    console.error("[resend-webhook] Failed to record bounce");
+    return NextResponse.json(
+      { error: "bounce persistence failed" },
+      { status: 500 },
+    );
   }
 
-  return NextResponse.json({ received: true, bounced: recipients });
+  return NextResponse.json({ received: true });
 }
