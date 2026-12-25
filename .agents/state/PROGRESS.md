@@ -29,12 +29,13 @@ Orca item: `item:4`
 - Phase 2 **P2-PAYMENTS** merged into `v2.0.0` (`a125b9d`; split `/api/webhooks/stripe` & `/api/webhooks/stripe/connect`, row-locked `stripe_webhook_events` idempotency, aligned Connect charge model & intent retirement on edits/deletes, atomic Stripe Inngest handlers, delivery-time `paid` guard on failure email, deterministic Playwright webhook test)
 - Phase 2 **P2-STORAGE-SIGNING** merged into `v2.0.0` (`9bcaf37`/`62c5685`; raw transient signing link, private storage + short-lived signed URLs + host-org PDF routing, `v2` snapshot+timestamp hash & honest UI, strict PNG chunk validation, canonical sanitized snapshot & struck-fee PDF, stored XSS fix, canonical uploads, hourly PDF recovery cron, explicit `withSystemRLS`; lint baseline lowered `260 -> 237`)
 - Phase 3 **P3-AUTH-UI** merged into `v2.0.0` (`62cb72c`; `/signup` -> `/sign-up`, dead `#` links removed, `FinalCta` real CTA, `UpdatePasswordForm` pending state, unified `logoutAction` form boundary checking `signOut` error before clearing cookies, 360/1440px Playwright tests — `12/12` passing)
-- Phase 3 **P3-ANALYTICS-UI** merged into `v2.0.0` (`fix/dashboard-analytics-reports-ui`; fake dashboard deltas removed, honest unconverted amounts & `"Draft and sent invoice amount"` label, recent-project donut & 360px scroll, read-only `ProjectHealthSection`, report currency partitioning + selector + RFC-4180 CRLF formula-safe CSV preserving negative numbers, Sonner toast; lint baseline lowered `237 -> 232`)
+- Phase 3 **P3-ANALYTICS-UI** merged into `v2.0.0` (`41e1178`; fake dashboard deltas removed, honest unconverted amounts & `"Draft and sent invoice amount"` label, recent-project donut & 360px scroll, read-only `ProjectHealthSection`, report currency partitioning + selector + RFC-4180 CRLF formula-safe CSV preserving negative numbers, Sonner toast; lint baseline lowered `237 -> 232`)
+- Phase 3 **P3-PORTAL-UI** merged into `v2.0.0` (`fix/portal-documents-settings-ui`; real grouped RLS document counts replacing mock categories, honest profile & comment-only email prefs, `/update-password` link, active-org `/portal/invoices/[id]` ownership, currency-partitioned dashboard totals, milestone empty copy, upload refresh, 5 Playwright portal guards)
 
 ## Running
 
-- `p2-isolation` (`ctx_3a3bae66a53f`, `gpt-6.2-sol` high, `test/two-org-isolation-and-review`): fixing review findings + strict PostgreSQL 18 checks + AI health org scoping
-- `p3-portal-ui` (`ctx_cc1cbde53dc8`, `gpt-6.2-sol` high, `fix/portal-documents-settings-ui`): real portal docs, honest settings, invoice payment links, currency partitioning, upload refresh
+- `p2-isolation` (`ctx_2f40b3675057`, `gpt-6.2-sol` high, `test/two-org-isolation-and-review`): tiny 2-item SQL patch (`clients` immutable `org_id` + client read org equality, `invoice_line_items` owner/admin writes)
+- `p3-invoices-ui` (`ctx_8904f1d14062`, `gpt-6.2-sol` high, `fix/invoices-ui-and-connect-returns`): builder draft/invalidation, toolbar/CSV, currency totals, detail send, Connect return/callback pages
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
