@@ -224,37 +224,6 @@ export async function applyPaymentEvent(event: PaymentEvent) {
   });
 }
 
-/** Queue a failure only while the current invoice is still awaiting payment. */
-export async function sendFailureNotificationIfUnpaid(
-  invoiceId: string,
-  orgId: string,
-  paymentIntentId: string,
-  send: () => Promise<unknown>,
-) {
-  return withSystemRLS(async (tx) => {
-    const [invoice] = await tx
-      .select({
-        status: invoices.status,
-        intentId: invoices.stripePaymentIntentId,
-      })
-      .from(invoices)
-      .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
-      .for("update");
-
-    if (
-      !invoice ||
-      (invoice.status !== "sent" && invoice.status !== "overdue") ||
-      invoice.intentId !== paymentIntentId
-    ) {
-      return false;
-    }
-    // Keep the invoice locked until enqueue acknowledges the event so a paid
-    // transition cannot slip between this recheck and the send.
-    await send();
-    return true;
-  });
-}
-
 /** Clear the durable notification marker after Inngest acknowledges the send. */
 export async function markPaymentNotificationSent(eventId: string) {
   await withSystemRLS(async (tx) => {

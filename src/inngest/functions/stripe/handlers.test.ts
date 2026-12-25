@@ -358,7 +358,14 @@ describe("Stripe event workers", () => {
         },
       }),
     );
-    expect(sendEvent).toHaveBeenCalledOnce();
+    expect(sendEvent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          orgId,
+          paymentFailure: { invoiceId, paymentIntentId: intentId },
+        }),
+      }),
+    );
     expect(receipts[failure.eventId]).toMatchObject({
       status: "processed",
       lastError: null,
