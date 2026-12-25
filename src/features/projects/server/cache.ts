@@ -80,6 +80,7 @@ type ProjectAsset = {
   folder_id: string | null;
   name: string;
   type: string;
+  approval_status: typeof assets.$inferSelect.approvalStatus;
   created_at: string;
   updated_at: string;
 };
@@ -357,6 +358,7 @@ export async function getProjectAssets(
         folderId: assets.folderId,
         name: assets.name,
         type: assets.type,
+        approvalStatus: assets.approvalStatus,
         createdAt: assets.createdAt,
         updatedAt: assets.updatedAt,
       })
@@ -377,6 +379,7 @@ export async function getProjectAssets(
       folder_id: row.folderId,
       name: row.name,
       type: row.type,
+      approval_status: row.approvalStatus,
       created_at: toIso(row.createdAt) ?? "",
       updated_at: toIso(row.updatedAt) ?? "",
     }));

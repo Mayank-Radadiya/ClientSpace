@@ -181,7 +181,7 @@ interface ProjectRightPanelProps {
   project: Project;
   members: ProjectMember[];
   role: OrgRole;
-  onCreateInvoice: () => void;
+  onCreateInvoice?: () => void;
   onArchive?: () => void;
   onDelete?: () => void;
   onEdit?: () => void;
@@ -235,23 +235,25 @@ export function ProjectRightPanel({
             >
               PROJECT INFO
             </span>
-            <button
-              onClick={onEdit}
-              className="transition-colors"
-              style={{
-                fontFamily: "var(--font-data)",
-                fontSize: 12,
-                color: "var(--pd-accent)",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.opacity = "0.7";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.opacity = "1";
-              }}
-            >
-              Edit
-            </button>
+            {onEdit && (
+              <button
+                onClick={onEdit}
+                className="transition-colors"
+                style={{
+                  fontFamily: "var(--font-data)",
+                  fontSize: 12,
+                  color: "var(--pd-accent)",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.opacity = "0.7";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.opacity = "1";
+                }}
+              >
+                Edit
+              </button>
+            )}
           </div>
 
           <InfoRow
@@ -284,25 +286,27 @@ export function ProjectRightPanel({
         </div>
 
         {/* ── Card 2: QUICK ACTIONS ───────────────────────── */}
-        <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0C0D14]">
-          <div className="pb-3">
-            <span
-              className="text-[11px] font-semibold tracking-[0.06em] text-gray-500 uppercase dark:text-gray-400"
-              style={{ fontFamily: "var(--font-data, monospace)" }}
-            >
-              QUICK ACTIONS
-            </span>
-          </div>
+        {onCreateInvoice && (
+          <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0C0D14]">
+            <div className="pb-3">
+              <span
+                className="text-[11px] font-semibold tracking-[0.06em] text-gray-500 uppercase dark:text-gray-400"
+                style={{ fontFamily: "var(--font-data, monospace)" }}
+              >
+                QUICK ACTIONS
+              </span>
+            </div>
 
-          <div className="flex flex-col gap-1">
-            <ActionBtn
-              icon={FileText}
-              label="+ Create Invoice"
-              variant="neutral"
-              onClick={onCreateInvoice}
-            />
+            <div className="flex flex-col gap-1">
+              <ActionBtn
+                icon={FileText}
+                label="+ Create Invoice"
+                variant="neutral"
+                onClick={onCreateInvoice}
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         {/* ── Card 3: TEAM ────────────────────────────────── */}
         {role !== "client" && (

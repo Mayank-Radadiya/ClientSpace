@@ -10,16 +10,13 @@ import type {
   Project,
   Milestone,
   ProjectMember,
-  Folder,
   Asset,
-  Comment,
   Invoice,
   OrgRole,
   ActiveSection,
 } from "./types";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc/client";
-import { getUploadToken } from "@/features/files/server/actions";
 import type {
   MilestoneStatus,
   UpdateMilestoneInput,
@@ -103,9 +100,7 @@ interface ProjectDetailPageProps {
   initialProject: Project;
   initialMilestones: Milestone[];
   initialMembers: ProjectMember[];
-  initialFolders: Folder[];
   initialAssets: Asset[];
-  initialComments: Comment[];
   initialInvoices: Invoice[];
   initialActivity: Array<{
     id: string;
@@ -132,9 +127,7 @@ export function ProjectDetailPage({
   initialProject,
   initialMilestones,
   initialMembers,
-  initialFolders,
   initialAssets,
-  initialComments,
   initialInvoices,
   initialActivity,
   currentUser,
@@ -148,13 +141,12 @@ export function ProjectDetailPage({
 
   const utils = trpc.useUtils();
 
-  const { milestones, files, milestoneQuery } = useProjectDetail({
+  const { milestones, milestoneQuery } = useProjectDetail({
     projectId,
     orgId,
     initialMilestones,
-    initialDiscussions: initialComments,
-    initialFiles: initialAssets,
   });
+  const files = initialAssets;
 
   const refreshMilestones = () =>
     Promise.all([
@@ -247,30 +239,6 @@ export function ProjectDetailPage({
       setInviteError(err.message ?? "Could not add the team member."),
   });
 
-  const createFile = trpc.files.create.useMutation({
-    onSuccess: () => {
-      utils.files.list.invalidate({ projectId });
-      toast.success("File uploaded successfully.");
-      setUploadProgress(null);
-    },
-    onError: () => {
-      toast.error("Upload failed. Please try again.");
-      setUploadProgress(null);
-    },
-  });
-
-  const deleteFile = trpc.files.delete.useMutation({
-    onSuccess: () => {
-      utils.files.list.invalidate({ projectId });
-      toast.success("Asset removed.");
-      setIsDeletingAsset(null);
-    },
-    onError: () => {
-      toast.error("Failed to delete asset.");
-      setIsDeletingAsset(null);
-    },
-  });
-
   const invoicesTotal = initialInvoices.reduce(
     (acc, inv) => acc + inv.amount_cents,
     0,
@@ -332,8 +300,6 @@ export function ProjectDetailPage({
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const [isDeletingAsset, setIsDeletingAsset] = useState<string | null>(null);
 
   const editForm = useForm<UpdateProjectInput>({
     resolver: zodResolver(updateProjectSchema) as any,
@@ -401,53 +367,6 @@ export function ProjectDetailPage({
   const handleCreateInvoice = () =>
     router.push(`/invoices/create?projectId=${projectId}`);
 
-  const onUpload = async (uploadedFiles: File[]) => {
-    for (const file of uploadedFiles) {
-      setUploadProgress(0);
-      const upload = await getUploadToken({
-        projectId,
-        fileName: file.name,
-        fileSize: file.size,
-        fileType: file.type,
-      });
-      const { signedUrl, storagePath } = upload.data ?? {};
-      if (typeof signedUrl !== "string" || typeof storagePath !== "string") {
-        toast.error(upload.error ?? `Failed to upload ${file.name}`);
-        setUploadProgress(null);
-        continue;
-      }
-
-      try {
-        const result = await fetch(signedUrl, {
-          method: "PUT",
-          headers: { "Content-Type": file.type },
-          body: file,
-        });
-        if (!result.ok) throw new Error("File upload failed.");
-      } catch {
-        toast.error(`Failed to upload ${file.name}`);
-        setUploadProgress(null);
-        continue;
-      }
-
-      setUploadProgress(100);
-      await createFile
-        .mutateAsync({
-          projectId,
-          storagePath,
-          fileSize: file.size,
-          fileType: file.type,
-          fileName: file.name,
-        })
-        .catch(() => undefined);
-    }
-  };
-
-  const onDelete = (assetId: string) => {
-    setIsDeletingAsset(assetId);
-    deleteFile.mutate({ projectId, assetId });
-  };
-
   const handleAddMember = () => setIsInviteOpen(true);
 
   const handleAddMilestone = (
@@ -484,14 +403,8 @@ export function ProjectDetailPage({
   };
 
   // ── Pending assets for client approval ────────────────────
-  const pendingAssets = useMemo(
-    () =>
-      files.filter(
-        (f) =>
-          (f as Asset & { approval_status?: string }).approval_status ===
-          "pending",
-      ),
-    [files],
+  const pendingAssets = files.filter(
+    (file) => file.approval_status === "pending_review",
   );
 
   // ── Client email for report builder ───────────────────────
@@ -527,19 +440,15 @@ export function ProjectDetailPage({
         return (
           <FilesAssetsTab
             projectId={projectId}
-            files={files}
-            onUpload={onUpload}
-            onDelete={onDelete}
-            uploadProgress={uploadProgress}
-            isDeletingAsset={isDeletingAsset}
+            canManage={!isClient && permissions.canEdit}
+            onFilesChanged={() => router.refresh()}
           />
         );
       case "invoices":
         return (
           <InvoicesDetailTab
             invoices={initialInvoices}
-            onCreateInvoice={handleCreateInvoice}
-            isCreatingInvoice={false}
+            onCreateInvoice={canManageProject ? handleCreateInvoice : undefined}
             hasClient={!!initialProject.client_id}
           />
         );
@@ -670,7 +579,7 @@ export function ProjectDetailPage({
             project={initialProject}
             members={initialMembers}
             role={renderRole}
-            onCreateInvoice={handleCreateInvoice}
+            onCreateInvoice={canManageProject ? handleCreateInvoice : undefined}
             onArchive={canManageProject ? handleArchive : undefined}
             onDelete={canManageProject ? handleDelete : undefined}
             onEdit={canEditMilestones ? handleEdit : undefined}
@@ -696,35 +605,8 @@ export function ProjectDetailPage({
             onClose={() => setReportPanelOpen(false)}
             projectId={projectId}
             projectName={initialProject.name}
-            clientName={
-              initialProject.client?.company_name ??
-              initialProject.client?.contact_name ??
-              "Client"
-            }
             clientEmail={clientEmail}
             clientId={initialProject.client_id ?? null}
-            milestonesSummary={{
-              total: milestones.length,
-              done: milestones.filter((m) => m.completed).length,
-              inProgress: milestones.filter((m) => m.status === "in_progress")
-                .length,
-              overdue: milestones.filter(
-                (m) =>
-                  !m.completed &&
-                  m.due_date != null &&
-                  new Date(m.due_date) < new Date(),
-              ).length,
-            }}
-            invoicesSummary={{
-              totalCents: invoicesTotal,
-              paidCents: initialInvoices
-                .filter((i) => i.status === "paid")
-                .reduce((s, i) => s + i.amount_cents, 0),
-              pendingCents: initialInvoices
-                .filter((i) => i.status === "sent" || i.status === "draft")
-                .reduce((s, i) => s + i.amount_cents, 0),
-            }}
-            filesCount={files.length}
           />
         </div>
       </div>
@@ -742,7 +624,7 @@ export function ProjectDetailPage({
             <AlertDialogDescription>
               {archived
                 ? "This project will return to the active list with the In progress status."
-                : "This project will move to the Archived filter. You can restore it from the project page."}
+                : "This project will be marked archived. Open it from the Archived filter to restore it."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

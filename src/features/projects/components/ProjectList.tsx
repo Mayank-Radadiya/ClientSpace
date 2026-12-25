@@ -81,6 +81,7 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     isLoading,
     isError,
     refetch,
@@ -173,6 +174,19 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
         }
       />
 
+      {clientQuery.isError && projects.length > 0 && (
+        <div role="alert" className="flex items-center gap-3 text-sm">
+          Could not load project clients.
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void clientQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
       {/* Plan limit banner — shows at ≥80% of free-tier project limit */}
       <PlanLimitBanner
         current={projects.length}
@@ -215,7 +229,7 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
           className={cn(
             "grid w-full gap-4",
             viewMode === "grid"
-              ? "grid-cols-[repeat(auto-fill,minmax(340px,1fr))]"
+              ? "grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))]"
               : "grid-cols-1",
           )}
         >
@@ -237,7 +251,7 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
             className={cn(
               "grid w-full gap-4",
               viewMode === "grid"
-                ? "grid-cols-[repeat(auto-fill,minmax(340px,1fr))]"
+                ? "grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))]"
                 : "grid-cols-1",
             )}
           >
@@ -257,6 +271,7 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
                   project={project}
                   viewMode={viewMode}
                   canManage={userRole !== "client"}
+                  canInvoice={userRole === "owner" || userRole === "admin"}
                 />
               </motion.div>
             ))}
@@ -264,7 +279,12 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
 
           {/* Load more */}
           {hasNextPage && (
-            <div className="flex justify-center pt-2">
+            <div className="flex flex-col items-center gap-2 pt-2">
+              {isFetchNextPageError && (
+                <p role="alert" className="text-sm">
+                  Could not load more projects.
+                </p>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -276,6 +296,8 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Loading…
                   </>
+                ) : isFetchNextPageError ? (
+                  "Retry"
                 ) : (
                   "Load more"
                 )}

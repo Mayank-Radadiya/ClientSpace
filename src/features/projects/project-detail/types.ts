@@ -72,6 +72,7 @@ export interface Asset {
   folder_id: string | null;
   name: string;
   type: string;
+  approval_status?: "pending_review" | "approved" | "changes_requested";
   created_at: string;
   updated_at: string;
   size?: number; // from file_versions

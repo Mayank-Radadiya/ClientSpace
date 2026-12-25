@@ -12,7 +12,7 @@ import { revalidateProjectCache } from "./cache";
  * Inserts a new project into the database with explicit column mapping.
  */
 export async function createProject(
-  orgId: string,
+  ctx: { orgId: string; userId: string },
   input: {
     clientId: string;
     name: string;
@@ -31,9 +31,9 @@ export async function createProject(
     tags?: string[];
   },
 ) {
-  try {
-    const db = await createDrizzleClient();
-    if (!(await findOrgClient(db, orgId, input.clientId))) {
+  const { orgId } = ctx;
+  const project = await withRLS(ctx, async (tx) => {
+    if (!(await findOrgClient(tx, orgId, input.clientId))) {
       throw new Error("Client not found in this organization.");
     }
 
@@ -41,7 +41,7 @@ export async function createProject(
       return date.toISOString().split("T")[0]!;
     };
 
-    const [newProject] = await db
+    const [newProject] = await tx
       .insert(projects)
       .values({
         orgId,
@@ -75,10 +75,9 @@ export async function createProject(
       throw new Error("Failed to insert new project.");
     }
     return newProject;
-  } catch (error) {
-    console.error("[createProject] Database insert failed:", error);
-    throw error;
-  }
+  });
+  revalidateProjectCache(orgId, project.id);
+  return project;
 }
 
 export class ProjectStatusForbidden extends Error {

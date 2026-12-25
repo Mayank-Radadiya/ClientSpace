@@ -1,253 +1,239 @@
 "use server";
 
-import { getSessionContext } from "@/lib/auth/session";
 import { createElement } from "react";
-import { Buffer } from "buffer";
+import { z } from "zod";
+import { getSessionContext } from "@/lib/auth/session";
+import { getMutationRateLimiter } from "@/lib/redis";
+import {
+  formatReportAmount,
+  partitionInvoicesByCurrency,
+} from "@/features/reports/lib/report-format";
+import { PRIORITY_LABELS, STATUS_LABELS } from "../schemas";
+import {
+  getCachedMilestones,
+  getCachedProject,
+  getProjectActivity,
+  getProjectAssets,
+  getProjectInvoices,
+} from "./cache";
 
-export interface ReportSection {
-  key: "overview" | "milestones" | "files" | "invoices" | "activity";
-  label: string;
-}
+const sectionSchema = z.enum([
+  "overview",
+  "milestones",
+  "files",
+  "invoices",
+  "activity",
+]);
+const inputSchema = z.object({
+  projectId: z.string().uuid(),
+  sections: z.array(sectionSchema).min(1).max(5),
+});
 
-export interface ReportData {
-  projectName: string;
-  clientName: string;
-  dateRange: { from: string; to: string };
-  sections: ReportSection["key"][];
-  milestonesSummary?: {
-    total: number;
-    done: number;
-    inProgress: number;
-    overdue: number;
-  };
-  invoicesSummary?: {
-    totalCents: number;
-    paidCents: number;
-    pendingCents: number;
-  };
-  filesCount?: number;
-}
+export type ProjectReportInput = z.input<typeof inputSchema>;
 
-/**
- * Generates a project report PDF and returns it as a Buffer.
- * Called from ReportBuilderPanel via a form action.
- */
-export async function generateProjectPdf(data: ReportData): Promise<{
-  success: boolean;
-  buffer?: number[];
-  filename?: string;
-  error?: string;
-}> {
+const sharedEvents = new Set([
+  "project_created",
+  "status_changed",
+  "file_uploaded",
+  "file_approved",
+  "changes_requested",
+  "invoice_created",
+  "invoice_status_changed",
+  "milestone_completed",
+]);
+
+async function buildReport(input: ProjectReportInput, forClient: boolean) {
+  const request = inputSchema.safeParse(input);
+  if (!request.success)
+    return { error: "Select at least one valid report section." };
   const ctx = await getSessionContext();
-  if (!ctx) return { success: false, error: "Not authenticated." };
-  if (ctx.role === "client")
-    return { success: false, error: "Clients cannot generate reports." };
+  if (!ctx || ctx.role === "client")
+    return { error: "You do not have access to generate this report." };
 
-  try {
-    const { Document, Page, Text, View, StyleSheet, pdf } =
-      await import("@react-pdf/renderer");
+  const { projectId, sections } = request.data;
+  const project = await getCachedProject(ctx, projectId);
+  if (!project) return { error: "Project not found." };
+  if (forClient) {
+    if (!project.client?.email)
+      return { error: "The project client has no email address." };
+    const rate = await getMutationRateLimiter().limit(ctx.userId);
+    if (!rate.success)
+      return { error: "Too many attempts. Try again shortly." };
+  }
 
-    // ── PDF style sheet ───────────────────────────────────────────────────────────
-    const styles = StyleSheet.create({
-      page: { padding: 40, fontFamily: "Helvetica" },
-      title: { fontSize: 24, fontWeight: "bold", marginBottom: 8 },
-      subtitle: { fontSize: 12, color: "#6b7280", marginBottom: 24 },
-      sectionTitle: {
-        fontSize: 14,
-        fontWeight: "bold",
-        marginBottom: 8,
-        marginTop: 16,
-      },
-      row: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        marginBottom: 4,
-      },
-      label: { fontSize: 10, color: "#374151" },
-      value: { fontSize: 10, color: "#111827" },
-      divider: { borderBottom: "1pt solid #e5e7eb", marginVertical: 8 },
-    });
+  const [milestones, files, invoices, activity] = await Promise.all([
+    sections.includes("milestones")
+      ? getCachedMilestones(ctx, projectId)
+      : undefined,
+    sections.includes("files") ? getProjectAssets(ctx, projectId) : undefined,
+    sections.includes("invoices")
+      ? getProjectInvoices(ctx, projectId)
+      : undefined,
+    sections.includes("activity")
+      ? getProjectActivity(ctx, projectId, 50)
+      : undefined,
+  ]);
 
-    const doc = createElement(
-      Document,
-      null,
-      createElement(
-        Page,
-        { size: "A4", style: styles.page },
-        createElement(Text, { style: styles.title }, data.projectName),
-        createElement(
-          Text,
-          { style: styles.subtitle },
-          `Client: ${data.clientName} · Report period: ${data.dateRange.from} – ${data.dateRange.to}`,
-        ),
-        createElement(View, { style: styles.divider }),
-
-        // Milestone summary section
-        data.sections.includes("milestones") && data.milestonesSummary
-          ? createElement(
-              View,
-              null,
-              createElement(
-                Text,
-                { style: styles.sectionTitle },
-                "Milestone Summary",
-              ),
-              createElement(
-                View,
-                { style: styles.row },
-                createElement(Text, { style: styles.label }, "Total"),
-                createElement(
-                  Text,
-                  { style: styles.value },
-                  String(data.milestonesSummary.total),
-                ),
-              ),
-              createElement(
-                View,
-                { style: styles.row },
-                createElement(Text, { style: styles.label }, "Completed"),
-                createElement(
-                  Text,
-                  { style: styles.value },
-                  String(data.milestonesSummary.done),
-                ),
-              ),
-              createElement(
-                View,
-                { style: styles.row },
-                createElement(Text, { style: styles.label }, "In Progress"),
-                createElement(
-                  Text,
-                  { style: styles.value },
-                  String(data.milestonesSummary.inProgress),
-                ),
-              ),
-              createElement(
-                View,
-                { style: styles.row },
-                createElement(Text, { style: styles.label }, "Overdue"),
-                createElement(
-                  Text,
-                  { style: styles.value },
-                  String(data.milestonesSummary.overdue),
-                ),
-              ),
-            )
-          : null,
-
-        // Invoice summary section
-        data.sections.includes("invoices") && data.invoicesSummary
-          ? createElement(
-              View,
-              null,
-              createElement(
-                Text,
-                { style: styles.sectionTitle },
-                "Invoice Summary",
-              ),
-              createElement(
-                View,
-                { style: styles.row },
-                createElement(Text, { style: styles.label }, "Total Billed"),
-                createElement(
-                  Text,
-                  { style: styles.value },
-                  `$${(data.invoicesSummary.totalCents / 100).toFixed(2)}`,
-                ),
-              ),
-              createElement(
-                View,
-                { style: styles.row },
-                createElement(Text, { style: styles.label }, "Paid"),
-                createElement(
-                  Text,
-                  { style: styles.value },
-                  `$${(data.invoicesSummary.paidCents / 100).toFixed(2)}`,
-                ),
-              ),
-              createElement(
-                View,
-                { style: styles.row },
-                createElement(Text, { style: styles.label }, "Pending"),
-                createElement(
-                  Text,
-                  { style: styles.value },
-                  `$${(data.invoicesSummary.pendingCents / 100).toFixed(2)}`,
-                ),
-              ),
-            )
-          : null,
+  const { Document, Page, Text, View, StyleSheet, renderToBuffer } =
+    await import("@react-pdf/renderer");
+  const styles = StyleSheet.create({
+    page: {
+      padding: 40,
+      fontFamily: "Helvetica",
+      fontSize: 10,
+      lineHeight: 1.35,
+    },
+    title: { fontSize: 23, fontWeight: "bold", marginBottom: 4 },
+    subtitle: { color: "#4b5563", marginBottom: 12 },
+    sectionTitle: {
+      fontSize: 14,
+      fontWeight: "bold",
+      marginTop: 14,
+      marginBottom: 6,
+    },
+    row: { marginBottom: 4 },
+  });
+  const today = new Date().toISOString().slice(0, 10);
+  const clientName =
+    project.client?.company_name || project.client?.contact_name || "Client";
+  function section(title: string, lines: string[]) {
+    return createElement(
+      View,
+      { key: title },
+      createElement(Text, { style: styles.sectionTitle }, title),
+      ...lines.map((line, index) =>
+        createElement(Text, { key: index, style: styles.row }, line),
       ),
     );
+  }
 
-    const stream = await pdf(doc).toBuffer();
-    const chunks: Uint8Array[] = [];
-    for await (const chunk of stream as any) {
-      chunks.push(chunk);
-    }
-    const pdfBuffer = Buffer.concat(chunks);
-    const filename = `${data.projectName.replace(/\s+/g, "-").toLowerCase()}-report.pdf`;
-    return { success: true, buffer: Array.from(pdfBuffer), filename };
-  } catch (err) {
-    console.error("[generateProjectPdf]", err);
-    return { success: false, error: "PDF generation failed." };
+  const invoiceGroups = partitionInvoicesByCurrency(
+    (invoices ?? []).map((invoice) => ({
+      currency: invoice.currency,
+      status: invoice.status,
+      amountCents: invoice.amount_cents,
+    })),
+  );
+  const activityLines = activity
+    ?.filter(({ eventType }) => !forClient || sharedEvents.has(eventType))
+    .map(
+      ({ eventType, createdAt }) =>
+        `${createdAt.slice(0, 10)}  ${eventType.replace(/[._]/g, " ")}`,
+    );
+
+  const doc = createElement(
+    Document,
+    null,
+    createElement(
+      Page,
+      { size: "A4", style: styles.page },
+      createElement(Text, { style: styles.title }, project.name),
+      createElement(
+        Text,
+        { style: styles.subtitle },
+        `${clientName} · Project status as of ${today}`,
+      ),
+      sections.includes("overview") &&
+        section("Project Overview", [
+          `Status: ${STATUS_LABELS[project.status]}`,
+          `Priority: ${PRIORITY_LABELS[project.priority]}`,
+          `Deadline: ${project.deadline}`,
+          ...(!forClient && project.description ? [project.description] : []),
+        ]),
+      milestones &&
+        section("Milestone Summary", [
+          `Total: ${milestones.length}`,
+          `Completed: ${milestones.filter((row) => row.completed).length}`,
+          `In progress: ${milestones.filter((row) => row.status === "in_progress").length}`,
+          `Overdue: ${milestones.filter((row) => !row.completed && row.due_date && row.due_date < today).length}`,
+        ]),
+      files &&
+        section("Files & Approvals", [
+          `Files: ${files.length}`,
+          `Approved: ${files.filter((file) => file.approval_status === "approved").length}`,
+          `Pending review: ${files.filter((file) => file.approval_status === "pending_review").length}`,
+          `Changes requested: ${files.filter((file) => file.approval_status === "changes_requested").length}`,
+        ]),
+      invoices &&
+        section(
+          "Invoice Summary",
+          invoiceGroups.length
+            ? invoiceGroups.flatMap(
+                ({ currency, paidCents, outstandingCents }) => [
+                  `Paid: ${formatReportAmount(paidCents, currency)}`,
+                  `Outstanding: ${formatReportAmount(outstandingCents, currency)}`,
+                ],
+              )
+            : ["No invoices."],
+        ),
+      activityLines &&
+        section(
+          "Recent Activity (up to 50 events)",
+          activityLines.length ? activityLines : ["No activity to report."],
+        ),
+    ),
+  );
+
+  return {
+    buffer: await renderToBuffer(doc),
+    filename: `${project.name.replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase() || "project"}-report.pdf`,
+    projectName: project.name,
+    recipient: project.client?.email,
+  };
+}
+
+/** Generate a PDF from sections selected for a project the caller can access. */
+export async function generateProjectPdf(input: ProjectReportInput) {
+  try {
+    const report = await buildReport(input, false);
+    if (!report.buffer) return { success: false, error: report.error };
+    return {
+      success: true,
+      buffer: Array.from(report.buffer),
+      filename: report.filename,
+    };
+  } catch {
+    return {
+      success: false,
+      error: "Could not generate the project report. Try again.",
+    };
   }
 }
 
-/**
- * Generates a project report PDF and sends it to the client as an email
- * attachment via Resend.
- *
- * This combines PDF generation and email delivery in a single server action
- * so the caller only needs to provide report data once.
- */
-export async function sendReportToClient(
-  projectId: string,
-  clientEmail: string,
-  projectName: string,
-  reportData: ReportData,
-): Promise<{ success: boolean; error?: string }> {
-  const ctx = await getSessionContext();
-  if (!ctx) return { success: false, error: "Not authenticated." };
-  if (ctx.role === "client") return { success: false, error: "Forbidden." };
-
-  // Step 1: Generate the PDF buffer
-  const pdfResult = await generateProjectPdf(reportData);
-  if (!pdfResult.success || !pdfResult.buffer) {
-    return {
-      success: false,
-      error: pdfResult.error ?? "PDF generation failed.",
-    };
-  }
-
-  const pdfBase64 = Buffer.from(new Uint8Array(pdfResult.buffer)).toString(
-    "base64",
-  );
-  const filename =
-    pdfResult.filename ??
-    `${projectName.replace(/\s+/g, "-").toLowerCase()}-report.pdf`;
-
+/** Send the selected sections to the project's assigned client. */
+export async function sendReportToClient(input: ProjectReportInput) {
   try {
+    const report = await buildReport(input, true);
+    if (!report.buffer || !report.recipient)
+      return { success: false, error: report.error };
     const { Resend } = await import("resend");
     const resend = new Resend(process.env.RESEND_API_KEY);
-
-    await resend.emails.send({
-      from: "noreply@clientspace.qzz.io",
-      to: clientEmail,
-      subject: `Project Report: ${projectName}`,
-      html: `<p>Hello,</p><p>Please find your project report for <strong>${projectName}</strong> attached.</p><p>— ClientSpace</p>`,
+    const { error } = await resend.emails.send({
+      from:
+        process.env.RESEND_FROM_EMAIL ??
+        process.env.DEFAULT_FROM_EMAIL ??
+        "noreply@clientspace.qzz.io",
+      to: report.recipient,
+      subject: `Project report: ${report.projectName}`,
+      text: "Your project report is attached.",
       attachments: [
         {
-          filename,
-          content: pdfBase64,
+          filename: report.filename,
+          content: report.buffer.toString("base64"),
           contentType: "application/pdf",
         },
       ],
     });
-
-    return { success: true };
-  } catch (err) {
-    console.error("[sendReportToClient]", err);
-    return { success: false, error: "Failed to send email." };
+    return error
+      ? {
+          success: false,
+          error: "Could not send the project report. Try again.",
+        }
+      : { success: true };
+  } catch {
+    return {
+      success: false,
+      error: "Could not send the project report. Try again.",
+    };
   }
 }

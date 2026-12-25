@@ -24,6 +24,7 @@ type FileRowProps = {
   index: number;
   onDownload?: (storagePath: string, fileName: string) => void;
   onDelete?: (assetId: string, fileName: string) => void;
+  onReplace?: (assetId: string) => void;
 };
 
 export function FileRow({
@@ -32,6 +33,7 @@ export function FileRow({
   index,
   onDownload,
   onDelete,
+  onReplace,
 }: FileRowProps) {
   const kind = inferFileKind(file.mimeType);
   const uploadedAt = new Date(file.updatedAt);
@@ -75,7 +77,7 @@ export function FileRow({
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
+            className="h-8 w-8 shrink-0 transition-opacity"
           >
             <MoreVertical className="h-4 w-4" />
             <span className="sr-only">File actions</span>
@@ -88,6 +90,11 @@ export function FileRow({
             >
               <Download className="mr-2 h-4 w-4" />
               Download
+            </DropdownMenuItem>
+          )}
+          {onReplace && (
+            <DropdownMenuItem onSelect={() => onReplace(file.id)}>
+              Upload new version
             </DropdownMenuItem>
           )}
           {onDelete && (

@@ -7,18 +7,21 @@ type ProjectCardProps = {
   project: ProjectCardData;
   viewMode?: "grid" | "list";
   canManage?: boolean;
+  canInvoice?: boolean;
 };
 
 export const ProjectCard = memo(function ProjectCard({
   project,
   viewMode = "grid",
   canManage = true,
+  canInvoice = false,
 }: ProjectCardProps) {
   return (
     <ProjectCardUI
       vm={getProjectCardViewModel(project)}
       viewMode={viewMode}
       canManage={canManage}
+      canInvoice={canInvoice}
     />
   );
 });

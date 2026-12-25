@@ -2,7 +2,7 @@
 
 import { motion } from "motion/react";
 import { formatDistanceToNow } from "date-fns";
-import { Clock, Download, FileIcon } from "lucide-react";
+import { Clock, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FileTypeIcon } from "./FileTypeIcon";
 import { formatFileSize, inferFileKind } from "../utils/file-helpers";
@@ -11,12 +11,13 @@ import type { ProjectFile } from "../types";
 
 type RecentUploadsSectionProps = {
   files: ProjectFile[];
-  onDownload?: (storagePath: string) => void;
+  onDownload?: (storagePath: string, fileName: string) => void;
   onViewAll?: () => void;
 };
 
 export function RecentUploadsSection({
   files,
+  onDownload,
   onViewAll,
 }: RecentUploadsSectionProps) {
   if (files.length === 0) {
@@ -41,7 +42,7 @@ export function RecentUploadsSection({
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.15 }}
-      className="rounded-xl border bg-card"
+      className="bg-card rounded-xl border"
     >
       <div className="flex items-center justify-between border-b px-4 py-3">
         <div className="flex items-center gap-2">
@@ -80,17 +81,17 @@ export function RecentUploadsSection({
                 </p>
               </div>
 
-              {/* {file.storagePath && onDownload && (
+              {file.storagePath && onDownload && (
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
-                  onClick={() => onDownload(file.storagePath!)}
+                  className="h-7 w-7"
+                  onClick={() => onDownload(file.storagePath!, file.name)}
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span className="sr-only">Download</span>
                 </Button>
-              )} */}
+              )}
             </motion.div>
           );
         })}

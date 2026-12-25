@@ -12,6 +12,68 @@ import {
 import type { IsolationCaller } from "./two-organizations.test";
 
 export function testRouterWrites(rpc: IsolationCaller) {
+  it("bulk approves only eligible files and leaves unfinished milestones alone", async () => {
+    become(a.clientUser, a.id);
+    try {
+      await expect(
+        rpc.portal.bulkApproveForProject({ projectId: a.project }),
+      ).resolves.toEqual({ success: true, approvedCount: 1 });
+      expect(
+        await sql`SELECT approval_status FROM assets WHERE id = ${a.asset}`,
+      ).toEqual([{ approval_status: "approved" }]);
+      expect(
+        await sql`SELECT completed, status FROM milestones WHERE id = ${a.milestone}`,
+      ).toEqual([{ completed: false, status: "todo" }]);
+      expect(
+        await sql`SELECT event_type FROM activity_logs WHERE project_id = ${a.project}
+        AND event_type IN ('file_approved', 'milestone_completed')`,
+      ).toEqual([{ event_type: "file_approved" }]);
+      expect(integrations.send).not.toHaveBeenCalled();
+    } finally {
+      await sql`DELETE FROM activity_logs WHERE project_id = ${a.project} AND event_type = 'file_approved'`;
+      await sql`UPDATE assets SET approval_status = 'pending_review' WHERE id = ${a.asset}`;
+    }
+  });
+
+  it("paginates the filtered project list using the full creation timestamp", async () => {
+    become(a.owner, a.id);
+    const prefix = "Keyset fixture ";
+    try {
+      await sql`INSERT INTO projects (org_id, client_id, name, description, deadline, status, priority, created_at)
+        SELECT ${a.id}, ${a.client}, ${prefix} || n, 'Pagination', '2000-01-01',
+          'in_progress', 'high', '2026-01-01T01:01:01.123456Z'::timestamptz
+          + (n % 4) * interval '1 microsecond'
+        FROM generate_series(1, 51) AS n`;
+      const filters = {
+        search: prefix.trim(),
+        status: ["in_progress" as const],
+        priority: ["high" as const],
+        overdue: true,
+      };
+      const first = await rpc.project.getAll(filters);
+      expect(first.projects).toHaveLength(50);
+      expect(first.nextCursor).toBeDefined();
+      const next = await rpc.project.getAll({
+        ...filters,
+        cursor: first.nextCursor,
+      });
+      expect(next.projects).toHaveLength(1);
+      expect(next.nextCursor).toBeUndefined();
+      const ordered = await sql`SELECT id FROM projects WHERE org_id = ${a.id}
+        AND name LIKE ${prefix + "%"} ORDER BY created_at DESC, id DESC`;
+      expect(
+        [...first.projects, ...next.projects].map(({ id }) => ({ id })),
+      ).toEqual(ordered);
+      const excluded = await rpc.project.getAll({
+        ...filters,
+        status: ["review"],
+      });
+      expect(excluded.projects).toEqual([]);
+    } finally {
+      await sql`DELETE FROM projects WHERE org_id = ${a.id} AND name LIKE ${prefix + "%"}`;
+    }
+  });
+
   it("does not change the other organization's rows even for a dual member", async () => {
     become(dualMember, a.id);
     await expect(
@@ -56,7 +118,11 @@ export function testRouterWrites(rpc: IsolationCaller) {
     await expect(
       rpc.invoices.delete({ invoiceIds: [b.invoice] }),
     ).rejects.toMatchObject({ code: "CONFLICT" });
-    await rpc.milestones.delete({ id: b.milestone });
+    await expect(
+      rpc.milestones.delete({ id: b.milestone }),
+    ).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
     await rpc.activity.markRead({ notificationId: b.notification });
     await rpc.activity.markAllRead();
 

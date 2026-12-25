@@ -32,6 +32,7 @@ type ProjectCardUIProps = {
   vm: ProjectCardViewModel;
   viewMode: "grid" | "list";
   canManage: boolean;
+  canInvoice: boolean;
 };
 
 /* ─── Budget formatter ──────────────────────────────────────────────── */
@@ -80,7 +81,8 @@ function getStatusAccent(status: string, isOverdue: boolean): string {
 function ProjectCardMenu({
   vm,
   canManage,
-}: Pick<ProjectCardUIProps, "vm" | "canManage">) {
+  canInvoice,
+}: Pick<ProjectCardUIProps, "vm" | "canManage" | "canInvoice">) {
   const detail = `/projects/${vm.project.id}`;
   return (
     <DropdownMenu>
@@ -92,20 +94,20 @@ function ProjectCardMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {canManage && (
-          <>
-            <DropdownMenuItem asChild>
-              <Link href={`${detail}?edit=1`}>
-                <Pencil />
-                Edit
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href={`/invoices/create?projectId=${vm.project.id}`}>
-                <FileText />
-                Invoice
-              </Link>
-            </DropdownMenuItem>
-          </>
+          <DropdownMenuItem asChild>
+            <Link href={`${detail}?edit=1`}>
+              <Pencil />
+              Edit
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {canInvoice && (
+          <DropdownMenuItem asChild>
+            <Link href={`/invoices/create?projectId=${vm.project.id}`}>
+              <FileText />
+              Invoice
+            </Link>
+          </DropdownMenuItem>
         )}
         <DropdownMenuItem asChild>
           <Link href={detail}>
@@ -123,7 +125,8 @@ function ProjectCardMenu({
 function GridProjectCard({
   vm,
   canManage,
-}: Pick<ProjectCardUIProps, "vm" | "canManage">) {
+  canInvoice,
+}: Pick<ProjectCardUIProps, "vm" | "canManage" | "canInvoice">) {
   const router = useRouter();
   const progress = vm.progressValue;
   const priorityCfg = PRIORITY_CONFIG[vm.project.priority];
@@ -203,7 +206,11 @@ function GridProjectCard({
                 {vm.clientName}
               </span>
             </div>
-            <ProjectCardMenu vm={vm} canManage={canManage} />
+            <ProjectCardMenu
+              vm={vm}
+              canManage={canManage}
+              canInvoice={canInvoice}
+            />
           </div>
 
           {/* ── ROW 2: Project Name + Status Pill ────────────────── */}
@@ -342,7 +349,8 @@ function GridProjectCard({
 function ListProjectCard({
   vm,
   canManage,
-}: Pick<ProjectCardUIProps, "vm" | "canManage">) {
+  canInvoice,
+}: Pick<ProjectCardUIProps, "vm" | "canManage" | "canInvoice">) {
   const router = useRouter();
   const progress = vm.progressValue;
   const priorityCfg = PRIORITY_CONFIG[vm.project.priority];
@@ -514,7 +522,11 @@ function ListProjectCard({
           </div>
         )}
 
-        <ProjectCardMenu vm={vm} canManage={canManage} />
+        <ProjectCardMenu
+          vm={vm}
+          canManage={canManage}
+          canInvoice={canInvoice}
+        />
       </div>
     </article>
   );
@@ -522,10 +534,19 @@ function ListProjectCard({
 
 /* ─── Export ─────────────────────────────────────────────────────────── */
 
-export function ProjectCardUI({ vm, viewMode, canManage }: ProjectCardUIProps) {
+export function ProjectCardUI({
+  vm,
+  viewMode,
+  canManage,
+  canInvoice,
+}: ProjectCardUIProps) {
   if (viewMode === "list") {
-    return <ListProjectCard vm={vm} canManage={canManage} />;
+    return (
+      <ListProjectCard vm={vm} canManage={canManage} canInvoice={canInvoice} />
+    );
   }
 
-  return <GridProjectCard vm={vm} canManage={canManage} />;
+  return (
+    <GridProjectCard vm={vm} canManage={canManage} canInvoice={canInvoice} />
+  );
 }

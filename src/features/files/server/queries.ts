@@ -2,8 +2,15 @@ import { findOrgProject } from "@/db/tenantReferences";
 import { clientAccessCacheTag } from "@/lib/client-access-cache";
 import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { unstable_cache } from "next/cache";
-import { and, desc, eq, isNull, gt } from "drizzle-orm";
-import { assets, clients, fileVersions, folders, projects, users } from "@/db/schema";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import {
+  assets,
+  clients,
+  fileVersions,
+  folders,
+  projects,
+  users,
+} from "@/db/schema";
 import type {
   FileKind,
   ProjectFile,
@@ -27,7 +34,7 @@ function toFileKind(mimeType: string): FileKind {
 
 /**
  * Cached query to retrieve the files/assets list for a project folder.
- * 
+ *
  * Cache Tag: `org-{orgId}-files`
  * Invalidation: Invalidated on upload or soft delete.
  */
@@ -37,6 +44,7 @@ export async function getFileList(
   projectId: string,
   folderId: string | null,
   cursor?: string,
+  limit = 50,
 ) {
   if (
     !(await withRLS({ orgId, userId }, (tx) =>
@@ -54,7 +62,14 @@ export async function getFileList(
             eq(assets.orgId, orgId),
             folderId ? eq(assets.folderId, folderId) : isNull(assets.folderId),
             isNull(assets.deletedAt),
-            cursor ? gt(assets.id, cursor) : undefined
+            cursor
+              ? sql`(${assets.createdAt}, ${assets.id}) < (
+              select anchor.created_at, anchor.id from ${assets} as anchor
+              where anchor.id = ${cursor}::uuid
+                and anchor.org_id = ${orgId}::uuid
+                and anchor.project_id = ${projectId}::uuid
+            )`
+              : undefined,
           ),
           columns: {
             id: true,
@@ -81,15 +96,23 @@ export async function getFileList(
               orderBy: [desc(fileVersions.versionNumber)],
             },
           },
-          orderBy: [desc(assets.updatedAt)],
-          limit: 50,
+          orderBy: [desc(assets.createdAt), desc(assets.id)],
+          limit: limit + 1,
         });
       } catch (error) {
         console.error("[getFileList] Database read failed:", error);
         throw new Error("Failed to fetch files list.");
       }
     },
-    ["files-list", orgId, userId, projectId, folderId ?? "root", cursor ?? ""],
+    [
+      "files-list-v2",
+      orgId,
+      userId,
+      projectId,
+      folderId ?? "root",
+      cursor ?? "",
+      String(limit),
+    ],
     {
       tags: [`org-${orgId}-files`, clientAccessCacheTag(orgId)],
       revalidate: false,
@@ -99,7 +122,7 @@ export async function getFileList(
 
 /**
  * Cached query to retrieve version history of a specific file/asset.
- * 
+ *
  * Cache Tag: `org-{orgId}-asset-{assetId}`
  * Invalidation: Invalidated when a new version is created.
  */
@@ -137,7 +160,7 @@ export async function getFileVersionHistory(
         return await db.query.fileVersions.findMany({
           where: and(
             eq(fileVersions.assetId, assetId),
-            eq(fileVersions.orgId, orgId)
+            eq(fileVersions.orgId, orgId),
           ),
           columns: {
             id: true,
@@ -178,7 +201,7 @@ export async function getFileVersionHistory(
  * Uncached Page Data query combining project, folders, files, and recent uploads.
  */
 export async function getProjectFilesPageData(
-  projectId: string
+  projectId: string,
 ): Promise<ProjectFilesPageData | null> {
   try {
     const db = await createDrizzleClient();
@@ -222,8 +245,8 @@ export async function getProjectFilesPageData(
           and(
             eq(assets.projectId, projectId),
             isNull(assets.folderId),
-            isNull(assets.deletedAt)
-          )
+            isNull(assets.deletedAt),
+          ),
         )
         .orderBy(desc(assets.updatedAt)),
       db

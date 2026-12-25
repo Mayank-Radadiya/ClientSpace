@@ -92,8 +92,8 @@ export async function createFileVersion(input: unknown): Promise<ActionState> {
     const result = await createFileVersionInDb(ctx, parsed.data);
 
     // Server-side invalidation
-    revalidateTag(`org-${ctx.orgId}-files`, "max");
-    revalidateTag(`org-${ctx.orgId}-asset-${result.asset.id}`, "max");
+    revalidateTag(`org-${ctx.orgId}-files`, { expire: 0 });
+    revalidateTag(`org-${ctx.orgId}-asset-${result.asset.id}`, { expire: 0 });
 
     return {
       success: true,

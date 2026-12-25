@@ -76,7 +76,7 @@ export const projectsRouter = createTRPCRouter({
         });
       }
       try {
-        return await createProject(ctx.orgId, input);
+        return await createProject(ctx, input);
       } catch (error) {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
