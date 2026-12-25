@@ -17,6 +17,7 @@ import {
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { gooeyToast } from "goey-toast";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
@@ -483,7 +484,7 @@ export function InvoiceRow({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="cursor-pointer text-[var(--inv-text-primary)] focus:bg-[var(--inv-accent-subtle)] focus:text-(--inv-accent-primary)"
-                  onClick={() => toast.info("Duplicate coming soon")}
+                  onClick={() => gooeyToast.info("Duplicate coming soon")}
                 >
                   <CopyPlus className="mr-2 h-4 w-4" />
                   Duplicate

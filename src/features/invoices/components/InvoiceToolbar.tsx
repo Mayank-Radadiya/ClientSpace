@@ -41,6 +41,7 @@ interface InvoiceToolbarProps {
   hasActiveFilters: boolean;
   onResetFilters: () => void;
   totalCount: number;
+  hasRowLimit: boolean;
   counts: Record<InvoiceFilterStatus, number>;
   sortBy: InvoiceSortBy;
   sortDir: InvoiceSortDir;
@@ -60,6 +61,7 @@ export function InvoiceToolbar({
   hasActiveFilters,
   onResetFilters,
   totalCount,
+  hasRowLimit,
   counts,
   sortBy,
   sortDir,
@@ -94,8 +96,8 @@ export function InvoiceToolbar({
             Invoices
           </h1>
           <p className="mt-1 text-sm text-(--inv-text-muted) tabular-nums">
-            {totalCount >= 100
-              ? "Showing the latest 100 invoices"
+            {hasRowLimit
+              ? "Showing the latest 100 loaded invoices"
               : `${totalCount} ${totalCount === 1 ? "invoice" : "invoices"}`}
           </p>
         </div>
@@ -106,11 +108,17 @@ export function InvoiceToolbar({
             disabled={exportDisabled}
           >
             <Download className="h-4 w-4" />
-            Export CSV
+            {hasRowLimit ? "Export filtered rows as CSV" : "Export CSV"}
           </Button>
           {children}
         </div>
       </div>
+
+      {hasRowLimit && (
+        <p className="text-sm text-(--inv-text-secondary)">
+          Filters and CSV export apply to the latest 100 loaded invoices.
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-1 overflow-hidden rounded-lg border border-(--inv-border) bg-[var(--inv-surface)] p-1">
         {(["all", ...INVOICE_STATUSES] as const).map((key) => (

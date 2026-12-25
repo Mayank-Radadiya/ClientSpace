@@ -65,9 +65,11 @@ function CurrencyTotals({ summary }: { summary: CurrencySummary }) {
 export function InvoiceFinancialSummary({
   summaries = [],
   loading = false,
+  hasRowLimit = false,
 }: {
   summaries?: CurrencySummary[];
   loading?: boolean;
+  hasRowLimit?: boolean;
 }) {
   if (loading) {
     return (
@@ -83,6 +85,12 @@ export function InvoiceFinancialSummary({
 
   return (
     <div className="space-y-3">
+      {hasRowLimit && (
+        <p className="text-sm text-(--inv-text-secondary)">
+          Currency totals cover the selected dates within the latest 100 loaded
+          invoices.
+        </p>
+      )}
       {summaries.map((summary) => (
         <CurrencyTotals key={summary.currency} summary={summary} />
       ))}

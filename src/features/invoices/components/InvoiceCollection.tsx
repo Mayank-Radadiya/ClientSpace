@@ -9,23 +9,21 @@ import {
   formatInvoiceListCsv,
   summarizeInvoiceAmounts,
   type InvoiceDateRange,
-  type InvoiceListResult,
   type ListedInvoice,
 } from "../lib/invoice-list";
 import { InvoiceList } from "./InvoiceList";
 import { InvoiceToolbar } from "./InvoiceToolbar";
 
+const INVOICE_LIST_LIMIT = 100;
 const EMPTY_INVOICES: ListedInvoice[] = [];
 
 export function InvoiceCollection({
   projectId,
-  initialInvoices,
   userRole,
   onCreateClick,
   children,
 }: {
   projectId?: string;
-  initialInvoices?: InvoiceListResult;
   userRole: string;
   onCreateClick?: () => void;
   children?: ReactNode;
@@ -48,19 +46,18 @@ export function InvoiceCollection({
   const { data, isLoading, isError, refetch } = trpc.invoices.list.useQuery(
     { projectId },
     {
-      initialData: initialInvoices,
-      // Refresh server-prefetched rows after navigating back from a save.
-      refetchOnMount: "always",
       refetchInterval: ({ state }) =>
         state.data?.items.some(
-          ({ pdfStatus }) =>
-            pdfStatus === "pending" || pdfStatus === "generating",
+          ({ status, pdfStatus }) =>
+            status !== "draft" &&
+            (pdfStatus === "pending" || pdfStatus === "generating"),
         )
           ? 3000
           : false,
     },
   );
   const invoices = data?.items ?? EMPTY_INVOICES;
+  const hasRowLimit = invoices.length >= INVOICE_LIST_LIMIT;
   const dateFiltered = useMemo(
     () => filterInvoicesByDate(invoices, dateRange, new Date()),
     [invoices, dateRange],
@@ -150,6 +147,7 @@ export function InvoiceCollection({
           setDateRange({ preset: "all" });
         }}
         totalCount={invoices.length}
+        hasRowLimit={hasRowLimit}
         counts={counts}
         sortBy={sortBy}
         sortDir={sortDir}
@@ -162,6 +160,7 @@ export function InvoiceCollection({
       <InvoiceList
         key={JSON.stringify([status, debouncedSearch, dateRange])}
         statusFilter={status}
+        hasRowLimit={hasRowLimit}
         rows={visibleInvoices}
         summaries={summaries}
         isLoading={isLoading}

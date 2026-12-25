@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { useForm, useFieldArray, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -46,6 +47,11 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { InvoicePreview } from "./InvoicePreview";
+import {
+  INVOICE_DECIMAL_STEP,
+  stepInvoiceQuantity,
+  taxBasisPoints,
+} from "../lib/invoice-form";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -140,6 +146,7 @@ export function InvoiceBuilder({
   defaultProjectId = "",
 }: InvoiceBuilderProps) {
   const utils = trpc.useUtils();
+  const router = useRouter();
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const saving = useRef(false);
@@ -301,6 +308,7 @@ export function InvoiceBuilder({
       reset(invoiceId ? data : defaultValues);
       setIsDirty?.(false);
       onSuccess?.(result.data.invoiceId);
+      router.refresh();
     } catch {
       toast.error("Could not save the invoice. Please try again.");
     } finally {
@@ -566,7 +574,7 @@ export function InvoiceBuilder({
                         <Input
                           id="taxRate"
                           type="number"
-                          step="0.5"
+                          step={INVOICE_DECIMAL_STEP}
                           min="0"
                           max="100"
                           placeholder="Tax Rate"
@@ -576,12 +584,9 @@ export function InvoiceBuilder({
                               ? ""
                               : (Number(field.value) / 100).toString()
                           }
-                          onChange={(e) => {
-                            const pct = parseFloat(e.target.value);
-                            field.onChange(
-                              isNaN(pct) ? 0 : Math.round(pct * 100),
-                            );
-                          }}
+                          onChange={(event) =>
+                            field.onChange(taxBasisPoints(event.target.value))
+                          }
                         />
                         <span className="font-dm-mono absolute top-1/2 right-3 -translate-y-1/2 text-sm text-[var(--inv-text-muted)]">
                           %
@@ -664,15 +669,15 @@ export function InvoiceBuilder({
                                 size="icon"
                                 className="flex h-full w-5 items-center justify-center rounded-[6px] text-(--inv-text-secondary)"
                                 onClick={() =>
-                                  f.onChange(Math.max(1, (f.value || 0) - 1))
+                                  f.onChange(stepInvoiceQuantity(f.value, -1))
                                 }
                               >
                                 −
                               </Button>
                               <input
                                 type="number"
-                                step="0.01"
-                                min="0.01"
+                                step={INVOICE_DECIMAL_STEP}
+                                min={INVOICE_DECIMAL_STEP}
                                 inputMode="decimal"
                                 aria-label={`Item ${idx + 1} quantity`}
                                 className="no-spinners font-dm-mono h-full w-full min-w-0 flex-1 appearance-none border-none bg-transparent p-0 text-center text-sm text-[var(--inv-text-primary)] shadow-none outline-none focus:ring-0 focus:outline-none"
@@ -687,7 +692,9 @@ export function InvoiceBuilder({
                                 variant="ghost"
                                 size="icon"
                                 className="flex h-full w-5 items-center justify-center rounded-[6px] text-(--inv-text-secondary)"
-                                onClick={() => f.onChange((f.value || 0) + 1)}
+                                onClick={() =>
+                                  f.onChange(stepInvoiceQuantity(f.value, 1))
+                                }
                               >
                                 +
                               </Button>

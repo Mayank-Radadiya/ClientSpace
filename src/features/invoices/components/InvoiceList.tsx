@@ -47,6 +47,7 @@ function tableLayoutClass(view: "desktop" | "tablet"): string {
 interface InvoiceListProps {
   statusFilter: InvoiceFilterStatus;
   hasActiveFilters: boolean;
+  hasRowLimit: boolean;
   rows: ListedInvoice[];
   summaries: ComponentProps<typeof InvoiceFinancialSummary>["summaries"];
   isLoading: boolean;
@@ -62,10 +63,12 @@ interface InvoiceListProps {
 function EmptyTabState({
   status,
   hasActiveFilters,
+  hasRowLimit,
   onCreateClick,
 }: {
   status: InvoiceFilterStatus;
   hasActiveFilters: boolean;
+  hasRowLimit: boolean;
   onCreateClick?: () => void;
 }) {
   const copyMap: Record<
@@ -99,7 +102,9 @@ function EmptyTabState({
   const copy = hasActiveFilters
     ? {
         title: "No matching invoices",
-        subtitle: "Change or clear the filters to see more invoices.",
+        subtitle: hasRowLimit
+          ? "No invoices in the latest 100 loaded match these filters. Change or clear the filters to see more."
+          : "Change or clear the filters to see more invoices.",
       }
     : copyMap[status];
 
@@ -135,6 +140,7 @@ function EmptyTabState({
 export function InvoiceList({
   statusFilter,
   hasActiveFilters,
+  hasRowLimit,
   rows,
   summaries,
   isLoading,
@@ -273,7 +279,10 @@ export function InvoiceList({
 
   return (
     <div className="space-y-6">
-      <InvoiceFinancialSummary summaries={summaries} />
+      <InvoiceFinancialSummary
+        summaries={summaries}
+        hasRowLimit={hasRowLimit}
+      />
 
       {canManage && (
         <InvoiceBulkActionBar
@@ -361,6 +370,7 @@ export function InvoiceList({
           <EmptyTabState
             status={statusFilter}
             hasActiveFilters={hasActiveFilters}
+            hasRowLimit={hasRowLimit}
             onCreateClick={onCreateClick}
           />
         ) : (
@@ -444,6 +454,7 @@ export function InvoiceList({
           <EmptyTabState
             status={statusFilter}
             hasActiveFilters={hasActiveFilters}
+            hasRowLimit={hasRowLimit}
             onCreateClick={onCreateClick}
           />
         ) : (
@@ -521,6 +532,7 @@ export function InvoiceList({
           <EmptyTabState
             status={statusFilter}
             hasActiveFilters={hasActiveFilters}
+            hasRowLimit={hasRowLimit}
             onCreateClick={onCreateClick}
           />
         ) : (

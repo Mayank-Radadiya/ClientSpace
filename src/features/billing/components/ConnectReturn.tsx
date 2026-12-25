@@ -4,6 +4,34 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc/client";
+import { getConnectReturnState } from "../lib/connect-return-state";
+
+const messages = {
+  expired: {
+    heading: "Your Stripe setup link is no longer available",
+    description:
+      "Open a new link to continue setting up payments for this workspace.",
+  },
+  checking: {
+    heading: "Checking Stripe setup",
+    description:
+      "We’re checking whether this workspace can accept payments and receive payouts.",
+  },
+  ready: {
+    heading: "Stripe payments are ready",
+    description: "Stripe has enabled payments and payouts for this workspace.",
+  },
+  pending: {
+    heading: "Stripe setup is still pending",
+    description:
+      "Continue setup in Stripe or check again if you’ve already submitted your details.",
+  },
+  unconfirmed: {
+    heading: "Stripe setup could not be confirmed",
+    description:
+      "Check the status again or open Stripe setup for this workspace.",
+  },
+};
 
 export function ConnectReturn({ refresh = false }: { refresh?: boolean }) {
   const status = trpc.billing.getConnectStatus.useQuery(undefined, {
@@ -17,35 +45,17 @@ export function ConnectReturn({ refresh = false }: { refresh?: boolean }) {
   });
 
   const checking = !refresh && (status.isFetching || status.isPending);
-  const account = status.isError || checking ? undefined : status.data;
-  const ready =
-    account?.connected && account.chargesEnabled && account.payoutsEnabled;
-
-  let heading = "Checking Stripe setup";
-  let message =
-    "We’re checking whether this workspace can accept payments and receive payouts.";
-  if (refresh) {
-    heading = "Your Stripe setup link is no longer available";
-    message =
-      "Open a new link to continue setting up payments for this workspace.";
-  } else if (!checking && ready) {
-    heading = "Stripe payments are ready";
-    message = "Stripe has enabled payments and payouts for this workspace.";
-  } else if (!checking && account?.connected) {
-    heading = "Stripe setup is still pending";
-    message =
-      "Continue setup in Stripe or check again if you’ve already submitted your details.";
-  } else if (!checking) {
-    heading = "Stripe setup could not be confirmed";
-    message = "Check the status again or open Stripe setup for this workspace.";
-  }
+  const account = status.isError ? undefined : status.data;
+  const state = getConnectReturnState({ refresh, checking, account });
+  const { heading, description } = messages[state];
+  const ready = state === "ready";
 
   return (
     <section className="bg-card border-border max-w-xl space-y-5 rounded-xl border p-5 sm:p-6">
       <div className="space-y-2" role="status">
         <h1 className="text-xl font-semibold">{heading}</h1>
-        <p className="text-muted-foreground text-sm">{message}</p>
-        {!refresh && account?.connected && !ready && (
+        <p className="text-muted-foreground text-sm">{description}</p>
+        {state === "pending" && account && (
           <ul className="text-muted-foreground space-y-1 text-sm">
             <li>Payments {account.chargesEnabled ? "enabled" : "pending"}</li>
             <li>Payouts {account.payoutsEnabled ? "enabled" : "pending"}</li>

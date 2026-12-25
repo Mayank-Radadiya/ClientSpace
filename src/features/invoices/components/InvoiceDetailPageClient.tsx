@@ -3,7 +3,7 @@
 // src/features/invoices/components/InvoiceDetailPageClient.tsx
 // Client component for the invoice detail page — renders full invoice info with line items.
 
-import { useTransition } from "react";
+import { useEffect, useTransition } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
 import { updateInvoiceStatus } from "../server/actions";
+import { getInvoicePdfState } from "../lib/invoice-pdf-state";
 import {
   formatCents,
   calculateTotals,
@@ -66,8 +67,18 @@ export function InvoiceDetailPageClient({
     isLoading,
     error,
     refetch,
-  } = trpc.invoices.byId.useQuery({ id: invoiceId }, { refetchOnMount: true });
+  } = trpc.invoices.byId.useQuery({ id: invoiceId });
   const [isPending, startTransition] = useTransition();
+  const pdfState = getInvoicePdfState(invoice?.status, invoice?.pdfStatus);
+
+  useEffect(() => {
+    if (pdfState !== "preparing") return;
+    // The fresh route snapshot sees PDF worker updates outside the tRPC data cache.
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, 3000);
+    return () => window.clearInterval(poll);
+  }, [pdfState, router]);
 
   function handleStatusUpdate(status: "sent" | "paid") {
     if (isPending) return;
@@ -88,6 +99,7 @@ export function InvoiceDetailPageClient({
           utils.invoice.getByProject.invalidate(),
           utils.invoice.getProjectFinancials.invalidate(),
         ]);
+        router.refresh();
         toast.success(`Invoice marked as ${status}.`);
       } catch {
         toast.error("Could not update the invoice status. Please try again.");
@@ -149,8 +161,6 @@ export function InvoiceDetailPageClient({
 
   const canMarkSent = canManage && status === "draft";
   const canMarkPaid = canManage && (status === "sent" || status === "overdue");
-  const canDownload =
-    status === "sent" || status === "paid" || status === "overdue";
 
   // FIX: Invoice line items from the detail query were not rendered
   return (
@@ -316,13 +326,13 @@ export function InvoiceDetailPageClient({
         </Card>
       )}
 
-      {(canDownload || canMarkSent || canMarkPaid) && (
+      {(pdfState !== "hidden" || canMarkSent || canMarkPaid) && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Actions</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
-            {canDownload && (
+            {pdfState === "ready" && (
               <Button
                 variant="outline"
                 onClick={() =>
@@ -336,6 +346,28 @@ export function InvoiceDetailPageClient({
                 <FileDownIcon className="mr-2 h-4 w-4" />
                 Download PDF
               </Button>
+            )}
+            {pdfState === "preparing" && (
+              <p
+                role="status"
+                className="text-muted-foreground flex items-center gap-2 text-sm"
+              >
+                <Loader2
+                  aria-hidden
+                  className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                />
+                Preparing PDF…
+              </p>
+            )}
+            {pdfState === "failed" && (
+              <p role="status" className="text-destructive text-sm">
+                PDF generation failed.
+              </p>
+            )}
+            {pdfState === "unavailable" && (
+              <p role="status" className="text-muted-foreground text-sm">
+                PDF is unavailable.
+              </p>
             )}
             {canMarkSent && (
               <Button

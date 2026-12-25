@@ -136,7 +136,7 @@ export function CreateInvoiceDialog({
                 <div className="flex items-center gap-3">
                   <button
                     onClick={() => setPreviewOpen(!previewOpen)}
-                    className="flex h-10 w-10 items-center justify-center rounded-full text-(--inv-text-secondary) transition-colors hover:bg-[var(--inv-accent-primary)]/10 hover:text-(--inv-accent-primary)"
+                    className="hidden h-10 w-10 items-center justify-center rounded-full text-(--inv-text-secondary) transition-colors hover:bg-[var(--inv-accent-primary)]/10 hover:text-(--inv-accent-primary) md:flex"
                     title="Toggle Preview"
                   >
                     <EyeIcon className="h-5 w-5" />

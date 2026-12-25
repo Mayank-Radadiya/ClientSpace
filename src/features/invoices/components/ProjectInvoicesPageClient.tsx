@@ -2,7 +2,6 @@
 
 import { InvoiceCollection } from "./InvoiceCollection";
 import { CreateInvoiceDialog } from "./CreateInvoiceDialog";
-import type { InvoiceListResult } from "../lib/invoice-list";
 
 interface Client {
   id: string;
@@ -23,7 +22,6 @@ interface ProjectInvoicesPageClientProps {
   clients: Client[];
   projects: Project[];
   userRole: string;
-  initialInvoices?: InvoiceListResult;
 }
 
 const CREATE_TRIGGER = "project-create-invoice-toolbar";
@@ -34,7 +32,6 @@ export function ProjectInvoicesPageClient({
   clients,
   projects,
   userRole,
-  initialInvoices,
 }: ProjectInvoicesPageClientProps) {
   const canCreate = userRole === "owner" || userRole === "admin";
 
@@ -42,7 +39,6 @@ export function ProjectInvoicesPageClient({
     <div className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
       <InvoiceCollection
         projectId={projectId}
-        initialInvoices={initialInvoices}
         userRole={userRole}
         onCreateClick={
           canCreate
