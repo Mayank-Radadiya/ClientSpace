@@ -1,0 +1,223 @@
+import { TRPCError } from "@trpc/server";
+import { and, eq } from "drizzle-orm";
+import Stripe from "stripe";
+import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
+import { invoices, organizations } from "@/db/schema";
+import { stripe } from "@/lib/stripe/server";
+
+async function retrievePlatformIntent(id: string) {
+  try {
+    // Destination charges are created and retrieved on the platform account.
+    return await stripe.paymentIntents.retrieve(id);
+  } catch (error) {
+    if (
+      error instanceof Stripe.errors.StripeInvalidRequestError &&
+      error.code === "resource_missing"
+    ) {
+      return null;
+    }
+    throw new TRPCError({
+      code: "BAD_GATEWAY",
+      message: "Could not verify the current payment. Please try again.",
+    });
+  }
+}
+
+function isSettling(intent: Stripe.PaymentIntent) {
+  return (
+    intent.status === "succeeded" ||
+    intent.status === "processing" ||
+    intent.status === "requires_capture"
+  );
+}
+
+/** Get a payable platform PaymentIntent for the portal client's current invoice. */
+export async function createInvoicePaymentIntent({
+  userId,
+  client,
+  invoiceId,
+}: {
+  userId: string;
+  client: { id: string; orgId: string };
+  invoiceId: string;
+}) {
+  const visibleInvoice = await withRLS({ userId, orgId: client.orgId }, (tx) =>
+    tx.query.invoices.findFirst({
+      where: and(eq(invoices.id, invoiceId), eq(invoices.orgId, client.orgId)),
+      columns: { clientId: true },
+    }),
+  ).catch(() => {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Could not verify the invoice. Please try again.",
+    });
+  });
+  if (!visibleInvoice) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
+  }
+  if (visibleInvoice.clientId !== client.id) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "You do not have access to this invoice.",
+    });
+  }
+
+  // Client RLS grants invoice reads but reserves updates for the agency team.
+  // Lock the exact authorized invoice so concurrent edits or requests cannot race replacement.
+  const paymentInvoice = and(
+    eq(invoices.id, invoiceId),
+    eq(invoices.orgId, client.orgId),
+    eq(invoices.clientId, client.id),
+  );
+  return withSystemRLS(async (tx) => {
+    const [invoice] = await tx
+      .select({
+        id: invoices.id,
+        number: invoices.number,
+        status: invoices.status,
+        amountCents: invoices.amountCents,
+        currency: invoices.currency,
+        stripePaymentIntentId: invoices.stripePaymentIntentId,
+      })
+      .from(invoices)
+      .where(paymentInvoice)
+      .for("update");
+
+    if (!invoice) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
+    }
+    if (invoice.status !== "sent" && invoice.status !== "overdue") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message:
+          invoice.status === "paid"
+            ? "This invoice has already been paid."
+            : "This invoice is not payable.",
+      });
+    }
+
+    const org = await tx.query.organizations.findFirst({
+      where: eq(organizations.id, client.orgId),
+      columns: { stripeAccountId: true, stripeOnboardingComplete: true },
+    });
+    if (!org?.stripeAccountId || !org.stripeOnboardingComplete) {
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: "This organization has not connected a payment account yet.",
+      });
+    }
+
+    const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+    if (!publishableKey) {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Stripe is not configured on this server.",
+      });
+    }
+
+    const amount = invoice.amountCents;
+    const currency = invoice.currency.toLowerCase();
+    const accountId = org.stripeAccountId;
+    const existing = invoice.stripePaymentIntentId
+      ? await retrievePlatformIntent(invoice.stripePaymentIntentId)
+      : null;
+    if (existing && isSettling(existing)) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "A payment is already being processed for this invoice.",
+      });
+    }
+
+    if (existing && existing.status !== "canceled") {
+      const onBehalfOf =
+        typeof existing.on_behalf_of === "string"
+          ? existing.on_behalf_of
+          : existing.on_behalf_of?.id;
+      if (
+        existing.amount === amount &&
+        existing.currency === currency &&
+        onBehalfOf === accountId &&
+        existing.transfer_data?.destination === accountId &&
+        existing.client_secret
+      ) {
+        return {
+          clientSecret: existing.client_secret,
+          publishableKey,
+          amount,
+          currency,
+        };
+      }
+
+      try {
+        await stripe.paymentIntents.cancel(existing.id);
+      } catch {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message:
+            "The existing payment could not be replaced. Please refresh the invoice.",
+        });
+      }
+    }
+
+    // Include the predecessor on replacements so canceled intents and totals that
+    // cycle back to an earlier value cannot reuse an already canceled Stripe result.
+    const baseKey = `invoice:${invoice.id}:${amount}:${currency}:v1`;
+    const idempotencyKey = invoice.stripePaymentIntentId
+      ? `${baseKey}:${invoice.stripePaymentIntentId}`
+      : baseKey;
+    let intent;
+    try {
+      intent = await stripe.paymentIntents.create(
+        {
+          amount,
+          currency,
+          on_behalf_of: accountId,
+          transfer_data: { destination: accountId },
+          metadata: {
+            invoiceId: invoice.id,
+            invoiceNumber: String(invoice.number),
+            orgId: client.orgId,
+            clientId: client.id,
+          },
+          automatic_payment_methods: { enabled: true },
+        },
+        { idempotencyKey },
+      );
+    } catch {
+      throw new TRPCError({
+        code: "BAD_GATEWAY",
+        message: "Could not start a payment. Please try again.",
+      });
+    }
+    if (
+      !intent.client_secret ||
+      intent.status === "canceled" ||
+      isSettling(intent)
+    ) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "The payment is no longer available.",
+      });
+    }
+
+    const [updated] = await tx
+      .update(invoices)
+      .set({ stripePaymentIntentId: intent.id })
+      .where(paymentInvoice)
+      .returning({ id: invoices.id });
+    if (!updated) throw new Error("Payment intent could not be recorded");
+
+    return {
+      clientSecret: intent.client_secret,
+      publishableKey,
+      amount,
+      currency,
+    };
+  }).catch((error: unknown) => {
+    if (error instanceof TRPCError) throw error;
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Could not save the payment. Please try again.",
+    });
+  });
+}
