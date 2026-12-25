@@ -61,24 +61,33 @@ Sign-in governance rule: preserve password rules, MFA, OAuth, and lockout semant
 8. **P3-ANALYTICS-REPORTS**: Remove hardcoded dashboard deltas, fix 5-project status donut, partition currencies, wire `ProjectHealthSection` AI records, honor PDF report section toggles & period label.
 9. **P3-SETTINGS-DOMAIN**: Active org scoping, separate portal domain (`customDomain`) vs email domain (`organizations`), align `src/proxy.ts` rewrite with real portal slug route, fix hardcoded `clientspace.qzz.io` links, add `public/og-image.png`, remove/gate `/loader`.
 
-## Phase 4 — New Features (frozen list; gpt-6.2-sol, medium)
+## Phase 4 — New Features (frozen 11-feature roadmap from `.agents/ORCA_MASTER_PROMPT.md`)
 
-1. **P4-MESSAGES-DB** (serialized DB task): `conversations`/`conversation_participants`/`messages` schema + migration + RLS SQL.
-2. **P4-MESSAGES**: Real client messaging + agency inbox replacing mock `/portal/messages`, unread state, real persistence, 2-org isolation, remove unsupported attachment affordance, e2e test.
-3. **P4-DUPLICATE-INVOICE**: Wire Duplicate Invoice across `InvoiceRow`, `InvoiceList`, and mobile `InvoiceCard` (fresh draft + new number, copied line items/tax/currency/notes, reset PDF & payment state, e2e test).
+Note: serialize any task touching `src/db/` or `drizzle/` (combine or sequence schema migrations carefully!).
+1. **P4-01 Real client messaging** (DB schema + RLS + tRPC + portal Messages + agency inbox + e2e; remove unsupported attachment affordance).
+2. **P4-02 Duplicate invoice** (wire across `InvoiceRow`, `InvoiceList`, mobile `InvoiceCard`; fresh draft + number, copied items/tax/currency/notes, reset PDF/payment + e2e).
+3. **P4-03 Time tracking & 1-click billable invoicing** (log hours per project/milestone, budget burn-rate bar, convert unbilled hours to invoice line items + e2e).
+4. **P4-04 Recurring invoices & automated payment reminders** (retainer schedules + due/overdue nudges via Inngest cron and Resend + tests/e2e).
+5. **P4-05 Public share links** (activate `share_links` table with expiry, optional password, rate limit, read-only project/asset review view + tests/e2e).
+6. **P4-06 Automated CSAT surveys & client pulse analytics** (activate `csat_responses` table on project completion, surfaced in Analytics + tests/e2e).
+7. **P4-07 Contract templates with merge variables & reusable clause library** (`{{client.company}}`, `{{project.deadline}}`, `{{total}}` with live preview & escaping + tests/e2e).
+8. **P4-08 Project templates & guided client onboarding checklist** (reusable milestone/folder blueprints + portal checklist for intake, assets, contract, deposit + tests/e2e).
+9. **P4-09 Unified portal "Needs Attention" hub & client-facing milestone timeline** (combine pending approvals, unsigned contracts, unpaid invoices, unread messages + visual roadmap + e2e).
+10. **P4-10 AI weekly client status digest & change-order summary** (reuse Gemini + Inngest to draft plain-English updates and summarize unresolved proofing threads + tests).
+11. **P4-11 Slack alerts & signed outbound webhooks** (wire `organizations.slackWebhookUrl` + webhook subscriptions for approvals, signatures, and payments with HMAC signing, SSRF defense, retries + tests).
 
-## Phase 5 — Premium UI (gpt-6.2-sol, medium)
+## Phase 5 — Premium UI (use `.agents/skills/ui-system/SKILL.md`; gpt-6.2-sol, medium)
 
-1. **P5-TOKENS** (alone; touches `src/app/globals.css`): typography, color tokens, light/dark parity, focus rings.
-2. **P5-SHELL** (alone; touches `src/components/ui/`): dashboard/portal/auth shells, shared loading/empty/error primitives, keyboard nav, unused UI cleanup verified by imports.
-3. **P5-AREAS** (per area, parallel-safe): marketing/auth, dashboard/analytics/reports, clients/contacts, projects/files, contracts/invoices, portal/settings — responsive 360px & 1440px, light & dark, keyboard checks, e2e green.
+1. **P5-TOKENS** (alone; touches `src/app/globals.css`): Geist / Geist Mono, `tabular-nums`, single `:root` and `.dark` token blocks, exact palette from `ui-system`, focus rings.
+2. **P5-SHELL** (alone; touches `src/components/ui/`): replace `goey-toast` with `sonner`, shared lifecycle rail component (invoice/contract/file), skeleton/empty/error primitives, keyboard nav, unused UI cleanup verified by imports.
+3. **P5-AREAS** (per area, parallel-safe): remove hardcoded hex colors in TSX (474 baseline), marketing/auth, dashboard/analytics/reports, clients/contacts, projects/files, contracts/invoices, portal/settings — responsive 360px & 1440px, light & dark, screenshots & keyboard checks, e2e green.
 
 ## Phase 6 — Release Quality (gpt-6-luna medium for cleanup/docs; gpt-6.3-astra high for final review)
 
 1. Zero lint errors (`.agents/lint-baseline` driven `271 -> 0`), fix all 42 `boundaries/element-types` errors.
 2. No `any` in changed code; split touched files over 400 lines.
 3. Remove unused packages (verify build + tests after removal).
-4. Restore tracked `.env.example` (update `.gitignore` to `!.env.example`) and update `README.md` to match verified reality.
-5. Add `.github/workflows/ci.yml` (allow in `.gitignore`!).
+4. Keep `.env.example` accurate and update `README.md` to match verified reality (remove unsubstantiated MFA/OAuth claims).
+5. Add `.github/workflows/ci.yml` (allow in `.gitignore` if ignored).
 6. Check page speed (Next build sizes + Playwright load timings).
-7. Final read-only review (`gpt-6.3-astra`, high) + `RELEASE.md` (no merge to `main`).
+7. Final read-only review (`.agents/skills/review-change/SKILL.md`, `gpt-6.3-astra`, high) + `RELEASE.md` (no merge to `main`).

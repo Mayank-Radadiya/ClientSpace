@@ -15,7 +15,7 @@ Orca item: `item:4`
   - `IDEAS.md` — frozen out-of-scope items
 - **Phase 2 (Security and money):** In progress — Wave 2.1 launching (`p2-db`, `p2-sec-edge`)
 - **Phase 3 (Repair existing features):** Pending
-- **Phase 4 (New features):** Pending (frozen: real client messaging, duplicate invoice)
+- **Phase 4 (New features):** Pending (frozen 11-feature roadmap from `.agents/ORCA_MASTER_PROMPT.md` commit `34261fb`)
 - **Phase 5 (Premium UI):** Pending
 - **Phase 6 (Release quality):** Pending
 
