@@ -14,6 +14,20 @@ function authNavigation(page: Page) {
   ];
 }
 
+test("requires sign-in for onboarding with a stale workspace cookie", async ({
+  context,
+  page,
+  baseURL,
+}) => {
+  await context.addCookies([{ name: "has_org", value: "true", url: baseURL }]);
+  await page.goto("/onboarding");
+
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(
+    page.getByRole("heading", { name: "Welcome back" }),
+  ).toBeVisible();
+});
+
 for (const width of [360, 1440]) {
   test.describe(`Unauthenticated marketing and auth at ${width}px`, () => {
     test.use({ viewport: { width, height: 800 } });

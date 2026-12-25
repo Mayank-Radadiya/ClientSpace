@@ -91,9 +91,14 @@ export async function createOrganizationAction(
 
 export type OnboardClientState = {
   error?: string;
+  warning?: string;
   fieldErrors?: Partial<Record<keyof OnboardClientInput, string[]>>;
 };
 
+const inviteNotSent =
+  "The client was added, but the invitation email could not be sent. You can resend the invitation from Clients.";
+
+/** Add the first client and report delivery failure after the client is saved. */
 export async function onboardClientAction(
   _prevState: OnboardClientState,
   formData: FormData,
@@ -121,7 +126,7 @@ export async function onboardClientAction(
     };
   }
 
-  // 3. Execute Business Logic
+  let warning: string | undefined;
   try {
     // Re-use our centralized query
     const membership = await getUserExistingMembership(user.id);
@@ -152,7 +157,7 @@ export async function onboardClientAction(
     if (appUrl) {
       const inviteUrl = `${appUrl}/client/auth?token=${rawToken}`;
       try {
-        await sendClientInviteEmail({
+        const delivery = await sendClientInviteEmail({
           to: email,
           contactName,
           companyName,
@@ -160,13 +165,16 @@ export async function onboardClientAction(
           inviteUrl,
           orgId: membership.orgId,
         });
-      } catch (emailError) {
-        console.error(
-          "onboardClientAction warning: client invitation email failed:",
-          emailError,
-        );
+        if (delivery === "suppressed_bounce") {
+          warning =
+            "The client was added, but the invitation email was withheld because this address previously bounced. Ask your client to confirm their email address.";
+        }
+      } catch {
+        warning = inviteNotSent;
+        console.error("onboardClientAction: client invitation email failed.");
       }
     } else {
+      warning = inviteNotSent;
       console.warn(
         "onboardClientAction warning: NEXT_PUBLIC_APP_URL is missing, client invite email not sent.",
       );
@@ -203,5 +211,6 @@ export async function onboardClientAction(
   // 4. Invalidate Cache & Redirect
   // Crucial: Clear the dashboard cache so the newly added client appears instantly
   revalidatePath("/dashboard");
+  if (warning) return { warning };
   redirect("/dashboard");
 }
