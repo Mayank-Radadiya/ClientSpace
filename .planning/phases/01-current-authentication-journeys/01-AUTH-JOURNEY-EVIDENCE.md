@@ -7,7 +7,7 @@ manual-execution: blocked-pending-approved-prerequisites
 
 # Current Authentication Journey Evidence
 
-This record distinguishes static source inspection, manual observations, and automated document checks. It records current behavior for reviewer follow-up; static intent is not runtime proof. Manual rows follow D-01 through D-04: browser work requires an approved isolated non-production environment, category-only test accounts remain separate, mail evidence is captured without sensitive values, and missing prerequisites block only the affected row.
+This record distinguishes static source inspection, manual observations, and automated document checks. Manual rows apply decisions D-01 through D-04 from the [phase context](../../../.planning/phases/01-current-authentication-journeys/01-CONTEXT.md). Each observation requires an approved isolated non-production environment and its designated test-account category. Mail evidence excludes sensitive values. Missing prerequisites block only the affected observations.
 
 ## Scope and evidence vocabulary
 
@@ -15,6 +15,8 @@ This record distinguishes static source inspection, manual observations, and aut
 - **Manual:** a normal serial browser observation in an approved isolated environment. A row is `observed`, `blocked`, or `not-run` independently of other rows.
 - **Automated:** local document validation only; it does not exercise an application journey.
 - Sensitive values are excluded: no credentials, account identifiers, OTP values, reset URLs, or tokenized links are recorded.
+
+The route and action references build on the [source research](../../../.planning/phases/01-current-authentication-journeys/01-RESEARCH.md). The [pattern map](../../../.planning/phases/01-current-authentication-journeys/01-PATTERNS.md) describes the evidence format and the [validation strategy](../../../.planning/phases/01-current-authentication-journeys/01-VALIDATION.md) defines the local document checks.
 
 ## Automated results
 

@@ -21,10 +21,10 @@ People can enter only the ClientSpace workspace and resources they are entitled 
 ### Validated
 
 - Existing product capabilities are documented in `README.md`, but this milestone does not treat README claims as verification evidence.
+- FLOW-01, Phase 1. The [auth journey evidence](phases/01-current-authentication-journeys/01-AUTH-JOURNEY-EVIDENCE.md) traces all six journeys and records the prerequisite for each blocked browser observation.
 
 ### Active
 
-- [ ] FLOW-01 — Record check results for each current authentication journey and its form/action/hook handoff.
 - [ ] UX-01 — Reconcile the imported shared auth UI and onboarding constraints with the current codebase state.
 - [ ] AUTH-SEC-01 — Verify core authentication safeguards and their evidence without claiming unrun tests pass.
 - [ ] AUTH-SEC-02 — Reconcile MFA, OAuth-state, and session-management constraints with approved scope and current history.
@@ -46,7 +46,7 @@ People can enter only the ClientSpace workspace and resources they are entitled 
 - The checkout contains login, sign-up, verification, forgot-password, update-password, and onboarding routes under `src/app/(auth)/`.
 - The 35 imported constraints come from two historical implementation plans, not PRDs or locked ADRs. The staging synthesis reports 0 PRDs, 0 locked ADRs, and no unresolved conflicts.
 - The planning baseline is Next.js 16.1.6, which the user approved and `package.json` pins. The Next.js 15 reference in the historical redesign plan is not a change request.
-- No runtime tests or browser checks were run while creating these planning artifacts. Any implementation state remains unverified until a phase captures evidence.
+- Phase 1 verified the source handoffs and evidence for all six auth journeys. The 28 browser observations remain blocked pending the approved isolated environment and applicable account, email capture, or recovery-session access.
 
 ## Constraints
 
@@ -69,4 +69,4 @@ People can enter only the ClientSpace workspace and resources they are entitled 
 | Preserve `AuthCard` until its usage/disposition is evidenced | It remains tracked; the historical deletion task is not proof it should be removed now. | — Pending |
 
 ---
-*Last updated: 2026-12-25 after authentication verification milestone initialization*
+*Last updated: 2026-12-25 after Phase 1 verification*

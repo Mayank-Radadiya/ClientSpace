@@ -16,7 +16,7 @@ The historical implementation plans inform the checklists. The four phases cover
 - Decimal phases: reserved for approved urgent insertions.
 - Sequential IDs and standard granularity are used because `.planning/config.json` is absent.
 
-- [ ] **Phase 1: Current Authentication Journeys** - Produce evidence-backed results for login, sign-up, verification, password recovery, password update, and onboarding.
+- [x] **Phase 1: Current Authentication Journeys** - Produce evidence-backed results for login, sign-up, verification, password recovery, password update, and onboarding. (completed 2026-12-25)
 - [ ] **Phase 2: Shared Auth Experience & Onboarding** - Reconcile the imported auth UI/component targets with the actual shared experience.
 - [ ] **Phase 3: Authentication Safeguards** - Verify core auth protections and make bounded decisions about MFA, OAuth, and session management.
 - [ ] **Phase 4: Access-Boundary Reconciliation** - Verify cross-product authorization checks and close the 35-constraint disposition register.
@@ -32,7 +32,7 @@ The historical implementation plans inform the checklists. The four phases cover
   2. Each journey records its user-visible entry, success, error, and transition states, or explicitly records why a state could not be checked.
   3. Each journey has an evidence-linked form, action, and hook/onboarding handoff map so an observed discrepancy can be located without guesswork.
   4. The record distinguishes static inspection from manual or automated execution; no unrun test is reported as passing.
-**Plans**: 1/1 plans executed
+**Plans**: 1/1 plans complete
 - [x] 01-01-PLAN.md
 **UI hint**: yes
 
@@ -86,7 +86,7 @@ The historical implementation plans inform the checklists. The four phases cover
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Current Authentication Journeys | 1/1 | In Progress | - |
+| 1. Current Authentication Journeys | 1/1 | Complete    | 2026-12-25 |
 | 2. Shared Auth Experience & Onboarding | 0/TBD | Not started | - |
 | 3. Authentication Safeguards | 0/TBD | Not started | - |
 | 4. Access-Boundary Reconciliation | 0/TBD | Not started | - |

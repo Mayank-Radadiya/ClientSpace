@@ -12,7 +12,7 @@ This milestone covers verification and triage of the 35 constraints in `.plannin
 
 ### Current Authentication Journeys
 
-- [ ] **FLOW-01**: A reviewer can obtain documented static and, when a safe environment is available, manual check results for login, sign-up, verification/OTP, forgot-password, update-password, and onboarding journeys, including their form, action, and hook handoffs. *(Verification/triage; staged constraints C25-C29, C32-C34.)*
+- [x] **FLOW-01**: A reviewer can obtain documented static and, when a safe environment is available, manual check results for login, sign-up, verification/OTP, forgot-password, update-password, and onboarding journeys, including their form, action, and hook handoffs. *(Verification/triage; staged constraints C25-C29, C32-C34.)*
 
 ### Shared Auth Experience
 
@@ -48,6 +48,8 @@ None. Future implementation ideas remain out of scope rather than being promoted
 ## Constraint Disposition Register
 
 The IDs below follow the order of the 35 entries staged in `.planning/intel/constraints.md`. Pending verification means that the phase still needs to gather evidence.
+
+Phase 1 recorded source evidence for C25–C29 and C32–C34. Those eight entries have a [current source trace and per-observation browser blockers](phases/01-current-authentication-journeys/01-AUTH-JOURNEY-EVIDENCE.md). Phase 4 will consolidate the final dispositions.
 
 | Constraint | Imported constraint | Requirement / Phase | Baseline disposition | Evidence available now / next check |
 |------------|---------------------|---------------------|----------------------|-------------------------------------|
@@ -91,7 +93,7 @@ The IDs below follow the order of the 35 entries staged in `.planning/intel/cons
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FLOW-01 | Phase 1 | Pending |
+| FLOW-01 | Phase 1 | Complete |
 | UX-01 | Phase 2 | Pending |
 | AUTH-SEC-01 | Phase 3 | Pending |
 | AUTH-SEC-02 | Phase 3 | Pending |
