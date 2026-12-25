@@ -27,11 +27,14 @@ Orca item: `item:4`
 - Phase 2 **P2-SEC-EDGE** merged into `v2.0.0` (`55daa56`; `verify.sh PASSED`, 67 Vitest, 271 lint, build, 2 Playwright; low follow-up: recheck Resend webhook `svix-timestamp` freshness after streaming body read)
 - Phase 2 **P2-DB** merged into `v2.0.0` (`12cfd9f`/`96d1654`; Stripe receipt ledger, additive signing/PDF fields, 9-table RLS + `org_memberships`/`invitations` fixes, removed admin password overwrite & `email_confirm: true` pre-account-takeover, broke import cycle, private bucket setup; lint baseline lowered `271 -> 260`)
 - Phase 2 **P2-PAYMENTS** merged into `v2.0.0` (`a125b9d`; split `/api/webhooks/stripe` & `/api/webhooks/stripe/connect`, row-locked `stripe_webhook_events` idempotency, aligned Connect charge model & intent retirement on edits/deletes, atomic Stripe Inngest handlers, delivery-time `paid` guard on failure email, deterministic Playwright webhook test)
-- Phase 2 **P2-STORAGE-SIGNING** merged into `v2.0.0` (`fix/private-storage-and-signing-integrity`; raw transient signing link, private storage + short-lived signed URLs + host-org PDF routing, `v2` snapshot+timestamp hash & honest UI, strict PNG chunk validation, canonical sanitized snapshot & struck-fee PDF, stored XSS fix, canonical uploads, hourly PDF recovery cron, explicit `withSystemRLS`; lint baseline lowered `260 -> 237`)
+- Phase 2 **P2-STORAGE-SIGNING** merged into `v2.0.0` (`9bcaf37`/`62c5685`; raw transient signing link, private storage + short-lived signed URLs + host-org PDF routing, `v2` snapshot+timestamp hash & honest UI, strict PNG chunk validation, canonical sanitized snapshot & struck-fee PDF, stored XSS fix, canonical uploads, hourly PDF recovery cron, explicit `withSystemRLS`; lint baseline lowered `260 -> 237`)
+- Phase 3 **P3-AUTH-UI** merged into `v2.0.0` (`fix/marketing-and-auth-ui-links`; `/signup` -> `/sign-up`, dead `#` links removed, `FinalCta` real CTA, `UpdatePasswordForm` pending state, unified `logoutAction` form boundary checking `signOut` error before clearing cookies, 360/1440px Playwright tests — `12/12` passing)
 
 ## Running
 
-- Launching Wave 2.3 (`p2-isolation`, `gpt-6.2-sol` high)
+- `p2-isolation` (`ctx_3a3bae66a53f`, `gpt-6.2-sol` high, `test/two-org-isolation-and-review`): fixing 2 High + 5 Medium + 1 Low review findings
+- `review-p3-analytics-ui` (`ctx_d81717f2d929`, `gpt-6.2-sol` high, read-only): reviewing `fix/dashboard-analytics-reports-ui`
+- `p3-portal-ui` (`gpt-6.2-sol` high, `fix/portal-documents-settings-ui`): launching — real portal docs, honest settings, invoice payment link, currency partitioning, upload refresh
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
