@@ -1,9 +1,5 @@
-import {
-  createDrizzleClient,
-  withRLS,
-  withSystemRLS,
-} from "@/db/createDrizzleClient";
-import { and, eq, inArray } from "drizzle-orm";
+import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
+import { and, eq, exists, inArray } from "drizzle-orm";
 import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
 import { projects, projectMembers, orgMemberships, users } from "@/db/schema";
 import { revalidateProjectCache } from "./cache";
@@ -186,25 +182,39 @@ export async function updateProject(
   return updatedProject;
 }
 
-/**
- * Deletes a project from the database.
- */
-export async function deleteProject(orgId: string, projectId: string) {
-  try {
-    const db = await createDrizzleClient();
-    const [deleted] = await db
+/** Delete the project and expire its list and detail snapshots after commit. */
+export async function deleteProject(
+  ctx: { orgId: string; userId: string },
+  projectId: string,
+) {
+  // Projects have no authenticated DELETE policy. Keep the tenant and current
+  // owner/admin check in the privileged delete itself.
+  const [deleted] = await withSystemRLS((tx) =>
+    tx
       .delete(projects)
-      .where(and(eq(projects.id, projectId), eq(projects.orgId, orgId)))
-      .returning({ id: projects.id });
-
-    if (!deleted) {
-      throw new Error("Project not found or delete failed.");
-    }
-    return deleted;
-  } catch (error) {
-    console.error("[deleteProject] Database delete failed:", error);
-    throw error;
-  }
+      .where(
+        and(
+          eq(projects.id, projectId),
+          eq(projects.orgId, ctx.orgId),
+          exists(
+            tx
+              .select({ userId: orgMemberships.userId })
+              .from(orgMemberships)
+              .where(
+                and(
+                  eq(orgMemberships.orgId, projects.orgId),
+                  eq(orgMemberships.userId, ctx.userId),
+                  inArray(orgMemberships.role, ["owner", "admin"]),
+                ),
+              ),
+          ),
+        ),
+      )
+      .returning({ id: projects.id }),
+  );
+  if (!deleted) throw new Error("Project not found or delete failed.");
+  revalidateProjectCache(ctx.orgId, deleted.id);
+  return deleted;
 }
 
 /**

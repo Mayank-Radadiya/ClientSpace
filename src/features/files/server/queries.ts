@@ -33,10 +33,8 @@ function toFileKind(mimeType: string): FileKind {
 }
 
 /**
- * Cached query to retrieve the files/assets list for a project folder.
- *
- * Cache Tag: `org-{orgId}-files`
- * Invalidation: Invalidated on upload or soft delete.
+ * Reads a project folder from committed rows because realtime can refetch
+ * before a mutation's cache tags have expired.
  */
 export async function getFileList(
   orgId: string,
@@ -46,78 +44,53 @@ export async function getFileList(
   cursor?: string,
   limit = 50,
 ) {
-  if (
-    !(await withRLS({ orgId, userId }, (tx) =>
-      findOrgProject(tx, orgId, projectId),
-    ))
-  )
-    return [];
-  return unstable_cache(
-    async () => {
-      try {
-        const db = await createDrizzleClient({ orgId, userId });
-        return await db.query.assets.findMany({
-          where: and(
-            eq(assets.projectId, projectId),
-            eq(assets.orgId, orgId),
-            folderId ? eq(assets.folderId, folderId) : isNull(assets.folderId),
-            isNull(assets.deletedAt),
-            cursor
-              ? sql`(${assets.createdAt}, ${assets.id}) < (
+  const ctx = { orgId, userId };
+  return withRLS(ctx, async (tx) => {
+    if (!(await findOrgProject(tx, orgId, projectId))) return [];
+    return tx.query.assets.findMany({
+      where: and(
+        eq(assets.projectId, projectId),
+        eq(assets.orgId, orgId),
+        folderId ? eq(assets.folderId, folderId) : isNull(assets.folderId),
+        isNull(assets.deletedAt),
+        cursor
+          ? sql`(${assets.createdAt}, ${assets.id}) < (
               select anchor.created_at, anchor.id from ${assets} as anchor
               where anchor.id = ${cursor}::uuid
                 and anchor.org_id = ${orgId}::uuid
                 and anchor.project_id = ${projectId}::uuid
             )`
-              : undefined,
-          ),
+          : undefined,
+      ),
+      columns: {
+        id: true,
+        orgId: true,
+        projectId: true,
+        folderId: true,
+        name: true,
+        type: true,
+        currentVersionId: true,
+        approvalStatus: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      with: {
+        versions: {
           columns: {
             id: true,
-            orgId: true,
-            projectId: true,
-            folderId: true,
-            name: true,
-            type: true,
-            currentVersionId: true,
-            approvalStatus: true,
+            versionNumber: true,
+            storagePath: true,
+            size: true,
+            uploadedBy: true,
             createdAt: true,
-            updatedAt: true,
           },
-          with: {
-            versions: {
-              columns: {
-                id: true,
-                versionNumber: true,
-                storagePath: true,
-                size: true,
-                uploadedBy: true,
-                createdAt: true,
-              },
-              orderBy: [desc(fileVersions.versionNumber)],
-            },
-          },
-          orderBy: [desc(assets.createdAt), desc(assets.id)],
-          limit: limit + 1,
-        });
-      } catch (error) {
-        console.error("[getFileList] Database read failed:", error);
-        throw new Error("Failed to fetch files list.");
-      }
-    },
-    [
-      "files-list-v2",
-      orgId,
-      userId,
-      projectId,
-      folderId ?? "root",
-      cursor ?? "",
-      String(limit),
-    ],
-    {
-      tags: [`org-${orgId}-files`, clientAccessCacheTag(orgId)],
-      revalidate: false,
-    },
-  )();
+          orderBy: [desc(fileVersions.versionNumber)],
+        },
+      },
+      orderBy: [desc(assets.createdAt), desc(assets.id)],
+      limit: limit + 1,
+    });
+  });
 }
 
 /**

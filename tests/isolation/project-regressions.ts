@@ -248,17 +248,15 @@ export function testProjectRegressions(rpc: IsolationCaller) {
   });
 
   it.each(["approved", "changes_requested"] as const)(
-    "expires a warm file list after an individual %s change",
+    "refreshes another session's file list after a committed %s change before cache expiration",
     async (status) => {
       become(a.owner, a.id);
       try {
         const before = await rpc.file.list({ projectId: a.project });
         expect(before.items[0]?.approvalStatus).toBe("pending_review");
         become(a.clientUser, a.id);
-        integrations.revokeCache.mockImplementationOnce((tag: string) => {
-          // The production cache expires entries for this tag after commit.
-          if (tag === `org-${a.id}-files`) integrations.cache.clear();
-        });
+        // Leave the cache intact to model another session refetching before
+        // the queued tag invalidation has propagated.
         await expect(
           updateAssetStatusAction({
             projectId: a.project,

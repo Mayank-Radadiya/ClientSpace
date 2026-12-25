@@ -142,9 +142,7 @@ export async function deleteProjectAction(
   }
 
   try {
-    await deleteProject(ctx.orgId, projectId);
-    revalidateTag(`org-${ctx.orgId}-projects`, "max");
-    revalidateTag(`org-${ctx.orgId}-project-${projectId}`, "max");
+    await deleteProject(ctx, projectId);
     return { success: true };
   } catch (error: any) {
     return { error: error.message || "Failed to delete project." };

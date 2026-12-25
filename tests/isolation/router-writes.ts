@@ -35,6 +35,59 @@ export function testRouterWrites(rpc: IsolationCaller) {
     }
   });
 
+  it.each(["owner", "admin"] as const)(
+    "expires a warm project list after an authorized %s delete",
+    async (role) => {
+      become(a[role], a.id);
+      const [fixture] =
+        await sql`INSERT INTO projects (org_id, client_id, name, description, deadline)
+        VALUES (${a.id}, ${a.client}, 'Deletion fixture', '', '2030-01-01') RETURNING id`;
+      const id = fixture!.id;
+      const listTag = `org-${a.id}-projects`;
+      try {
+        const before = await rpc.project.getBootstrap({});
+        expect(before.firstPage.projects.map(({ id }) => id)).toContain(id);
+        expect(integrations.cache.size).toBeGreaterThan(0);
+        integrations.revokeCache.mockImplementationOnce(
+          (tag: string, profile: unknown) => {
+            if (
+              tag === listTag &&
+              (profile as { expire?: number })?.expire === 0
+            ) {
+              integrations.cache.clear();
+            }
+          },
+        );
+
+        await expect(rpc.projects.delete({ id })).resolves.toEqual({ id });
+        expect(integrations.revokeCache).toHaveBeenCalledWith(listTag, {
+          expire: 0,
+        });
+        expect(integrations.revokeCache).toHaveBeenCalledWith(
+          `org-${a.id}-project-${id}`,
+          { expire: 0 },
+        );
+
+        const after = await rpc.project.getBootstrap({});
+        expect(after.firstPage.projects.map(({ id }) => id)).not.toContain(id);
+        expect(after.counts?.total).toBe(before.counts!.total - 1);
+      } finally {
+        await sql`DELETE FROM projects WHERE id = ${id}`;
+      }
+    },
+  );
+
+  it("prevents the privileged project delete from crossing active organizations", async () => {
+    become(dualMember, a.id);
+    await expect(rpc.projects.delete({ id: b.project })).rejects.toThrow(
+      "Failed to delete project.",
+    );
+    expect(integrations.revokeCache).not.toHaveBeenCalled();
+    expect(await sql`SELECT id FROM projects WHERE id = ${b.project}`).toEqual([
+      { id: b.project },
+    ]);
+  });
+
   it("paginates the filtered project list using the full creation timestamp", async () => {
     become(a.owner, a.id);
     const prefix = "Keyset fixture ";

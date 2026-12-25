@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
+import { projectEditDefaults, saveProjectEdits } from "./lib/project-edit-form";
 import { useProjectDetail } from "./hooks/useProjectDetail";
 import { useProjectPermissions } from "./hooks/useProjectPermissions";
 import { useReducedMotion } from "./hooks/useReducedMotion";
@@ -206,19 +207,7 @@ export function ProjectDetailPage({
     onError: () => toast.error("Could not restore the project. Try again."),
   });
 
-  const updateProject = trpc.projects.update.useMutation({
-    onSuccess: async (updated) => {
-      utils.projects.byId.setData({ id: projectId }, (old) => {
-        if (!old) return undefined;
-        return { ...old, ...updated };
-      });
-      await invalidateProjectList();
-      setIsEditing(false);
-      router.refresh();
-      toast.success("Project updated.");
-    },
-    onError: () => toast.error("Failed to save changes."),
-  });
+  const updateProject = trpc.projects.update.useMutation();
 
   const deleteProject = trpc.projects.delete.useMutation({
     onSuccess: async () => {
@@ -304,13 +293,7 @@ export function ProjectDetailPage({
 
   const editForm = useForm<UpdateProjectInput>({
     resolver: zodResolver(updateProjectSchema) as any,
-    defaultValues: {
-      name: initialProject.name,
-      description: initialProject.description ?? "",
-      status: initialProject.status,
-      priority: initialProject.priority,
-      budget: initialProject.budget,
-    },
+    defaultValues: projectEditDefaults(initialProject),
   });
 
   // Check for ?preview=guest on mount
@@ -362,17 +345,26 @@ export function ProjectDetailPage({
   const handleArchive = () => setIsArchiveDialogOpen(true);
 
   const { dirtyFields } = editForm.formState;
-  const handleProjectSave = editForm.handleSubmit((values) => {
-    const data = Object.fromEntries(
-      (Object.keys(dirtyFields) as (keyof UpdateProjectInput)[]).map(
-        (field) => [field, values[field]],
-      ),
-    );
-    if (Object.keys(data).length === 0) {
+  const handleProjectSave = editForm.handleSubmit(async (values) => {
+    try {
+      const updated = await saveProjectEdits(
+        values,
+        dirtyFields,
+        (data) => updateProject.mutateAsync({ id: projectId, data }),
+        editForm.reset,
+      );
       setIsEditing(false);
-      return;
+      if (!updated) return;
+      utils.projects.byId.setData({ id: projectId }, (old) => {
+        if (!old) return undefined;
+        return { ...old, ...updated };
+      });
+      await invalidateProjectList();
+      router.refresh();
+      toast.success("Project updated.");
+    } catch {
+      toast.error("Failed to save changes.");
     }
-    updateProject.mutate({ id: projectId, data });
   });
   const handleDelete = () => setIsDeleteDialogOpen(true);
   const handleCreateInvoice = () =>

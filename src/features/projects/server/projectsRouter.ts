@@ -122,7 +122,7 @@ export const projectsRouter = createTRPCRouter({
         });
       }
       try {
-        return await deleteProject(ctx.orgId, input.id);
+        return await deleteProject(ctx, input.id);
       } catch (error) {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
