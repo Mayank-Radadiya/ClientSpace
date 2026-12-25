@@ -1,248 +1,259 @@
 "use client";
 
-import { useState } from "react";
-import { User, Lock, Bell, Save, Loader2, Eye, EyeOff } from "lucide-react";
+import { type FormEvent, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Bell, Lock, User } from "lucide-react";
+import { toast } from "sonner";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Toaster } from "@/components/ui/sonner";
 import { Switch } from "@/components/ui/switch";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  EVENT_LABELS,
+  NOTIFICATION_EVENTS,
+} from "@/features/notifications/events";
+import { updateProfileAction } from "@/features/settings/server/profileActions";
+import { trpc } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
 
-interface SettingsPageClientProps {
+interface Profile {
   email: string;
   name: string;
   avatarUrl: string | null;
+  phone: string | null;
 }
 
-type Section = "profile" | "password" | "notifications";
+const sections = [
+  { key: "profile", label: "Profile", icon: User },
+  { key: "password", label: "Password", icon: Lock },
+  { key: "notifications", label: "Notifications", icon: Bell },
+] as const;
 
-export function SettingsPageClient({
-  email,
-  name,
-  avatarUrl,
-}: SettingsPageClientProps) {
-  const [section, setSection] = useState<Section>("profile");
-  const [displayName, setDisplayName] = useState(name);
-  const [displayEmail, setDisplayEmail] = useState(email);
-  const [saving, setSaving] = useState(false);
+const commentEvent = NOTIFICATION_EVENTS.COMMENT_ADDED;
 
-  const [currentPw, setCurrentPw] = useState("");
-  const [newPw, setNewPw] = useState("");
-  const [confirmPw, setConfirmPw] = useState("");
-  const [showPw, setShowPw] = useState(false);
+const notificationSaveError =
+  "Couldn’t save your notification preference. Try again.";
 
-  const [emailNotifs, setEmailNotifs] = useState(true);
-  const [projectUpdates, setProjectUpdates] = useState(true);
-  const [invoiceAlerts, setInvoiceAlerts] = useState(true);
+function ProfileSettings({ profile }: { profile: Profile }) {
+  const router = useRouter();
+  const [saving, startSave] = useTransition();
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSaveProfile = async () => {
-    setSaving(true);
-    await new Promise((r) => setTimeout(r, 800));
-    toast.success("Profile updated.");
-    setSaving(false);
-  };
+  function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    data.set("name", String(data.get("name") ?? "").trim());
+    setError(null);
 
-  const handleChangePassword = async () => {
-    if (newPw !== confirmPw) {
-      toast.error("Passwords don't match.");
-      return;
-    }
-    if (newPw.length < 8) {
-      toast.error("Password must be at least 8 characters.");
-      return;
-    }
-    setSaving(true);
-    await new Promise((r) => setTimeout(r, 800));
-    toast.success("Password changed.");
-    setCurrentPw("");
-    setNewPw("");
-    setConfirmPw("");
-    setSaving(false);
-  };
+    startSave(async () => {
+      const fallback = "Couldn’t update your profile. Try again.";
+      try {
+        const result = await updateProfileAction(data);
+        if (result.success) {
+          toast.success("Profile updated.");
+          router.refresh();
+          return;
+        }
+        const message = result.error ?? fallback;
+        setError(message);
+        toast.error(message);
+      } catch {
+        setError(fallback);
+        toast.error(fallback);
+      }
+    });
+  }
 
-  const sections: {
-    key: Section;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }[] = [
-    { key: "profile", label: "Profile", icon: User },
-    { key: "password", label: "Password", icon: Lock },
-    { key: "notifications", label: "Notifications", icon: Bell },
-  ];
+  return (
+    <form onSubmit={saveProfile} aria-busy={saving} className="space-y-6">
+      <div className="flex min-w-0 items-center gap-4">
+        <Avatar className="h-16 w-16">
+          <AvatarImage src={profile.avatarUrl ?? undefined} alt="" />
+          <AvatarFallback className="text-lg">
+            {(profile.name || profile.email).charAt(0).toUpperCase()}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0">
+          <h2 className="font-semibold break-words">
+            {profile.name || "Profile"}
+          </h2>
+          <p className="text-muted-foreground text-sm break-all">
+            {profile.email}
+          </p>
+        </div>
+      </div>
+      <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="profile-name">Full name</Label>
+          <Input
+            id="profile-name"
+            name="name"
+            autoComplete="name"
+            defaultValue={profile.name}
+            maxLength={100}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="profile-phone">Phone</Label>
+          <Input
+            id="profile-phone"
+            name="phone"
+            type="tel"
+            autoComplete="tel"
+            defaultValue={profile.phone ?? ""}
+            maxLength={30}
+          />
+        </div>
+      </fieldset>
+      {error && (
+        <p role="alert" className="text-destructive text-sm">
+          {error}
+        </p>
+      )}
+      <Button type="submit" disabled={saving}>
+        {saving ? "Saving…" : "Save profile"}
+      </Button>
+    </form>
+  );
+}
+
+function NotificationSettings({ active }: { active: boolean }) {
+  const query = trpc.notifications.getPreferences.useQuery(undefined, {
+    enabled: active,
+  });
+  const utils = trpc.useUtils();
+  const update = trpc.notifications.updatePreferences.useMutation({
+    onSuccess: async (_result, { preferences }) => {
+      await utils.notifications.getPreferences.cancel();
+      utils.notifications.getPreferences.setData(
+        undefined,
+        (current) =>
+          current && {
+            preferences: { ...current.preferences, ...preferences },
+          },
+      );
+      toast.success("Notification preference saved.");
+    },
+    onError: () => toast.error(notificationSaveError),
+  });
+
+  const preference = query.data?.preferences[commentEvent];
+
+  return (
+    <div className="space-y-4" aria-busy={query.isFetching || update.isPending}>
+      <div className="space-y-1">
+        <h2 className="font-semibold">Email notification preferences</h2>
+        <p className="text-muted-foreground text-sm">
+          Email preferences for other client notifications aren’t available yet.
+        </p>
+      </div>
+      {query.isPending ? (
+        <div role="status" className="space-y-3">
+          <span className="sr-only">Loading notification preferences</span>
+          <Skeleton className="h-8 w-full" />
+        </div>
+      ) : query.isError ? (
+        <div className="space-y-3">
+          <p role="alert" className="text-destructive text-sm">
+            Notification preferences couldn’t load.
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+          >
+            {query.isFetching ? "Retrying…" : "Try again"}
+          </Button>
+        </div>
+      ) : (
+        <>
+          {preference && (
+            <div className="flex items-center justify-between gap-4 py-3">
+              <Label htmlFor={commentEvent}>
+                {EVENT_LABELS[commentEvent].label}
+              </Label>
+              <Switch
+                id={commentEvent}
+                checked={preference.email}
+                disabled={update.isPending || query.isFetching}
+                onCheckedChange={(email) =>
+                  update.mutate({
+                    preferences: { [commentEvent]: { ...preference, email } },
+                  })
+                }
+              />
+            </div>
+          )}
+          {update.isPending && (
+            <p role="status" className="text-muted-foreground text-sm">
+              Saving preference…
+            </p>
+          )}
+          {update.isError && (
+            <p role="alert" className="text-destructive text-sm">
+              {notificationSaveError}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function SettingsPageClient({ profile }: { profile: Profile }) {
+  const [section, setSection] =
+    useState<(typeof sections)[number]["key"]>("profile");
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Manage your account and preferences.
-        </p>
-      </div>
-
+      <Toaster richColors closeButton />
+      <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
       <div className="flex flex-col gap-6 lg:flex-row">
-        <nav className="flex shrink-0 gap-1 lg:w-48 lg:flex-col">
-          {sections.map((s) => {
-            const Icon = s.icon;
-            return (
-              <button
-                key={s.key}
-                type="button"
-                onClick={() => setSection(s.key)}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                  section === s.key
-                    ? "portal-nav-active"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                )}
-              >
-                <Icon className="h-4 w-4" /> {s.label}
-              </button>
-            );
-          })}
+        <nav
+          aria-label="Settings sections"
+          className="flex shrink-0 flex-wrap gap-1 lg:w-48 lg:flex-col"
+        >
+          {sections.map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={section === key}
+              onClick={() => setSection(key)}
+              className={cn(
+                "focus-visible:ring-ring flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 lg:px-3",
+                section === key
+                  ? "portal-nav-active"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              <Icon aria-hidden="true" className="h-4 w-4" /> {label}
+            </button>
+          ))}
         </nav>
 
-        <div className="bg-card min-h-0 flex-1 rounded-xl border p-6">
-          {section === "profile" && (
-            <div className="space-y-6">
-              <div className="flex items-center gap-4">
-                <Avatar className="h-16 w-16">
-                  <AvatarImage src={avatarUrl ?? undefined} />
-                  <AvatarFallback className="text-lg">
-                    {displayName
-                      ? displayName.charAt(0).toUpperCase()
-                      : email.charAt(0).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div>
-                  <p className="font-semibold">
-                    {displayName || "Update your name"}
-                  </p>
-                  <p className="text-muted-foreground text-sm">
-                    {displayEmail}
-                  </p>
-                </div>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="name">Full name</Label>
-                  <Input
-                    id="name"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={displayEmail}
-                    onChange={(e) => setDisplayEmail(e.target.value)}
-                  />
-                </div>
-              </div>
-              <Button onClick={handleSaveProfile} disabled={saving}>
-                {saving ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <Save className="mr-2 h-4 w-4" />
-                )}
-                Save changes
-              </Button>
-            </div>
-          )}
-
+        <div className="bg-card min-w-0 flex-1 rounded-xl border p-4 sm:p-6">
+          <div hidden={section !== "profile"}>
+            <ProfileSettings
+              key={JSON.stringify([profile.name, profile.phone])}
+              profile={profile}
+            />
+          </div>
           {section === "password" && (
-            <div className="max-w-sm space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="current-pw">Current password</Label>
-                <div className="relative">
-                  <Input
-                    id="current-pw"
-                    type={showPw ? "text" : "password"}
-                    value={currentPw}
-                    onChange={(e) => setCurrentPw(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="absolute top-1/2 right-3 -translate-y-1/2"
-                    onClick={() => setShowPw(!showPw)}
-                  >
-                    {showPw ? (
-                      <EyeOff className="text-muted-foreground h-4 w-4" />
-                    ) : (
-                      <Eye className="text-muted-foreground h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="new-pw">New password</Label>
-                <Input
-                  id="new-pw"
-                  type="password"
-                  value={newPw}
-                  onChange={(e) => setNewPw(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="confirm-pw">Confirm new password</Label>
-                <Input
-                  id="confirm-pw"
-                  type="password"
-                  value={confirmPw}
-                  onChange={(e) => setConfirmPw(e.target.value)}
-                />
-              </div>
-              <Button
-                onClick={handleChangePassword}
-                disabled={saving || !currentPw || !newPw || !confirmPw}
-              >
-                {saving ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : null}
-                Change password
+            <div className="space-y-3">
+              <h2 className="font-semibold">Password</h2>
+              <Button asChild>
+                <Link href="/update-password">Change password</Link>
               </Button>
             </div>
           )}
-
-          {section === "notifications" && (
-            <div className="space-y-5">
-              {[
-                {
-                  label: "Email notifications",
-                  desc: "Receive updates via email",
-                  checked: emailNotifs,
-                  onChange: setEmailNotifs,
-                },
-                {
-                  label: "Project updates",
-                  desc: "File uploads, status changes, milestones",
-                  checked: projectUpdates,
-                  onChange: setProjectUpdates,
-                },
-                {
-                  label: "Invoice alerts",
-                  desc: "New invoices, payment confirmations, reminders",
-                  checked: invoiceAlerts,
-                  onChange: setInvoiceAlerts,
-                },
-              ].map((n) => (
-                <div
-                  key={n.label}
-                  className="flex items-center justify-between"
-                >
-                  <div>
-                    <p className="text-sm font-medium">{n.label}</p>
-                    <p className="text-muted-foreground text-xs">{n.desc}</p>
-                  </div>
-                  <Switch checked={n.checked} onCheckedChange={n.onChange} />
-                </div>
-              ))}
-            </div>
-          )}
+          <div hidden={section !== "notifications"}>
+            <NotificationSettings active={section === "notifications"} />
+          </div>
         </div>
       </div>
     </div>

@@ -1,14 +1,13 @@
 import { Suspense } from "react";
 import { redirect, notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
 import { format } from "date-fns";
-import { createClient } from "@/lib/supabase/server";
-import { withRLS } from "@/db/createDrizzleClient";
-import { invoices, organizations, clients } from "@/db/schema";
+import { z } from "zod";
+import { getSessionContext } from "@/lib/auth/session";
 import { InvoicePaidState } from "@/features/portal/invoice/InvoicePaidState";
 import { PaymentPanel } from "@/features/portal/invoice/PaymentPanel";
 import { InvoicePaymentSkeleton } from "@/features/portal/invoice/InvoicePaymentSkeleton";
 import { cn } from "@/lib/utils";
+import { getPortalInvoice } from "./invoice-data";
 
 export const dynamic = "force-dynamic";
 
@@ -27,60 +26,14 @@ function formatAmount(cents: number, currency: string): string {
 
 // ── Inner page content (async server component) ───────────────────────────────
 async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) redirect("/login");
-
-  // 1. Resolve the client record (across orgs — use SYSTEM context)
-  const clientRecord = await withRLS(
-    { userId: user.id, orgId: "SYSTEM" },
-    async (tx) => {
-      return tx.query.clients.findFirst({
-        where: eq(clients.userId, user.id),
-        columns: { id: true, orgId: true, status: true },
-      });
-    },
-  );
-
-  if (!clientRecord || clientRecord.status !== "active") redirect("/login");
-
-  // 2. Fetch invoice with line items (scoped to org)
-  const invoice = await withRLS(
-    { userId: user.id, orgId: clientRecord.orgId },
-    async (tx) => {
-      return tx.query.invoices.findFirst({
-        where: eq(invoices.id, invoiceId),
-        with: {
-          lineItems: true,
-        },
-      });
-    },
-  );
-
+  const session = await getSessionContext();
+  if (!session) redirect("/login");
+  if (!z.uuid().safeParse(invoiceId).success) notFound();
+  const result = await getPortalInvoice(session, invoiceId);
+  if (!result) redirect("/login");
+  const { invoice } = result;
   if (!invoice) notFound();
-
-  // 3. Security: ensure invoice belongs to this client (not just the org)
-  if (invoice.clientId !== clientRecord.id) {
-    redirect("/portal/invoices");
-  }
-
-  // 4. Fetch org Stripe status
-  const org = await withRLS(
-    { userId: user.id, orgId: clientRecord.orgId },
-    async (tx) => {
-      return tx.query.organizations.findFirst({
-        where: eq(organizations.id, clientRecord.orgId),
-        columns: {
-          name: true,
-          stripeAccountId: true,
-          stripeOnboardingComplete: true,
-        },
-      });
-    },
-  );
+  const org = invoice.organization;
 
   const isPaid = invoice.status === "paid";
   const canPay =
@@ -89,7 +42,6 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
     !!org.stripeOnboardingComplete &&
     (invoice.status === "sent" || invoice.status === "overdue");
 
-  // 5. Compute tax breakdown
   const taxCents = Math.round(
     (invoice.amountCents * (invoice.taxRateBasisPoints ?? 0)) / 10000,
   );

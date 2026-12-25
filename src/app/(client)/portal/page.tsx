@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerCaller } from "@/lib/trpc/server";
 import { ClientProjectCard } from "@/features/portal/components/ClientProjectCard";
 import { ClientInvoiceList } from "@/features/portal/components/ClientInvoiceList";
 import { ActivityFeed } from "@/features/portal/components/ActivityFeed";
+import { sumByCurrency } from "@/features/portal/lib/currency";
 import { PortalDashboardClient } from "./PortalDashboardClient";
 
 export const metadata = { title: "Dashboard" };
@@ -19,10 +21,6 @@ export default async function PortalHomePage() {
       caller.portal.recentActivity(),
     ]);
 
-  const totalPaid = allInvoices
-    .filter((i) => i.status === "paid")
-    .reduce((s, i) => s + i.amountCents, 0);
-
   const overviewCards = {
     activeProjects: projects.filter(
       (p) => p.status !== "completed" && p.status !== "archived",
@@ -32,7 +30,10 @@ export default async function PortalHomePage() {
       (s, p) => s + p.milestones.filter((m) => m.completed).length,
       0,
     ),
-    totalEarned: totalPaid,
+    openTotals: sumByCurrency(openInvoices),
+    paidTotals: sumByCurrency(
+      allInvoices.filter((invoice) => invoice.status === "paid"),
+    ),
   };
 
   return (
@@ -67,12 +68,12 @@ export default async function PortalHomePage() {
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Open Invoices</h2>
           {openInvoices.length > 0 && (
-            <a
+            <Link
               href="/portal/invoices"
               className="text-primary text-sm font-medium"
             >
               View all
-            </a>
+            </Link>
           )}
         </div>
         <ClientInvoiceList

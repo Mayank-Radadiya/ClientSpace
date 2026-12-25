@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { Download } from "lucide-react";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { formatCents, type Currency } from "@/features/invoices/schemas";
 import { cn } from "@/lib/utils";
@@ -11,7 +12,7 @@ interface ClientInvoiceListProps {
     status: string;
     dueDate: string | null;
     amountCents: number;
-    currency: string;
+    currency: Currency;
     pdfSignedUrl?: string | null;
   }>;
   emptyMessage?: string;
@@ -43,7 +44,7 @@ export function ClientInvoiceList({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border">
+    <div className="overflow-x-auto rounded-xl border">
       <table className="w-full text-sm">
         <thead className="bg-muted/40">
           <tr>
@@ -63,7 +64,14 @@ export function ClientInvoiceList({
                 inv.status === "overdue" && "bg-destructive/5",
               )}
             >
-              <td className="px-4 py-3 font-medium">INV-{inv.number}</td>
+              <td className="px-4 py-3 font-medium whitespace-nowrap tabular-nums">
+                <Link
+                  href={`/portal/invoices/${inv.id}`}
+                  className="text-primary underline underline-offset-4"
+                >
+                  INV-{inv.number}
+                </Link>
+              </td>
               <td className="px-4 py-3">
                 <Badge
                   variant={statusVariant(inv.status)}
@@ -72,21 +80,21 @@ export function ClientInvoiceList({
                   {inv.status}
                 </Badge>
               </td>
-              <td className="text-muted-foreground px-4 py-3">
+              <td className="text-muted-foreground px-4 py-3 whitespace-nowrap tabular-nums">
                 {inv.dueDate
                   ? format(new Date(inv.dueDate), "MMM d, yyyy")
                   : "-"}
               </td>
-              <td className="px-4 py-3">
-                {formatCents(inv.amountCents, inv.currency as Currency)}
+              <td className="px-4 py-3 whitespace-nowrap tabular-nums">
+                {formatCents(inv.amountCents, inv.currency)}
               </td>
               <td className="px-4 py-3 text-right">
                 {inv.pdfSignedUrl ? (
                   <a
-                    href={inv.pdfSignedUrl}
+                    href={`/api/invoices/${inv.id}/pdf`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title="Download PDF"
+                    aria-label={`Download PDF for invoice ${inv.number}`}
                     className="hover:bg-accent inline-flex h-8 w-8 items-center justify-center rounded-md"
                   >
                     <Download className="h-4 w-4" />

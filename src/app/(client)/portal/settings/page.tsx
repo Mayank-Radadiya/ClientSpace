@@ -1,21 +1,23 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { eq } from "drizzle-orm";
+import { withRLS } from "@/db/createDrizzleClient";
+import { users } from "@/db/schema";
+import { getSessionContext } from "@/lib/auth/session";
 import { SettingsPageClient } from "./SettingsPageClient";
 
 export const metadata = { title: "Settings" };
 
 export default async function PortalSettingsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const session = await getSessionContext();
+  if (!session) redirect("/login");
 
-  return (
-    <SettingsPageClient
-      email={user.email ?? ""}
-      name={user.user_metadata?.full_name ?? ""}
-      avatarUrl={user.user_metadata?.avatar_url ?? null}
-    />
+  const profile = await withRLS(session, (tx) =>
+    tx.query.users.findFirst({
+      where: eq(users.id, session.userId),
+      columns: { email: true, name: true, avatarUrl: true, phone: true },
+    }),
   );
+  if (!profile) throw new Error("Your profile couldn’t load. Try again.");
+
+  return <SettingsPageClient profile={profile} />;
 }

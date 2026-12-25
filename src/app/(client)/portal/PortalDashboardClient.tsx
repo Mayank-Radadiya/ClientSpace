@@ -1,90 +1,85 @@
 "use client";
 
 import Link from "next/link";
-import { FolderKanban, FileText, CheckCircle2, DollarSign } from "lucide-react";
+import { FolderKanban, FileText, CheckCircle2, Receipt } from "lucide-react";
+import { formatCents } from "@/features/invoices/schemas";
+import type { CurrencyTotal } from "@/features/portal/lib/currency";
 
 interface OverviewCards {
   activeProjects: number;
   pendingInvoices: number;
   completedMilestones: number;
-  totalEarned: number;
+  openTotals: CurrencyTotal[];
+  paidTotals: CurrencyTotal[];
 }
 
-function formatCents(cents: number): string {
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(cents / 100);
-  } catch {
-    return `$${(cents / 100).toFixed(0)}`;
-  }
+function InvoiceTotals({ totals }: { totals: CurrencyTotal[] }) {
+  return (
+    <ul className="space-y-1 tabular-nums">
+      {totals.map(({ currency, cents }) => (
+        <li key={currency} className="flex flex-wrap items-baseline gap-x-2">
+          <span className="font-semibold">{formatCents(cents, currency)}</span>
+          <span className="text-muted-foreground text-xs">{currency}</span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-const cards: {
-  label: string;
-  key: keyof OverviewCards;
-  icon: React.ComponentType<{ className?: string }>;
-  format: (v: number) => string;
-  href: string;
-}[] = [
-  {
-    label: "Active Projects",
-    key: "activeProjects",
-    icon: FolderKanban,
-    format: String,
-    href: "/portal/projects",
-  },
-  {
-    label: "Pending Invoices",
-    key: "pendingInvoices",
-    icon: FileText,
-    format: String,
-    href: "/portal/invoices",
-  },
-  {
-    label: "Milestones Done",
-    key: "completedMilestones",
-    icon: CheckCircle2,
-    format: String,
-    href: "/portal/projects",
-  },
-  {
-    label: "Total Paid",
-    key: "totalEarned",
-    icon: DollarSign,
-    format: formatCents,
-    href: "/portal/invoices",
-  },
-];
+export function PortalDashboardClient({ cards }: { cards: OverviewCards }) {
+  const overview = [
+    {
+      label: "Active projects",
+      icon: FolderKanban,
+      href: "/portal/projects",
+      count: cards.activeProjects,
+    },
+    {
+      label: "Pending invoices",
+      icon: FileText,
+      href: "/portal/invoices",
+      count: cards.pendingInvoices,
+      totals: cards.openTotals,
+    },
+    {
+      label: "Milestones done",
+      icon: CheckCircle2,
+      href: "/portal/projects",
+      count: cards.completedMilestones,
+    },
+    {
+      label: "Total paid",
+      icon: Receipt,
+      href: "/portal/invoices",
+      totals: cards.paidTotals,
+      empty: "No paid invoices",
+    },
+  ];
 
-export function PortalDashboardClient({
-  cards: cardValues,
-}: {
-  cards: OverviewCards;
-}) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {cards.map((card) => {
-        const Icon = card.icon;
-        return (
-          <Link
-            key={card.key}
-            href={card.href}
-            className="bg-card hover:border-primary/40 group rounded-xl border p-4 transition-colors"
-          >
-            <div className="bg-primary/10 flex h-9 w-9 items-center justify-center rounded-lg">
-              <Icon className="text-primary h-4 w-4" />
-            </div>
-            <p className="mt-3 text-2xl font-bold tracking-tight tabular-nums">
-              {card.format(cardValues[card.key])}
+      {overview.map(({ label, icon: Icon, href, count, totals, empty }) => (
+        <Link
+          key={label}
+          href={href}
+          className="bg-card hover:border-primary/40 min-w-0 space-y-2 rounded-xl border p-4 transition-colors"
+        >
+          <div className="bg-primary/10 flex h-9 w-9 items-center justify-center rounded-lg">
+            <Icon aria-hidden="true" className="text-primary h-4 w-4" />
+          </div>
+          <p className="text-muted-foreground text-sm">{label}</p>
+          {count !== undefined && (
+            <p className="text-2xl font-semibold tracking-tight tabular-nums">
+              {count}
             </p>
-            <p className="text-muted-foreground text-sm">{card.label}</p>
-          </Link>
-        );
-      })}
+          )}
+          {totals?.length ? (
+            <InvoiceTotals totals={totals} />
+          ) : (
+            empty && <p className="text-muted-foreground text-sm">{empty}</p>
+          )}
+        </Link>
+      ))}
     </div>
   );
 }
