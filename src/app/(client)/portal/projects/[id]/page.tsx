@@ -99,6 +99,11 @@ export default async function PortalProjectDetailPage({
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Milestones</h2>
+        {project.milestones.length === 0 && (
+          <p className="text-muted-foreground bg-card rounded-lg border p-3 text-sm">
+            This project has no milestones yet.
+          </p>
+        )}
         <div className="space-y-2">
           {project.milestones.map((milestone) => (
             <div

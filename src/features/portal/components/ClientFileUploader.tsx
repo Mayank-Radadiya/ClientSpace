@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
 import { UploadCloud } from "lucide-react";
 import { gooeyToast as toast } from "@/components/ui/goey-toaster";
@@ -22,6 +23,7 @@ export function ClientFileUploader({
   folderId,
   orgPlan,
 }: ClientFileUploaderProps) {
+  const router = useRouter();
   const [uploading, setUploading] = useState(false);
   const maxSize = useMemo(
     () => PLAN_LIMITS[orgPlan].maxUploadSizeBytes,
@@ -33,6 +35,7 @@ export function ClientFileUploader({
       if (acceptedFiles.length === 0) return;
 
       setUploading(true);
+      let uploaded = false;
       try {
         for (const file of acceptedFiles) {
           const tokenResult = await getUploadToken({
@@ -77,18 +80,22 @@ export function ClientFileUploader({
             existingAssetId: null,
           });
 
-          if (recordResult.error) {
-            toast.error(recordResult.error);
+          if (!recordResult.success) {
+            toast.error(recordResult.error ?? `Failed to record ${file.name}`);
             continue;
           }
 
+          uploaded = true;
           toast.success(`${file.name} uploaded`);
         }
+      } catch {
+        toast.error("Couldn’t finish uploading. Try again.");
       } finally {
+        if (uploaded) router.refresh();
         setUploading(false);
       }
     },
-    [projectId, folderId],
+    [projectId, folderId, router],
   );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
