@@ -34,14 +34,25 @@ function getFileKind(type: string) {
   return "Other files";
 }
 
-export function groupDocumentCategories(assets: readonly { type: string }[]) {
-  const counts = new Map<string, number>();
-  for (const asset of assets) {
-    const kind = getFileKind(asset.type);
-    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+export function groupProjectDocuments(
+  projects: readonly { id: string; name: string }[],
+  rows: readonly { projectId: string; type: string; count: number }[],
+) {
+  const countsByProject = new Map(
+    projects.map(({ id }) => [id, new Map<string, number>()]),
+  );
+  for (const row of rows) {
+    const counts = countsByProject.get(row.projectId);
+    if (!counts) continue;
+    const kind = getFileKind(row.type);
+    counts.set(kind, (counts.get(kind) ?? 0) + row.count);
   }
 
-  return [...counts]
-    .sort(([left], [right]) => left.localeCompare(right, "en"))
-    .map(([kind, count]) => ({ kind, count }));
+  return projects.map(({ id, name }) => ({
+    id,
+    name,
+    categories: [...(countsByProject.get(id) ?? [])]
+      .sort(([left], [right]) => left.localeCompare(right, "en"))
+      .map(([kind, count]) => ({ kind, count })),
+  }));
 }

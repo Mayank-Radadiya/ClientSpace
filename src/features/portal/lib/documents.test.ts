@@ -1,41 +1,66 @@
 import { describe, expect, it } from "vitest";
-import { groupDocumentCategories } from "./documents";
+import { groupProjectDocuments } from "./documents";
 
-describe("groupDocumentCategories", () => {
-  it("counts each asset under its recorded file kind", () => {
+describe("groupProjectDocuments", () => {
+  it("combines MIME counts by file kind and keeps projects separate", () => {
+    const projects = [
+      { id: "one", name: "First project" },
+      { id: "two", name: "Second project" },
+      { id: "empty", name: "Empty project" },
+    ];
+
     expect(
-      groupDocumentCategories([
-        { type: "application/pdf" },
-        { type: " Application/PDF; charset=binary " },
-        { type: "image/png" },
-        { type: "image/jpeg" },
-        { type: "image/vnd.adobe.photoshop" },
-        { type: "application/x-figma" },
+      groupProjectDocuments(projects, [
+        { projectId: "one", type: "application/pdf", count: 3 },
         {
+          projectId: "one",
+          type: " Application/PDF; charset=binary ",
+          count: 2,
+        },
+        { projectId: "one", type: "image/png", count: 4 },
+        { projectId: "one", type: "image/jpeg", count: 2 },
+        { projectId: "one", type: "image/vnd.adobe.photoshop", count: 7 },
+        { projectId: "two", type: "application/pdf", count: 11 },
+        { projectId: "two", type: "application/octet-stream", count: 1 },
+        { projectId: "two", type: "application/zip", count: 4 },
+        {
+          projectId: "two",
           type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          count: 2,
         },
         {
-          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        },
-        {
+          projectId: "two",
           type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          count: 3,
         },
-        { type: "application/zip" },
-        { type: "application/octet-stream" },
+        {
+          projectId: "two",
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          count: 5,
+        },
+        { projectId: "outside", type: "image/png", count: 30 },
       ]),
     ).toEqual([
-      { kind: "Archives", count: 1 },
-      { kind: "Design files", count: 2 },
-      { kind: "Documents", count: 1 },
-      { kind: "Images", count: 2 },
-      { kind: "Other files", count: 1 },
-      { kind: "PDFs", count: 2 },
-      { kind: "Presentations", count: 1 },
-      { kind: "Spreadsheets", count: 1 },
+      {
+        ...projects[0],
+        categories: [
+          { kind: "Design files", count: 7 },
+          { kind: "Images", count: 6 },
+          { kind: "PDFs", count: 5 },
+        ],
+      },
+      {
+        ...projects[1],
+        categories: [
+          { kind: "Archives", count: 4 },
+          { kind: "Documents", count: 2 },
+          { kind: "Other files", count: 1 },
+          { kind: "PDFs", count: 11 },
+          { kind: "Presentations", count: 3 },
+          { kind: "Spreadsheets", count: 5 },
+        ],
+      },
+      { ...projects[2], categories: [] },
     ]);
-  });
-
-  it("returns no categories for a project with no assets", () => {
-    expect(groupDocumentCategories([])).toEqual([]);
   });
 });
