@@ -9,9 +9,9 @@ import { getOrgMemberships } from "./getOrgMemberships";
  * Used by ALL Server Actions across the application.
  * Never use the bare `db` export from @/db in Server Actions.
  *
- * Returns null if the user is unauthenticated or has no org membership.
+ * With a required org, the caller must be a member of that exact organization.
  */
-export async function getSessionContext() {
+export async function getSessionContext(requiredOrgId?: string) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -23,18 +23,14 @@ export async function getSessionContext() {
 
   if (!memberships || memberships.length === 0) return null;
 
-  // Get active org from cookie
-  const activeOrgId = await getActiveOrgId();
+  const preferredOrgId = requiredOrgId ?? (await getActiveOrgId());
+  const preferredMembership = memberships.find(
+    (m) => m.orgId === preferredOrgId,
+  );
 
-  // Find membership for active org (validate it belongs to user)
-  let activeMembership = activeOrgId
-    ? memberships.find((m) => m.orgId === activeOrgId)
-    : undefined;
-
-  // Fallback to first membership if cookie invalid/missing
-  if (!activeMembership) {
-    activeMembership = memberships[0]!; // Safe: we already checked memberships.length > 0
-  }
+  // Routes with a verified host tenant must never fall back to another org.
+  if (requiredOrgId !== undefined && !preferredMembership) return null;
+  const activeMembership = preferredMembership ?? memberships[0]!;
 
   return {
     userId: user.id,

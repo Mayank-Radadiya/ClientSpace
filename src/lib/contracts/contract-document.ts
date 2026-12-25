@@ -9,6 +9,8 @@ const allowedTags = [
   "em",
   "i",
   "s",
+  "del",
+  "strike",
   "u",
   "h1",
   "h2",
@@ -57,6 +59,59 @@ export const signingDocumentRelations = {
   organization: { columns: { name: true, logoUrl: true } },
 } as const;
 
+export type ContractTextRun = { text: string; struck: boolean };
+
+function parseContractBody(html: string): HTMLElement {
+  return DOMPurify.sanitize(html, {
+    ...sanitizeOptions,
+    RETURN_DOM: true,
+  }) as HTMLElement;
+}
+
+function readTextRuns(
+  body: HTMLElement,
+  resolvePlaceholder?: (text: string) => string,
+): ContractTextRun[] {
+  const runs: ContractTextRun[] = [];
+
+  function append(text: string, struck: boolean) {
+    if (!text) return;
+    const last = runs.at(-1);
+    if (last?.struck === struck) last.text += text;
+    else runs.push({ text, struck });
+  }
+
+  function visit(node: Node, struck: boolean) {
+    if (node.nodeType === 3) {
+      const text = node.nodeValue ?? "";
+      const resolved = resolvePlaceholder ? resolvePlaceholder(text) : text;
+      if (resolved !== text) node.nodeValue = resolved;
+      append(resolved, struck);
+      return;
+    }
+
+    if (node.nodeName === "BR" || node.nodeName === "HR") {
+      append(
+        node.nodeName === "BR" ? "\n" : "\n─────────────────────\n",
+        false,
+      );
+      return;
+    }
+    const removed = struck || /^(S|DEL|STRIKE)$/.test(node.nodeName);
+    for (const child of node.childNodes) visit(child, removed);
+    if (/^(P|H[1-6]|LI|BLOCKQUOTE|PRE)$/.test(node.nodeName))
+      append("\n", false);
+  }
+
+  visit(body, false);
+  return runs;
+}
+
+/** Preserve struck amendments when projecting a frozen HTML document to PDF. */
+export function contractPdfTextRuns(html: string): ContractTextRun[] {
+  return readTextRuns(parseContractBody(html));
+}
+
 /** Freeze the sanitized document and derive the PDF text from the same DOM. */
 export function canonicalSigningSnapshot(contract: ContractDocument): string {
   const existing = contract.documentSnapshot
@@ -65,10 +120,7 @@ export function canonicalSigningSnapshot(contract: ContractDocument): string {
   if (existing?.canonical && contract.documentSnapshot)
     return contract.documentSnapshot;
 
-  const body = DOMPurify.sanitize(existing?.bodyHtml ?? contract.bodyHtml, {
-    ...sanitizeOptions,
-    RETURN_DOM: true,
-  }) as HTMLElement;
+  const body = parseContractBody(existing?.bodyHtml ?? contract.bodyHtml);
   const values: Record<string, string | null | undefined> = {
     client_name:
       contract.client?.companyName ??
@@ -79,26 +131,15 @@ export function canonicalSigningSnapshot(contract: ContractDocument): string {
     agency_name: contract.organization?.name,
   };
 
-  function resolveText(node: Node): string {
-    if (node.nodeType === 3) {
-      const text = (node.nodeValue ?? "").replace(
-        /\{\{([a-z_]+)\}\}/g,
-        (original, key: string) =>
-          Object.hasOwn(values, key) ? (values[key] ?? original) : original,
-      );
-      node.nodeValue = text;
-      return text;
-    }
-
-    if (node.nodeName === "BR") return "\n";
-    if (node.nodeName === "HR") return "\n─────────────────────\n";
-    const content = Array.from(node.childNodes, resolveText).join("");
-    return /^(P|H[1-6]|LI|BLOCKQUOTE|PRE)$/.test(node.nodeName)
-      ? `${content}\n`
-      : content;
-  }
-
-  const bodyPlainText = resolveText(body)
+  const bodyPlainText = readTextRuns(body, (text) =>
+    text.replace(/\{\{([a-z_]+)\}\}/g, (original, key: string) =>
+      Object.hasOwn(values, key) ? (values[key] ?? original) : original,
+    ),
+  )
+    .map(({ text, struck }) =>
+      struck && text.trim() ? `[removed: ${text}]` : text,
+    )
+    .join("")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   return createDocumentSnapshot({

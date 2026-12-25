@@ -1,6 +1,6 @@
 import { NonRetriableError } from "inngest";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { inngest } from "@/inngest/client";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import { contracts, orgMemberships } from "@/db/schema";
@@ -12,6 +12,7 @@ import {
   SIGNING_HASH_VERSION,
   verifyContractSignatureHash,
 } from "@/lib/contracts/signing-hash";
+import { contractPdfTextRuns } from "@/lib/contracts/contract-document";
 import { isSignaturePng } from "@/lib/contracts/signature-png";
 import { getResend } from "@/lib/resend/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -31,7 +32,6 @@ export const processSignedContract = inngest.createFunction(
       eq(contracts.orgId, orgId),
       eq(contracts.status, "signed"),
     );
-    const pdfKey = `${orgId}/${contractId}/signed-contract.pdf`;
     const from =
       process.env.DEFAULT_FROM_EMAIL ??
       process.env.CONTRACTS_FROM_EMAIL ??
@@ -45,6 +45,7 @@ export const processSignedContract = inngest.createFunction(
             id: true,
             pdfUrl: true,
             title: true,
+            bodyHtml: true,
             bodyPlainText: true,
             documentSnapshot: true,
             signedAt: true,
@@ -67,7 +68,19 @@ export const processSignedContract = inngest.createFunction(
       });
     });
 
-    if (contract.pdfUrl) return { ok: true, contractId };
+    const existingPdf = contract.pdfUrl
+      ? resolvePrivateDocument(
+          "contracts-pdf",
+          contract.pdfUrl,
+          orgId,
+          contractId,
+        )
+      : null;
+    if (contract.pdfUrl && !existingPdf) {
+      throw new NonRetriableError("Invalid signed contract PDF reference");
+    }
+    const pdfKey =
+      existingPdf?.key ?? `${orgId}/${contractId}/signed-contract.pdf`;
 
     if (
       contract.signingHashVersion === SIGNING_HASH_VERSION &&
@@ -85,140 +98,160 @@ export const processSignedContract = inngest.createFunction(
       ? readDocumentSnapshot(contract.documentSnapshot)
       : contract;
 
-    await step.run("render-and-store-private-pdf", async () => {
-      const supabase = createAdminClient();
-      let signatureImage: { data: Buffer; format: "png" } | null = null;
-      if (contract.signatureImageUrl) {
-        const object = resolvePrivateDocument(
-          "signatures",
-          contract.signatureImageUrl,
-          orgId,
-          contractId,
+    if (!existingPdf) {
+      await step.run("render-and-store-private-pdf", async () => {
+        const supabase = createAdminClient();
+        let signatureImage: { data: Buffer; format: "png" } | null = null;
+        if (contract.signatureImageUrl) {
+          const object = resolvePrivateDocument(
+            "signatures",
+            contract.signatureImageUrl,
+            orgId,
+            contractId,
+          );
+          if (!object)
+            throw new NonRetriableError("Invalid signature image reference");
+          const { data, error } = await supabase.storage
+            .from(object.bucket)
+            .download(object.key);
+          if (error || !data)
+            throw new Error("Failed to retrieve signature image");
+          const bytes = Buffer.from(await data.arrayBuffer());
+          if (!isSignaturePng(bytes))
+            throw new NonRetriableError("Invalid signature image");
+          signatureImage = { data: bytes, format: "png" };
+        }
+
+        const pdf = await renderToBuffer(
+          ContractPDF({
+            contract: {
+              id: contract.id,
+              title: document.title,
+              bodyPlainText: document.bodyPlainText,
+              bodyRuns: contractPdfTextRuns(document.bodyHtml ?? ""),
+              signerName: contract.signerName ?? "",
+              signerEmail: contract.signerEmail ?? "",
+              signerIp: contract.signerIp,
+              signedAt: contract.signedAt,
+              signatureHash: contract.signatureHash ?? "",
+              signatureImage,
+            },
+            org: contract.organization,
+          }),
         );
-        if (!object)
-          throw new NonRetriableError("Invalid signature image reference");
-        const { data, error } = await supabase.storage
-          .from(object.bucket)
-          .download(object.key);
-        if (error || !data)
-          throw new Error("Failed to retrieve signature image");
-        const bytes = Buffer.from(await data.arrayBuffer());
-        if (!isSignaturePng(bytes))
-          throw new NonRetriableError("Invalid signature image");
-        signatureImage = { data: bytes, format: "png" };
-      }
-
-      const pdf = await renderToBuffer(
-        ContractPDF({
-          contract: {
-            id: contract.id,
-            title: document.title,
-            bodyPlainText: document.bodyPlainText,
-            signerName: contract.signerName ?? "",
-            signerEmail: contract.signerEmail ?? "",
-            signerIp: contract.signerIp,
-            signedAt: contract.signedAt,
-            signatureHash: contract.signatureHash ?? "",
-            signatureImage,
-          },
-          org: contract.organization,
-        }),
-      );
-      const { error } = await supabase.storage
-        .from("contracts-pdf")
-        .upload(pdfKey, pdf, {
-          contentType: "application/pdf",
-          cacheControl: "0",
-          upsert: true,
-        });
-      if (error) throw new Error("Failed to store signed contract PDF");
-    });
-
-    await step.run("save-private-pdf-reference", async () => {
-      await withSystemRLS(async (tx) => {
-        await tx
-          .update(contracts)
-          .set({ pdfUrl: pdfKey, updatedAt: new Date() })
-          .where(contractScope);
+        const { error } = await supabase.storage
+          .from("contracts-pdf")
+          .upload(pdfKey, pdf, {
+            contentType: "application/pdf",
+            cacheControl: "0",
+            upsert: true,
+          });
+        if (error) throw new Error("Failed to store signed contract PDF");
       });
-    });
+
+      await step.run("save-private-pdf-reference", async () => {
+        await withSystemRLS(async (tx) => {
+          await tx
+            .update(contracts)
+            .set({ pdfUrl: pdfKey, updatedAt: new Date() })
+            .where(
+              and(
+                contractScope,
+                or(isNull(contracts.pdfUrl), eq(contracts.pdfUrl, "")),
+              ),
+            );
+        });
+      });
+    }
 
     const pdfUrl = new URL(
       `/api/contracts/${contractId}/pdf`,
       process.env.NEXT_PUBLIC_APP_URL,
     ).href;
 
-    await step.run("send-client-email", async () => {
-      if (
-        !contract.client?.email ||
-        contract.client.orgId !== orgId ||
-        contract.client.status !== "active"
-      )
-        return;
-      // A signing-link recipient may have no portal account, so include their copy.
-      const { data, error: downloadError } = await createAdminClient()
-        .storage.from("contracts-pdf")
-        .download(pdfKey);
-      if (downloadError || !data)
-        throw new Error("Failed to retrieve signed contract PDF");
-      const { error } = await getResend().emails.send({
-        from,
-        to: contract.client.email,
-        subject: `Your signed copy: ${document.title}`,
-        attachments: [
+    await Promise.all([
+      step.run("send-client-email", async () => {
+        if (
+          !contract.client?.email ||
+          contract.client.orgId !== orgId ||
+          contract.client.status !== "active"
+        )
+          return;
+        // A signing-link recipient may have no portal account, so include their copy.
+        const { data, error: downloadError } = await createAdminClient()
+          .storage.from("contracts-pdf")
+          .download(pdfKey);
+        if (downloadError || !data)
+          throw new Error("Failed to retrieve signed contract PDF");
+        const { error } = await getResend().emails.send(
           {
-            filename: "signed-contract.pdf",
-            content: Buffer.from(await data.arrayBuffer()),
+            from,
+            to: contract.client.email,
+            subject: `Your signed copy: ${document.title}`,
+            attachments: [
+              {
+                filename: "signed-contract.pdf",
+                content: Buffer.from(await data.arrayBuffer()),
+              },
+            ],
+            react: ContractSignedClientCopy({
+              contractTitle: document.title,
+              signerName: contract.signerName ?? "there",
+              signedAt: new Date(contract.signedAt).toLocaleDateString(
+                "en-US",
+                {
+                  dateStyle: "long",
+                },
+              ),
+              pdfUrl,
+              orgName: contract.organization.name,
+            }),
           },
-        ],
-        react: ContractSignedClientCopy({
-          contractTitle: document.title,
-          signerName: contract.signerName ?? "there",
-          signedAt: new Date(contract.signedAt).toLocaleDateString("en-US", {
-            dateStyle: "long",
+          { idempotencyKey: `contract-signed-${contractId}-client` },
+        );
+        if (error)
+          throw new Error("Failed to email the signed contract to the client");
+      }),
+      step.run("send-agency-email", async () => {
+        const owner = await withSystemRLS((tx) =>
+          tx.query.orgMemberships.findFirst({
+            where: and(
+              eq(orgMemberships.orgId, orgId),
+              eq(orgMemberships.role, "owner"),
+            ),
+            columns: { userId: true },
+            with: { user: { columns: { email: true } } },
           }),
-          pdfUrl,
-          orgName: contract.organization.name,
-        }),
-      });
-      if (error)
-        throw new Error("Failed to email the signed contract to the client");
-    });
-
-    await step.run("send-agency-email", async () => {
-      const owner = await withSystemRLS((tx) =>
-        tx.query.orgMemberships.findFirst({
-          where: and(
-            eq(orgMemberships.orgId, orgId),
-            eq(orgMemberships.role, "owner"),
-          ),
-          columns: { userId: true },
-          with: { user: { columns: { email: true } } },
-        }),
-      );
-      if (!owner?.user?.email) return;
-      const { error } = await getResend().emails.send({
-        from,
-        to: owner.user.email,
-        subject: `${contract.signerName ?? "Client"} signed: ${document.title}`,
-        react: ContractSignedAgencyNotification({
-          contractTitle: document.title,
-          contractId,
-          signerName: contract.signerName ?? "Client",
-          signerEmail: contract.signerEmail ?? "",
-          signerIp: contract.signerIp ?? "—",
-          signedAt: new Date(contract.signedAt).toLocaleString("en-US", {
-            dateStyle: "long",
-            timeStyle: "short",
-          }),
-          signatureHash: contract.signatureHash ?? "",
-          pdfUrl,
-          orgName: contract.organization.name,
-        }),
-      });
-      if (error)
-        throw new Error("Failed to email the agency about the signed contract");
-    });
+        );
+        if (!owner?.user?.email) return;
+        const { error } = await getResend().emails.send(
+          {
+            from,
+            to: owner.user.email,
+            subject: `${contract.signerName ?? "Client"} signed: ${document.title}`,
+            react: ContractSignedAgencyNotification({
+              contractTitle: document.title,
+              contractId,
+              signerName: contract.signerName ?? "Client",
+              signerEmail: contract.signerEmail ?? "",
+              signerIp: contract.signerIp ?? "—",
+              signedAt: new Date(contract.signedAt).toLocaleString("en-US", {
+                dateStyle: "long",
+                timeStyle: "short",
+              }),
+              signatureHash: contract.signatureHash ?? "",
+              pdfUrl,
+              orgName: contract.organization.name,
+            }),
+          },
+          { idempotencyKey: `contract-signed-${contractId}-agency` },
+        );
+        if (error)
+          throw new Error(
+            "Failed to email the agency about the signed contract",
+          );
+      }),
+    ]);
 
     return { ok: true, contractId };
   },

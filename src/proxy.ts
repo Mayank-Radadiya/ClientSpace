@@ -274,6 +274,10 @@ export async function proxy(request: NextRequest) {
       });
     }
 
+    sanitizedHeaders.set("x-org-id", org.orgId);
+    sanitizedHeaders.set("x-org-slug", org.slug);
+    sanitizedHeaders.set("x-custom-domain", domain);
+
     if (/^\/api\/(?:invoices|contracts)\/[^/]+\/pdf$/.test(pathname)) {
       return NextResponse.next({ request: { headers: sanitizedHeaders } });
     }
@@ -282,12 +286,9 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     const originalPath = url.pathname;
     url.pathname = `/portal/${org.slug}${originalPath === "/" ? "" : originalPath}`;
-
-    const rewriteHeaders = new Headers(sanitizedHeaders);
-    rewriteHeaders.set("x-org-id", org.orgId);
-    rewriteHeaders.set("x-org-slug", org.slug);
-    rewriteHeaders.set("x-custom-domain", domain);
-    return NextResponse.rewrite(url, { request: { headers: rewriteHeaders } });
+    return NextResponse.rewrite(url, {
+      request: { headers: sanitizedHeaders },
+    });
   }
 
   // ── 1. Rate limit auth endpoints (IP-based, 20/min) ──────────────────────

@@ -164,7 +164,7 @@ export async function signContractAction(input: unknown): Promise<void> {
   try {
     await enqueueSignedContract(contractId, orgId);
   } catch {
-    // The signature is committed. The authorized PDF route retries delivery.
+    // The signature is committed. The scheduled job and the PDF route retry dispatch.
     console.error("Failed to enqueue signed contract processing");
   }
   redirect(`/sign/${token}/success`);

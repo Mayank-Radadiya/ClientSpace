@@ -22,7 +22,8 @@ export async function GET(
   { params }: { params: Promise<{ invoiceId: string }> },
 ): Promise<NextResponse> {
   const internal = isInternalDocumentRequest(req.headers);
-  const ctx = internal ? null : await getSessionContext();
+  const hostOrgId = req.headers.get("x-org-id") ?? undefined;
+  const ctx = internal ? null : await getSessionContext(hostOrgId);
   if (!internal && !ctx)
     return NextResponse.json(
       { error: "Unauthorized" },
@@ -60,7 +61,13 @@ export async function GET(
           }),
         )
       : await withSystemRLS((tx) =>
-          tx.query.invoices.findFirst({ ...query, where: invoiceIdFilter }),
+          tx.query.invoices.findFirst({
+            ...query,
+            where: and(
+              invoiceIdFilter,
+              hostOrgId ? eq(invoices.orgId, hostOrgId) : undefined,
+            ),
+          }),
         );
 
     if (!invoice)

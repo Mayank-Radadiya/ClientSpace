@@ -23,7 +23,8 @@ export async function GET(
   { params }: { params: Promise<{ contractId: string }> },
 ): Promise<NextResponse> {
   const internal = isInternalDocumentRequest(request.headers);
-  const ctx = internal ? null : await getSessionContext();
+  const hostOrgId = request.headers.get("x-org-id") ?? undefined;
+  const ctx = internal ? null : await getSessionContext(hostOrgId);
   if (!internal && !ctx)
     return NextResponse.json(
       { error: "Unauthorized" },
@@ -50,7 +51,11 @@ export async function GET(
     const scope = and(
       eq(contracts.id, contractId),
       eq(contracts.status, "signed"),
-      ctx ? eq(contracts.orgId, ctx.orgId) : undefined,
+      ctx
+        ? eq(contracts.orgId, ctx.orgId)
+        : hostOrgId
+          ? eq(contracts.orgId, hostOrgId)
+          : undefined,
     );
     const columns = { orgId: true, pdfUrl: true } as const;
     // Team reads use RLS. A client must match the linked active client record.

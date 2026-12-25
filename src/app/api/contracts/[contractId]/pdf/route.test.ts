@@ -5,6 +5,9 @@ import { GET } from "./route";
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
+  getUser: vi.fn(),
+  cookieOrg: vi.fn(),
+  memberships: vi.fn(),
   findContract: vi.fn(),
   from: vi.fn(),
   sign: vi.fn(),
@@ -17,6 +20,13 @@ vi.mock("inngest", () => ({
   },
 }));
 vi.mock("@/lib/auth/session", () => ({ getSessionContext: mocks.session }));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({ auth: { getUser: mocks.getUser } }),
+}));
+vi.mock("@/lib/auth/orgSwitcher", () => ({ getActiveOrgId: mocks.cookieOrg }));
+vi.mock("@/lib/auth/getOrgMemberships", () => ({
+  getOrgMemberships: mocks.memberships,
+}));
 vi.mock("@/db/rls", () => ({
   withRLS: async (_ctx: unknown, callback: (tx: unknown) => Promise<unknown>) =>
     callback({ query: { contracts: { findFirst: mocks.findContract } } }),
@@ -163,4 +173,44 @@ it("returns 202 and uses the original event ID to recover an authorized signed c
     data: { contractId, orgId },
   });
   expect(mocks.sign).not.toHaveBeenCalled();
+});
+
+it("uses the verified host membership when the active org cookie selects another org", async () => {
+  const { getSessionContext } =
+    await vi.importActual<typeof import("@/lib/auth/session")>(
+      "@/lib/auth/session",
+    );
+  const activeOrgId = "10000000-0000-4000-8000-000000000008";
+  const otherMembership = {
+    orgId: activeOrgId,
+    role: "member",
+    organization: { name: "Other agency", slug: "other-agency" },
+  };
+  const hostMembership = {
+    orgId,
+    role: "owner",
+    organization: { name: "Host agency", slug: "host-agency" },
+  };
+  mocks.cookieOrg.mockResolvedValue(activeOrgId);
+  mocks.getUser.mockResolvedValue({ data: { user: { id: userId } } });
+  mocks.memberships.mockResolvedValue([otherMembership, hostMembership]);
+  mocks.session.mockImplementation(getSessionContext);
+  mocks.findContract.mockImplementation(async ({ where }) =>
+    new PgDialect().sqlToQuery(where).params.includes(orgId)
+      ? contract
+      : undefined,
+  );
+  const headers = {
+    "x-org-id": orgId,
+    "x-org-slug": "host-agency",
+    "x-custom-domain": "portal.example.test",
+  };
+
+  expect((await download(headers)).status).toBe(302);
+  expect(mocks.cookieOrg).not.toHaveBeenCalled();
+
+  mocks.memberships.mockResolvedValue([otherMembership]);
+  expect((await download(headers)).status).toBe(401);
+  expect(mocks.findContract).toHaveBeenCalledOnce();
+  expect(mocks.sign).toHaveBeenCalledOnce();
 });
