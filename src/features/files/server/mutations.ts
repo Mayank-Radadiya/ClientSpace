@@ -1,7 +1,8 @@
-import { withRLS } from "@/db/createDrizzleClient";
+import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import type { TransactionScope } from "@/db/rls";
-import { createClient } from "@/lib/supabase/server";
-import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { revalidateTag } from "next/cache";
+import { privateObject } from "@/lib/storage/private-documents";
+import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   assets,
   clients,
@@ -314,20 +315,42 @@ export async function deleteAsset(
   if (!deleted) return null;
 
   // Remove storage objects only after the guarded deletion has committed.
-  const paths = deleted.versions
-    .map(({ storagePath }) => storagePath)
-    .filter((path) => path.startsWith(`${ctx.orgId}/${projectId}/`));
+  const paths = [
+    ...new Set(deleted.versions.map(({ storagePath }) => storagePath)),
+  ].filter(
+    (path) =>
+      path.startsWith(`${ctx.orgId}/${projectId}/`) &&
+      privateObject("project-files", path),
+  );
   if (paths.length) {
     try {
-      const supabase = await createClient();
-      const { error } = await supabase.storage
-        .from("project-files")
-        .remove(paths);
+      // Historical rows may share a key. Keep an object used by any live asset.
+      const retained = await withSystemRLS((tx) =>
+        tx
+          .select({ path: fileVersions.storagePath })
+          .from(fileVersions)
+          .innerJoin(assets, eq(assets.id, fileVersions.assetId))
+          .where(
+            and(
+              inArray(fileVersions.storagePath, paths),
+              isNull(assets.deletedAt),
+            ),
+          ),
+      );
+      const livePaths = new Set(retained.map(({ path }) => path));
+      const removable = paths.filter((path) => !livePaths.has(path));
+      const { error } = removable.length
+        ? await createAdminClient()
+            .storage.from("project-files")
+            .remove(removable)
+        : { error: null };
       if (error) console.error("[deleteAsset] Storage removal failed");
     } catch {
       console.error("[deleteAsset] Storage removal failed");
     }
   }
 
+  revalidateTag(`org-${ctx.orgId}-files`, { expire: 0 });
+  revalidateTag(`org-${ctx.orgId}-asset-${assetId}`, { expire: 0 });
   return deleted.asset;
 }

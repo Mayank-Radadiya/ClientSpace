@@ -1,6 +1,12 @@
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { a, b, seedIsolationFixtures, storagePath } from "./fixtures";
+import {
+  a,
+  b,
+  dualMember,
+  seedIsolationFixtures,
+  storagePath,
+} from "./fixtures";
 import {
   hasPostgres18,
   installStorageLock,
@@ -8,6 +14,13 @@ import {
   startIsolationDatabase,
   stopIsolationDatabase,
 } from "./database";
+
+const asUser = <T>(id: string, run: (tx: TransactionSql) => Promise<T>) =>
+  sql.begin(async (tx) => {
+    await tx`SELECT set_config('role', 'authenticated', true),
+      set_config('request.jwt.claims', ${JSON.stringify({ sub: id })}, true)`;
+    return run(tx);
+  });
 
 describe.runIf(hasPostgres18)("project-files policies in PostgreSQL", () => {
   beforeAll(async () => {
@@ -24,13 +37,6 @@ describe.runIf(hasPostgres18)("project-files policies in PostgreSQL", () => {
       CREATE POLICY "Clients can upload to Client Uploads folder" ON storage.objects
         FOR INSERT TO authenticated WITH CHECK (bucket_id = 'project-files');
     `);
-    const asUser = <T>(id: string, run: (tx: TransactionSql) => Promise<T>) =>
-      sql.begin(async (tx) => {
-        await tx`SELECT set_config('role', 'authenticated', true),
-          set_config('request.jwt.claims', ${JSON.stringify({ sub: id })}, true)`;
-        return run(tx);
-      });
-
     const upload = (id: string) =>
       asUser(id, async (tx) => {
         await tx`INSERT INTO storage.objects (bucket_id, name)
@@ -61,5 +67,137 @@ describe.runIf(hasPostgres18)("project-files policies in PostgreSQL", () => {
     expect(
       await sql`SELECT name FROM storage.objects WHERE name LIKE '%/signed.pdf'`,
     ).toHaveLength(1);
+  });
+  it("enforces project and invoice references even for users in both organizations", async () => {
+    await installStorageLock();
+
+    await expect(
+      asUser(
+        dualMember,
+        (tx) => tx`
+      INSERT INTO projects (org_id, client_id, name, description, deadline)
+      VALUES (${a.id}, ${b.client}, 'Fixture', 'Fixture', '2030-01-01')
+    `,
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      asUser(
+        dualMember,
+        (tx) => tx`
+      UPDATE projects SET client_id = ${b.client} WHERE id = ${a.project}
+    `,
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+
+    for (const [client, project] of [
+      [b.client, a.project],
+      [a.client, b.project],
+    ]) {
+      await expect(
+        asUser(
+          dualMember,
+          (tx) => tx`
+        INSERT INTO invoices (org_id, client_id, project_id, number, amount_cents)
+        VALUES (${a.id}, ${client!}, ${project!}, 200, 500)
+      `,
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        asUser(
+          dualMember,
+          (tx) => tx`
+        UPDATE invoices SET client_id = ${client!}, project_id = ${project!} WHERE id = ${a.invoice}
+      `,
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+    }
+
+    await expect(
+      asUser(
+        a.owner,
+        (tx) => tx`
+      UPDATE projects SET client_id = ${a.client} WHERE id = ${a.project} RETURNING id
+    `,
+      ),
+    ).resolves.toEqual([{ id: a.project }]);
+    await expect(
+      asUser(
+        a.owner,
+        (tx) => tx`
+      INSERT INTO invoices (org_id, client_id, project_id, number, amount_cents)
+      VALUES (${a.id}, ${a.client}, NULL, 200, 500) RETURNING client_id
+    `,
+      ),
+    ).resolves.toEqual([{ client_id: a.client }]);
+  });
+
+  it("preserves client review updates and hides soft-deleted objects until service cleanup", async () => {
+    await installStorageLock();
+    // Some installations track the deleting actor separately.
+    await sql`ALTER TABLE assets ADD COLUMN deleted_by uuid`;
+
+    await expect(
+      asUser(
+        a.clientUser,
+        (tx) => tx`
+      UPDATE assets SET approval_status = 'approved' WHERE id = ${a.asset} RETURNING id
+    `,
+      ),
+    ).resolves.toEqual([{ id: a.asset }]);
+    await expect(
+      asUser(
+        a.clientUser,
+        (tx) => tx`
+      UPDATE assets SET deleted_at = now() WHERE id = ${a.asset}
+    `,
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      asUser(
+        a.clientUser,
+        (tx) => tx`
+      UPDATE assets SET deleted_by = ${a.clientUser} WHERE id = ${a.asset}
+    `,
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+
+    await expect(
+      asUser(
+        a.member,
+        (tx) => tx`
+      UPDATE assets SET deleted_at = now(), deleted_by = ${a.member} WHERE id = ${a.asset} RETURNING id
+    `,
+      ),
+    ).resolves.toEqual([{ id: a.asset }]);
+    await expect(
+      asUser(
+        a.clientUser,
+        (tx) => tx`
+      UPDATE assets SET deleted_at = NULL, deleted_by = NULL WHERE id = ${a.asset}
+    `,
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      asUser(
+        a.owner,
+        (tx) => tx`
+      SELECT name FROM storage.objects WHERE name = ${storagePath(a)}
+    `,
+      ),
+    ).resolves.toEqual([]);
+    await expect(
+      asUser(
+        a.owner,
+        (tx) => tx`
+      DELETE FROM storage.objects WHERE name = ${storagePath(a)} RETURNING name
+    `,
+      ),
+    ).resolves.toEqual([]);
+    await sql.begin(async (tx) => {
+      await tx`SET LOCAL ROLE service_role`;
+      await expect(
+        tx`DELETE FROM storage.objects WHERE name = ${storagePath(a)} RETURNING name`,
+      ).resolves.toEqual([{ name: storagePath(a) }]);
+    });
   });
 });

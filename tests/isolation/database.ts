@@ -37,6 +37,12 @@ if (configuredBin && !bin)
   );
 
 export const hasPostgres18 = Boolean(bin) && process.getuid?.() !== 0;
+if (process.env.REQUIRE_ISOLATION_DB === "1" && !hasPostgres18) {
+  throw new Error(
+    "REQUIRE_ISOLATION_DB=1 requires runnable local PostgreSQL 18 binaries and a non-root user.",
+  );
+}
+
 const directory = hasPostgres18 ? mkdtempSync("/tmp/clientspace-rls-") : null;
 const dataDir = directory && join(directory, "db");
 const port = 5432;
@@ -127,7 +133,7 @@ export async function startIsolationDatabase() {
       SELECT (string_to_array(name, '/'))[1:cardinality(string_to_array(name, '/'))-1];
     $$;
     GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
-    GRANT SELECT, INSERT ON storage.objects TO authenticated, service_role;
+    GRANT SELECT, INSERT, DELETE ON storage.objects TO authenticated, service_role;
   `);
   const commentBackfill = "0003_comments_soft_delete";
   for (const { tag } of journal.entries) {

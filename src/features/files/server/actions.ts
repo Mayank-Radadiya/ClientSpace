@@ -131,10 +131,6 @@ export async function deleteAssetAction(
     const deleted = await deleteAsset(ctx, projectId, assetId);
     if (!deleted) return { error: "File not found." };
 
-    // Server-side invalidation
-    revalidateTag(`org-${ctx.orgId}-files`, "max");
-    revalidateTag(`org-${ctx.orgId}-asset-${assetId}`, "max");
-
     return { success: true };
   } catch (error) {
     return {
