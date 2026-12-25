@@ -14,7 +14,7 @@ Orca item: `item:4`
   - `PLAN.md` — ordered Phases 2–6 respecting shared-path serialization
   - `IDEAS.md` — frozen out-of-scope items
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
-- **Phase 3 (Repair existing features):** In progress (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI` merged; `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN`, and `P3-MOPUP` active)
+- **Phase 3 (Repair existing features):** In progress (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI` merged; `P3-PROJECTS-FILES` `895243d` and `P3-MOPUP` `7846c12` finished awaiting review/merge; `P3-SETTINGS-DOMAIN` checkpointed at `1fa340d`)
 - **Phase 4 (New features):** Pending (frozen 11-feature roadmap from `.agents/ORCA_MASTER_PROMPT.md` commit `34261fb`)
 - **Phase 5 (Premium UI):** Pending
 - **Phase 6 (Release quality):** Pending
@@ -35,17 +35,19 @@ Orca item: `item:4`
 - Phase 3 **P3-INVOICES-UI** merged into `v2.0.0` (`8949e05` + `094243a` + `3ed50cc`; builder real drafts/prefills, fractional tax/quantity rounding, date filters & RFC-4180 CSV, 100-row cap labels, currency totals, authoritative fresh snapshots & PDF readiness polling, Connect return/callback routes; `REQUIRE_ISOLATION_DB=1` pass, 417 Vitest, 25/25 Playwright, lint baseline lowered `225 -> 213`)
 - Phase 3 **P3-CLIENTS-UI** merged into `v2.0.0` (`8ceda3c`; honest invite delivery outcomes separating sent/suppressed/unsent, separate-client-record guidance, RFC-4180 CSV selection pruning, bulk-delete partial-completion + always refetch, role-gated Create Invoice, 360px/1440px single-line balances, real project assets tab & overdue days; `REQUIRE_ISOLATION_DB=1` pass, 429 Vitest across 48 files, 27/27 Playwright, lint baseline lowered `213 -> 210`)
 
-## Running (3 of 3 worker slots, `gpt-6.2-sol` high)
+## Paused Overnight by Owner (Zero Active Workers)
 
-- `p3-projects-files` (`fix/projects-milestones-and-files`, `ctx_7c58e477aad1`): fixing review findings (1 Blocker cached client-join report email leak, 1 High invoice-client scoping, 7 Medium, 1 Low).
-- `p3-settings-domain` (`fix/settings-domain-activity-and-contracts`, `ctx_6c0fcc434975`): plan approved with guardrails; implementing custom/email domain separation, contract flush/success/owner email, activity logs, role-aware notification links, and retry states.
-- `p3-mopup` (`fix/phase3-mopup`): starting next from `v2.0.0` (safe login `?next=`, onboarding `has_org` bounce & invite warning, stale `in_use` invite TTL reclaim, colleague client notes left join, draft invoice `Preparing PDF` badge, analytics reassignment invalidation helper, `phase12` upgrade fixture).
+- Owner requested stopping after finishing running agents due to low Codex usage limits; resume tomorrow from this exact checkpoint.
+- **`p3-projects-files` (`fix/projects-milestones-and-files`, clean HEAD `895243d`):** FINISHED — all Blocker/High findings already passed prior re-review (`3fa39ac`); final 3 Medium fixes (repeat edit form reset, committed Files approval refresh, delete cache expiration) verified (`REQUIRE_ISOLATION_DB=1` PostgreSQL 18, `425` Vitest, `21` Playwright, `221/225` lint). Log: `/tmp/clientspace-p3-projects-final-verify.log`. **Tomorrow:** quick read-only re-review of `3fa39ac..895243d`, merge `--no-ff` into `v2.0.0`, verify combined `?projectId=` invoice prefill + `verify.sh`, push.
+- **`p3-mopup` (`fix/phase3-mopup`, clean HEAD `7846c12`, 6 commits `40cfcf8..7846c12`):** FINISHED — login safe `?next=`, onboarding `has_org` bounce & invite warning, colleague client notes left join, draft invoice `Preparing PDF` badge, analytics cache invalidation helper, and Phase 12 upgrade test verified (`REQUIRE_ISOLATION_DB=1` PostgreSQL 18, `461` Vitest, `28` Playwright, `210/210` lint). Report: `/tmp/clientspace-p3-mopup-report.md`. Note: sign-in screenshot check reproduced a pre-existing hydration error on `v2.0.0` (investigate/fix in Phase 5/6 or targeted polish). **Tomorrow:** read-only review, merge `--no-ff` into `v2.0.0`, verify, push.
+- **`p3-settings-domain` (`fix/settings-domain-activity-and-contracts`, clean WIP commit `1fa340d`):** STOPPED cleanly after hitting Codex usage limit (`resetsAt: 2026-12-25T20:40:03Z`). All 48 modified/new files (incl. `public/og-image.png`, `e2e/settings-guards.spec.ts`, deleted `/loader`) are saved on its branch. **Tomorrow:** resume worker from `1fa340d` to run tests, `REQUIRE_ISOLATION_DB=1 scripts/agent/heavy.sh scripts/agent/verify.sh`, commit cleanly, review, and merge.
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
 - **Deployment invariant (required in Supabase Auth):** enable **Confirm Email = ON** so `email_confirmed_at` proves mailbox ownership during client invite acceptance; ensure app DB login can assume `service_role` for `acceptReservedClientInvitation`; deploy `phase11-v2-rls-completeness.sql` alongside updated invite code and switch storage buckets to private only after Wave 2.2 signed-URL cutover.
-- `src/features/clients/server/actions.ts` / `queries.ts`: add stale `in_use` reservation expiry/reclaim (Medium) and invite-aware OTP verification continuation link (Low) in Phase 3 Clients/Auth.
-- `src/features/clients/server/clientNotesRouter.ts:48`: left join author profiles with fallback so notes from colleagues remain visible under self-only `users` RLS (Medium, Phase 3 Clients).
+- `invitations`: add nullable `reserved_at` timestamp column in the serialized Phase 4 DB batch (`spec-p4-db-batch.md`) for atomic PostgreSQL stale `in_use` invite reservation reclaim (declined fragile Redis `SET NX` workaround). Note: client invitations continue through email confirmation because only general signup reaches `/verify` OTP route.
+- Pre-existing login hydration error reproduced on `v2.0.0` during `p3-mopup` screenshot check (`/tmp/clientspace-p3-mopup-report.md`); fix before release.
+- `src/features/clients/server/clientNotesRouter.ts:48`: addressed on unmerged `fix/phase3-mopup` (`7846c12`).
 - `src/app/api/webhooks/resend/route.ts:118`: recheck `svix-timestamp` freshness after streaming read (Low).
 - `src/inngest/functions/notification-dispatch.ts:171,276`: reuse scoped current-invoice `paid` guard on in-app and Slack payment-failure channels (Low).
 - `.env.example` & deployment: add `STRIPE_CONNECT_WEBHOOK_SECRET` and configure separate Stripe Connect webhook endpoint (`/api/webhooks/stripe/connect`) alongside platform endpoint (`/api/webhooks/stripe`).
@@ -66,5 +68,9 @@ Orca item: `item:4`
 
 ## Next
 
-- Merge & re-review `p3-projects-files`, `p3-settings-domain`, and `p3-mopup` one by one with `REQUIRE_ISOLATION_DB=1 scripts/agent/heavy.sh scripts/agent/verify.sh`.
-- Launch Phase 4 serialized DB batch (`spec-p4-db-batch.md`) once Phase 3 completes.
+- **Start tomorrow (in order):**
+  1. Re-review & merge `p3-projects-files` (`895243d`, verify `?projectId=` prefill wiring against `v2.0.0`).
+  2. Review & merge `p3-mopup` (`7846c12`, lint should stay `<= 210`).
+  3. Resume `p3-settings-domain` from WIP commit `1fa340d` -> verify -> review -> merge.
+  4. Launch serialized Phase 4 DB batch (`spec-p4-db-batch.md`, includes `invitations.reserved_at`, `notification_preferences` `(user_id, org_id)` uniqueness, `contracts` per-recipient email timestamps, and all Phase 4 tables/RLS).
+  5. Execute Phase 4 features (11 frozen roadmap items) -> Phase 5 UI polish (`globals.css` -> `src/components/ui/` -> areas) -> Phase 6 lint `210 -> 0`, docs, CI, final review, `RELEASE.md` (never merge to `main`).
