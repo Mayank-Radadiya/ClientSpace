@@ -10,7 +10,7 @@ interface InvoiceBulkActionBarProps {
   totalCount: number;
   onClearSelection: () => void;
   onSelectAll: () => void;
-  onSend: () => void;
+  onMarkSent: () => void;
   onDownload: () => void;
   onDelete: () => void;
   onMarkPaid: () => void;
@@ -21,7 +21,7 @@ export function InvoiceBulkActionBar({
   totalCount,
   onClearSelection,
   onSelectAll,
-  onSend,
+  onMarkSent,
   onDownload,
   onDelete,
   onMarkPaid,
@@ -67,11 +67,11 @@ export function InvoiceBulkActionBar({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={onSend}
+                onClick={onMarkSent}
                 className="font-data h-9 rounded-full px-3 text-xs font-medium text-(--inv-text-secondary) transition-colors hover:bg-[var(--inv-surface-elevated)] hover:text-[var(--inv-text-primary)]"
               >
                 <Send className="mr-1.5 h-3.5 w-3.5" />
-                Send
+                Mark as sent
               </Button>
               <Button
                 variant="ghost"
