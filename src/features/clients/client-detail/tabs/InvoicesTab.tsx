@@ -48,7 +48,7 @@ export function InvoicesTab({ query }: InvoicesTabProps) {
   }
 
   return (
-    <div className="border-border bg-card overflow-hidden rounded-2xl border">
+    <div className="border-border bg-card overflow-x-auto rounded-2xl border">
       <table className="w-full">
         <thead>
           <tr className="border-border border-b bg-[rgba(255,255,255,0.01)]">
@@ -82,7 +82,7 @@ export function InvoicesTab({ query }: InvoicesTabProps) {
                 key={inv.id}
                 className="border-b border-[rgba(255,255,255,0.03)] transition-colors hover:bg-[rgba(255,255,255,0.02)]"
               >
-                <td className="text-foreground px-5 py-3 text-[13px] font-medium">
+                <td className="text-foreground px-5 py-3 text-[13px] font-medium tabular-nums">
                   INV-{String(inv.number).padStart(4, "0")}
                 </td>
                 <td className="px-5 py-3">
@@ -96,10 +96,10 @@ export function InvoicesTab({ query }: InvoicesTabProps) {
                     {inv.status}
                   </span>
                 </td>
-                <td className="text-foreground px-5 py-3 text-right text-[14px] font-(--font-metrics)">
+                <td className="text-foreground px-5 py-3 text-right text-[14px] font-(--font-metrics) tabular-nums">
                   {formatCents(inv.amountCents)}
                 </td>
-                <td className="text-muted-foreground px-5 py-3 text-[11px]">
+                <td className="text-muted-foreground px-5 py-3 text-[11px] tabular-nums">
                   {dueDateStr}
                 </td>
               </tr>

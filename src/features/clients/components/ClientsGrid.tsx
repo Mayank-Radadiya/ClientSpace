@@ -41,6 +41,7 @@ function GridCard({
   role,
 }: GridCardProps) {
   const router = useRouter();
+  const canManage = role === "owner" || role === "admin";
   const [hovered, setHovered] = useState(false);
 
   // Capitalize properly
@@ -55,7 +56,7 @@ function GridCard({
   return (
     <motion.div
       className={cn(
-        "group bg-card relative flex flex-col overflow-hidden rounded-[16px] border transition-all duration-180 ease-out",
+        "group bg-card relative flex min-w-0 flex-col overflow-hidden rounded-[16px] border transition-all duration-180 ease-out",
         selected
           ? "border-primary/40 shadow-md"
           : "border-border hover:border-primary/40 shadow-sm",
@@ -78,7 +79,7 @@ function GridCard({
           role="checkbox"
           aria-checked={selected}
           aria-label={`Select ${client.companyName || client.email}`}
-          hidden={role !== "owner" && role !== "admin"}
+          hidden={!canManage}
           className="focus-visible:ring-primary z-10 rounded-sm focus-visible:ring-2"
           onClick={(e) => {
             e.stopPropagation();
@@ -111,7 +112,7 @@ function GridCard({
           </div>
         </button>
 
-        <div className="z-10" onClick={(e) => e.stopPropagation()}>
+        <div className="z-10 ml-auto" onClick={(e) => e.stopPropagation()}>
           <ClientActionsMenu
             client={client}
             onEdit={onEdit}
@@ -132,7 +133,7 @@ function GridCard({
             email={client.email}
             size="lg" // Larger avatar size 48px
           />
-          <div className="min-w-0">
+          <div className="w-full min-w-0">
             <h3 className="text-foreground truncate text-[17px] font-semibold tracking-tight">
               {client.companyName || client.email}
             </h3>
@@ -141,7 +142,7 @@ function GridCard({
                 ? formatName(client.contactName)
                 : client.email}
             </p>
-            <p className="text-muted-foreground/60 dark:text-muted-foreground/50 mt-0.5 max-w-[220px] truncate text-[11px]">
+            <p className="text-muted-foreground/60 dark:text-muted-foreground/50 mx-auto mt-0.5 max-w-[220px] truncate text-[11px]">
               {client.email}
             </p>
           </div>
@@ -169,21 +170,21 @@ function GridCard({
 
         {/* ROW 5: KPI Cells */}
         <div className="mb-4 grid grid-cols-2 gap-2">
-          <div className="border-border rounded-[8px] border px-3 py-2.5">
+          <div className="border-border min-w-0 rounded-[8px] border px-2 py-2.5 sm:px-3">
             <p className="text-muted-foreground mb-1 text-[10px] tracking-[0.08em] uppercase">
               Projects
             </p>
-            <p className="text-foreground text-[22px] leading-none font-(--font-metrics)">
+            <p className="text-foreground text-[22px] leading-none font-(--font-metrics) tabular-nums">
               {client.activeProjectCount}
             </p>
           </div>
-          <div className="border-border rounded-[8px] border px-3 py-2.5">
-            <p className="text-muted-foreground mb-1 text-[10px] tracking-[0.08em] uppercase">
+          <div className="border-border min-w-0 rounded-[8px] border px-2 py-2.5 sm:px-3">
+            <p className="text-muted-foreground mb-1 text-[10px] tracking-[0.08em] break-words uppercase">
               Outstanding
             </p>
             <p
               className={cn(
-                "text-[22px] leading-none font-(--font-metrics)",
+                "text-[22px] leading-none font-(--font-metrics) break-all tabular-nums",
                 client.outstandingAmountCents > 0
                   ? "text-warning"
                   : "text-muted-foreground",
@@ -197,7 +198,7 @@ function GridCard({
         </div>
 
         {/* ROW 6: Footer Meta */}
-        <div className="text-muted-foreground mb-8 flex items-center gap-1.5 text-[11px]">
+        <div className="text-muted-foreground mb-8 flex items-center gap-1.5 text-[11px] tabular-nums">
           <Clock className="h-3 w-3" />
           <span>{formatRelative(client.lastActivityAt)}</span>
         </div>
@@ -206,33 +207,37 @@ function GridCard({
       {/* ROW 7: Hover quick actions */}
       <div
         className={cn(
-          "divide-border border-border bg-muted/50 dark:bg-muted/30 absolute inset-x-0 bottom-0 grid grid-cols-3 divide-x border-t transition-all duration-180 ease-out",
+          "divide-border border-border bg-muted/50 dark:bg-muted/30 absolute inset-x-0 bottom-0 grid divide-x border-t transition-all duration-180 ease-out",
+          canManage ? "grid-cols-3" : "grid-cols-1",
           hovered
             ? "translate-y-0 opacity-100"
             : "sm:pointer-events-none sm:translate-y-2 sm:opacity-0 sm:group-focus-within:pointer-events-auto sm:group-focus-within:translate-y-0 sm:group-focus-within:opacity-100",
         )}
       >
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            if (role === "owner" || role === "admin") onEdit(client);
-          }}
-          disabled={role !== "owner" && role !== "admin"}
-          className="group/btn text-muted-foreground hover:text-foreground dark:hover:text-foreground flex items-center justify-center gap-1.5 py-3 transition-colors hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5"
-        >
-          <Edit2 className="h-4 w-4 transition-colors group-hover/btn:text-[var(--primary)] dark:group-hover/btn:text-[var(--primary)]" />
-          <span className="text-[11px] uppercase">Edit</span>
-        </button>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            router.push(`/invoices/create?clientId=${client.id}`);
-          }}
-          className="group/btn text-muted-foreground hover:text-foreground dark:hover:text-foreground flex items-center justify-center gap-1.5 py-3 transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-        >
-          <FileText className="h-4 w-4 transition-colors group-hover/btn:text-[var(--primary)] dark:group-hover/btn:text-[var(--primary)]" />
-          <span className="text-[11px] uppercase">Invoice</span>
-        </button>
+        {canManage && (
+          <>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit(client);
+              }}
+              className="group/btn text-muted-foreground hover:text-foreground dark:hover:text-foreground flex items-center justify-center gap-1.5 py-3 transition-colors hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5"
+            >
+              <Edit2 className="h-4 w-4 transition-colors group-hover/btn:text-[var(--primary)] dark:group-hover/btn:text-[var(--primary)]" />
+              <span className="text-[11px] uppercase">Edit</span>
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                router.push(`/invoices/create?clientId=${client.id}`);
+              }}
+              className="group/btn text-muted-foreground hover:text-foreground dark:hover:text-foreground flex items-center justify-center gap-1.5 py-3 transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+            >
+              <FileText className="h-4 w-4 transition-colors group-hover/btn:text-[var(--primary)] dark:group-hover/btn:text-[var(--primary)]" />
+              <span className="text-[11px] uppercase">Invoice</span>
+            </button>
+          </>
+        )}
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -274,7 +279,7 @@ export function ClientsGrid({
       variants={listContainerVariants}
       initial="hidden"
       animate="show"
-      className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-4"
+      className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-4"
     >
       {clients.map((client, index) => (
         <AnimatedListItem key={client.id}>

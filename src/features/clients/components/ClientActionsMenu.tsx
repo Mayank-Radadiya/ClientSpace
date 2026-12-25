@@ -51,11 +51,15 @@ export function ClientActionsMenu({
             <Edit2 /> Edit
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem
-          onSelect={() => router.push(`/invoices/create?clientId=${client.id}`)}
-        >
-          <FileText /> Create invoice
-        </DropdownMenuItem>
+        {canManage && (
+          <DropdownMenuItem
+            onSelect={() =>
+              router.push(`/invoices/create?clientId=${client.id}`)
+            }
+          >
+            <FileText /> Create invoice
+          </DropdownMenuItem>
+        )}
         {canManage && client.displayStatus !== "archived" && (
           <DropdownMenuItem onSelect={() => onArchive(client)}>
             <Archive /> Archive

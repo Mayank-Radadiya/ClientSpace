@@ -16,9 +16,14 @@ export function getClientCsvRows<T extends Pick<ClientCsvRow, "id">>(
   clients: readonly T[],
   filteredClients: readonly T[],
   selectedIds: ReadonlySet<string>,
-): readonly T[] {
-  if (selectedIds.size === 0) return filteredClients;
-  return clients.filter(({ id }) => selectedIds.has(id));
+) {
+  const selectedClients =
+    selectedIds.size > 0 ? clients.filter(({ id }) => selectedIds.has(id)) : [];
+
+  return {
+    selectedClients,
+    exportRows: selectedClients.length > 0 ? selectedClients : filteredClients,
+  };
 }
 
 export function formatClientCsv(

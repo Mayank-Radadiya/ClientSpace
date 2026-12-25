@@ -190,7 +190,7 @@ export function ClientsList({
 
                 {/* Projects */}
                 <td className="px-4 py-4 text-right">
-                  <span className="text-foreground text-[18px] font-(--font-metrics)">
+                  <span className="text-foreground text-[18px] font-(--font-metrics) tabular-nums">
                     {client.activeProjectCount}
                   </span>
                 </td>
@@ -199,7 +199,7 @@ export function ClientsList({
                 <td className="px-4 py-4 text-right">
                   <span
                     className={cn(
-                      "text-[13px] font-(--font-metrics)",
+                      "text-[13px] font-(--font-metrics) tabular-nums",
                       client.outstandingAmountCents > 0
                         ? "text-amber-500"
                         : "text-muted-foreground",
@@ -213,7 +213,7 @@ export function ClientsList({
 
                 {/* Last active */}
                 <td className="px-4 py-4">
-                  <span className="text-muted-foreground text-[11px]">
+                  <span className="text-muted-foreground text-[11px] tabular-nums">
                     {formatRelative(client.lastActivityAt)}
                   </span>
                 </td>

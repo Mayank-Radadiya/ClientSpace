@@ -126,8 +126,11 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
     // inactive / pending are derived — not user-settable via DB
   }
 
-  const exportRows = getClientCsvRows(clients, filteredClients, selected);
-  const selectedClients = selected.size > 0 ? exportRows : [];
+  const { selectedClients, exportRows } = getClientCsvRows(
+    clients,
+    filteredClients,
+    selected,
+  );
 
   function handleBulkArchive() {
     selectedClients.forEach(({ id }) =>
@@ -370,10 +373,8 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
         onClose={() => setDeleteRequest(null)}
         onSuccess={(message) => toast.success(message)}
         onError={(message) => toast.error(message)}
-        onDeleted={(ids) => {
-          removeSelected(ids);
-          invalidate();
-        }}
+        onDeleted={removeSelected}
+        onAttemptSettled={invalidate}
       />
 
       {canManage && (

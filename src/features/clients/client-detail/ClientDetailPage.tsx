@@ -487,9 +487,10 @@ export function ClientDetailPage({
         onClose={() => setDeleteOpen(false)}
         onSuccess={(message) => toast.success(message)}
         onError={(message) => toast.error(message)}
-        onDeleted={() => {
+        onDeleted={() => router.push("/clients")}
+        onAttemptSettled={() => {
           void utils.clients.getBootstrap.invalidate();
-          router.push("/clients");
+          void utils.clients.getClientById.invalidate({ clientId });
         }}
       />
       {canCreateProject && (

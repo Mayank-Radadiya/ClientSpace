@@ -20,6 +20,7 @@ type DeleteClientModalProps = {
   bulk?: boolean;
   onClose: () => void;
   onDeleted: (ids: string[]) => void;
+  onAttemptSettled: () => void;
   onSuccess: (message: string) => void;
   onError: (message: string) => void;
 };
@@ -29,6 +30,7 @@ export function DeleteClientModal({
   bulk = false,
   onClose,
   onDeleted,
+  onAttemptSettled,
   onSuccess,
   onError,
 }: DeleteClientModalProps) {
@@ -69,19 +71,19 @@ export function DeleteClientModal({
           failure?.reason instanceof Error ? failure.reason.message : "";
         onError(
           bulk
-            ? `Deleted ${deletedIds.length} of ${countLabel}. ${failedCount} could not be deleted.`
-            : message || "Could not delete client. Try again.",
+            ? `Confirmed deletion of ${deletedIds.length} of ${countLabel}. Refreshing the client list to check the rest.`
+            : message ||
+                "Could not confirm the deletion. Refreshing client details.",
         );
       } else {
         onSuccess(bulk ? `Deleted ${countLabel}` : `${target} deleted`);
       }
 
-      if (deletedIds.length > 0) {
-        setConfirmText("");
-        onClose();
-        onDeleted(deletedIds);
-      }
+      setConfirmText("");
+      onClose();
+      if (deletedIds.length > 0) onDeleted(deletedIds);
     } finally {
+      onAttemptSettled();
       setDeleting(false);
     }
   }
