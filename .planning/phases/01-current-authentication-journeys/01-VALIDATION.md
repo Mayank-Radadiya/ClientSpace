@@ -1,0 +1,60 @@
+---
+phase: "01"
+slug: "current-authentication-journeys"
+status: draft
+nyquist_compliant: false
+wave_0_complete: false
+created: "2026-12-25"
+---
+
+# Phase 1 — Validation Strategy
+
+## Test Infrastructure
+
+| Property | Value |
+|---|---|
+| Local verification | Document structure and references checked with shell commands |
+| Existing unit test | `src/lib/auth/getCachedUser.test.ts` exercises mocked cached-user behavior |
+| Quick check | `git diff --check` and the evidence checks in the plan |
+| Browser verification | Manual in the approved isolated non-production environment |
+| Estimated runtime | Local checks are immediate. Browser time depends on environment access and email delivery. |
+
+## Sampling Rate
+
+- Verify the first journey record before recording the remaining journeys.
+- Recheck the evidence document after editing it, then check all six journeys before phase verification.
+- Record the applicable prerequisites and outcome at the time of each browser check.
+
+## Per-Task Verification Map
+
+| Task | Requirement | Verification | Status |
+|---|---|---|---|
+| First journey | FLOW-01 | Verify the evidence document records the login entry, source handoff, expected transitions, and an observed result or named blocker. | Pending |
+| Remaining journeys | FLOW-01 | Check that all six journeys have distinct records, method labels, evidence, and outcomes or blockers. | Pending |
+| Evidence review | FLOW-01 | Check completeness, traceability, and whitespace. Confirm recorded observations contain neither secrets nor recovery codes or links. | Pending |
+
+## Wave 0 Requirements
+
+The existing repository tools cover local document checks. Record the environment, test account, and email capture prerequisites for each browser check as part of the work.
+
+## Manual-Only Verifications
+
+| Journey | What to observe | Prerequisites |
+|---|---|---|
+| Login | Submit valid test credentials and observe the destination for the returning account. Record ordinary field or credential errors if checked. | Isolated host, designated returning-user account |
+| Sign-up | Submit the fresh test account details and observe the app transition to verification. Record mail delivery separately. | Isolated host and fresh signup account. Email capture for delivery evidence. |
+| Verification | Follow the app’s verification flow and observe the next route. Record delivery and a successful or ordinary error outcome where available. | Isolated host, relevant test account, and captured verification message for the successful submission |
+| Forgot password | Request recovery for the designated account and observe the app’s response. Record email delivery separately. | Isolated host and returning-user account. Email capture for delivery evidence. |
+| Update password | Complete the authorized recovery flow and observe the update form’s outcome and destination. | Isolated host, designated returning-user account, and access to a recovery message or a valid test recovery session |
+| Onboarding | Trace the existing steps and observe the workspace-creation transition when the test account can complete the flow. | Isolated host and fresh signup account with an authenticated session and no organization |
+
+Run independent checks when a prerequisite is missing. Record a blocker and name the missing prerequisite for each affected browser observation. Keep a separate entry for static evidence.
+
+## Validation Sign-Off
+
+- [ ] Local evidence checks run at each plan task.
+- [ ] All six journeys have source references and a browser outcome or specific blocker.
+- [ ] Methods, environments, and known gaps are recorded separately.
+- [ ] Evidence excludes credentials, codes, and reset links.
+
+Sign-off is pending phase execution.
