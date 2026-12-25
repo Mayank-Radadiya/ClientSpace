@@ -32,6 +32,65 @@ WITH CHECK (
   ))
 );
 
+-- Client access follows a same-organization client record, including legacy rows.
+DROP POLICY IF EXISTS "Role-based project viewing" ON public.projects;
+CREATE POLICY "Role-based project viewing"
+ON public.projects FOR SELECT
+USING (
+  -- 1. Owner/Admin: All projects in org
+  EXISTS (
+    SELECT 1 FROM org_memberships
+    WHERE org_memberships.org_id = projects.org_id
+    AND org_memberships.user_id = auth.uid()
+    AND org_memberships.role IN ('owner', 'admin')
+  )
+  OR
+  -- 2. Member: Only projects they are explicitly assigned to
+  (
+    EXISTS (
+      SELECT 1 FROM org_memberships
+      WHERE org_memberships.org_id = projects.org_id
+      AND org_memberships.user_id = auth.uid()
+      AND org_memberships.role = 'member'
+    )
+    AND
+    EXISTS (
+      SELECT 1 FROM project_members
+      WHERE project_members.project_id = projects.id
+      AND project_members.user_id = auth.uid()
+    )
+  )
+  OR
+  -- 3. Client: Only projects mapped to their client_id AND status is 'active'
+  EXISTS (
+    SELECT 1 FROM clients
+    WHERE clients.id = projects.client_id
+    AND clients.org_id = projects.org_id
+    AND clients.user_id = auth.uid()
+    AND clients.status = 'active'
+  )
+);
+
+DROP POLICY IF EXISTS "Invoice visibility" ON public.invoices;
+CREATE POLICY "Invoice visibility"
+ON public.invoices FOR SELECT
+USING (
+  EXISTS (
+    SELECT 1 FROM org_memberships
+    WHERE org_memberships.org_id = invoices.org_id
+    AND org_memberships.user_id = auth.uid()
+    AND org_memberships.role IN ('owner', 'admin', 'member')
+  )
+  OR
+  EXISTS (
+    SELECT 1 FROM clients
+    WHERE clients.id = invoices.client_id
+    AND clients.org_id = invoices.org_id
+    AND clients.user_id = auth.uid()
+    AND clients.status = 'active'
+  )
+);
+
 -- INVOICES: Only owners and admins may change or delete invoice headers.
 DROP POLICY IF EXISTS "Team manages invoices" ON public.invoices;
 CREATE POLICY "Team manages invoices"
@@ -54,6 +113,22 @@ USING (
     WHERE org_memberships.org_id = invoices.org_id
     AND org_memberships.user_id = auth.uid()
     AND org_memberships.role IN ('owner', 'admin')
+  )
+);
+
+-- Invoice line item writes require owner/admin rights on the parent invoice.
+-- The predicate applies to both the existing and proposed invoice_id on UPDATE.
+DROP POLICY IF EXISTS "Team manages invoice line items" ON public.invoice_line_items;
+DROP POLICY IF EXISTS "Owners and admins manage invoice line items" ON public.invoice_line_items;
+CREATE POLICY "Owners and admins manage invoice line items"
+ON public.invoice_line_items FOR ALL TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.invoices AS invoice
+    JOIN public.org_memberships AS membership ON membership.org_id = invoice.org_id
+    WHERE invoice.id = invoice_line_items.invoice_id
+      AND membership.user_id = auth.uid()
+      AND membership.role IN ('owner', 'admin')
   )
 );
 
@@ -107,6 +182,10 @@ FOR EACH ROW EXECUTE FUNCTION public.guard_organization_change();
 
 DROP TRIGGER IF EXISTS guard_asset_organization ON public.assets;
 CREATE TRIGGER guard_asset_organization BEFORE UPDATE ON public.assets
+FOR EACH ROW EXECUTE FUNCTION public.guard_organization_change();
+
+DROP TRIGGER IF EXISTS guard_client_organization ON public.clients;
+CREATE TRIGGER guard_client_organization BEFORE UPDATE ON public.clients
 FOR EACH ROW EXECUTE FUNCTION public.guard_organization_change();
 
 -- Keep unchanged statuses editable by assigned members.

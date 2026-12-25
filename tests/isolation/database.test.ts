@@ -131,11 +131,27 @@ describe.runIf(hasPostgres18)("project-files policies in PostgreSQL", () => {
     ).resolves.toEqual([{ client_id: a.client }]);
   });
 
-  it("keeps authenticated project, invoice, and asset organization IDs immutable", async () => {
+  it("keeps authenticated project, invoice, asset, and client organization IDs immutable", async () => {
     await installStorageLock();
     await sql`UPDATE org_memberships SET role = 'admin' WHERE org_id = ${b.id} AND user_id = ${dualMember}`;
     const denied = { code: "42501", message: "Organization cannot be changed" };
     try {
+      await expect(
+        asUser(
+          dualMember,
+          (tx) => tx`
+          UPDATE clients SET org_id = ${b.id} WHERE id = ${a.client}
+        `,
+        ),
+      ).rejects.toMatchObject(denied);
+      await expect(
+        asUser(
+          dualMember,
+          (tx) => tx`
+          UPDATE clients SET org_id = ${a.id} WHERE id = ${a.client} RETURNING org_id
+        `,
+        ),
+      ).resolves.toEqual([{ org_id: a.id }]);
       await expect(
         asUser(
           dualMember,
@@ -180,6 +196,38 @@ describe.runIf(hasPostgres18)("project-files policies in PostgreSQL", () => {
       ).rejects.toMatchObject({ code: "42501" });
     } finally {
       await sql`UPDATE org_memberships SET role = 'member' WHERE org_id = ${b.id} AND user_id = ${dualMember}`;
+    }
+  });
+
+  it("rejects client reads through cross-organization legacy links", async () => {
+    await installStorageLock();
+    // Privileged fixtures simulate links that predate the same-org write policies.
+    await sql.begin(async (tx) => {
+      await tx`UPDATE projects SET client_id = ${b.client} WHERE id = ${a.project}`;
+      await tx`UPDATE invoices SET client_id = ${b.client} WHERE id = ${a.invoice}`;
+    });
+    try {
+      await asUser(b.clientUser, async (tx) => {
+        expect(
+          await tx`SELECT id FROM projects WHERE id IN (${a.project}, ${b.project})`,
+        ).toEqual([{ id: b.project }]);
+        expect(
+          await tx`SELECT id FROM invoices WHERE id IN (${a.invoice}, ${b.invoice})`,
+        ).toEqual([{ id: b.invoice }]);
+      });
+      await asUser(a.owner, async (tx) => {
+        expect(
+          await tx`SELECT id FROM projects WHERE id = ${a.project}`,
+        ).toEqual([{ id: a.project }]);
+        expect(
+          await tx`SELECT id FROM invoices WHERE id = ${a.invoice}`,
+        ).toEqual([{ id: a.invoice }]);
+      });
+    } finally {
+      await sql.begin(async (tx) => {
+        await tx`UPDATE projects SET client_id = ${a.client} WHERE id = ${a.project}`;
+        await tx`UPDATE invoices SET client_id = ${a.client} WHERE id = ${a.invoice}`;
+      });
     }
   });
 
@@ -297,6 +345,71 @@ describe.runIf(hasPostgres18)("project-files policies in PostgreSQL", () => {
     `,
       ),
     ).resolves.toEqual([{ id: invoiceId }]);
+  });
+
+  it("allows invoice line item reads and reserves writes for the parent invoice's admins", async () => {
+    await installStorageLock();
+    const insert = (userId: string, invoiceId: string) =>
+      asUser(
+        userId,
+        (tx) => tx`
+      INSERT INTO invoice_line_items (invoice_id, description, quantity, unit_price_cents)
+      VALUES (${invoiceId}, 'Fixture work', 1, 500) RETURNING id
+    `,
+      );
+    const [itemA] = await insert(a.owner, a.invoice);
+    const [itemB] = await insert(b.owner, b.invoice);
+    if (!itemA || !itemB) throw new Error("Missing line item fixture");
+
+    // The same user is an owner in A and a member in B.
+    for (const { userId, invoiceId, id } of [
+      { userId: a.member, invoiceId: a.invoice, id: String(itemA.id) },
+      { userId: dualMember, invoiceId: b.invoice, id: String(itemB.id) },
+    ]) {
+      await expect(insert(userId, invoiceId)).rejects.toMatchObject({
+        code: "42501",
+      });
+      await asUser(userId, async (tx) => {
+        expect(
+          await tx`SELECT id FROM invoice_line_items WHERE id = ${id}`,
+        ).toEqual([{ id }]);
+        expect(
+          await tx`UPDATE invoice_line_items SET quantity = 2 WHERE id = ${id} RETURNING id`,
+        ).toEqual([]);
+        expect(
+          await tx`DELETE FROM invoice_line_items WHERE id = ${id} RETURNING id`,
+        ).toEqual([]);
+      });
+    }
+
+    const id = String(itemA.id);
+    await expect(
+      asUser(
+        a.clientUser,
+        (tx) => tx`SELECT id FROM invoice_line_items WHERE id = ${id}`,
+      ),
+    ).resolves.toEqual([{ id }]);
+    await expect(
+      asUser(
+        dualMember,
+        (tx) => tx`
+      UPDATE invoice_line_items SET invoice_id = ${b.invoice} WHERE id = ${id}
+    `,
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+    await asUser(a.owner, async (tx) => {
+      expect(
+        await tx`UPDATE invoice_line_items SET description = 'Updated work' WHERE id = ${id} RETURNING description`,
+      ).toEqual([{ description: "Updated work" }]);
+      expect(
+        await tx`DELETE FROM invoice_line_items WHERE id = ${id} RETURNING id`,
+      ).toEqual([{ id }]);
+    });
+    await asUser(b.admin, async (tx) => {
+      expect(
+        await tx`DELETE FROM invoice_line_items WHERE id = ${String(itemB.id)} RETURNING id`,
+      ).toEqual([{ id: itemB.id }]);
+    });
   });
 
   it("preserves client review updates and hides soft-deleted objects until service cleanup", async () => {

@@ -143,6 +143,7 @@ USING (
   EXISTS (
     SELECT 1 FROM clients
     WHERE clients.id = projects.client_id
+    AND clients.org_id = projects.org_id
     AND clients.user_id = auth.uid()
     AND clients.status = 'active'
   )
@@ -285,6 +286,7 @@ USING (
   EXISTS (
     SELECT 1 FROM clients
     WHERE clients.id = invoices.client_id
+    AND clients.org_id = invoices.org_id
     AND clients.user_id = auth.uid()
     AND clients.status = 'active'
   )
@@ -336,16 +338,17 @@ USING (
   )
 );
 
--- INVOICE LINE ITEMS: Team manages
-CREATE POLICY "Team manages invoice line items"
-ON invoice_line_items FOR ALL
+-- Invoice line item writes require owner/admin rights on the parent invoice.
+-- The predicate applies to both the existing and proposed invoice_id on UPDATE.
+CREATE POLICY "Owners and admins manage invoice line items"
+ON public.invoice_line_items FOR ALL TO authenticated
 USING (
   EXISTS (
-    SELECT 1 FROM invoices
-    JOIN org_memberships ON org_memberships.org_id = invoices.org_id
-    WHERE invoices.id = invoice_line_items.invoice_id
-    AND org_memberships.user_id = auth.uid()
-    AND org_memberships.role IN ('owner', 'admin', 'member')
+    SELECT 1 FROM public.invoices AS invoice
+    JOIN public.org_memberships AS membership ON membership.org_id = invoice.org_id
+    WHERE invoice.id = invoice_line_items.invoice_id
+      AND membership.user_id = auth.uid()
+      AND membership.role IN ('owner', 'admin')
   )
 );
 
@@ -606,6 +609,10 @@ FOR EACH ROW EXECUTE FUNCTION public.guard_organization_change();
 
 DROP TRIGGER IF EXISTS guard_asset_organization ON public.assets;
 CREATE TRIGGER guard_asset_organization BEFORE UPDATE ON public.assets
+FOR EACH ROW EXECUTE FUNCTION public.guard_organization_change();
+
+DROP TRIGGER IF EXISTS guard_client_organization ON public.clients;
+CREATE TRIGGER guard_client_organization BEFORE UPDATE ON public.clients
 FOR EACH ROW EXECUTE FUNCTION public.guard_organization_change();
 
 -- Keep unchanged statuses editable by assigned members.
