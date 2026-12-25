@@ -14,7 +14,7 @@ Orca item: `item:4`
   - `PLAN.md` — ordered Phases 2–6 respecting shared-path serialization
   - `IDEAS.md` — frozen out-of-scope items
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
-- **Phase 3 (Repair existing features):** In progress (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI` merged; `P3-INVOICES-UI` in review; `P3-CLIENTS-UI` running)
+- **Phase 3 (Repair existing features):** In progress (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI` merged; `P3-CLIENTS-UI` & `P3-PROJECTS-FILES` paused on Codex limit)
 - **Phase 4 (New features):** Pending (frozen 11-feature roadmap from `.agents/ORCA_MASTER_PROMPT.md` commit `34261fb`)
 - **Phase 5 (Premium UI):** Pending
 - **Phase 6 (Release quality):** Pending
@@ -31,14 +31,14 @@ Orca item: `item:4`
 - Phase 3 **P3-AUTH-UI** merged into `v2.0.0` (`62cb72c`; `/signup` -> `/sign-up`, dead `#` links removed, `FinalCta` real CTA, `UpdatePasswordForm` pending state, unified `logoutAction` form boundary checking `signOut` error before clearing cookies, 360/1440px Playwright tests — `12/12` passing)
 - Phase 3 **P3-ANALYTICS-UI** merged into `v2.0.0` (`41e1178`; fake dashboard deltas removed, honest unconverted amounts & `"Draft and sent invoice amount"` label, recent-project donut & 360px scroll, read-only `ProjectHealthSection`, report currency partitioning + selector + RFC-4180 CRLF formula-safe CSV preserving negative numbers, Sonner toast; lint baseline lowered `237 -> 232`)
 - Phase 3 **P3-PORTAL-UI** merged into `v2.0.0` (`0f2e721`/`7679d16`; real grouped RLS document counts replacing mock categories, honest profile & comment-only email prefs, `/update-password` link, active-org `/portal/invoices/[id]` ownership, currency-partitioned dashboard totals, milestone empty copy, upload refresh, 5 Playwright portal guards; `20/20` Playwright tests, lint baseline lowered `232 -> 231`)
-- Phase 2 **P2-ISOLATION** merged into `v2.0.0` (`test/two-org-isolation-and-review`; `phase12` direct `project-files` INSERT dropped, immutable `org_id` triggers on `projects`/`invoices`/`assets`/`clients`, owner/admin RLS for org settings/branding/`invoices`/`invoice_line_items`/project statuses, warm-cache revocation & reassignment invalidation, Resend post-stream freshness, failure-email/in-app/Slack `paid` guard, AI health org scoping, 2-org isolation suite verified on disposable PostgreSQL 18.7 with `REQUIRE_ISOLATION_DB=1`)
+- Phase 2 **P2-ISOLATION** merged into `v2.0.0` (`9ef254f`; `phase12` direct `project-files` INSERT dropped, immutable `org_id` triggers on `projects`/`invoices`/`assets`/`clients`, owner/admin RLS for org settings/branding/`invoices`/`invoice_line_items`/project statuses, warm-cache revocation & reassignment invalidation, Resend post-stream freshness, failure-email/in-app/Slack `paid` guard, AI health org scoping, 2-org isolation suite verified on disposable PostgreSQL 18.7 with `REQUIRE_ISOLATION_DB=1`)
+- Phase 3 **P3-INVOICES-UI** merged into `v2.0.0` (`8949e05` + `094243a` + `3ed50cc`; builder real drafts/prefills, fractional tax/quantity rounding, date filters & RFC-4180 CSV, 100-row cap labels, currency totals, authoritative fresh snapshots & PDF readiness polling, Connect return/callback routes; `REQUIRE_ISOLATION_DB=1` pass, 417 Vitest, 25/25 Playwright, lint baseline lowered `225 -> 213`)
 
 ## Running / Paused on Codex Usage Limit (resets `2026-12-25T20:16:40.000Z` / `2026-12-26 01:46:40 IST`)
 
 - **Dispatching paused per Section 4** after Codex accounts hit their usage limit (`resetsAt: 2026-12-25T20:16:40.000Z`; `orcaContinues: true` — do NOT stop workers or touch auth files).
-- `p3-invoices-ui` (`fix/invoices-ui-and-connect-returns`, `ctx_b2f040fd282c`): reviewed `MERGE` (`ca5777d`), merged (`5d4c235`), lint dropped `225 -> 213`, reverted (`565c4b1`) because 1 unit test (`invoice-form.test.ts:30`) used `clientId: "client"` after `P2-ISOLATION` tightened `createInvoiceSchema.clientId` to `z.uuid()`. When `p3-invoices-ui` finishes fixing that fixture: **`git revert 565c4b1 --no-edit`**, then merge its fixture commit (or cherry-pick the fixture commit) -> verify -> lower lint baseline to `213` -> push.
 - `p3-projects-files` (`fix/projects-milestones-and-files`, `ctx_9e2a1dcbaa09`): paused at limit; Orca auto-resumes at `2026-12-25T20:16:40.000Z`.
-- `p3-clients-ui` (`fix/clients-and-contacts-ui`, `ctx_80ab974b2834`): last sent 7 review fixes (`26896f2` -> fixes); check status on resume.
+- `p3-clients-ui` (`fix/clients-and-contacts-ui`, `ctx_80ab974b2834`): paused at limit on 7 review fixes; Orca auto-resumes at `2026-12-25T20:16:40.000Z`.
 - Ready next spec (not yet launched): `p3-settings-domain` (drafted in coordinator scratch).
 
 ## Done (Phase 2 complete at `9ef254f`, lint baseline `225`, 20/20 Playwright, `REQUIRE_ISOLATION_DB=1` PostgreSQL 18.7 pass)
@@ -54,6 +54,7 @@ Orca item: `item:4`
 - `src/inngest/functions/contracts/retryIncompleteSignedContracts.ts` & `processSignedContract.ts`: add per-recipient completion columns (`signed_client_email_sent_at`, `signed_agency_email_sent_at`) via serialized DB migration + cursor/backoff past oldest 200 rows (deferred from `P2-STORAGE-SIGNING` so DB schema stays single-owner; fold into Phase 3 Contracts / Phase 4 schema batch).
 - `supabase/rls-policies.sql:575,599`: remove direct authenticated `project-files` INSERT policies so all uploads go through canonical server issuance (queued for `P2-ISOLATION`).
 - `src/app/(client)/portal/invoices/[id]/invoice-data.ts`: move helper and test under `src/features/portal/` in Phase 6 cleanup (Low).
+- `src/features/invoices/components/InvoiceRow.tsx:429`: hide `Preparing PDF` badge on draft invoices (Low).
 - `src/features/analytics/server/queries.ts:22`: 60s dashboard aggregate TTL across project-visibility-only changes (Low).
 - `src/db/schema.ts:699`: change `notification_preferences` user-only uniqueness to `(user_id, org_id)` in serialized Phase 4 DB migration batch (Medium).
 - `README.md:186,258`: document base + Phase 11/12 RLS setup and guarded reset invocation in Phase 6.
