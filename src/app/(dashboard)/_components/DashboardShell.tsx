@@ -18,6 +18,7 @@ import type { ReactNode } from "react";
 import Sidebar from "@/components/global/sidebar/Sidebar";
 import { SidebarProvider } from "@/components/global/sidebar/components";
 import MainContentWrapper from "./MainContentWrapper";
+import { logoutAction } from "@/features/auth/server/actions";
 import { NotificationBell } from "@/features/notifications/components/NotificationBell";
 import { PageTransition } from "@/components/PageTransition";
 import { CommandPalette } from "@/components/global/CommandPalette";
@@ -48,6 +49,7 @@ export default function WorkspaceShell({
     <SidebarProvider>
       {/* Persistent navigation sidebar */}
       <Sidebar
+        logoutAction={logoutAction}
         organizations={organizations}
         currentOrgId={currentOrgId}
         currentOrgName={currentOrgName}

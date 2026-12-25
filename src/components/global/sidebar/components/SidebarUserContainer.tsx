@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { unstable_rethrow } from "next/navigation";
 import { memo, useCallback, useEffect, useState } from "react";
 import { SidebarUser } from "./SidebarUser";
 import { createClient } from "@/lib/supabase/client";
@@ -8,9 +8,13 @@ import type { User } from "@supabase/supabase-js";
 import { trpc } from "@/lib/trpc/client";
 import { gooeyToast as toast } from "@/components/ui/goey-toaster";
 
-export const SidebarUserContainer = memo(() => {
-  const router = useRouter();
+type SidebarUserContainerProps = {
+  logoutAction: () => Promise<void>;
+};
 
+export const SidebarUserContainer = memo(function SidebarUserContainer({
+  logoutAction,
+}: SidebarUserContainerProps) {
   // Initialize once to prevent unnecessary effect triggers on re-renders
   const [supabase] = useState(() => createClient());
   const [user, setUser] = useState<User | null>(null);
@@ -40,18 +44,13 @@ export const SidebarUserContainer = memo(() => {
 
   const handleLogout = useCallback(async () => {
     try {
-      const { error } = await supabase.auth.signOut();
-
-      // Supabase returns an error object rather than throwing exceptions
-      if (error) throw error;
-
-      toast.success("Successfully logged out");
-      router.push("/login");
+      await logoutAction();
     } catch (error) {
+      unstable_rethrow(error);
       console.error("Logout Error:", error);
       toast.error("Failed to log out");
     }
-  }, [router, supabase]);
+  }, [logoutAction]);
 
   const name =
     profile?.name ??
@@ -71,5 +70,3 @@ export const SidebarUserContainer = memo(() => {
     />
   );
 });
-
-SidebarUserContainer.displayName = "SidebarUserContainer";

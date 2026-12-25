@@ -36,6 +36,7 @@ type Organization = {
 };
 
 type SidebarProps = {
+  logoutAction: () => Promise<void>;
   organizations: Organization[];
   currentOrgId: string;
   currentOrgName: string;
@@ -43,6 +44,7 @@ type SidebarProps = {
 };
 
 function Sidebar({
+  logoutAction,
   organizations,
   currentOrgId,
   currentOrgName,
@@ -83,7 +85,7 @@ function Sidebar({
       {/* Footer actions */}
       <SidebarFooter>
         <UpgradeProButton />
-        <SidebarUserContainer />
+        <SidebarUserContainer logoutAction={logoutAction} />
       </SidebarFooter>
     </SidebarBody>
   );
