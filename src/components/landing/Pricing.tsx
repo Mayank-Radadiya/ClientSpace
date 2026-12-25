@@ -19,7 +19,6 @@ const plans = [
       "Basic invoicing",
     ],
     cta: "Start free trial",
-    href: "/signup",
   },
   {
     name: "STUDIO",
@@ -35,7 +34,6 @@ const plans = [
       "Priority support",
     ],
     cta: "Start free trial",
-    href: "/signup",
     recommended: true,
   },
   {
@@ -51,8 +49,6 @@ const plans = [
       "SSO & team roles",
       "SLA guarantee",
     ],
-    cta: "Talk to us",
-    href: "/contact",
   },
 ];
 
@@ -181,16 +177,18 @@ export function Pricing() {
                 Billed {annual ? "annually" : "monthly"} · cancel anytime
               </p>
 
-              <Link
-                href={plan.href}
-                className={`block py-3 text-center text-[11px] font-medium tracking-tight transition-all duration-200 ${
-                  plan.recommended
-                    ? "bg-cs-cta-bg text-cs-cta-text hover:opacity-90"
-                    : "border border-cs-line-strong text-cs-ink-muted hover:border-cs-faint hover:text-cs-accent-ink"
-                }`}
-              >
-                {plan.cta}
-              </Link>
+              {plan.cta && (
+                <Link
+                  href="/sign-up"
+                  className={`block py-3 text-center text-[11px] font-medium tracking-tight transition-all duration-200 ${
+                    plan.recommended
+                      ? "bg-cs-cta-bg text-cs-cta-text hover:opacity-90"
+                      : "border border-cs-line-strong text-cs-ink-muted hover:border-cs-faint hover:text-cs-accent-ink"
+                  }`}
+                >
+                  {plan.cta}
+                </Link>
+              )}
             </motion.div>
           );
         })}

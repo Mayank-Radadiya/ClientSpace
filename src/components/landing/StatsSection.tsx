@@ -118,7 +118,7 @@ export function StatsSection() {
           </div>
           <div className="flex items-center gap-4">
             <Link
-              href="/signup"
+              href="/sign-up"
               className="bg-cs-cta-bg px-6 py-2.5 text-[11px] font-medium tracking-tight text-cs-cta-text transition-all duration-200 hover:opacity-90"
             >
               Start free trial

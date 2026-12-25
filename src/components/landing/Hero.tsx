@@ -410,7 +410,7 @@ export function Hero() {
           <FadeUp delay={0.52} className="shrink-0">
             <div className="flex items-center gap-5">
               <Link
-                href="#pricing"
+                href="/sign-up"
                 className="bg-cs-cta-bg text-cs-cta-text inline-flex h-11 items-center rounded-full px-7 text-sm font-medium transition-all duration-300 hover:-translate-y-px hover:opacity-90"
               >
                 Start free trial

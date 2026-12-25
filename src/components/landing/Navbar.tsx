@@ -16,7 +16,6 @@ const NAV_LINKS = [
   { name: "Features", href: "#features" },
   { name: "Pricing", href: "#pricing" },
   { name: "How it works", href: "#how-it-works" },
-  { name: "Blog", href: "#blog" },
 ];
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -172,7 +171,7 @@ export function Navbar() {
               Sign in
             </Link>
             <Link
-              href="/signup"
+              href="/sign-up"
               className="group bg-cs-cta-bg text-cs-cta-text relative inline-flex h-9 items-center gap-1.5 overflow-hidden rounded-full px-5 text-[13px] font-semibold transition-all duration-300 hover:-translate-y-px hover:opacity-90"
             >
               <span className="relative z-10">Get started</span>
@@ -377,7 +376,7 @@ export function Navbar() {
                   Sign in
                 </Link>
                 <Link
-                  href="/signup"
+                  href="/sign-up"
                   onClick={() => setMobileOpen(false)}
                   className="bg-cs-cta-bg text-cs-cta-text flex h-11 items-center justify-center rounded-full text-[14px] font-semibold transition-opacity hover:opacity-90"
                 >
