@@ -327,13 +327,31 @@ export async function resendOtpAction(
   return { success: true };
 }
 
-export async function logoutAction(): Promise<never> {
+/** Sign out and clear the active workspace after Supabase confirms logout. */
+export async function logoutAction(): Promise<{ error: string }> {
   const supabase = await createClient();
+  let jwt: string | undefined;
+  let userId: string | undefined;
+
   try {
     const {
       data: { session },
     } = await supabase.auth.getSession();
-    const jwt = session?.access_token;
+    jwt = session?.access_token;
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    userId = user?.id;
+  } catch (error) {
+    console.error("[logoutAction] Failed to read session for logout:", error);
+  }
+
+  const { error } = await supabase.auth.signOut();
+  if (error) {
+    return { error: "Could not sign out. Please try again." };
+  }
+
+  try {
     if (jwt) {
       const parts = jwt.split(".");
       if (parts.length === 3) {
@@ -351,22 +369,16 @@ export async function logoutAction(): Promise<never> {
       await invalidateUserCache(jwt);
     }
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    await logAuthEvent({
-      event: "logout",
-      userId: user?.id ?? undefined,
-    });
+    await logAuthEvent({ event: "logout", userId });
   } catch (e) {
     console.error(
-      "[logoutAction] Failed to extract session JWT for cache invalidation:",
+      "[logoutAction] Failed to invalidate the session or log logout:",
       e,
     );
   }
 
-  await supabase.auth.signOut();
   await clearActiveOrg();
+  (await cookies()).delete("has_org");
 
   return redirect("/login");
 }

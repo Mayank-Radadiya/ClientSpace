@@ -25,6 +25,7 @@ import {
   NAV_ITEMS,
   NAV_SECONDARY_ITEMS,
   SidebarUserContainer,
+  type LogoutAction,
 } from "./components";
 import { OrgDropdown } from "../org-switcher/OrgDropdown";
 
@@ -36,6 +37,7 @@ type Organization = {
 };
 
 type SidebarProps = {
+  logoutAction: LogoutAction;
   organizations: Organization[];
   currentOrgId: string;
   currentOrgName: string;
@@ -43,6 +45,7 @@ type SidebarProps = {
 };
 
 function Sidebar({
+  logoutAction,
   organizations,
   currentOrgId,
   currentOrgName,
@@ -83,7 +86,7 @@ function Sidebar({
       {/* Footer actions */}
       <SidebarFooter>
         <UpgradeProButton />
-        <SidebarUserContainer />
+        <SidebarUserContainer logoutAction={logoutAction} />
       </SidebarFooter>
     </SidebarBody>
   );

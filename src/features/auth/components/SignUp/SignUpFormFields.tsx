@@ -105,11 +105,15 @@ function SignUpFormFields() {
         {/* Password */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <Label className="text-foreground text-sm font-medium">
+            <Label
+              htmlFor="password"
+              className="text-foreground text-sm font-medium"
+            >
               Password
             </Label>
           </div>
           <PasswordField
+            id="password"
             {...register("password")}
             leftIcon={<Lock className="h-4 w-4" />}
           />
@@ -129,11 +133,15 @@ function SignUpFormFields() {
         {/* Confirm Password */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <Label className="text-foreground text-sm font-medium">
+            <Label
+              htmlFor="confirmPassword"
+              className="text-foreground text-sm font-medium"
+            >
               Confirm Password
             </Label>
           </div>
           <PasswordField
+            id="confirmPassword"
             {...register("confirmPassword")}
             leftIcon={<Lock className="h-4 w-4" />}
           />

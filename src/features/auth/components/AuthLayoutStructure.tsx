@@ -127,25 +127,6 @@ const AuthLayoutStructure = ({ children }: AuthLayoutProps) => {
 
         {/* The Auth form injected here */}
         {children}
-
-        {/* Legal disclaimers at the bottom of the layout, below the card */}
-        <p className="text-muted-foreground mx-auto mt-8 max-w-[80%] text-center text-xs leading-relaxed">
-          By clicking continue, you agree to our{" "}
-          <Link
-            href="/terms"
-            className="hover:text-foreground underline underline-offset-4 transition-colors"
-          >
-            Terms of Service
-          </Link>{" "}
-          and{" "}
-          <Link
-            href="/privacy"
-            className="hover:text-foreground underline underline-offset-4 transition-colors"
-          >
-            Privacy Policy
-          </Link>
-          .
-        </p>
       </div>
     </div>
   );

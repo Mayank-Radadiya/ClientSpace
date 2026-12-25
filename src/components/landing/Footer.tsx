@@ -3,37 +3,16 @@
 import { motion } from "motion/react";
 import Link from "next/link";
 
-const LINK_COLS = {
-  PRODUCT: [
-    { name: "Features", href: "#features" },
-    { name: "Pricing", href: "#pricing" },
-    { name: "Changelog", href: "#" },
-    { name: "Roadmap", href: "#" },
-  ],
-  RESOURCES: [
-    { name: "Help Center", href: "#" },
-    { name: "Guides", href: "#" },
-    { name: "Community", href: "#" },
-    { name: "Status", href: "#" },
-  ],
-  LEGAL: [
-    { name: "Privacy", href: "/privacy" },
-    { name: "Terms", href: "/terms" },
-    { name: "Security", href: "#" },
-    { name: "Cookies", href: "#" },
-  ],
-  SOCIAL: [
-    { name: "Twitter", href: "#" },
-    { name: "GitHub", href: "#" },
-    { name: "RSS", href: "#" },
-    { name: "Email", href: "#" },
-  ],
-};
+const FOOTER_LINKS = [
+  { name: "Features", href: "#features" },
+  { name: "Pricing", href: "#pricing" },
+  { name: "How it works", href: "#how-it-works" },
+  { name: "FAQ", href: "#faq" },
+];
 
 export function Footer() {
   return (
     <footer className="border-cs-line bg-cs-bg relative overflow-hidden border-t">
-      {/* Ghost wordmark — positioned above and behind link columns so it never collides */}
       <div className="pointer-events-none absolute inset-0 flex items-start justify-center pt-12 select-none">
         <motion.span
           animate={{ x: [0, 12, 0, -8, 0] }}
@@ -52,35 +31,25 @@ export function Footer() {
 
         <div className="border-cs-line mb-12 border-b" />
 
-        <div className="relative z-10 mb-16 grid grid-cols-2 gap-8 md:grid-cols-4">
-          {Object.entries(LINK_COLS).map(([section, links]) => (
-            <div key={section} className="space-y-4">
-              <h4 className="text-cs-faint font-mono text-[10px] tracking-[0.15em] uppercase">
-                {section}
-              </h4>
-              {links.map((link) => (
-                <Link
-                  key={link.name}
-                  href={link.href}
-                  className="text-cs-ink-muted hover:text-cs-ink block font-sans text-[13px] transition-colors"
-                >
-                  {link.name}
-                </Link>
-              ))}
-            </div>
+        <nav
+          aria-label="Footer"
+          className="relative z-10 mb-12 flex flex-wrap gap-x-8 gap-y-4"
+        >
+          {FOOTER_LINKS.map((link) => (
+            <Link
+              key={link.name}
+              href={link.href}
+              className="text-cs-ink-muted hover:text-cs-ink font-sans text-[13px] transition-colors"
+            >
+              {link.name}
+            </Link>
           ))}
-        </div>
+        </nav>
 
-        <div className="border-cs-line flex flex-col items-center justify-between gap-4 border-t pt-6 md:flex-row">
+        <div className="border-cs-line border-t pt-6">
           <span className="text-cs-faint font-mono text-[10px]">
             © {new Date().getFullYear()} ClientSpace. All rights reserved.
           </span>
-          <div className="text-cs-faint flex gap-6 font-mono text-[10px]">
-            <span>EMAIL</span>
-            <span>TWITTER</span>
-            <span>GITHUB</span>
-            <span>RSS</span>
-          </div>
         </div>
       </div>
     </footer>

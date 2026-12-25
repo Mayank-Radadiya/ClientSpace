@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState } from "react";
-import { useFormStatus } from "react-dom";
 import Link from "next/link";
 import { updatePasswordAction } from "../server/actions";
 import { Button } from "@/components/ui/button";
@@ -11,25 +10,11 @@ import { KeyRound, Loader, Lock, ArrowLeft, AlertCircle, CheckCircle2 } from "lu
 import { Alert } from "@/components/ui/alert";
 import { PasswordField } from "./PasswordField";
 
-type PasswordActionState = {
-  error?: string;
-  success?: boolean;
-  fieldErrors?: {
-    password?: string[];
-    confirmPassword?: string[];
-  };
-};
-
 const MotionButton = motion(Button);
 
 export function UpdatePasswordForm() {
-  const [state, formAction] = useActionState(
-    updatePasswordAction as (
-      ...args: unknown[]
-    ) => Promise<PasswordActionState>,
-    {} as PasswordActionState,
-  );
-  const { pending } = useFormStatus();
+  const [state, formAction, pending] = useActionState(updatePasswordAction, {});
+
   return (
     <motion.div
       initial="hidden"
@@ -98,7 +83,7 @@ export function UpdatePasswordForm() {
           }}
           className="mt-8 w-full"
         >
-          <form action={formAction} className="space-y-5">
+          <form action={formAction} aria-busy={pending} className="space-y-5">
             <div className="space-y-1.5">
               <Label
                 htmlFor="password"
