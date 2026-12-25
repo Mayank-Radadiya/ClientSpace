@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc/client";
+import { invalidateInvoiceQueries } from "../lib/invalidate-invoice-queries";
 
 import {
   CURRENCIES,
@@ -288,18 +289,7 @@ export function InvoiceBuilder({
       normalized.items.forEach((item) =>
         saveToHistory(item.description, item.unitPriceCents),
       );
-      await Promise.all([
-        utils.invoices.list.invalidate(),
-        utils.invoice.getAll.invalidate(),
-        utils.invoice.getByProject.invalidate(),
-        utils.invoice.getProjectFinancials.invalidate(),
-        ...(invoiceId
-          ? [
-              utils.invoices.byId.invalidate({ id: invoiceId }),
-              utils.invoice.getById.invalidate({ id: invoiceId }),
-            ]
-          : []),
-      ]);
+      await invalidateInvoiceQueries(utils, invoiceId);
       toast.success(
         invoiceId
           ? `Invoice ${result.data.formattedNumber} updated.`

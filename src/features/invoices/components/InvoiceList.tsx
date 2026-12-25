@@ -15,7 +15,6 @@ import {
 } from "@/components/AnimatedListItem";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
@@ -28,7 +27,6 @@ import { cn } from "@/lib/utils";
 import { bulkUpdateInvoiceStatus, deleteInvoices } from "../server/actions";
 import { InvoiceRow } from "./InvoiceRow";
 import { InvoiceCard } from "./InvoiceCard";
-import { InvoiceTableSkeleton } from "./InvoiceTableSkeleton";
 import { InvoiceBulkActionBar } from "./InvoiceBulkActionBar";
 import { InvoiceFinancialSummary } from "./InvoiceFinancialSummary";
 import { InvoicePreviewPanel } from "./InvoicePreviewPanel";
@@ -50,9 +48,8 @@ interface InvoiceListProps {
   hasRowLimit: boolean;
   rows: ListedInvoice[];
   summaries: ComponentProps<typeof InvoiceFinancialSummary>["summaries"];
-  isLoading: boolean;
   isError: boolean;
-  refetch: () => void;
+  onRefresh: () => void;
   sortBy: InvoiceSortBy;
   sortDir: InvoiceSortDir;
   onSortChange: (column: InvoiceSortBy) => void;
@@ -143,9 +140,8 @@ export function InvoiceList({
   hasRowLimit,
   rows,
   summaries,
-  isLoading,
   isError,
-  refetch,
+  onRefresh,
   sortBy,
   sortDir,
   onSortChange,
@@ -233,44 +229,11 @@ export function InvoiceList({
         <Button
           variant="outline"
           size="sm"
-          onClick={refetch}
+          onClick={onRefresh}
           className="ml-auto border-red-500/30 text-red-600 hover:bg-red-500/10 dark:text-red-400"
         >
           Try again
         </Button>
-      </div>
-    );
-  }
-
-  if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <InvoiceFinancialSummary loading />
-        <div className="hidden md:block">
-          <InvoiceTableSkeleton rows={5} />
-        </div>
-        <div className="grid gap-3 md:hidden">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div
-              key={i}
-              className="rounded-xl border border-(--inv-border) bg-[var(--inv-surface)] p-4"
-            >
-              <div className="space-y-3">
-                <div className="flex justify-between">
-                  <div className="space-y-2">
-                    <Skeleton className="h-4 w-20 opacity-20" />
-                    <Skeleton className="h-3 w-32 opacity-20" />
-                  </div>
-                  <Skeleton className="h-5 w-16 rounded-sm opacity-20" />
-                </div>
-                <div className="flex justify-between">
-                  <Skeleton className="h-4 w-24 opacity-20" />
-                  <Skeleton className="h-4 w-24 opacity-20" />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
       </div>
     );
   }
@@ -305,10 +268,10 @@ export function InvoiceList({
                   `Marked ${ids.length} ${ids.length === 1 ? "invoice" : "invoices"} as sent.`,
                 );
                 setSelectedIds(new Set());
-                refetch();
+                onRefresh();
               } else {
                 toast.error("Could not mark all selected invoices as sent.");
-                refetch();
+                onRefresh();
               }
             });
           }}
@@ -333,10 +296,10 @@ export function InvoiceList({
               if (res.success) {
                 toast.success(`Marked ${ids.length} invoices as paid.`);
                 setSelectedIds(new Set());
-                refetch();
+                onRefresh();
               } else {
                 toast.error(res.error ?? "Failed to mark invoices as paid.");
-                refetch();
+                onRefresh();
               }
             });
           }}
@@ -348,7 +311,7 @@ export function InvoiceList({
               if (res.success) {
                 toast.success(`Deleted ${ids.length} invoices.`);
                 setSelectedIds(new Set());
-                refetch();
+                onRefresh();
               } else {
                 toast.error(res.error ?? "Failed to delete invoices.");
               }
@@ -432,7 +395,7 @@ export function InvoiceList({
                       ? (checked) => handleRowSelectChange(invoice.id, checked)
                       : undefined
                   }
-                  onStatusUpdate={refetch}
+                  onStatusUpdate={onRefresh}
                   onClickRow={() => setPreviewInvoiceId(invoice.id)}
                 />
               ))}
@@ -513,7 +476,7 @@ export function InvoiceList({
                       ? (checked) => handleRowSelectChange(invoice.id, checked)
                       : undefined
                   }
-                  onStatusUpdate={refetch}
+                  onStatusUpdate={onRefresh}
                   onClickRow={() => setPreviewInvoiceId(invoice.id)}
                 />
               ))}
@@ -541,7 +504,7 @@ export function InvoiceList({
               <InvoiceCard
                 invoice={invoice}
                 canManage={canManage}
-                onStatusUpdate={refetch}
+                onStatusUpdate={onRefresh}
               />
             </AnimatedListItem>
           ))

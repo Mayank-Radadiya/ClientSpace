@@ -2,8 +2,10 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { trpc } from "@/lib/trpc/client";
+import { useRouter } from "next/navigation";
 import { useInvoiceFilters } from "../hooks/useInvoiceFilters";
+import { useInvoicePdfPolling } from "../hooks/useInvoicePdfPolling";
+import { getInvoicePdfState } from "../lib/invoice-pdf-state";
 import {
   filterInvoicesByDate,
   formatInvoiceListCsv,
@@ -18,12 +20,12 @@ const INVOICE_LIST_LIMIT = 100;
 const EMPTY_INVOICES: ListedInvoice[] = [];
 
 export function InvoiceCollection({
-  projectId,
+  invoices: snapshot,
   userRole,
   onCreateClick,
   children,
 }: {
-  projectId?: string;
+  invoices: ListedInvoice[] | null;
   userRole: string;
   onCreateClick?: () => void;
   children?: ReactNode;
@@ -43,20 +45,15 @@ export function InvoiceCollection({
   const [dateRange, setDateRange] = useState<InvoiceDateRange>({
     preset: "all",
   });
-  const { data, isLoading, isError, refetch } = trpc.invoices.list.useQuery(
-    { projectId },
-    {
-      refetchInterval: ({ state }) =>
-        state.data?.items.some(
-          ({ status, pdfStatus }) =>
-            status !== "draft" &&
-            (pdfStatus === "pending" || pdfStatus === "generating"),
-        )
-          ? 3000
-          : false,
-    },
+  const { refresh } = useRouter();
+  const invoices = snapshot ?? EMPTY_INVOICES;
+  useInvoicePdfPolling(
+    invoices.some(
+      ({ status, pdfStatus }) =>
+        getInvoicePdfState(status, pdfStatus) === "preparing",
+    ),
+    refresh,
   );
-  const invoices = data?.items ?? EMPTY_INVOICES;
   const hasRowLimit = invoices.length >= INVOICE_LIST_LIMIT;
   const dateFiltered = useMemo(
     () => filterInvoicesByDate(invoices, dateRange, new Date()),
@@ -153,7 +150,7 @@ export function InvoiceCollection({
         sortDir={sortDir}
         onSortByChange={toggleSort}
         onExportCSV={exportCsv}
-        exportDisabled={isError || !visibleInvoices.length}
+        exportDisabled={!visibleInvoices.length}
       >
         {children}
       </InvoiceToolbar>
@@ -163,9 +160,8 @@ export function InvoiceCollection({
         hasRowLimit={hasRowLimit}
         rows={visibleInvoices}
         summaries={summaries}
-        isLoading={isLoading}
-        isError={isError}
-        refetch={() => void refetch()}
+        isError={snapshot === null}
+        onRefresh={refresh}
         hasActiveFilters={hasActiveFilters || dateRange.preset !== "all"}
         sortBy={sortBy}
         sortDir={sortDir}

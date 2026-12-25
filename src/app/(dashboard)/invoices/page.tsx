@@ -1,7 +1,3 @@
-import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
-import { getQueryKey } from "@trpc/react-query";
-import { getQueryClient } from "@/lib/trpc/query-client";
-import { trpc } from "@/lib/trpc/client";
 import { redirect } from "next/navigation";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { InvoicesPageClient } from "@/features/invoices/components/InvoicesPageClient";
@@ -21,19 +17,9 @@ export default async function InvoicesPage() {
     () => undefined,
   );
 
-  const queryClient = getQueryClient();
-  if (items) {
-    queryClient.setQueryData(
-      getQueryKey(trpc.invoices.list, { projectId: undefined }, "query"),
-      { items },
-    );
-  }
-
   return (
     <PageLayout bleed>
-      <HydrationBoundary state={dehydrate(queryClient)}>
-        <InvoicesPageClient userRole={ctx.role} />
-      </HydrationBoundary>
+      <InvoicesPageClient userRole={ctx.role} invoices={items ?? null} />
     </PageLayout>
   );
 }

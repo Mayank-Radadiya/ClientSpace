@@ -3,7 +3,7 @@
 // src/features/invoices/components/InvoiceDetailPageClient.tsx
 // Client component for the invoice detail page — renders full invoice info with line items.
 
-import { useEffect, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -14,7 +14,8 @@ import {
   Send,
   Loader2,
 } from "lucide-react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc, type RouterOutputs } from "@/lib/trpc/client";
+import { invalidateInvoiceQueries } from "../lib/invalidate-invoice-queries";
 import { updateInvoiceStatus } from "../server/actions";
 import { getInvoicePdfState } from "../lib/invoice-pdf-state";
 import {
@@ -32,11 +33,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useInvoicePdfPolling } from "../hooks/useInvoicePdfPolling";
 
 interface InvoiceDetailPageClientProps {
   canManage: boolean;
   invoiceId: string;
+  invoice: RouterOutputs["invoices"]["byId"] | null;
 }
 
 const STATUS_BADGE_VARIANTS: Record<
@@ -59,26 +61,13 @@ const STATUS_LABELS: Record<string, string> = {
 export function InvoiceDetailPageClient({
   canManage,
   invoiceId,
+  invoice,
 }: InvoiceDetailPageClientProps) {
   const router = useRouter();
   const utils = trpc.useUtils();
-  const {
-    data: invoice,
-    isLoading,
-    error,
-    refetch,
-  } = trpc.invoices.byId.useQuery({ id: invoiceId });
   const [isPending, startTransition] = useTransition();
   const pdfState = getInvoicePdfState(invoice?.status, invoice?.pdfStatus);
-
-  useEffect(() => {
-    if (pdfState !== "preparing") return;
-    // The fresh route snapshot sees PDF worker updates outside the tRPC data cache.
-    const poll = window.setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
-    }, 3000);
-    return () => window.clearInterval(poll);
-  }, [pdfState, router]);
+  useInvoicePdfPolling(pdfState === "preparing", router.refresh);
 
   function handleStatusUpdate(status: "sent" | "paid") {
     if (isPending) return;
@@ -91,14 +80,7 @@ export function InvoiceDetailPageClient({
           return;
         }
 
-        await Promise.all([
-          utils.invoices.byId.invalidate({ id: invoiceId }),
-          utils.invoice.getById.invalidate({ id: invoiceId }),
-          utils.invoices.list.invalidate(),
-          utils.invoice.getAll.invalidate(),
-          utils.invoice.getByProject.invalidate(),
-          utils.invoice.getProjectFinancials.invalidate(),
-        ]);
+        await invalidateInvoiceQueries(utils, invoiceId);
         router.refresh();
         toast.success(`Invoice marked as ${status}.`);
       } catch {
@@ -107,30 +89,18 @@ export function InvoiceDetailPageClient({
     });
   }
 
-  if (isLoading) {
-    return (
-      <div className="mx-auto max-w-4xl space-y-6 p-6">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-64 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
-    );
-  }
-
-  if (error || !invoice) {
+  if (!invoice) {
     return (
       <div className="mx-auto max-w-4xl p-6">
         <Card>
           <CardHeader>
             <CardTitle className="text-destructive">
-              Invoice Not Found
+              Invoice unavailable
             </CardTitle>
-            <CardDescription>
-              {error?.message || "The invoice could not be loaded."}
-            </CardDescription>
+            <CardDescription>The invoice could not be loaded.</CardDescription>
           </CardHeader>
           <CardFooter>
-            <Button variant="outline" onClick={() => refetch()}>
+            <Button variant="outline" onClick={router.refresh}>
               Retry
             </Button>
             <Button
