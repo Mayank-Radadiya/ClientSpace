@@ -303,26 +303,26 @@ WITH CHECK (
   )
 );
 
--- INVOICES: Team manages invoices (UPDATE, DELETE)
+-- INVOICES: Only owners and admins may change or delete invoice headers.
 CREATE POLICY "Team manages invoices"
-ON invoices FOR UPDATE
+ON public.invoices FOR UPDATE TO authenticated
 USING (
   EXISTS (
     SELECT 1 FROM org_memberships
     WHERE org_memberships.org_id = invoices.org_id
     AND org_memberships.user_id = auth.uid()
-    AND org_memberships.role IN ('owner', 'admin', 'member')
+    AND org_memberships.role IN ('owner', 'admin')
   )
 );
 
 CREATE POLICY "Team deletes invoices"
-ON invoices FOR DELETE
+ON public.invoices FOR DELETE TO authenticated
 USING (
   EXISTS (
     SELECT 1 FROM org_memberships
     WHERE org_memberships.org_id = invoices.org_id
     AND org_memberships.user_id = auth.uid()
-    AND org_memberships.role IN ('owner', 'admin', 'member')
+    AND org_memberships.role IN ('owner', 'admin')
   )
 );
 
@@ -361,18 +361,29 @@ USING (
   EXISTS (SELECT 1 FROM projects WHERE projects.id = assets.project_id)
 );
 
--- ASSETS: Team and Clients can upload (Client Upload subfolder enforced in Storage)
+-- Asset writes require access to the linked project in the same organization.
 CREATE POLICY "Project access dictates asset creating"
-ON assets FOR INSERT
+ON public.assets FOR INSERT TO authenticated
 WITH CHECK (
-  EXISTS (SELECT 1 FROM projects WHERE projects.id = assets.project_id)
+  EXISTS (
+    SELECT 1 FROM public.projects AS project
+    WHERE project.id = assets.project_id AND project.org_id = assets.org_id
+  )
 );
 
--- ASSETS: Update follows project access
 CREATE POLICY "Project access dictates asset updating"
-ON assets FOR UPDATE
+ON public.assets FOR UPDATE TO authenticated
 USING (
-  EXISTS (SELECT 1 FROM projects WHERE projects.id = assets.project_id)
+  EXISTS (
+    SELECT 1 FROM public.projects AS project
+    WHERE project.id = assets.project_id AND project.org_id = assets.org_id
+  )
+)
+WITH CHECK (
+  EXISTS (
+    SELECT 1 FROM public.projects AS project
+    WHERE project.id = assets.project_id AND project.org_id = assets.org_id
+  )
 );
 
 -- FILE VERSIONS: Follow asset visibility
@@ -571,6 +582,58 @@ WITH CHECK (
     WHERE project.id = invoices.project_id AND project.org_id = invoices.org_id
   ))
 );
+
+-- A row's organization is fixed for authenticated writes, including dual members.
+CREATE OR REPLACE FUNCTION public.guard_organization_change()
+RETURNS trigger
+LANGUAGE plpgsql SET search_path = ''
+AS $$
+BEGIN
+  IF current_user = 'authenticated' AND NEW.org_id IS DISTINCT FROM OLD.org_id THEN
+    RAISE EXCEPTION 'Organization cannot be changed' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS guard_project_organization ON public.projects;
+CREATE TRIGGER guard_project_organization BEFORE UPDATE ON public.projects
+FOR EACH ROW EXECUTE FUNCTION public.guard_organization_change();
+
+DROP TRIGGER IF EXISTS guard_invoice_organization ON public.invoices;
+CREATE TRIGGER guard_invoice_organization BEFORE UPDATE ON public.invoices
+FOR EACH ROW EXECUTE FUNCTION public.guard_organization_change();
+
+DROP TRIGGER IF EXISTS guard_asset_organization ON public.assets;
+CREATE TRIGGER guard_asset_organization BEFORE UPDATE ON public.assets
+FOR EACH ROW EXECUTE FUNCTION public.guard_organization_change();
+
+-- Keep unchanged statuses editable by assigned members.
+CREATE OR REPLACE FUNCTION public.guard_project_terminal_status()
+RETURNS trigger
+LANGUAGE plpgsql SET search_path = ''
+AS $$
+BEGIN
+  IF current_user = 'authenticated'
+    AND NEW.status IN ('completed', 'archived')
+    AND (CASE WHEN TG_OP = 'INSERT' THEN true ELSE NEW.status IS DISTINCT FROM OLD.status END)
+    AND NOT EXISTS (
+      SELECT 1 FROM public.org_memberships AS membership
+      WHERE membership.org_id = NEW.org_id
+        AND membership.user_id = auth.uid()
+        AND membership.role IN ('owner', 'admin')
+    )
+  THEN
+    RAISE EXCEPTION 'Only owners and admins can complete or archive projects'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS guard_project_terminal_status ON public.projects;
+CREATE TRIGGER guard_project_terminal_status BEFORE INSERT OR UPDATE ON public.projects
+FOR EACH ROW EXECUTE FUNCTION public.guard_project_terminal_status();
 
 -- Clients may approve assets and finalize uploads. Comparing OLD and NEW keeps
 -- the deletion fields immutable for them without blocking those other updates.

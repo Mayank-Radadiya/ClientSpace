@@ -131,6 +131,174 @@ describe.runIf(hasPostgres18)("project-files policies in PostgreSQL", () => {
     ).resolves.toEqual([{ client_id: a.client }]);
   });
 
+  it("keeps authenticated project, invoice, and asset organization IDs immutable", async () => {
+    await installStorageLock();
+    await sql`UPDATE org_memberships SET role = 'admin' WHERE org_id = ${b.id} AND user_id = ${dualMember}`;
+    const denied = { code: "42501", message: "Organization cannot be changed" };
+    try {
+      await expect(
+        asUser(
+          dualMember,
+          (tx) => tx`
+        UPDATE projects SET org_id = ${b.id}, client_id = ${b.client} WHERE id = ${a.project}
+      `,
+        ),
+      ).rejects.toMatchObject(denied);
+      await expect(
+        asUser(
+          dualMember,
+          (tx) => tx`
+        UPDATE invoices SET org_id = ${b.id}, client_id = ${b.client}, project_id = ${b.project}
+        WHERE id = ${a.invoice}
+      `,
+        ),
+      ).rejects.toMatchObject(denied);
+      await expect(
+        asUser(
+          dualMember,
+          (tx) => tx`
+        UPDATE assets SET org_id = ${b.id}, project_id = ${b.project} WHERE id = ${a.asset}
+      `,
+        ),
+      ).rejects.toMatchObject(denied);
+      await expect(
+        asUser(
+          dualMember,
+          (tx) => tx`
+        UPDATE assets SET project_id = ${b.project} WHERE id = ${a.asset}
+      `,
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        asUser(
+          dualMember,
+          (tx) => tx`
+        INSERT INTO assets (org_id, project_id, name, type)
+        VALUES (${a.id}, ${b.project}, 'Mismatched fixture', 'application/pdf')
+      `,
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await sql`UPDATE org_memberships SET role = 'member' WHERE org_id = ${b.id} AND user_id = ${dualMember}`;
+    }
+  });
+
+  it("reserves transitions into completed or archived projects for owners and admins", async () => {
+    await installStorageLock();
+    try {
+      await expect(
+        asUser(
+          a.member,
+          (tx) => tx`
+        UPDATE projects SET status = 'completed' WHERE id = ${a.project}
+      `,
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        asUser(
+          a.admin,
+          (tx) => tx`
+        UPDATE projects SET status = 'completed' WHERE id = ${a.project} RETURNING status
+      `,
+        ),
+      ).resolves.toEqual([{ status: "completed" }]);
+      await expect(
+        asUser(
+          a.member,
+          (tx) => tx`
+        UPDATE projects SET status = 'completed', description = 'Updated by member'
+        WHERE id = ${a.project} RETURNING status, description
+      `,
+        ),
+      ).resolves.toEqual([
+        { status: "completed", description: "Updated by member" },
+      ]);
+      await expect(
+        asUser(
+          a.member,
+          (tx) => tx`
+        UPDATE projects SET status = 'archived' WHERE id = ${a.project}
+      `,
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        asUser(
+          a.owner,
+          (tx) => tx`
+        UPDATE projects SET status = 'archived' WHERE id = ${a.project} RETURNING status
+      `,
+        ),
+      ).resolves.toEqual([{ status: "archived" }]);
+      await expect(
+        asUser(
+          a.member,
+          (tx) => tx`
+        UPDATE projects SET status = 'archived', description = 'Updated after archival'
+        WHERE id = ${a.project} RETURNING description
+      `,
+        ),
+      ).resolves.toEqual([{ description: "Updated after archival" }]);
+      await expect(
+        asUser(
+          a.member,
+          (tx) => tx`
+        INSERT INTO projects (org_id, client_id, status, name, description, deadline)
+        VALUES (${a.id}, ${a.client}, 'archived', 'Fixture', 'Fixture', '2030-01-01')
+      `,
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await sql`UPDATE projects SET status = 'not_started', description = 'Fixture project' WHERE id = ${a.project}`;
+    }
+  });
+
+  it("limits direct invoice updates and deletes to owners and admins", async () => {
+    await installStorageLock();
+    const [fixture] = await asUser(
+      a.owner,
+      (tx) => tx`
+      INSERT INTO invoices (org_id, client_id, number, amount_cents)
+      VALUES (${a.id}, ${a.client}, 201, 500) RETURNING id
+    `,
+    );
+    if (!fixture) throw new Error("Missing invoice write fixture");
+    const invoiceId = String(fixture.id);
+    for (const userId of [a.member, a.clientUser, b.owner]) {
+      await expect(
+        asUser(
+          userId,
+          (tx) => tx`
+        UPDATE invoices SET notes = 'Unauthorized' WHERE id = ${invoiceId} RETURNING id
+      `,
+        ),
+      ).resolves.toEqual([]);
+      await expect(
+        asUser(
+          userId,
+          (tx) => tx`
+        DELETE FROM invoices WHERE id = ${invoiceId} RETURNING id
+      `,
+        ),
+      ).resolves.toEqual([]);
+    }
+    await expect(
+      asUser(
+        a.admin,
+        (tx) => tx`
+      UPDATE invoices SET notes = 'Edited by admin' WHERE id = ${invoiceId} RETURNING notes
+    `,
+      ),
+    ).resolves.toEqual([{ notes: "Edited by admin" }]);
+    await expect(
+      asUser(
+        a.owner,
+        (tx) => tx`
+      DELETE FROM invoices WHERE id = ${invoiceId} RETURNING id
+    `,
+      ),
+    ).resolves.toEqual([{ id: invoiceId }]);
+  });
+
   it("preserves client review updates and hides soft-deleted objects until service cleanup", async () => {
     await installStorageLock();
     // Some installations track the deleting actor separately.
