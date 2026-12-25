@@ -1,0 +1,232 @@
+import { become, integrations, resetRuntime } from "./runtime";
+import "@/inngest/functions/ai/singleProjectHealthAnalysis";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { appRouter } from "@/lib/trpc/root";
+import {
+  a,
+  b,
+  dualClient,
+  dualMember,
+  outsider,
+  seedIsolationFixtures,
+} from "./fixtures";
+import {
+  hasPostgres18,
+  isolationPool as sql,
+  installStorageLock,
+  startIsolationDatabase,
+  stopIsolationDatabase,
+} from "./database";
+import { brandingInput, contactInput, invoiceInput } from "./inputs";
+import { testRouterReads } from "./router-reads";
+import { testRouterWrites } from "./router-writes";
+import { testActionAndPdfIsolation } from "./actions-and-pdfs";
+import {
+  removeLogoAction,
+  updateBrandingAction,
+  uploadLogoAction,
+} from "@/features/settings/server/brandingActions";
+
+// The protected procedures must derive identity from the session, even when
+// the caller was initialized with a different, privileged context.
+const rpc = appRouter.createCaller({
+  orgId: b.id,
+  userId: b.owner,
+  role: "owner",
+  availableOrgs: [],
+});
+export type IsolationCaller = typeof rpc;
+
+type HealthHandler = (args: {
+  event: { data: { orgId: string; projectId: string } };
+  step: { run: <T>(name: string, run: () => Promise<T>) => Promise<T> };
+}) => Promise<unknown>;
+
+const analyzeProject = integrations.registerJob.mock
+  .calls[0]?.[2] as HealthHandler;
+
+beforeEach(resetRuntime);
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+const probes = {
+  activity: () => rpc.activity.unreadCount(),
+  analytics: () => rpc.analytics.getDashboardStats(),
+  auth: () => rpc.auth.me(),
+  billing: () => rpc.billing.getConnectStatus(),
+  clientNotes: () => rpc.clientNotes.list({ clientId: a.client }),
+  clients: () => rpc.clients.getClientById({ clientId: a.client }),
+  comments: () => rpc.comments.byAssetId({ assetId: a.asset }),
+  contacts: () => rpc.contacts.getAll(),
+  contracts: () => rpc.contracts.list({}),
+  dashboard: () => rpc.dashboard.getMetrics(),
+  file: () => rpc.file.getAssetById({ assetId: a.asset }),
+  files: () => rpc.files.versions({ assetId: a.asset }),
+  invoice: () => rpc.invoice.getById({ id: a.invoice }),
+  invoices: () => rpc.invoices.byId({ id: a.invoice }),
+  milestones: () => rpc.milestones.list({ projectId: a.project }),
+  notifications: () => rpc.notifications.getSlackStatus(),
+  organizations: () => rpc.organizations.getEmailDomainStatus(),
+  portal: () => rpc.portal.orgBranding(),
+  project: () => rpc.project.getById({ id: a.project }),
+  projectNotes: () => rpc.projectNotes.get({ projectId: a.project }),
+  projects: () => rpc.projects.byId({ id: a.project }),
+};
+
+it("keeps the router isolation inventory in step with the mounted root", () => {
+  const mounted = new Set(
+    Object.keys(appRouter._def.procedures).map((path) => path.split(".")[0]),
+  );
+  expect(new Set(Object.keys(probes))).toEqual(mounted);
+});
+
+it.each(Object.entries(probes))(
+  "%s requires an active organization membership",
+  async (_router, call) => {
+    await expect(call()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    become(outsider, b.id);
+    await expect(call()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  },
+);
+
+it.each([
+  ["client in A", a.clientUser, a.id],
+  ["member in A", a.member, a.id],
+  ["owner in A and client in B", dualClient, b.id],
+  ["owner in A and member in B", dualMember, b.id],
+])("rejects administrator mutations for a %s", async (_role, userId, orgId) => {
+  become(userId, orgId);
+  const privileged = [
+    () => rpc.billing.createConnectLink(),
+    () => rpc.billing.createPortalLink(),
+    () => rpc.billing.getConnectStatus(),
+    () => rpc.clientNotes.togglePin({ noteId: a.note }),
+    () => rpc.clients.archiveClient({ clientId: a.client }),
+    () => rpc.clients.unarchiveClient({ clientId: a.client }),
+    () => rpc.clients.deleteClient({ clientId: a.client }),
+    () => rpc.contracts.create({ clientId: a.client, title: "Fixture" }),
+    () => rpc.contracts.update({ contractId: a.contract, title: "Fixture" }),
+    () => rpc.contracts.sendToClient({ contractId: a.contract }),
+    () => rpc.contracts.voidContract({ contractId: a.contract }),
+    () => rpc.invoices.create(invoiceInput),
+    () => rpc.invoices.update({ id: a.invoice, status: "paid" }),
+    () => rpc.invoices.delete({ invoiceIds: [a.invoice] }),
+    () => rpc.invoices.regeneratePdf({ id: a.invoice }),
+    () => rpc.projects.archive({ projectId: a.project }),
+    () => rpc.projects.delete({ id: a.project }),
+    () =>
+      rpc.projects.inviteMember({
+        projectId: a.project,
+        email: contactInput.email,
+      }),
+    () => rpc.organizations.addEmailDomain({ domain: "example.invalid" }),
+    () => rpc.organizations.verifyEmailDomain({}),
+    () => rpc.organizations.removeEmailDomain({}),
+    () => rpc.organizations.updateBranding(brandingInput),
+    () => rpc.organizations.updateBusiness({ name: "Fixture" }),
+  ];
+  for (const call of privileged) {
+    await expect(call()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  }
+  await expect(
+    rpc.notifications.updateSlackWebhook({ webhookUrl: "" }),
+  ).rejects.toThrow("Only org owner or admin");
+  await expect(rpc.notifications.testSlackWebhook()).rejects.toThrow(
+    "Only org owner or admin",
+  );
+  await expect(updateBrandingAction(new FormData())).resolves.toEqual({
+    success: false,
+    error: "Unauthorized",
+  });
+  await expect(uploadLogoAction(new FormData())).resolves.toEqual({
+    success: false,
+    error: "Unauthorized",
+  });
+  await expect(removeLogoAction("logo")).resolves.toEqual({
+    success: false,
+    error: "Unauthorized",
+  });
+  expect(integrations.fetch).not.toHaveBeenCalled();
+  expect(integrations.upload).not.toHaveBeenCalled();
+});
+
+it.each([a.clientUser, dualClient])(
+  "blocks client actions in team-only routers",
+  async (user) => {
+    become(user, user === dualClient ? b.id : a.id);
+    const teamOnly = [
+      () => rpc.comments.resolveAnnotation({ commentId: a.comment }),
+      () => rpc.contacts.getAll(),
+      () => rpc.contacts.create(contactInput),
+      () => rpc.contacts.update({ id: a.contact, ...contactInput }),
+      () => rpc.contacts.delete({ id: a.contact }),
+      () => rpc.files.delete({ assetId: a.asset, projectId: a.project }),
+      () =>
+        rpc.milestones.create({
+          projectId: a.project,
+          title: "Fixture",
+          order: 0,
+        }),
+      () => rpc.projectNotes.get({ projectId: a.project }),
+      () =>
+        rpc.projectNotes.upsert({ projectId: a.project, content: "Fixture" }),
+    ];
+    for (const call of teamOnly) {
+      await expect(call()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+  },
+);
+
+describe.runIf(hasPostgres18)(
+  "two-organization isolation on PostgreSQL 18",
+  () => {
+    beforeAll(async () => {
+      await startIsolationDatabase();
+      await installStorageLock();
+      await seedIsolationFixtures();
+      integrations.useDatabaseMemberships = true;
+    }, 30_000);
+    afterAll(stopIsolationDatabase);
+
+    it("rejects cross-organization health analysis at dispatch and in the worker", async () => {
+      become(dualMember, a.id);
+      await expect(
+        rpc.projects.triggerHealthAnalysis({ projectId: b.project }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect(integrations.send).not.toHaveBeenCalled();
+      await expect(
+        rpc.projects.triggerHealthAnalysis({ projectId: a.project }),
+      ).resolves.toEqual({ dispatched: true });
+      expect(integrations.send).toHaveBeenCalledExactlyOnceWith({
+        name: "project/health.requested",
+        data: { orgId: a.id, projectId: a.project },
+      });
+
+      await expect(
+        analyzeProject({
+          event: { data: { orgId: a.id, projectId: b.project } },
+          step: { run: (_name, run) => run() },
+        }),
+      ).rejects.toThrow("not found");
+      expect(integrations.fetch).not.toHaveBeenCalled();
+      expect(
+        await sql`SELECT id FROM project_health WHERE org_id = ${a.id} AND project_id = ${b.project}`,
+      ).toEqual([]);
+    });
+
+    testRouterReads(rpc);
+    testRouterWrites(rpc);
+    testActionAndPdfIsolation();
+  },
+);

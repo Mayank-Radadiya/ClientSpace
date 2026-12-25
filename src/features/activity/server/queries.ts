@@ -1,4 +1,6 @@
-import { createDrizzleClient } from "@/db/createDrizzleClient";
+import { findOrgProject, getActiveOrgRole } from "@/db/tenantReferences";
+import { clientAccessCacheTag } from "@/lib/client-access-cache";
+import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { unstable_cache } from "next/cache";
 import { and, eq, desc, lt, inArray } from "drizzle-orm";
 import { activityLogs, orgMemberships } from "@/db/schema";
@@ -9,14 +11,26 @@ import { activityLogs, orgMemberships } from "@/db/schema";
  * Cache Tag: `org-{orgId}-activity`
  * Invalidation: Invalidated by events that generate new activity entries.
  */
-export const getActivityLogsCached = (
+export async function getActivityLogsCached(
   orgId: string,
   userId: string,
   projectId?: string | null,
   limit = 20,
-  cursor?: string
-) =>
-  unstable_cache(
+  cursor?: string,
+) {
+  const ctx = { orgId, userId };
+  const role = await withRLS(ctx, async (tx) => {
+    const activeRole = await getActiveOrgRole(tx, ctx);
+    if (
+      !activeRole ||
+      (projectId && !(await findOrgProject(tx, orgId, projectId)))
+    )
+      return null;
+    return activeRole;
+  });
+  if (!role) return null;
+
+  const result = await unstable_cache(
     async () => {
       try {
         const db = await createDrizzleClient({ orgId, userId });
@@ -25,10 +39,10 @@ export const getActivityLogsCached = (
           eq(activityLogs.orgId, orgId),
           projectId ? eq(activityLogs.projectId, projectId) : undefined,
           cursor ? lt(activityLogs.createdAt, new Date(cursor)) : undefined,
-        ].filter(Boolean);
+        ];
 
         const rows = await db.query.activityLogs.findMany({
-          where: and(...(conditions as any)),
+          where: and(...conditions),
           orderBy: [desc(activityLogs.createdAt)],
           limit: limit + 1,
           with: {
@@ -81,6 +95,45 @@ export const getActivityLogsCached = (
         throw new Error("Failed to fetch activity logs.");
       }
     },
-    ["activity-logs", orgId, projectId ?? "all", String(limit), cursor ?? ""],
-    { tags: [`org-${orgId}-activity`], revalidate: false }
+    [
+      "activity-logs",
+      orgId,
+      userId,
+      role,
+      projectId ?? "all",
+      String(limit),
+      cursor ?? "",
+    ],
+    {
+      tags: [`org-${orgId}-activity`, clientAccessCacheTag(orgId)],
+      revalidate: false,
+    },
   )();
+
+  // An organization-wide result can contain projects a client no longer owns
+  // or a member is no longer assigned to.
+  if (
+    !projectId &&
+    (role === "client" || role === "member") &&
+    result.logs.length
+  ) {
+    const visible = await withRLS(ctx, (tx) =>
+      tx.query.activityLogs.findMany({
+        where: and(
+          eq(activityLogs.orgId, orgId),
+          inArray(
+            activityLogs.id,
+            result.logs.map(({ id }) => id),
+          ),
+        ),
+        columns: { id: true },
+      }),
+    );
+    const visibleIds = new Set(visible.map(({ id }) => id));
+    return {
+      ...result,
+      logs: result.logs.filter(({ id }) => visibleIds.has(id)),
+    };
+  }
+  return result;
+}

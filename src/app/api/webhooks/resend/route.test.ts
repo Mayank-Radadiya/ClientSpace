@@ -128,6 +128,25 @@ describe("Resend webhook", () => {
     },
   );
 
+  it("rejects a timestamp that expires while the body streams", async () => {
+    const headers = signedRequest(payload, { age: 300 }).headers;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        vi.setSystemTime(Date.now() + 1000);
+        controller.enqueue(new TextEncoder().encode(payload));
+        controller.close();
+      },
+    });
+    const init = { method: "POST", body, headers, duplex: "half" as const };
+
+    const result = await POST(
+      new NextRequest("http://localhost/api/webhooks/resend", init),
+    );
+    expect(result.status).toBe(401);
+    expect(await result.json()).toEqual({ error: "invalid timestamp" });
+    expect(pool).not.toHaveBeenCalled();
+  });
+
   it("rejects an oversized body while streaming, regardless of content-length", async () => {
     const cancel = vi.fn();
     const body = new ReadableStream<Uint8Array>({

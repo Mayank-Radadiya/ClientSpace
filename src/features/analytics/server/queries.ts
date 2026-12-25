@@ -1,4 +1,5 @@
-import { createDrizzleClient } from "@/db/createDrizzleClient";
+import { getActiveOrgRole } from "@/db/tenantReferences";
+import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { redis } from "@/lib/redis";
 import { and, eq, count, sum, sql } from "drizzle-orm";
 import { clients, invoices, projects } from "@/db/schema";
@@ -8,7 +9,17 @@ import { clients, invoices, projects } from "@/db/schema";
  * Uses Upstash Redis with a 60s TTL.
  */
 export async function getDashboardStatsCached(orgId: string, userId: string) {
-  const cacheKey = `analytics:${orgId}:dashboard_stats`;
+  const ctx = { orgId, userId };
+  const role = await withRLS(ctx, (tx) => getActiveOrgRole(tx, ctx));
+  if (!role) {
+    return {
+      revenueTotalCents: 0,
+      outstandingCents: 0,
+      activeProjects: 0,
+      activeClients: 0,
+    };
+  }
+  const cacheKey = `analytics:${orgId}:${userId}:${role}:dashboard_stats`;
 
   if (redis) {
     try {
@@ -81,7 +92,10 @@ export async function getDashboardStatsCached(orgId: string, userId: string) {
  * Uses Upstash Redis with a 60s TTL.
  */
 export async function getRevenueChartCached(orgId: string, userId: string) {
-  const cacheKey = `analytics:${orgId}:revenue_chart`;
+  const ctx = { orgId, userId };
+  const role = await withRLS(ctx, (tx) => getActiveOrgRole(tx, ctx));
+  if (!role) return [];
+  const cacheKey = `analytics:${orgId}:${userId}:${role}:revenue_chart`;
 
   if (redis) {
     try {

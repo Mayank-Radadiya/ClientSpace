@@ -1,4 +1,6 @@
-import { createDrizzleClient } from "@/db/createDrizzleClient";
+import { findOrgProject } from "@/db/tenantReferences";
+import { clientAccessCacheTag } from "@/lib/client-access-cache";
+import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { unstable_cache } from "next/cache";
 import { and, desc, eq, isNull, gt } from "drizzle-orm";
 import { assets, clients, fileVersions, folders, projects, users } from "@/db/schema";
@@ -29,8 +31,20 @@ function toFileKind(mimeType: string): FileKind {
  * Cache Tag: `org-{orgId}-files`
  * Invalidation: Invalidated on upload or soft delete.
  */
-export const getFileList = (orgId: string, userId: string, projectId: string, folderId: string | null, cursor?: string) =>
-  unstable_cache(
+export async function getFileList(
+  orgId: string,
+  userId: string,
+  projectId: string,
+  folderId: string | null,
+  cursor?: string,
+) {
+  if (
+    !(await withRLS({ orgId, userId }, (tx) =>
+      findOrgProject(tx, orgId, projectId),
+    ))
+  )
+    return [];
+  return unstable_cache(
     async () => {
       try {
         const db = await createDrizzleClient({ orgId, userId });
@@ -75,9 +89,13 @@ export const getFileList = (orgId: string, userId: string, projectId: string, fo
         throw new Error("Failed to fetch files list.");
       }
     },
-    ["files-list", orgId, projectId, folderId ?? "root", cursor ?? ""],
-    { tags: [`org-${orgId}-files`], revalidate: false }
+    ["files-list", orgId, userId, projectId, folderId ?? "root", cursor ?? ""],
+    {
+      tags: [`org-${orgId}-files`, clientAccessCacheTag(orgId)],
+      revalidate: false,
+    },
   )();
+}
 
 /**
  * Cached query to retrieve version history of a specific file/asset.
@@ -85,8 +103,34 @@ export const getFileList = (orgId: string, userId: string, projectId: string, fo
  * Cache Tag: `org-{orgId}-asset-{assetId}`
  * Invalidation: Invalidated when a new version is created.
  */
-export const getFileVersionHistory = (orgId: string, userId: string, assetId: string) =>
-  unstable_cache(
+export async function getFileVersionHistory(
+  orgId: string,
+  userId: string,
+  assetId: string,
+) {
+  const accessible = await withRLS({ orgId, userId }, async (tx) => {
+    const [asset] = await tx
+      .select({ id: assets.id })
+      .from(assets)
+      .innerJoin(
+        projects,
+        and(
+          eq(projects.id, assets.projectId),
+          eq(projects.orgId, assets.orgId),
+        ),
+      )
+      .where(
+        and(
+          eq(assets.id, assetId),
+          eq(assets.orgId, orgId),
+          isNull(assets.deletedAt),
+        ),
+      )
+      .limit(1);
+    return asset;
+  });
+  if (!accessible) return [];
+  return unstable_cache(
     async () => {
       try {
         const db = await createDrizzleClient({ orgId, userId });
@@ -122,9 +166,13 @@ export const getFileVersionHistory = (orgId: string, userId: string, assetId: st
         throw new Error("Failed to fetch file version history.");
       }
     },
-    ["file-versions", orgId, assetId],
-    { tags: [`org-${orgId}-asset-${assetId}`], revalidate: false }
+    ["file-versions", orgId, userId, assetId],
+    {
+      tags: [`org-${orgId}-asset-${assetId}`, clientAccessCacheTag(orgId)],
+      revalidate: false,
+    },
   )();
+}
 
 /**
  * Uncached Page Data query combining project, folders, files, and recent uploads.

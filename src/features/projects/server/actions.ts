@@ -57,8 +57,15 @@ export async function createProjectAction(
     };
   }
 
+  if (
+    ctx.role === "member" &&
+    (parsed.data.status === "completed" || parsed.data.status === "archived")
+  ) {
+    return { error: "Only Admins can mark projects as Completed or Archived." };
+  }
+
   try {
-    const newProject = await createProject(ctx.orgId, parsed.data);
+    await createProject(ctx.orgId, parsed.data);
     revalidateTag(`org-${ctx.orgId}-projects`, "max");
     return { success: true };
   } catch (error: any) {
@@ -77,11 +84,6 @@ export async function updateProjectAction(
   const ctx = await getSessionContext();
   if (!ctx) return { error: "You must be logged in to update a project." };
   if (ctx.role === "client") return { error: "Clients cannot edit projects." };
-
-  const newStatus = formData.get("status") as string | null;
-  if (newStatus && (newStatus === "completed" || newStatus === "archived") && ctx.role === "member") {
-    return { error: "Only Admins can mark projects as Completed or Archived." };
-  }
 
   const raw: Record<string, any> = {};
   for (const field of ["name", "description", "clientId", "status", "priority"] as const) {
@@ -108,9 +110,7 @@ export async function updateProjectAction(
   }
 
   try {
-    await updateProject(ctx.orgId, projectId, parsed.data);
-    revalidateTag(`org-${ctx.orgId}-projects`, "max");
-    revalidateTag(`org-${ctx.orgId}-project-${projectId}`, "max");
+    await updateProject(ctx, projectId, parsed.data);
     return { success: true };
   } catch (error: any) {
     return { error: error.message || "Failed to update project." };

@@ -92,12 +92,14 @@ interface AssetApprovalCardProps {
     createdAt?: string;
   };
   projectId: string;
+  previewMode: boolean;
   index: number;
 }
 
 function AssetApprovalCard({
   asset,
   projectId,
+  previewMode,
   index,
 }: AssetApprovalCardProps) {
   const [showComment, setShowComment] = useState(false);
@@ -111,6 +113,7 @@ function AssetApprovalCard({
       const result = await updateAssetStatusAction({
         assetId: asset.id,
         projectId,
+        previewMode,
         status: "approved",
       });
 
@@ -134,6 +137,7 @@ function AssetApprovalCard({
       const result = await updateAssetStatusAction({
         assetId: asset.id,
         projectId,
+        previewMode,
         status: "changes_requested",
       });
 
@@ -313,11 +317,13 @@ interface ClientApprovalCentreProps {
     createdAt?: string;
   })[];
   projectId: string;
+  previewMode: boolean;
 }
 
 export function ClientApprovalCentre({
   pendingAssets,
   projectId,
+  previewMode,
 }: ClientApprovalCentreProps) {
   if (pendingAssets.length === 0) return null;
 
@@ -349,6 +355,7 @@ export function ClientApprovalCentre({
               key={asset.id}
               asset={asset}
               projectId={projectId}
+              previewMode={previewMode}
               index={index}
             />
           ))}

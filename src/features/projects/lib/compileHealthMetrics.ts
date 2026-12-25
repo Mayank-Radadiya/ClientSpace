@@ -53,6 +53,7 @@ const now = () => new Date();
 export async function compileHealthMetrics(
   projectId: string,
   db: DrizzleDB,
+  orgId?: string,
 ): Promise<ProjectHealthMetrics> {
   const today = now();
   const sevenDaysAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -84,8 +85,19 @@ export async function compileHealthMetrics(
         clientUserId: clients.userId,
       })
       .from(projects)
-      .innerJoin(clients, eq(projects.clientId, clients.id))
-      .where(eq(projects.id, projectId))
+      .innerJoin(
+        clients,
+        and(
+          eq(projects.clientId, clients.id),
+          eq(projects.orgId, clients.orgId),
+        ),
+      )
+      .where(
+        and(
+          eq(projects.id, projectId),
+          orgId ? eq(projects.orgId, orgId) : undefined,
+        ),
+      )
       .limit(1),
 
     // 2. Milestone stats: total + completed
@@ -95,7 +107,12 @@ export async function compileHealthMetrics(
         completed: count(milestones.completedAt),
       })
       .from(milestones)
-      .where(eq(milestones.projectId, projectId)),
+      .where(
+        and(
+          eq(milestones.projectId, projectId),
+          orgId ? eq(milestones.orgId, orgId) : undefined,
+        ),
+      ),
 
     // 3. Overdue milestones: not completed AND due_date < today
     db
@@ -104,6 +121,7 @@ export async function compileHealthMetrics(
       .where(
         and(
           eq(milestones.projectId, projectId),
+          orgId ? eq(milestones.orgId, orgId) : undefined,
           eq(milestones.completed, false),
           isNotNull(milestones.dueDate),
           lt(milestones.dueDate, todayStr),
@@ -117,6 +135,7 @@ export async function compileHealthMetrics(
       .where(
         and(
           eq(comments.projectId, projectId),
+          orgId ? eq(comments.orgId, orgId) : undefined,
           eq(comments.resolved, false),
           isNotNull(comments.metadata),
         ),
@@ -129,6 +148,7 @@ export async function compileHealthMetrics(
       .where(
         and(
           eq(assets.projectId, projectId),
+          orgId ? eq(assets.orgId, orgId) : undefined,
           eq(assets.approvalStatus, "changes_requested"),
         ),
       ),
@@ -140,6 +160,7 @@ export async function compileHealthMetrics(
       .where(
         and(
           eq(assets.projectId, projectId),
+          orgId ? eq(assets.orgId, orgId) : undefined,
           eq(assets.approvalStatus, "pending_review"),
         ),
       ),
@@ -148,7 +169,12 @@ export async function compileHealthMetrics(
     db
       .select({ createdAt: activityLogs.createdAt })
       .from(activityLogs)
-      .where(eq(activityLogs.projectId, projectId))
+      .where(
+        and(
+          eq(activityLogs.projectId, projectId),
+          orgId ? eq(activityLogs.orgId, orgId) : undefined,
+        ),
+      )
       .orderBy(desc(activityLogs.createdAt))
       .limit(1),
 
@@ -159,6 +185,7 @@ export async function compileHealthMetrics(
       .where(
         and(
           eq(milestones.projectId, projectId),
+          orgId ? eq(milestones.orgId, orgId) : undefined,
           eq(milestones.completed, true),
           isNotNull(milestones.completedAt),
           gte(milestones.completedAt, sevenDaysAgo),
@@ -172,6 +199,7 @@ export async function compileHealthMetrics(
       .where(
         and(
           eq(milestones.projectId, projectId),
+          orgId ? eq(milestones.orgId, orgId) : undefined,
           eq(milestones.completed, true),
           isNotNull(milestones.completedAt),
           gte(milestones.completedAt, fourteenDaysAgo),
@@ -183,7 +211,12 @@ export async function compileHealthMetrics(
     db
       .select({ status: invoices.status })
       .from(invoices)
-      .where(eq(invoices.projectId, projectId))
+      .where(
+        and(
+          eq(invoices.projectId, projectId),
+          orgId ? eq(invoices.orgId, orgId) : undefined,
+        ),
+      )
       .orderBy(desc(invoices.createdAt))
       .limit(1),
   ]);

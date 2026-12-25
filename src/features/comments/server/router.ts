@@ -13,7 +13,10 @@ export const commentsRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       return withRLS(ctx, async (tx) => {
         const rows = await tx.query.comments.findMany({
-          where: eq(comments.assetId, input.assetId),
+          where: and(
+            eq(comments.assetId, input.assetId),
+            eq(comments.orgId, ctx.orgId),
+          ),
           orderBy: [asc(comments.createdAt)],
           with: {
             author: {
@@ -65,8 +68,12 @@ export const commentsRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       return withRLS(ctx, async (tx) => {
         const asset = await tx.query.assets.findFirst({
-          where: eq(assets.id, input.assetId),
-          columns: { projectId: true, orgId: true },
+          where: and(
+            eq(assets.id, input.assetId),
+            eq(assets.orgId, ctx.orgId),
+            isNull(assets.deletedAt),
+          ),
+          columns: { projectId: true },
         });
 
         if (!asset) {
@@ -82,6 +89,7 @@ export const commentsRouter = createTRPCRouter({
           .where(
             and(
               eq(comments.assetId, input.assetId),
+              eq(comments.orgId, ctx.orgId),
               isNull(comments.parentId),
               eq(comments.resolved, false)
             )
@@ -93,7 +101,7 @@ export const commentsRouter = createTRPCRouter({
         const [inserted] = await tx
           .insert(comments)
           .values({
-            orgId: asset.orgId,
+            orgId: ctx.orgId,
             projectId: asset.projectId,
             assetId: input.assetId,
             authorId: ctx.userId,
@@ -167,7 +175,11 @@ export const commentsRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       return withRLS(ctx, async (tx) => {
         const parent = await tx.query.comments.findFirst({
-          where: eq(comments.id, input.parentId),
+          where: and(
+            eq(comments.id, input.parentId),
+            eq(comments.orgId, ctx.orgId),
+            isNull(comments.deletedAt),
+          ),
           columns: { id: true, assetId: true, projectId: true, orgId: true },
         });
 
@@ -183,7 +195,7 @@ export const commentsRouter = createTRPCRouter({
         const [inserted] = await tx
           .insert(comments)
           .values({
-            orgId: parent.orgId,
+            orgId: ctx.orgId,
             projectId: parent.projectId,
             assetId: parent.assetId,
             authorId: ctx.userId,
@@ -253,7 +265,11 @@ export const commentsRouter = createTRPCRouter({
 
       return withRLS(ctx, async (tx) => {
         const comment = await tx.query.comments.findFirst({
-          where: eq(comments.id, input.commentId),
+          where: and(
+            eq(comments.id, input.commentId),
+            eq(comments.orgId, ctx.orgId),
+            isNull(comments.deletedAt),
+          ),
           columns: { id: true, assetId: true, metadata: true },
         });
 
@@ -274,7 +290,12 @@ export const commentsRouter = createTRPCRouter({
             resolved: true,
             metadata: updatedMetadata,
           })
-          .where(eq(comments.id, input.commentId));
+          .where(
+            and(
+              eq(comments.id, input.commentId),
+              eq(comments.orgId, ctx.orgId),
+            ),
+          );
 
         try {
           const supabase = await createClient();
@@ -300,6 +321,7 @@ export const commentsRouter = createTRPCRouter({
         const rows = await tx.query.comments.findMany({
           where: and(
             eq(comments.assetId, input.assetId),
+            eq(comments.orgId, ctx.orgId),
             isNull(comments.parentId),
             eq(comments.resolved, false)
           ),
@@ -313,6 +335,7 @@ export const commentsRouter = createTRPCRouter({
               },
             },
             replies: {
+              where: eq(comments.orgId, ctx.orgId),
               with: {
                 author: {
                   columns: {

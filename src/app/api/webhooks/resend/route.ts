@@ -115,6 +115,10 @@ export async function POST(req: NextRequest) {
   if (!body) {
     return NextResponse.json({ error: "body too large" }, { status: 413 });
   }
+  // The request may have expired while the body was streaming.
+  if (!hasFreshTimestamp(timestamp)) {
+    return NextResponse.json({ error: "invalid timestamp" }, { status: 401 });
+  }
   if (!hasValidSignature(key, id, timestamp, signatures, body)) {
     return NextResponse.json({ error: "invalid signature" }, { status: 401 });
   }

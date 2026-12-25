@@ -1,8 +1,15 @@
+import { findOrgProject } from "@/db/tenantReferences";
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure, rateLimitedProcedure } from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
 import { getProjectList, getProjectDetail } from "./queries";
-import { createProject, updateProject, deleteProject, addProjectMember } from "./mutations";
+import {
+  createProject,
+  updateProject,
+  deleteProject,
+  addProjectMember,
+  ProjectStatusForbidden,
+} from "./mutations";
 import { projectSchema, updateProjectSchema } from "../schemas";
 import { withRLS } from "@/db/createDrizzleClient";
 import { projectHealth, projects, clients } from "@/db/schema";
@@ -69,6 +76,15 @@ export const projectsRouter = createTRPCRouter({
           message: "Clients cannot create projects.",
         });
       }
+      if (
+        ctx.role === "member" &&
+        (input.status === "completed" || input.status === "archived")
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only owners and admins can complete or archive projects.",
+        });
+      }
       try {
         return await createProject(ctx.orgId, input);
       } catch (error) {
@@ -94,8 +110,11 @@ export const projectsRouter = createTRPCRouter({
         });
       }
       try {
-        return await updateProject(ctx.orgId, input.id, input.data);
+        return await updateProject(ctx, input.id, input.data);
       } catch (error) {
+        if (error instanceof ProjectStatusForbidden) {
+          throw new TRPCError({ code: "FORBIDDEN", message: error.message });
+        }
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to update project.",
@@ -133,7 +152,7 @@ export const projectsRouter = createTRPCRouter({
         });
       }
       try {
-        const archived = await updateProject(ctx.orgId, input.projectId, {
+        const archived = await updateProject(ctx, input.projectId, {
           status: "archived",
         });
         return archived;
@@ -161,7 +180,7 @@ export const projectsRouter = createTRPCRouter({
         });
       }
       try {
-        return await addProjectMember(ctx.orgId, input.projectId, input.email);
+        return await addProjectMember(ctx, input.projectId, input.email);
       } catch (error) {
         // Surface descriptive messages from addProjectMember verbatim
         throw new TRPCError({
@@ -263,6 +282,13 @@ export const projectsRouter = createTRPCRouter({
       // Check rate limit: was there an analysis in the last 30 min?
       const thirtyMinAgo = new Date(Date.now() - 30 * 60 * 1000);
       const recent = await withRLS(ctx, async (tx) => {
+        if (!(await findOrgProject(tx, ctx.orgId, input.projectId))) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Project not found.",
+          });
+        }
+
         return tx
           .select({ id: projectHealth.id })
           .from(projectHealth)

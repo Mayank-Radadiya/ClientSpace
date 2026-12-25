@@ -9,7 +9,13 @@ export const activityRouter = createTRPCRouter({
   getActivityLogs: protectedProcedure
     .input(z.object({ limit: z.number().int().min(1).max(50).default(10) }))
     .query(async ({ ctx, input }) => {
-      const result = await getActivityLogsCached(ctx.orgId, ctx.userId, null, input.limit);
+      const result = await getActivityLogsCached(
+        ctx.orgId,
+        ctx.userId,
+        null,
+        input.limit,
+      );
+      if (!result) return { logs: [], total: 0 };
       const db = await createDrizzleClient(ctx);
       const [totalRow] = await db
         .select({ value: count() })
@@ -33,16 +39,21 @@ export const activityRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const result = await getActivityLogsCached(ctx.orgId, ctx.userId, input.projectId, input.limit, input.cursor);
       return {
-        items: result.logs,
-        nextCursor: result.nextCursor,
+        items: result?.logs ?? [],
+        nextCursor: result?.nextCursor,
       };
     }),
 
   dashboard: protectedProcedure
     .input(z.object({ limit: z.number().int().min(1).max(50).default(20) }))
     .query(async ({ ctx, input }) => {
-      const result = await getActivityLogsCached(ctx.orgId, ctx.userId, null, input.limit);
-      return result.logs;
+      const result = await getActivityLogsCached(
+        ctx.orgId,
+        ctx.userId,
+        null,
+        input.limit,
+      );
+      return result?.logs ?? [];
     }),
 
   unreadCount: protectedProcedure.query(async ({ ctx }) => {

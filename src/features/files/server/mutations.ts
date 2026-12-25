@@ -1,6 +1,8 @@
-import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
+import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import type { TransactionScope } from "@/db/rls";
-import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { revalidateTag } from "next/cache";
+import { privateObject } from "@/lib/storage/private-documents";
+import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   assets,
   clients,
@@ -18,7 +20,7 @@ import {
 } from "@/lib/storage/upload-keys";
 import type { CreateFileVersionInput } from "../schemas";
 
-type UploadContext = { orgId: string; userId: string; role: string };
+type FileContext = { orgId: string; userId: string; role: string };
 
 export function getUploadKeySecret(): string {
   const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -29,7 +31,7 @@ export function getUploadKeySecret(): string {
 /** Resolve the current user's permitted upload destination and size limit. */
 export async function authorizeUpload(
   tx: TransactionScope,
-  ctx: UploadContext,
+  ctx: FileContext,
   input: {
     projectId: string;
     folderId?: string | null;
@@ -120,7 +122,7 @@ export async function authorizeUpload(
 
 /** Verify an issued upload and atomically record the asset and version. */
 export async function createFileVersionInDb(
-  ctx: UploadContext,
+  ctx: FileContext,
   input: CreateFileVersionInput,
 ) {
   return withRLS(ctx, async (tx) => {
@@ -200,7 +202,12 @@ export async function createFileVersionInDb(
     const [countResult] = await tx
       .select({ count: count() })
       .from(fileVersions)
-      .where(eq(fileVersions.assetId, assetId));
+      .where(
+        and(
+          eq(fileVersions.assetId, assetId),
+          eq(fileVersions.orgId, ctx.orgId),
+        ),
+      );
     const [version] = await tx
       .insert(fileVersions)
       .values({
@@ -222,7 +229,14 @@ export async function createFileVersionInDb(
         currentVersionId: version.id,
         updatedAt: new Date(),
       })
-      .where(and(eq(assets.id, assetId), isNull(assets.deletedAt)))
+      .where(
+        and(
+          eq(assets.id, assetId),
+          eq(assets.orgId, ctx.orgId),
+          eq(assets.projectId, input.projectId),
+          isNull(assets.deletedAt),
+        ),
+      )
       .returning();
     if (!asset) throw new Error("Failed to update asset.");
     return { asset, version };
@@ -239,24 +253,36 @@ function businessDaysFromNow(days: number): Date {
   return result;
 }
 
-/**
- * Soft deletes an asset/file in the database.
- */
+/** Delete a file visible to the assigned team in the active organization. */
 export async function deleteAsset(
-  orgId: string,
+  ctx: FileContext,
   projectId: string,
   assetId: string,
 ) {
-  try {
-    const db = await createDrizzleClient();
-    const [updated] = await db
+  if (ctx.role === "client") {
+    throw new UploadValidationError("Clients cannot delete files.");
+  }
+
+  const deleted = await withRLS(ctx, async (tx) => {
+    if (ctx.role !== "owner" && ctx.role !== "admin") {
+      const assignment = await tx.query.projectMembers.findFirst({
+        where: and(
+          eq(projectMembers.projectId, projectId),
+          eq(projectMembers.userId, ctx.userId),
+        ),
+        columns: { projectId: true },
+      });
+      if (!assignment) return null;
+    }
+
+    const [asset] = await tx
       .update(assets)
       .set({ deletedAt: new Date() })
       .where(
         and(
           eq(assets.id, assetId),
           eq(assets.projectId, projectId),
-          eq(assets.orgId, orgId),
+          eq(assets.orgId, ctx.orgId),
           isNull(assets.deletedAt),
         ),
       )
@@ -272,13 +298,59 @@ export async function deleteAsset(
         createdAt: assets.createdAt,
         updatedAt: assets.updatedAt,
       });
+    if (!asset) return null;
 
-    if (!updated) {
-      throw new Error("Asset not found or already deleted.");
+    const versions = await tx
+      .select({ storagePath: fileVersions.storagePath })
+      .from(fileVersions)
+      .where(
+        and(
+          eq(fileVersions.orgId, ctx.orgId),
+          eq(fileVersions.assetId, asset.id),
+        ),
+      );
+    return { asset, versions };
+  });
+
+  if (!deleted) return null;
+
+  // Remove storage objects only after the guarded deletion has committed.
+  const paths = [
+    ...new Set(deleted.versions.map(({ storagePath }) => storagePath)),
+  ].filter(
+    (path) =>
+      path.startsWith(`${ctx.orgId}/${projectId}/`) &&
+      privateObject("project-files", path),
+  );
+  if (paths.length) {
+    try {
+      // Historical rows may share a key. Keep an object used by any live asset.
+      const retained = await withSystemRLS((tx) =>
+        tx
+          .select({ path: fileVersions.storagePath })
+          .from(fileVersions)
+          .innerJoin(assets, eq(assets.id, fileVersions.assetId))
+          .where(
+            and(
+              inArray(fileVersions.storagePath, paths),
+              isNull(assets.deletedAt),
+            ),
+          ),
+      );
+      const livePaths = new Set(retained.map(({ path }) => path));
+      const removable = paths.filter((path) => !livePaths.has(path));
+      const { error } = removable.length
+        ? await createAdminClient()
+            .storage.from("project-files")
+            .remove(removable)
+        : { error: null };
+      if (error) console.error("[deleteAsset] Storage removal failed");
+    } catch {
+      console.error("[deleteAsset] Storage removal failed");
     }
-    return updated;
-  } catch (error) {
-    console.error("[deleteAsset] Database update failed:", error);
-    throw error;
   }
+
+  revalidateTag(`org-${ctx.orgId}-files`, { expire: 0 });
+  revalidateTag(`org-${ctx.orgId}-asset-${assetId}`, { expire: 0 });
+  return deleted.asset;
 }

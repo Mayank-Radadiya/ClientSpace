@@ -206,3 +206,33 @@ it.each([basePolicies, "supabase/migrations/phase11-v2-rls-completeness.sql"])(
     expect(source).not.toContain('CREATE POLICY "Team can create invitations"');
   },
 );
+
+describe("project-files upload policies", () => {
+  it("drops direct inserts in the baseline and the idempotent phase12 migration", () => {
+    const phase12 = read(
+      "supabase/migrations/phase12-lock-project-files-uploads.sql",
+    );
+    for (const source of [read(basePolicies), phase12]) {
+      for (const policy of [
+        "Team can upload files",
+        "Clients can upload to Client Uploads folder",
+      ]) {
+        expect(source).toContain(
+          `DROP POLICY IF EXISTS "${policy}" ON storage.objects;`,
+        );
+      }
+    }
+
+    const objectPolicies =
+      executableSql.match(
+        /CREATE POLICY [^;]+?\bON storage\.objects\b[^;]*/gi,
+      ) ?? [];
+    expect(objectPolicies.some((policy) => /FOR SELECT\b/i.test(policy))).toBe(
+      true,
+    );
+    for (const policy of objectPolicies) {
+      // A policy with no FOR clause also permits INSERT by default.
+      expect(policy).toMatch(/\bFOR (?:SELECT|UPDATE|DELETE)\b/i);
+    }
+  });
+});

@@ -30,9 +30,8 @@ export const updateAssetStatusSchema = z.object({
     .enum(["approved", "changes_requested"])
     .describe("Client's decision on the asset"),
   /**
-   * When true, the caller is an authenticated org member previewing the
-   * portal as a guest. The `clients` table check is bypassed and identity
-   * is resolved from the org_memberships table instead.
+   * Owners and admins may approve files in their organization in preview mode.
+   * Standard portal requests require the caller's active client profile.
    */
   previewMode: z.boolean().optional().default(false),
 });

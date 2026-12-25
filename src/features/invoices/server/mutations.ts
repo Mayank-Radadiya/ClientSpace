@@ -1,6 +1,16 @@
-import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
+import {
+  createDrizzleClient,
+  withRLS,
+  withSystemRLS,
+} from "@/db/createDrizzleClient";
 import { sql, and, asc, eq, inArray } from "drizzle-orm";
-import { invoices, invoiceLineItems, organizations } from "@/db/schema";
+import {
+  invoices,
+  invoiceLineItems,
+  organizations,
+  orgMemberships,
+} from "@/db/schema";
+import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
 import { resolveRequestContext } from "@/db/requestContext";
 import type { TransactionScope } from "@/db/rls";
 import {
@@ -57,11 +67,43 @@ export async function createInvoiceInDb(
     }>;
   }
 ) {
-  try {
-    const db = await createDrizzleClient();
+  const ctx = await resolveRequestContext();
+  if (
+    !ctx ||
+    ctx.orgId !== orgId ||
+    (ctx.role !== "owner" && ctx.role !== "admin")
+  ) {
+    throw new Error("Only owners and admins can create invoices.");
+  }
 
-    // Run lock and insert inside securing transaction wrapper
-    return await db.transaction(async (tx) => {
+  try {
+    // Numbering and the invoice insert share one transaction. The organization
+    // update is owner-only in RLS, so verify membership before the server write.
+    return await withSystemRLS(async (tx) => {
+      const membership = await tx.query.orgMemberships.findFirst({
+        where: and(
+          eq(orgMemberships.orgId, orgId),
+          eq(orgMemberships.userId, ctx.userId),
+          inArray(orgMemberships.role, ["owner", "admin"]),
+        ),
+        columns: { userId: true },
+      });
+      if (!membership)
+        throw new Error("Only owners and admins can create invoices.");
+      if (!(await findOrgClient(tx, orgId, input.clientId))) {
+        throw new InvoiceMutationConflict(
+          "Client not found in this organization.",
+        );
+      }
+      if (
+        input.projectId &&
+        !(await findOrgProject(tx, orgId, input.projectId))
+      ) {
+        throw new InvoiceMutationConflict(
+          "Project not found in this organization.",
+        );
+      }
+
       // 1. Acquire transaction-local advisory lock for the organization's invoice numbering
       const lockKey = `invoice_numbering_${orgId}`;
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
@@ -100,7 +142,7 @@ export async function createInvoiceInDb(
         .values({
           orgId,
           clientId: input.clientId,
-          projectId: input.projectId ?? null,
+          projectId: input.projectId || null,
           number: claimedNumber,
           status: "draft",
           dueDate: input.dueDate ? toDateString(input.dueDate) : null,

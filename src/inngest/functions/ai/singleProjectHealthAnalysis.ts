@@ -6,7 +6,7 @@ import { NonRetriableError } from "inngest";
 import { inngest } from "@/inngest/client";
 import { db } from "@/db";
 import { projectHealth, projects } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   compileHealthMetrics,
   type ProjectHealthMetrics,
@@ -138,11 +138,11 @@ export const singleProjectHealthAnalysis = inngest.createFunction(
     const { projectId, orgId } = event.data as HealthRequestedEvent["data"];
 
     // Validate the project exists and belongs to the org
-    const project = await step.run("validate-project", async () => {
+    await step.run("validate-project", async () => {
       const result = await db
         .select({ id: projects.id })
         .from(projects)
-        .where(eq(projects.id, projectId))
+        .where(and(eq(projects.id, projectId), eq(projects.orgId, orgId)))
         .limit(1);
 
       if (!result[0]) {
@@ -154,7 +154,7 @@ export const singleProjectHealthAnalysis = inngest.createFunction(
 
     // Compile metrics and call Gemini
     const healthResult = await step.run("analyse-project", async () => {
-      const metrics = await compileHealthMetrics(projectId, db);
+      const metrics = await compileHealthMetrics(projectId, db, orgId);
 
       let assessment: GeminiRiskAssessment;
       let tokenUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };

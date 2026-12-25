@@ -5,6 +5,7 @@
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
 import { withRLS } from "@/db/createDrizzleClient";
+import { findOrgProject } from "@/db/tenantReferences";
 import { projectNotes } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { projectIdSchema, upsertProjectNotesSchema } from "../schemas";
@@ -46,6 +47,12 @@ export const projectNotesRouter = createTRPCRouter({
         });
       }
       return withRLS(ctx, async (tx) => {
+        if (!(await findOrgProject(tx, ctx.orgId, input.projectId))) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Project not found.",
+          });
+        }
         const [upserted] = await tx
           .insert(projectNotes)
           .values({

@@ -2,6 +2,7 @@ import type Stripe from "stripe";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { withSystemRLS } from "@/db/createDrizzleClient";
+import type { TransactionScope } from "@/db/rls";
 import { invoices } from "@/db/schema";
 import { stripe } from "./server";
 
@@ -69,7 +70,7 @@ export type InvoicePaymentScope = z.infer<typeof invoicePaymentScope>;
 /** Run notification work under a lock on the unpaid invoice and current intent. */
 export async function withUnpaidInvoicePayment<T>(
   scope: InvoicePaymentScope,
-  send: () => Promise<T>,
+  send: (tx: TransactionScope) => Promise<T>,
 ): Promise<T | null> {
   return withSystemRLS(async (tx) => {
     const [invoice] = await tx
@@ -91,6 +92,6 @@ export async function withUnpaidInvoicePayment<T>(
       return null;
     }
     // Do not release the lock between the fresh status check and the send.
-    return send();
+    return send(tx);
   });
 }
