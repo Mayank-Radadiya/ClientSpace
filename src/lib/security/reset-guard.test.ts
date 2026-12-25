@@ -7,12 +7,11 @@ const remote = "postgresql://user:pass@test-db.example/database";
 const testOverride = "I_KNOW_THIS_IS_TEST";
 
 describe("reset guard", () => {
-  it("rejects production even for a confirmed loopback target with the override", () => {
+  it("rejects production even for a confirmed loopback target", () => {
     expect(() =>
       getResetTarget(confirmed, {
         NODE_ENV: "production",
         DATABASE_URL: local,
-        CLIENTSPACE_ALLOW_REMOTE_RESET: testOverride,
       }),
     ).toThrow("disabled in production");
   });
@@ -42,22 +41,23 @@ describe("reset guard", () => {
     expect(() => getResetTarget(confirmed, { DATABASE_URL })).toThrow();
   });
 
-  it("permits an explicitly approved remote test host", () => {
-    expect(
-      getResetTarget(confirmed, {
-        DATABASE_URL: remote,
-        CLIENTSPACE_ALLOW_REMOTE_RESET: testOverride,
-      }).hostname,
-    ).toBe("test-db.example");
+  it("rejects remote test hosts even with the old override set", () => {
+    const env = {
+      NODE_ENV: "development",
+      DATABASE_URL: remote,
+      CLIENTSPACE_ALLOW_REMOTE_RESET: testOverride,
+    };
+    expect(() => getResetTarget(confirmed, env)).toThrow(
+      "requires a loopback host",
+    );
   });
 
   it.each([undefined, "malformed", "https://localhost"])(
-    "rejects an invalid target even with the override (%s)",
+    "rejects an invalid target (%s)",
     (DATABASE_URL) => {
       expect(() =>
         getResetTarget(confirmed, {
           DATABASE_URL,
-          CLIENTSPACE_ALLOW_REMOTE_RESET: testOverride,
         }),
       ).toThrow();
     },

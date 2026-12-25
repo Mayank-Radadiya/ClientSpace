@@ -164,6 +164,24 @@ describe("proxy request headers", () => {
     expect(headers.get("x-request-test")).toBe("preserved");
   });
 
+  it("does not cache a domain that is invisible to the current session", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
+    lookup.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({
+      data: { id: "verified-id", slug: "verified-slug" },
+    });
+
+    const first = await proxy(request("portal.example"));
+    expect(first.headers.get("x-middleware-rewrite")).toBe(
+      "https://portal.example/domain-not-found",
+    );
+    expect(redisSet).not.toHaveBeenCalled();
+
+    const second = await proxy(request("portal.example"));
+    expect(forwardedHeaders(second).get("x-org-id")).toBe("verified-id");
+    expect(redisSet).toHaveBeenCalledOnce();
+  });
+
   it.each(["/signup", "/sign-up"])(
     "redirects custom-domain %s",
     async (path) => {

@@ -23,5 +23,7 @@ it("imports Stripe and both Resend consumers without provider keys", async () =>
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_unit_fixture");
   vi.stubEnv("RESEND_API_KEY", "re_unit_fixture");
   expect(stripe.paymentIntents).toBe(getStripe().paymentIntents);
+  const { getApiField } = stripe;
+  expect(getApiField("host")).toBe(getStripe().getApiField("host"));
   expect(getResend()).toBe(getResend());
 });

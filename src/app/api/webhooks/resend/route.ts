@@ -4,13 +4,14 @@ import { z } from "zod";
 import { pool } from "@/db/pool";
 
 const TOLERANCE_SECONDS = 5 * 60;
+const MAX_BODY_BYTES = 256 * 1024;
 const eventSchema = z.object({ type: z.string() });
 const bounceSchema = z.object({
   data: z.object({
     to: z.array(z.string().trim().max(320).email()).min(1).max(1000),
     bounce: z
       .object({
-        type: z.enum(["Permanent", "Temporary", "Undetermined"]).optional(),
+        type: z.string().trim().min(1).max(64).optional(),
         subType: z.string().max(256).optional(),
       })
       .optional(),
@@ -29,6 +30,37 @@ function decodeBase64(value: string): Buffer | null {
     : null;
 }
 
+function hasFreshTimestamp(timestamp: string): boolean {
+  if (!/^\d+$/.test(timestamp)) return false;
+  const sentAt = Number(timestamp);
+  return (
+    Number.isSafeInteger(sentAt) &&
+    Math.abs(Math.floor(Date.now() / 1000) - sentAt) <= TOLERANCE_SECONDS
+  );
+}
+
+async function readBoundedBody(req: NextRequest): Promise<Buffer | null> {
+  const reader = req.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks, bytes);
+      bytes += value.byteLength;
+      if (bytes > MAX_BODY_BYTES) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      if (value.byteLength > 0) chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 function hasValidSignature(
   key: Buffer,
   id: string,
@@ -36,15 +68,6 @@ function hasValidSignature(
   signatures: string,
   body: Buffer,
 ): boolean {
-  if (!/^\d+$/.test(timestamp)) return false;
-  const sentAt = Number(timestamp);
-  if (
-    !Number.isSafeInteger(sentAt) ||
-    Math.abs(Math.floor(Date.now() / 1000) - sentAt) > TOLERANCE_SECONDS
-  ) {
-    return false;
-  }
-
   const expected = createHmac("sha256", key)
     .update(`${id}.${timestamp}.`)
     .update(body)
@@ -79,7 +102,19 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const body = Buffer.from(await req.arrayBuffer());
+  if (!hasFreshTimestamp(timestamp)) {
+    return NextResponse.json({ error: "invalid timestamp" }, { status: 401 });
+  }
+
+  let body: Buffer | null;
+  try {
+    body = await readBoundedBody(req);
+  } catch {
+    return NextResponse.json({ error: "could not read body" }, { status: 400 });
+  }
+  if (!body) {
+    return NextResponse.json({ error: "body too large" }, { status: 413 });
+  }
   if (!hasValidSignature(key, id, timestamp, signatures, body)) {
     return NextResponse.json({ error: "invalid signature" }, { status: 401 });
   }
@@ -109,6 +144,10 @@ export async function POST(req: NextRequest) {
 
   const data = bounceEvent.data.data;
   const recipients = [...new Set(data.to.map((email) => email.toLowerCase()))];
+  const isPermanent =
+    data.bounce?.type === undefined
+      ? data.bounce_type === "permanent"
+      : data.bounce.type === "Permanent";
   const rows = recipients.map((email) => ({
     // Use the existing UUID primary key to make this recipient write retry-safe.
     id: createHash("sha256")
@@ -121,10 +160,7 @@ export async function POST(req: NextRequest) {
       data.bounce_code ??
       data.bounce_reason ??
       "unknown",
-    bounce_type:
-      data.bounce?.type === "Permanent"
-        ? "permanent"
-        : (data.bounce_type ?? "transient"),
+    bounce_type: isPermanent ? "permanent" : "transient",
   }));
 
   try {

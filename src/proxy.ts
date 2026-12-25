@@ -156,9 +156,8 @@ async function lookupOrgByDomain(
       const cached = await redisClient.get<DomainCacheEntry | "not-found">(
         getRedisKeyForDomain(domain),
       );
-      // Redis returns null for a cache miss, so keep negative hits distinct.
-      if (cached === "not-found") return null;
-      if (cached) return cached;
+      // Ignore legacy negative entries once deployed.
+      if (cached && cached !== "not-found") return cached;
     } catch (err) {
       // Cache failure — fall through to DB lookup
       console.warn("[middleware] Redis cache read failed:", err);
@@ -206,8 +205,9 @@ async function lookupOrgByDomain(
     return null;
   }
 
-  // 3. Write result to Redis cache (TTL 5 min)
+  // An empty result can reflect this session's visibility, so only cache hits.
   if (
+    orgData &&
     process.env.UPSTASH_REDIS_REST_URL &&
     process.env.UPSTASH_REDIS_REST_TOKEN
   ) {
@@ -216,13 +216,9 @@ async function lookupOrgByDomain(
         url: process.env.UPSTASH_REDIS_REST_URL,
         token: process.env.UPSTASH_REDIS_REST_TOKEN,
       });
-      await redisClient.set(
-        getRedisKeyForDomain(domain),
-        orgData ?? "not-found",
-        {
-          ex: DOMAIN_CACHE_TTL,
-        },
-      );
+      await redisClient.set(getRedisKeyForDomain(domain), orgData, {
+        ex: DOMAIN_CACHE_TTL,
+      });
     } catch {
       // Cache write failure is non-fatal
     }

@@ -6,7 +6,6 @@ export function getResetTarget(
   env: {
     NODE_ENV?: string;
     DATABASE_URL?: string;
-    CLIENTSPACE_ALLOW_REMOTE_RESET?: string;
   },
 ): URL {
   if (env.NODE_ENV === "production") {
@@ -30,13 +29,8 @@ export function getResetTarget(
   ) {
     throw new Error("Database reset requires a single PostgreSQL host.");
   }
-  if (
-    !LOOPBACK_HOSTS.has(url.hostname.toLowerCase()) &&
-    env.CLIENTSPACE_ALLOW_REMOTE_RESET !== "I_KNOW_THIS_IS_TEST"
-  ) {
-    throw new Error(
-      "Database reset requires a loopback host or the test override.",
-    );
+  if (!LOOPBACK_HOSTS.has(url.hostname.toLowerCase())) {
+    throw new Error("Database reset requires a loopback host.");
   }
   return url;
 }

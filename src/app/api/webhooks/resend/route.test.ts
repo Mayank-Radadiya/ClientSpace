@@ -55,12 +55,15 @@ function signedRequest(
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-25T00:00:00Z"));
   vi.resetAllMocks();
   vi.stubEnv("RESEND_WEBHOOK_SECRET", secret);
   insert.mockResolvedValue([]);
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -114,12 +117,59 @@ describe("Resend webhook", () => {
   );
 
   it.each([301, -301])(
-    "rejects a signed timestamp offset by %s seconds",
+    "rejects a signed timestamp offset by %s seconds before reading the body",
     async (age) => {
-      expect((await POST(signedRequest(payload, { age }))).status).toBe(401);
+      const request = signedRequest(payload, { age });
+      const body = vi.spyOn(request, "body", "get");
+      expect((await POST(request)).status).toBe(401);
+      expect(body).not.toHaveBeenCalled();
+      expect(request.bodyUsed).toBe(false);
       expect(pool).not.toHaveBeenCalled();
     },
   );
+
+  it("rejects an oversized body while streaming, regardless of content-length", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(256 * 1024));
+        controller.enqueue(new Uint8Array(1));
+      },
+      cancel,
+    });
+    const headers = new Headers(signedRequest().headers);
+    headers.set("content-length", "1");
+    const init = { method: "POST", body, headers, duplex: "half" as const };
+    const request = new NextRequest(
+      "http://localhost/api/webhooks/resend",
+      init,
+    );
+
+    expect((await POST(request)).status).toBe(413);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(pool).not.toHaveBeenCalled();
+  });
+
+  it("accepts a Transient bounce and records it as transient", async () => {
+    const response = await POST(
+      signedRequest(
+        JSON.stringify({
+          type: "email.bounced",
+          data: {
+            to: ["temporary@example.com"],
+            bounce: { type: "Transient", subType: "MailboxFull" },
+          },
+        }),
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(rows.mock.calls[0]?.[0]).toEqual([
+      expect.objectContaining({
+        bounce_type: "transient",
+        reason: "MailboxFull",
+      }),
+    ]);
+  });
 
   it("rejects a signature for a different raw body", async () => {
     expect((await POST(signedRequest(payload, { invalid: true }))).status).toBe(
