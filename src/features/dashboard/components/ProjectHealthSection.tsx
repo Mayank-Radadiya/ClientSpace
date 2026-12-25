@@ -6,18 +6,10 @@
 
 import { useState, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  ChevronDown,
-  ChevronUp,
-  Shield,
-  ShieldCheck,
-  Loader2,
-} from "lucide-react";
+import { ChevronDown, ChevronUp, Shield, Info, Loader2 } from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
-import {
-  DashboardRiskBanner,
-  type DashboardRiskBannerProps,
-} from "./DashboardRiskBanner";
+import { QueryError } from "@/components/global/QueryError";
+import { DashboardRiskBanner } from "./DashboardRiskBanner";
 
 export function ProjectHealthSection() {
   const [collapsed, setCollapsed] = useState(false);
@@ -28,23 +20,32 @@ export function ProjectHealthSection() {
   const {
     data: healthSummaries,
     isLoading,
-    error,
+    isError,
+    isFetching,
+    refetch,
   } = trpc.projects.getHealthSummaries.useQuery(undefined, {
     refetchInterval: 5 * 60 * 1000, // Refresh every 5 min
   });
+
+  function stopRefreshing(projectId: string) {
+    setRefreshingProjects((prev) => {
+      const next = new Set(prev);
+      next.delete(projectId);
+      return next;
+    });
+  }
 
   const triggerMutation = trpc.projects.triggerHealthAnalysis.useMutation({
     onMutate: ({ projectId }) => {
       setRefreshingProjects((prev) => new Set([...prev, projectId]));
     },
-    onSettled: (_, __, { projectId }) => {
+    onError: (_, { projectId }) => {
+      stopRefreshing(projectId);
+    },
+    onSuccess: (_, { projectId }) => {
       // Remove from refreshing set after a delay (Inngest processes async)
       setTimeout(() => {
-        setRefreshingProjects((prev) => {
-          const next = new Set(prev);
-          next.delete(projectId);
-          return next;
-        });
+        stopRefreshing(projectId);
       }, 15_000); // 15s visual feedback
     },
   });
@@ -67,18 +68,25 @@ export function ProjectHealthSection() {
   }
 
   // ── Error state ────────────────────────────────────────────
-  if (error) {
-    return null; // Silent fail — don't break the dashboard
+  if (isError || !healthSummaries) {
+    return (
+      <QueryError
+        className="bg-card rounded-xl border p-4"
+        message="Unable to load project health warnings."
+        onRetry={() => void refetch()}
+        isRetrying={isFetching}
+      />
+    );
   }
 
-  const summaries = healthSummaries ?? [];
+  const summaries = healthSummaries;
 
   // ── All clear ──────────────────────────────────────────────
   if (summaries.length === 0) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700 dark:border-emerald-800/40 dark:bg-emerald-950/20 dark:text-emerald-400">
-        <ShieldCheck size={16} />
-        All projects on track — no health warnings detected.
+      <div className="bg-card text-muted-foreground flex items-center gap-2 rounded-lg border px-4 py-3 text-sm">
+        <Info size={16} />
+        No project health warnings available.
       </div>
     );
   }
@@ -110,7 +118,7 @@ export function ProjectHealthSection() {
       >
         <Shield size={14} className="text-amber-500" />
         <span>
-          Project Health{" "}
+          Recorded project health warnings{" "}
           <span className="text-muted-foreground font-normal">
             — {sectionLabel}
           </span>
@@ -122,14 +130,20 @@ export function ProjectHealthSection() {
         )}
       </button>
 
+      {triggerMutation.isError && (
+        <p role="alert" className="text-destructive text-sm">
+          Could not request a new health analysis. Try again later.
+        </p>
+      )}
+
       {/* ── Banner cards ────────────────────────────────────── */}
       <AnimatePresence>
         {!collapsed && (
           <motion.div
             id="health-banners"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.2, ease: "easeInOut" }}
             className="space-y-3 overflow-hidden"
           >

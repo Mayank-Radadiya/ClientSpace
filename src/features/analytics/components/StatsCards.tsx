@@ -1,22 +1,20 @@
 "use client";
 
-import { BriefcaseBusiness, DollarSign, ReceiptText, Users } from "lucide-react";
+import { BriefcaseBusiness, ReceiptText, Users, Wallet } from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
 import { StatCard, StatCardSkeleton } from "@/components/ui/stat-card";
+import {
+  analyticsStatsSchema,
+  formatInvoiceAggregate,
+  invoiceAggregateNote,
+} from "@/lib/analytics-format";
+import { QueryError } from "@/components/global/QueryError";
 
-function formatCents(cents: number, currency = "USD"): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-  }).format(cents / 100);
-}
+export function StatsCards() {
+  const query = trpc.analytics.getDashboardStats.useQuery();
+  const stats = analyticsStatsSchema.safeParse(query.data);
 
-export function StatsCards({ initialData }: { initialData?: any }) {
-  const { data, isLoading } = trpc.analytics.getDashboardStats.useQuery(undefined, {
-    initialData,
-  });
-
-  if (isLoading || !data) {
+  if (query.isLoading) {
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCardSkeleton />
@@ -27,42 +25,47 @@ export function StatsCards({ initialData }: { initialData?: any }) {
     );
   }
 
-  const revenueValue =
-    data.revenueTotalCents > 0
-      ? formatCents(data.revenueTotalCents)
-      : "No revenue yet";
-
-  const outstandingValue =
-    data.outstandingCents > 0
-      ? formatCents(data.outstandingCents)
-      : "Nothing outstanding";
+  if (query.isError || !stats.success) {
+    return (
+      <div className="bg-card rounded-xl border p-4">
+        <QueryError
+          message="Unable to load workspace metrics."
+          onRetry={() => void query.refetch()}
+          isRetrying={query.isFetching}
+        />
+      </div>
+    );
+  }
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <StatCard
-        title="Total Revenue"
-        value={revenueValue}
-        description="Paid invoices"
-        icon={DollarSign}
-      />
-      <StatCard
-        title="Outstanding"
-        value={outstandingValue}
-        description="Draft + sent invoices"
-        icon={ReceiptText}
-      />
-      <StatCard
-        title="Active Projects"
-        value={data.activeProjects}
-        description="Non-archived projects"
-        icon={BriefcaseBusiness}
-      />
-      <StatCard
-        title="Active Clients"
-        value={data.activeClients}
-        description="Current organization clients"
-        icon={Users}
-      />
-    </div>
+    <section aria-label="Workspace metrics" className="space-y-2">
+      <p className="text-muted-foreground text-sm">{invoiceAggregateNote}</p>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          title="Paid invoice amount"
+          value={formatInvoiceAggregate(stats.data.revenueTotalCents)}
+          description="Unconverted"
+          icon={Wallet}
+        />
+        <StatCard
+          title="Outstanding invoice amount"
+          value={formatInvoiceAggregate(stats.data.outstandingCents)}
+          description="Draft and sent invoices, unconverted"
+          icon={ReceiptText}
+        />
+        <StatCard
+          title="Active Projects"
+          value={stats.data.activeProjects}
+          description="Non-archived projects"
+          icon={BriefcaseBusiness}
+        />
+        <StatCard
+          title="Active Clients"
+          value={stats.data.activeClients}
+          description="Current organization clients"
+          icon={Users}
+        />
+      </div>
+    </section>
   );
 }
