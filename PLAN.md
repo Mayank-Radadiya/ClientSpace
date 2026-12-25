@@ -6,7 +6,7 @@ Concurrency: max 2 workers at once; 1 heavy command at a time via `scripts/agent
 Shared-path rule: never run in parallel two tasks touching `src/db/`, `drizzle/`, `package.json`, `src/app/globals.css`, or `src/components/ui/`.
 Sign-in governance rule: preserve password rules, MFA, OAuth, and lockout semantics unless owner approves changes.
 
-## Phase 2 — Security and Money (gpt-6.2-sol, medium — conserving Astra quota per owner)
+## Phase 2 — Security and Money (gpt-6.2-sol, high/xhigh — conserving Astra quota per owner)
 
 ### Wave 2.1 (parallel — disjoint paths)
 1. **P2-DB (`fix/db-stripe-storage-signing-schema`)** — owns `src/db/`, `drizzle/`, `supabase/`
