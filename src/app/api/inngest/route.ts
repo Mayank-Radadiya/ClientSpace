@@ -8,7 +8,7 @@ import { handleAccountUpdated } from "@/inngest/functions/stripe/handleAccountUp
 import { generateInvoicePdf } from "@/inngest/functions/invoices/generatePdf";
 import { retryFailedPdfs } from "@/inngest/functions/invoices/retryFailedPdfs";
 // Contract background workers
-import { processSignedContract, sendContractEmail } from "@/inngest/functions/contracts/processSignedContract";
+import { processSignedContract } from "@/inngest/functions/contracts/processSignedContract";
 // AI Project Health workers
 import { projectHealthNightlyAnalysis } from "@/inngest/functions/ai/projectHealthAnalysis";
 import { singleProjectHealthAnalysis } from "@/inngest/functions/ai/singleProjectHealthAnalysis";
@@ -25,7 +25,6 @@ export const { GET, POST, PUT } = serve({
     retryFailedPdfs,
     // Contract signing pipeline
     processSignedContract,
-    sendContractEmail,
     // AI project health analysis
     projectHealthNightlyAnalysis,
     singleProjectHealthAnalysis,

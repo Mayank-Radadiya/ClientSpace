@@ -216,6 +216,18 @@ export function ContractDetailClient({ contractId }: ContractDetailClientProps) 
               </Button>
             )}
 
+            {sendMutation.error && (
+              <p role="alert" className="text-destructive text-xs">
+                {sendMutation.error.message}
+              </p>
+            )}
+            {sendMutation.data?.emailDelivered === false && (
+              <p role="status" className="text-xs text-neutral-500">
+                Email delivery could not be confirmed. You can share the signing
+                link directly.
+              </p>
+            )}
+
             {/* Download PDF */}
             {contract.pdfUrl && (
               <a
@@ -232,9 +244,7 @@ export function ContractDetailClient({ contractId }: ContractDetailClientProps) 
           </div>
 
           {/* Audit trail (signed only) */}
-          {isSigned && (
-            <AuditTrailCard contract={contract as any} />
-          )}
+          {isSigned && <AuditTrailCard contract={contract} />}
         </div>
       </div>
     </div>

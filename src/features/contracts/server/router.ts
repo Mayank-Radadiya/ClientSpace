@@ -3,7 +3,7 @@
 //
 // Security:
 //   - All mutations are owner/admin only
-//   - signingToken is a UUID — unguessable. Security model: "link = consent"
+//   - signingToken stores a SHA-256 digest. Security model: "link = consent"
 //   - Status regressions (e.g. signed → sent) are rejected with FORBIDDEN
 //
 // Performance:
@@ -11,13 +11,24 @@
 //     already-resolved tRPC session and skips the redundant Supabase
 //     auth.getUser() + membership DB query that (no-args) would trigger.
 
-import { createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createTRPCRouter, protectedProcedure, rateLimitedProcedure } from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
-import { createDrizzleClient } from "@/db/createDrizzleClient";
+import { createDrizzleClient, withSystemRLS } from "@/db/createDrizzleClient";
 import { contracts, clients, projects } from "@/db/schema";
-import { and, desc, eq } from "drizzle-orm";
-import { inngest } from "@/inngest/client";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { ContractSigningRequest } from "@/emails/ContractSigningRequest";
+import { getResend } from "@/lib/resend/server";
+import {
+  createDocumentSnapshot,
+  verifyContractSignatureHash,
+} from "@/lib/contracts/signing-hash";
+import { hashSigningToken } from "@/lib/contracts/signing-token";
+import {
+  createShortLivedSignedUrl,
+  PRIVATE_DOCUMENT_TTL_SECONDS,
+  resolvePrivateDocument,
+} from "@/lib/storage/private-documents";
 import {
   createContractSchema,
   updateContractSchema,
@@ -67,8 +78,6 @@ export const contractsRouter = createTRPCRouter({
           createdAt: true,
           signedAt: true,
           viewedAt: true,
-          signingToken: true,
-          pdfUrl: true,
           updatedAt: true,
         },
         with: {
@@ -92,6 +101,7 @@ export const contractsRouter = createTRPCRouter({
           eq(contracts.id, input.contractId),
           eq(contracts.orgId, ctx.orgId),
         ),
+        columns: { signingToken: false },
         with: {
           client: { columns: { id: true, contactName: true, companyName: true, email: true } },
           project: { columns: { id: true, name: true } },
@@ -103,7 +113,33 @@ export const contractsRouter = createTRPCRouter({
         throw new TRPCError({ code: "NOT_FOUND", message: "Contract not found." });
       }
 
-      return contract;
+      const { pdfUrl, signatureImageUrl, ...details } = contract;
+      const canReadEvidence = ctx.role === "owner" || ctx.role === "admin";
+      const signature =
+        canReadEvidence &&
+        resolvePrivateDocument(
+          "signatures",
+          signatureImageUrl,
+          ctx.orgId,
+          contract.id,
+        );
+      return {
+        ...details,
+        pdfUrl:
+          canReadEvidence && pdfUrl
+            ? `/api/contracts/${contract.id}/pdf`
+            : null,
+        signatureImageUrl: signature
+          ? await createShortLivedSignedUrl({
+              ...signature,
+              expiresInSeconds: PRIVATE_DOCUMENT_TTL_SECONDS,
+            }).catch(() => null)
+          : null,
+        signatureIntegrity: verifyContractSignatureHash({
+          ...details,
+          contractId: contract.id,
+        }),
+      };
     }),
 
   /** Create a new contract draft. Owner/admin only. */
@@ -196,17 +232,29 @@ export const contractsRouter = createTRPCRouter({
         updateData.bodyPlainText = htmlToPlainText(input.bodyHtml);
       }
 
-      await db
+      const [updated] = await db
         .update(contracts)
         .set(updateData)
-        .where(and(eq(contracts.id, input.contractId), eq(contracts.orgId, ctx.orgId)));
+        .where(
+          and(
+            eq(contracts.id, input.contractId),
+            eq(contracts.orgId, ctx.orgId),
+            eq(contracts.status, "draft"),
+          ),
+        )
+        .returning({ id: contracts.id });
+      if (!updated)
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "The contract has already been sent.",
+        });
 
       return { ok: true };
     }),
 
   /**
    * Send a contract to the client for signing.
-   * Generates a signing token, sets expiry, dispatches email via Inngest.
+   * Stores the token digest and sends the raw signing link directly to the client.
    * Owner/admin only.
    */
   sendToClient: rateLimitedProcedure
@@ -226,7 +274,25 @@ export const contractsRouter = createTRPCRouter({
           eq(contracts.id, input.contractId),
           eq(contracts.orgId, ctx.orgId),
         ),
-        columns: { id: true, status: true, title: true },
+        columns: {
+          id: true,
+          status: true,
+          title: true,
+          bodyHtml: true,
+          bodyPlainText: true,
+        },
+        with: {
+          client: {
+            columns: {
+              email: true,
+              contactName: true,
+              companyName: true,
+              orgId: true,
+              status: true,
+            },
+          },
+          organization: { columns: { name: true } },
+        },
       });
 
       if (!contract) {
@@ -240,30 +306,128 @@ export const contractsRouter = createTRPCRouter({
         });
       }
 
-      // Generate signing token — UUID is unguessable, security model: "link = consent"
-      const rawToken = crypto.randomUUID();
-      const signingToken = createHash("sha256").update(rawToken).digest("hex");
-      const signingTokenExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days
+      if (
+        !contract.client?.email ||
+        contract.client.orgId !== ctx.orgId ||
+        contract.client.status !== "active"
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "An active client with an email address is required.",
+        });
+      }
 
-      await db
-        .update(contracts)
-        .set({
-          status: "sent",
-          signingToken,
-          signingTokenExpiresAt,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(contracts.id, input.contractId), eq(contracts.orgId, ctx.orgId)));
+      const rawToken = randomUUID();
+      const signingUrl = new URL(
+        `/sign/${rawToken}`,
+        process.env.NEXT_PUBLIC_APP_URL,
+      ).href;
+      const signingToken = hashSigningToken(rawToken);
+      const expiresInDays = 30;
+      const sentAt = new Date();
+      const signingTokenExpiresAt = new Date(
+        sentAt.getTime() + expiresInDays * 24 * 60 * 60 * 1000,
+      );
+      const contractScope = and(
+        eq(contracts.id, input.contractId),
+        eq(contracts.orgId, ctx.orgId),
+      );
+      // Contract write policies grant team reads only. Keep the service write scoped to this draft.
+      const [issued] = await withSystemRLS((tx) =>
+        tx
+          .update(contracts)
+          .set({
+            status: "sent",
+            signingToken,
+            signingTokenExpiresAt,
+            documentSnapshot: createDocumentSnapshot(contract),
+            updatedAt: sentAt,
+          })
+          .where(
+            and(
+              contractScope,
+              eq(contracts.status, "draft"),
+              eq(contracts.title, contract.title),
+              eq(contracts.bodyHtml, contract.bodyHtml),
+              eq(contracts.bodyPlainText, contract.bodyPlainText),
+            ),
+          )
+          .returning({ id: contracts.id }),
+      );
 
-      // Dispatch Inngest event — sends signing request email to client
-      await inngest.send({
-        name: "contracts/send.requested",
-        data: { contractId: input.contractId, orgId: ctx.orgId },
+      if (!issued)
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "The draft changed. Refresh and try again.",
+        });
+
+      const orgName = contract.organization?.name ?? "Your partner";
+      try {
+        const { error } = await getResend().emails.send({
+          from:
+            process.env.DEFAULT_FROM_EMAIL ??
+            process.env.CONTRACTS_FROM_EMAIL ??
+            "ClientSpace <hello@clientspace.qzz.io>",
+          to: contract.client.email,
+          subject: `${orgName} sent you a contract: ${contract.title}`,
+          react: ContractSigningRequest({
+            contractTitle: contract.title,
+            clientName:
+              contract.client.companyName ??
+              contract.client.contactName ??
+              "there",
+            orgName,
+            signingUrl,
+            expiresInDays,
+          }),
+        });
+        if (!error) return { ok: true, signingUrl, emailDelivered: true };
+      } catch {
+        // The provider may include the link in its error data.
+      }
+
+      const [restored] = await withSystemRLS((tx) =>
+        tx
+          .update(contracts)
+          .set({
+            status: "draft",
+            signingToken: null,
+            signingTokenExpiresAt: null,
+            documentSnapshot: null,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              contractScope,
+              eq(contracts.signingToken, signingToken),
+              eq(contracts.status, "sent"),
+              isNull(contracts.viewedAt),
+            ),
+          )
+          .returning({ id: contracts.id }),
+      );
+      if (restored) {
+        throw new TRPCError({
+          code: "BAD_GATEWAY",
+          message:
+            "The email could not be sent. Try sending the contract again.",
+        });
+      }
+
+      const current = await db.query.contracts.findFirst({
+        where: and(
+          contractScope,
+          eq(contracts.signingToken, signingToken),
+          inArray(contracts.status, ["viewed", "signed"]),
+        ),
+        columns: { id: true },
       });
-
-      const signingUrl = `${process.env.NEXT_PUBLIC_APP_URL}/sign/${rawToken}`;
-
-      return { ok: true, signingUrl, signingToken };
+      if (!current)
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "The signing link is no longer active.",
+        });
+      return { ok: true, signingUrl, emailDelivered: false };
     }),
 
   /**
@@ -302,10 +466,22 @@ export const contractsRouter = createTRPCRouter({
         });
       }
 
-      await db
+      const [voided] = await db
         .update(contracts)
         .set({ status: "expired", updatedAt: new Date() })
-        .where(and(eq(contracts.id, input.contractId), eq(contracts.orgId, ctx.orgId)));
+        .where(
+          and(
+            eq(contracts.id, input.contractId),
+            eq(contracts.orgId, ctx.orgId),
+            inArray(contracts.status, ["sent", "viewed"]),
+          ),
+        )
+        .returning({ id: contracts.id });
+      if (!voided)
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "The contract is no longer awaiting signature.",
+        });
 
       return { ok: true };
     }),

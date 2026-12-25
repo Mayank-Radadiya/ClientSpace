@@ -30,7 +30,7 @@ export interface ContractPDFProps {
     signerIp: string | null;
     signedAt: Date | string;
     signatureHash: string;
-    signatureImageUrl: string | null;
+    signatureImage: { data: Buffer; format: "png" } | null;
   };
   org: {
     name: string;
@@ -165,11 +165,11 @@ export function ContractPDF({ contract, org }: ContractPDFProps) {
         <View style={s.signatureSection}>
           <Text style={s.signatureLabel}>Electronic Signature</Text>
 
-          {contract.signatureImageUrl ? (
+          {contract.signatureImage ? (
             // Drawn signature — render image
             // eslint-disable-next-line jsx-a11y/alt-text
             <Image
-              src={contract.signatureImageUrl}
+              src={contract.signatureImage}
               style={{ height: 60, width: 200, objectFit: "contain", marginBottom: 8 }}
             />
           ) : (
