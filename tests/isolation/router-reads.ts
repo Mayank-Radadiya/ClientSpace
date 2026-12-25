@@ -210,9 +210,15 @@ export function testRouterReads(rpc: IsolationCaller) {
     await expect(rpc.projects.list({})).resolves.toMatchObject({
       items: [expect.objectContaining({ id: b.project })],
     });
+    await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+      activeProjects: 1,
+    });
     become(dualClient, b.id);
     await expect(rpc.projects.list({})).resolves.toMatchObject({
       items: [expect.objectContaining({ id: secondaryProject })],
+    });
+    await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+      activeProjects: 1,
     });
 
     become(b.owner, b.id);
@@ -231,13 +237,35 @@ export function testRouterReads(rpc: IsolationCaller) {
       // The test deliberately keeps cached entries after invalidation.
       become(b.clientUser, b.id);
       await expect(rpc.projects.list({})).resolves.toMatchObject({ items: [] });
+      await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+        activeProjects: 0,
+      });
       become(dualClient, b.id);
       const { items } = await rpc.projects.list({});
       expect(items.map(({ id }) => id).sort()).toEqual(
         [b.project, secondaryProject].sort(),
       );
+      await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+        activeProjects: 2,
+      });
     } finally {
       await sql`UPDATE projects SET client_id = ${b.client} WHERE id = ${b.project}`;
+    }
+  });
+
+  it("updates warm dashboard totals when a member loses a project assignment", async () => {
+    become(a.member, a.id);
+    await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+      activeProjects: 1,
+    });
+
+    await sql`DELETE FROM project_members WHERE project_id = ${a.project} AND user_id = ${a.member}`;
+    try {
+      await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+        activeProjects: 0,
+      });
+    } finally {
+      await sql`INSERT INTO project_members (project_id, user_id) VALUES (${a.project}, ${a.member})`;
     }
   });
 

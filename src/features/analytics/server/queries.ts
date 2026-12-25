@@ -10,8 +10,26 @@ import { clients, invoices, projects } from "@/db/schema";
  */
 export async function getDashboardStatsCached(orgId: string, userId: string) {
   const ctx = { orgId, userId };
-  const role = await withRLS(ctx, (tx) => getActiveOrgRole(tx, ctx));
-  if (!role) {
+  const activeProject = sql`${projects.status} != 'archived'`;
+  const access = await withRLS(ctx, async (tx) => {
+    const role = await getActiveOrgRole(tx, ctx);
+    if (!role) return null;
+    if (role === "owner" || role === "admin") return { role };
+
+    // RLS resolves client visibility and team assignments before a cache hit.
+    const [scope] = await tx
+      .select({
+        projectScope: sql<string>`encode(sha256(convert_to(coalesce(
+          string_agg(${projects.id}::text, ',' ORDER BY ${projects.id}), ''
+        ), 'UTF8')), 'hex')`,
+        activeProjects:
+          sql<number>`count(*) FILTER (WHERE ${activeProject})`.mapWith(Number),
+      })
+      .from(projects)
+      .where(eq(projects.orgId, orgId));
+    return { role, scope: scope! };
+  });
+  if (!access) {
     return {
       revenueTotalCents: 0,
       outstandingCents: 0,
@@ -19,7 +37,11 @@ export async function getDashboardStatsCached(orgId: string, userId: string) {
       activeClients: 0,
     };
   }
-  const cacheKey = `analytics:${orgId}:${userId}:${role}:dashboard_stats`;
+  const scope = access.scope;
+  const scopeSuffix = scope
+    ? `:${scope.projectScope}:${scope.activeProjects}`
+    : "";
+  const cacheKey = `analytics:${orgId}:${userId}:${access.role}:dashboard_stats${scopeSuffix}`;
 
   if (redis) {
     try {
@@ -28,42 +50,41 @@ export async function getDashboardStatsCached(orgId: string, userId: string) {
         return typeof cached === "string" ? JSON.parse(cached) : cached;
       }
     } catch (e) {
-      console.error("[getDashboardStatsCached] Redis read failed, falling back to DB:", e);
+      console.error(
+        "[getDashboardStatsCached] Redis read failed, falling back to DB:",
+        e,
+      );
     }
   }
 
   try {
     const db = await createDrizzleClient({ orgId, userId });
-    const [revenueRows, outstandingRows, projectsRows, clientsRows] = await Promise.all([
-      db
-        .select({ value: sum(invoices.amountCents) })
-        .from(invoices)
-        .where(and(eq(invoices.orgId, orgId), eq(invoices.status, "paid"))),
-      db
-        .select({ value: sum(invoices.amountCents) })
-        .from(invoices)
-        .where(
-          and(
-            eq(invoices.orgId, orgId),
-            sql`${invoices.status} IN ('draft', 'sent')`
-          )
-        ),
-      db
-        .select({ value: count() })
-        .from(projects)
-        .where(
-          and(
-            eq(projects.orgId, orgId),
-            sql`${projects.status} != 'archived'`
-          )
-        ),
-      db
-        .select({ value: count() })
-        .from(clients)
-        .where(
-          and(eq(clients.orgId, orgId), eq(clients.status, "active"))
-        ),
-    ]);
+    const [revenueRows, outstandingRows, projectsRows, clientsRows] =
+      await Promise.all([
+        db
+          .select({ value: sum(invoices.amountCents) })
+          .from(invoices)
+          .where(and(eq(invoices.orgId, orgId), eq(invoices.status, "paid"))),
+        db
+          .select({ value: sum(invoices.amountCents) })
+          .from(invoices)
+          .where(
+            and(
+              eq(invoices.orgId, orgId),
+              sql`${invoices.status} IN ('draft', 'sent')`,
+            ),
+          ),
+        scope
+          ? [{ value: scope.activeProjects }]
+          : db
+              .select({ value: count() })
+              .from(projects)
+              .where(and(eq(projects.orgId, orgId), activeProject)),
+        db
+          .select({ value: count() })
+          .from(clients)
+          .where(and(eq(clients.orgId, orgId), eq(clients.status, "active"))),
+      ]);
 
     const stats = {
       revenueTotalCents: Number(revenueRows[0]?.value ?? 0),
