@@ -1,3 +1,4 @@
+import { getInvoiceList } from "@/features/invoices/server/queries";
 import { expect, it } from "vitest";
 import {
   a,
@@ -5,9 +6,11 @@ import {
   dualClient,
   dualMember,
   foreignInvoice,
+  secondaryClient,
   secondaryProject,
   storagePath,
 } from "./fixtures";
+import { isolationPool as sql } from "./database";
 import { become, integrations } from "./runtime";
 import type { IsolationCaller } from "./two-organizations.test";
 
@@ -46,6 +49,51 @@ export function testRouterReads(rpc: IsolationCaller) {
   });
 
   it("keeps cached project, file, activity and analytics results separate by user", async () => {
+    become(b.owner, b.id);
+    await sql`UPDATE invoices SET status = 'paid', paid_at = now() WHERE id = ${b.invoice}`;
+    try {
+      await expect(rpc.projects.list({})).resolves.toMatchObject({
+        items: expect.arrayContaining([
+          expect.objectContaining({ id: b.project }),
+          expect.objectContaining({ id: secondaryProject }),
+        ]),
+      });
+      await expect(getInvoiceList(b.id, b.owner)).resolves.toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: b.invoice }),
+          expect.objectContaining({ id: foreignInvoice }),
+        ]),
+      );
+      await expect(
+        rpc.invoices.list({ clientId: secondaryClient }),
+      ).resolves.toMatchObject({
+        items: [expect.objectContaining({ id: foreignInvoice })],
+      });
+      await expect(rpc.invoices.byId({ id: b.invoice })).resolves.toMatchObject(
+        { id: b.invoice },
+      );
+      await expect(rpc.analytics.getRevenueChart()).resolves.toMatchObject([
+        { amountCents: 3500 },
+      ]);
+
+      become(dualClient, b.id);
+      await expect(rpc.projects.list({})).resolves.toMatchObject({
+        items: [expect.objectContaining({ id: secondaryProject })],
+      });
+      await expect(getInvoiceList(b.id, dualClient)).resolves.toEqual([
+        expect.objectContaining({ id: foreignInvoice }),
+      ]);
+      await expect(rpc.invoices.list({})).resolves.toMatchObject({
+        items: [expect.objectContaining({ id: foreignInvoice })],
+      });
+      await expect(rpc.invoices.byId({ id: b.invoice })).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      await expect(rpc.analytics.getRevenueChart()).resolves.toEqual([]);
+    } finally {
+      await sql`UPDATE invoices SET status = 'sent', paid_at = NULL WHERE id = ${b.invoice}`;
+    }
+
     become(b.owner, b.id);
     await expect(
       rpc.projects.byId({ id: secondaryProject }),
@@ -95,6 +143,70 @@ export function testRouterReads(rpc: IsolationCaller) {
       rpc.invoice.getProjectFinancials({ projectId: b.project }),
     ).resolves.toMatchObject({ totalBilled: 0 });
   });
+
+  it.each(["archiveClient", "updateLifecycle"] as const)(
+    "immediately denies a revoked client with warm project and file caches (%s)",
+    async (method) => {
+      const file = { assetId: a.asset };
+      const project = { projectId: a.project };
+
+      become(a.clientUser, a.id);
+      await expect(rpc.projects.byId({ id: a.project })).resolves.toMatchObject(
+        { id: a.project },
+      );
+      await expect(rpc.projects.list({})).resolves.toMatchObject({
+        items: [expect.objectContaining({ id: a.project })],
+      });
+      await expect(rpc.files.list(project)).resolves.toMatchObject({
+        items: [expect.objectContaining({ id: a.asset })],
+      });
+      await expect(rpc.files.versions(file)).resolves.toHaveLength(1);
+
+      await expect(rpc.invoices.byId({ id: a.invoice })).resolves.toMatchObject(
+        { id: a.invoice },
+      );
+      await expect(rpc.invoices.list({})).resolves.toMatchObject({
+        items: [expect.objectContaining({ id: a.invoice })],
+      });
+
+      become(a.owner, a.id);
+      try {
+        if (method === "archiveClient")
+          await rpc.clients.archiveClient({ clientId: a.client });
+        else
+          await rpc.clients.updateLifecycle({
+            clientId: a.client,
+            lifecycleStatus: "archived",
+          });
+        expect(integrations.revokeCache).toHaveBeenCalledWith(
+          `org-${a.id}-client-access`,
+          { expire: 0 },
+        );
+
+        // Keep the cache entries warm to exercise the read-time access check even
+        // if invalidation has not propagated to the server handling this request.
+        become(a.clientUser, a.id);
+        await expect(
+          rpc.projects.byId({ id: a.project }),
+        ).rejects.toMatchObject({ code: "NOT_FOUND" });
+        await expect(rpc.projects.list({})).resolves.toMatchObject({
+          items: [],
+        });
+        await expect(rpc.files.list(project)).resolves.toMatchObject({
+          items: [],
+        });
+        await expect(rpc.files.versions(file)).resolves.toEqual([]);
+        await expect(
+          rpc.invoices.byId({ id: a.invoice }),
+        ).rejects.toMatchObject({ code: "NOT_FOUND" });
+        await expect(rpc.invoices.list({})).resolves.toMatchObject({
+          items: [],
+        });
+      } finally {
+        await sql`UPDATE clients SET status = 'active', lifecycle_status = 'active' WHERE id = ${a.client}`;
+      }
+    },
+  );
 
   it("denies Org B records from both canonical routers and compatibility aliases", async () => {
     become(dualMember, a.id);

@@ -259,6 +259,21 @@ export function testRouterWrites(rpc: IsolationCaller) {
     });
   });
 
+  it("lets an assigned member select an in-org milestone assignee", async () => {
+    become(a.member, a.id);
+    await expect(
+      rpc.milestones.update({ id: a.milestone, assigneeId: a.admin }),
+    ).resolves.toMatchObject({ assigneeId: a.admin });
+    for (const userId of [b.member, a.clientUser]) {
+      await expect(
+        rpc.milestones.update({ id: a.milestone, assigneeId: userId }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    }
+    await expect(
+      rpc.milestones.update({ id: b.milestone, assigneeId: a.admin }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
   it("keeps administrator project state transitions off the member update path", async () => {
     become(a.member, a.id);
     await expect(
@@ -274,4 +289,23 @@ export function testRouterWrites(rpc: IsolationCaller) {
       rpc.projects.update({ id: a.project, data: { status: "in_progress" } }),
     ).resolves.toMatchObject({ status: "in_progress" });
   });
+  it.each(["completed", "archived"] as const)(
+    "allows member edits when status is already %s",
+    async (status) => {
+      await sql`UPDATE projects SET status = ${status} WHERE id = ${a.project}`;
+      become(a.member, a.id);
+      await expect(
+        rpc.projects.update({
+          id: a.project,
+          data: { status, name: "Edited project" },
+        }),
+      ).resolves.toMatchObject({ name: "Edited project", status });
+      await expect(
+        rpc.projects.update({
+          id: a.project,
+          data: { status: status === "completed" ? "archived" : "completed" },
+        }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    },
+  );
 }

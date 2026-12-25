@@ -1,4 +1,5 @@
 import { become, integrations, resetRuntime } from "./runtime";
+import "@/inngest/functions/ai/singleProjectHealthAnalysis";
 import {
   afterAll,
   afterEach,
@@ -20,6 +21,7 @@ import {
 } from "./fixtures";
 import {
   hasPostgres18,
+  isolationPool as sql,
   installStorageLock,
   startIsolationDatabase,
   stopIsolationDatabase,
@@ -43,6 +45,14 @@ const rpc = appRouter.createCaller({
   availableOrgs: [],
 });
 export type IsolationCaller = typeof rpc;
+
+type HealthHandler = (args: {
+  event: { data: { orgId: string; projectId: string } };
+  step: { run: <T>(name: string, run: () => Promise<T>) => Promise<T> };
+}) => Promise<unknown>;
+
+const analyzeProject = integrations.registerJob.mock
+  .calls[0]?.[2] as HealthHandler;
 
 beforeEach(resetRuntime);
 afterEach(() => {
@@ -188,6 +198,32 @@ describe.runIf(hasPostgres18)(
       integrations.useDatabaseMemberships = true;
     }, 30_000);
     afterAll(stopIsolationDatabase);
+
+    it("rejects cross-organization health analysis at dispatch and in the worker", async () => {
+      become(dualMember, a.id);
+      await expect(
+        rpc.projects.triggerHealthAnalysis({ projectId: b.project }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect(integrations.send).not.toHaveBeenCalled();
+      await expect(
+        rpc.projects.triggerHealthAnalysis({ projectId: a.project }),
+      ).resolves.toEqual({ dispatched: true });
+      expect(integrations.send).toHaveBeenCalledExactlyOnceWith({
+        name: "project/health.requested",
+        data: { orgId: a.id, projectId: a.project },
+      });
+
+      await expect(
+        analyzeProject({
+          event: { data: { orgId: a.id, projectId: b.project } },
+          step: { run: (_name, run) => run() },
+        }),
+      ).rejects.toThrow("not found");
+      expect(integrations.fetch).not.toHaveBeenCalled();
+      expect(
+        await sql`SELECT id FROM project_health WHERE org_id = ${a.id} AND project_id = ${b.project}`,
+      ).toEqual([]);
+    });
 
     testRouterReads(rpc);
     testRouterWrites(rpc);

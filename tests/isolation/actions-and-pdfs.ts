@@ -283,13 +283,46 @@ export function testActionAndPdfIsolation() {
     ).toEqual([{ brand_name: null, logo_url: null }]);
   });
 
+  it.each([
+    [a.owner, "approved"],
+    [a.admin, "changes_requested"],
+  ] as const)(
+    "allows an authorized team actor to review their asset in guest preview",
+    async (userId, status) => {
+      become(userId, a.id);
+      await expect(
+        updateAssetStatusAction({
+          projectId: a.project,
+          assetId: a.asset,
+          status,
+          previewMode: true,
+        }),
+      ).resolves.toEqual({ success: true });
+      expect(
+        await sql`SELECT approval_status FROM assets WHERE id = ${a.asset}`,
+      ).toEqual([{ approval_status: status }]);
+    },
+  );
+
   it("lets an assigned team member delete their own project file", async () => {
+    integrations.remove.mockImplementationOnce((paths: string[]) =>
+      sql.begin(async (tx) => {
+        await tx`SET LOCAL ROLE service_role`;
+        const rows =
+          await tx`DELETE FROM storage.objects WHERE name = ANY(${paths}::text[]) RETURNING name`;
+        expect(rows).toEqual([{ name: storagePath(a) }]);
+        return { error: null };
+      }),
+    );
     become(a.member, a.id);
     await expect(deleteAssetAction(a.project, a.asset)).resolves.toEqual({
       success: true,
     });
     expect(integrations.remove).toHaveBeenCalledExactlyOnceWith([
       storagePath(a),
+    ]);
+    expect(await sql`SELECT name FROM storage.objects ORDER BY name`).toEqual([
+      { name: storagePath(b) },
     ]);
     expect(
       await sql`SELECT deleted_at IS NOT NULL AS deleted FROM assets WHERE id = ${a.asset}`,

@@ -10,6 +10,8 @@ const state = vi.hoisted(() => ({
   signDownload: vi.fn(),
   objectInfo: vi.fn(),
   remove: vi.fn(),
+  revokeCache: vi.fn(),
+  registerJob: vi.fn(),
   upload: vi.fn(),
   fetch: vi.fn(),
   send: vi.fn(),
@@ -27,7 +29,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
-  revalidateTag: vi.fn(),
+  revalidateTag: state.revokeCache,
   unstable_cache:
     <T>(read: () => Promise<T>, keys: string[]) =>
     async () => {
@@ -62,7 +64,6 @@ vi.mock("@/lib/supabase/server", () => ({
     storage: {
       from: () => ({
         createSignedUrl: state.signDownload,
-        remove: state.remove,
         upload: state.upload,
         getPublicUrl: (path: string) => ({
           data: { publicUrl: `https://storage.example.invalid/${path}` },
@@ -79,6 +80,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         createSignedUploadUrl: state.signUpload,
         createSignedUrl: state.signDownload,
         info: state.objectInfo,
+        remove: state.remove,
       }),
     },
   }),
@@ -96,7 +98,7 @@ vi.mock("@/lib/redis", () => {
   };
 });
 vi.mock("@/inngest/client", () => ({
-  inngest: { send: state.send },
+  inngest: { send: state.send, createFunction: state.registerJob },
   enqueueSignedContract: state.send,
 }));
 vi.mock("@/lib/stripe/server", () => ({ stripe: {} }));
