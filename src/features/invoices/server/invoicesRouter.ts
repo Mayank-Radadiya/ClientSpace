@@ -15,6 +15,8 @@ import { clients, invoices } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { inngest } from "@/inngest/client";
 import { InvoicePaymentConflict } from "@/lib/stripe/payment-intents";
+import { getActiveOrgId } from "@/lib/auth/orgSwitcher";
+import { duplicateInvoice } from "./duplicateInvoice";
 
 export const invoicesRouter = createTRPCRouter({
   list: protectedProcedure
@@ -109,6 +111,29 @@ export const invoicesRouter = createTRPCRouter({
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to create invoice.",
+        });
+      }
+    }),
+
+  duplicateInvoice: rateLimitedProcedure
+    .input(invoiceIdSchema)
+    .mutation(async ({ ctx, input }) => {
+      try {
+        // General tRPC context can fall back to a different membership.
+        const activeOrgId = await getActiveOrgId();
+        if (activeOrgId !== undefined && activeOrgId !== ctx.orgId) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Select an organization where you can manage invoices.",
+          });
+        }
+        return await duplicateInvoice(ctx, input.id);
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+        console.error("[duplicateInvoice] Invoice copy failed");
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Could not duplicate the invoice. Please try again.",
         });
       }
     }),

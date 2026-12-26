@@ -20,7 +20,8 @@ import {
   InvoicePaymentConflict,
 } from "@/lib/stripe/payment-intents";
 
-import { canTransition, type InvoiceStatus } from "../schemas";
+import { calculateTotals, canTransition, type InvoiceStatus } from "../schemas";
+import { claimInvoiceNumber } from "./invoiceNumber";
 
 export class InvoiceMutationConflict extends Error {}
 
@@ -106,18 +107,7 @@ export async function createInvoiceInDb(
         );
       }
 
-      // 1. Acquire transaction-local advisory lock for the organization's invoice numbering
-      const lockKey = `invoice_numbering_${orgId}`;
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
-
-      // 2. Fetch the current organization billing limits/settings
-      const org = await tx.query.organizations.findFirst({
-        where: eq(organizations.id, orgId),
-        columns: { nextInvoiceNumber: true },
-      });
-      if (!org) throw new Error("Organization not found.");
-
-      const claimedNumber = org.nextInvoiceNumber;
+      const claimedNumber = await claimInvoiceNumber(tx, orgId);
 
       // 3. Increment the next invoice number atomically
       await tx
@@ -126,13 +116,10 @@ export async function createInvoiceInDb(
         .where(eq(organizations.id, orgId));
 
       // 4. Calculate total cents basis
-      const totalCents = input.items.reduce((sum, item) => {
-        const itemTotal = Math.round(item.quantity * item.unitPriceCents);
-        return sum + itemTotal;
-      }, 0);
-
-      const taxAmount = Math.round((totalCents * (input.taxRateBasisPoints ?? 0)) / 10000);
-      const grandTotalCents = totalCents + taxAmount;
+      const { total: grandTotalCents } = calculateTotals(
+        input.items,
+        input.taxRateBasisPoints ?? 0,
+      );
 
       const toDateString = (date: Date): string => {
         return date.toISOString().split("T")[0]!;
@@ -379,15 +366,10 @@ export async function updateInvoiceInDb(
   try {
     return await withLockedInvoice(orgId, invoiceId, async (tx, existing) => {
       // 2. Calculate totals
-      const totalCents = input.items.reduce((sum, item) => {
-        const itemTotal = Math.round(item.quantity * item.unitPriceCents);
-        return sum + itemTotal;
-      }, 0);
-
-      const taxAmount = Math.round(
-        (totalCents * (input.taxRateBasisPoints ?? 0)) / 10000,
+      const { total: grandTotalCents } = calculateTotals(
+        input.items,
+        input.taxRateBasisPoints ?? 0,
       );
-      const grandTotalCents = totalCents + taxAmount;
 
       const intentId = existing.stripePaymentIntentId;
       const retirePayment =
