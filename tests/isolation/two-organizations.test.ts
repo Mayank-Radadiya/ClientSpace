@@ -76,6 +76,7 @@ const probes = {
   comments: () => rpc.comments.byAssetId({ assetId: a.asset }),
   contacts: () => rpc.contacts.getAll(),
   contracts: () => rpc.contracts.list({}),
+  csat: () => rpc.csat.getPulseSummary(),
   customDomain: () => rpc.customDomain.getDomainSettings(),
   dashboard: () => rpc.dashboard.getMetrics(),
   file: () => rpc.file.getAssetById({ assetId: a.asset }),
