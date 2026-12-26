@@ -12,9 +12,10 @@
 //   - GEMINI_API_KEY is server-only env var.
 
 import { NonRetriableError } from "inngest";
-import { eq, and, inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { inngest } from "@/inngest/client";
 import { db } from "@/db";
+import { requestGemini } from "@/lib/ai/gemini";
 import { projects, organizations, projectHealth } from "@/db/schema";
 import {
   compileHealthMetrics,
@@ -24,7 +25,6 @@ import {
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const GEMINI_MODEL = "gemini-2.5-flash";
-const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 const BATCH_SIZE = 10;
 const RATE_LIMIT_PAUSE_SECONDS = 6;
 const RETRY_429_DELAY_MS = 30_000;
@@ -45,11 +45,13 @@ interface ActiveProject {
 
 // ─── Gemini API Call ─────────────────────────────────────────────────────────
 
-async function callGemini(
-  metrics: ProjectHealthMetrics,
-): Promise<{
+async function callGemini(metrics: ProjectHealthMetrics): Promise<{
   assessment: GeminiRiskAssessment;
-  tokenUsage: { promptTokens: number; completionTokens: number; totalTokens: number };
+  tokenUsage: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  };
 }> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -100,34 +102,28 @@ Last project activity: ${metrics.lastActivityDaysAgo} days ago`;
   });
 
   // First attempt
-  let response = await fetch(`${GEMINI_API_URL}?key=${apiKey}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body,
-  });
+  let response = await requestGemini(apiKey, body);
 
   // Handle 429 — wait 30s and retry once
-  if (response.status === 429) {
+  if (!response.ok && response.status === 429) {
     console.warn(
       `[HealthAnalysis] Gemini 429 for ${metrics.projectName} — waiting ${RETRY_429_DELAY_MS / 1000}s`,
     );
     await new Promise((resolve) => setTimeout(resolve, RETRY_429_DELAY_MS));
-    response = await fetch(`${GEMINI_API_URL}?key=${apiKey}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-    });
+    response = await requestGemini(apiKey, body);
 
-    if (response.status === 429) {
+    if (!response.ok && response.status === 429) {
       throw new Error("Gemini 429 after retry — skipping project");
     }
   }
 
   if (!response.ok) {
-    throw new Error(`Gemini API error: ${response.status} ${response.statusText}`);
+    throw new Error(
+      `Gemini API error: ${response.status} ${response.statusText}`,
+    );
   }
 
-  const data = await response.json();
+  const data = response.data;
 
   // Extract token usage
   const tokenUsage = {
