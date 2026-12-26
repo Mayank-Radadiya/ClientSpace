@@ -46,7 +46,7 @@ export async function updateProfileAction(formData: FormData) {
 
     revalidatePath("/settings/profile");
     return { success: true };
-  } catch (err: any) {
+  } catch (err) {
     console.error("[updateProfileAction] Failed to update profile:", err);
     return { success: false, error: "Failed to update profile details." };
   }
@@ -103,7 +103,7 @@ export async function uploadAvatarAction(formData: FormData) {
 
     revalidatePath("/settings/profile");
     return { success: true, url: publicUrl };
-  } catch (err: any) {
+  } catch (err) {
     console.error("[uploadAvatarAction] Database save failed:", err);
     return { success: false, error: "Failed to save avatar image in profile." };
   }
@@ -123,7 +123,7 @@ export async function removeAvatarAction() {
 
     revalidatePath("/settings/profile");
     return { success: true };
-  } catch (err: any) {
+  } catch (err) {
     console.error("[removeAvatarAction] Database reset failed:", err);
     return { success: false, error: "Failed to remove avatar image." };
   }

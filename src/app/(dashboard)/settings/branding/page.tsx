@@ -8,7 +8,8 @@ import { BrandingSettings } from "@/features/settings/components/BrandingSetting
 
 export const metadata: Metadata = {
   title: "Branding — Settings",
-  description: "Customize your agency logo, colors, and email domain for the client portal.",
+  description:
+    "Customize your agency logo, colors, and email domain for the client portal.",
 };
 
 export default async function BrandingPage() {
@@ -49,7 +50,7 @@ export default async function BrandingPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Branding</h1>
         <p className="text-muted-foreground mt-2 text-sm">
-          Customize your agency's brand for the client portal. Changes are
+          Customize your agency&apos;s brand for the client portal. Changes are
           applied immediately when clients refresh their portal.
         </p>
       </div>
