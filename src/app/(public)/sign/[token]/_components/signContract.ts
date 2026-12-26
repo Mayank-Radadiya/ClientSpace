@@ -8,7 +8,7 @@ import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import { activityLogs, contracts } from "@/db/schema";
-import { enqueueSignedContract } from "@/inngest/client";
+import { dispatchSignedContractProcessing } from "@/features/contracts/server/dispatchSignedContractProcessing";
 import {
   canonicalSigningSnapshot,
   signingDocumentRelations,
@@ -206,11 +206,6 @@ export async function signContractAction(input: unknown): Promise<void> {
     );
   }
 
-  try {
-    await enqueueSignedContract(contractId, orgId);
-  } catch {
-    // The signature is committed. The scheduled job and the PDF route retry dispatch.
-    console.error("Failed to enqueue signed contract processing");
-  }
+  await dispatchSignedContractProcessing(contractId, orgId);
   redirect(`/sign/${token}/success`);
 }

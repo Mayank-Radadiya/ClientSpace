@@ -89,7 +89,7 @@ export function InvoicePreviewPanel({
                       No line items.
                     </div>
                   ) : (
-                    invoice.lineItems.map((item: any) => (
+                    invoice.lineItems.map((item) => (
                       <div
                         key={item.id}
                         className="flex items-center justify-between border-b border-(--inv-border) py-3 last:border-0 last:pb-0"

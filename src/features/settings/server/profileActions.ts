@@ -46,8 +46,8 @@ export async function updateProfileAction(formData: FormData) {
 
     revalidatePath("/settings/profile");
     return { success: true };
-  } catch (err: any) {
-    console.error("[updateProfileAction] Failed to update profile:", err);
+  } catch {
+    console.error("[updateProfileAction] Failed to update profile");
     return { success: false, error: "Failed to update profile details." };
   }
 }
@@ -55,8 +55,6 @@ export async function updateProfileAction(formData: FormData) {
 export async function uploadAvatarAction(formData: FormData) {
   const ctx = await getSessionContext();
   if (!ctx) return { success: false, error: "Unauthorized" };
-  const supabase = await createClient();
-
   const file = formData.get("file") as File | null;
   if (!file || file.size === 0) {
     return { success: false, error: "No file provided." };
@@ -71,25 +69,28 @@ export async function uploadAvatarAction(formData: FormData) {
     };
   }
 
-  const fileBuffer = await file.arrayBuffer();
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "png";
-  const filename = `avatar-${Date.now()}.${ext}`;
-  const storagePath = `avatars/${ctx.userId}/${filename}`;
-
-  const { error: uploadError } = await supabase.storage
-    .from(BUCKET)
-    .upload(storagePath, fileBuffer, {
+  let publicUrl: string;
+  try {
+    const supabase = await createClient();
+    const bucket = supabase.storage.from(BUCKET);
+    const fileBuffer = await file.arrayBuffer();
+    const ext = file.name.split(".").pop()?.toLowerCase() ?? "png";
+    const filename = `avatar-${Date.now()}.${ext}`;
+    const storagePath = `avatars/${ctx.userId}/${filename}`;
+    const { error } = await bucket.upload(storagePath, fileBuffer, {
       contentType: file.type,
       upsert: true,
     });
+    if (error) throw error;
 
-  if (uploadError) {
-    return { success: false, error: `Upload failed: ${uploadError.message}` };
+    publicUrl = bucket.getPublicUrl(storagePath).data.publicUrl;
+  } catch {
+    console.error("[uploadAvatarAction] Avatar upload failed");
+    return {
+      success: false,
+      error: "Failed to upload avatar. Please try again.",
+    };
   }
-
-  const {
-    data: { publicUrl },
-  } = supabase.storage.from(BUCKET).getPublicUrl(storagePath);
 
   try {
     await withRLS(ctx, async (tx) => {
@@ -103,8 +104,8 @@ export async function uploadAvatarAction(formData: FormData) {
 
     revalidatePath("/settings/profile");
     return { success: true, url: publicUrl };
-  } catch (err: any) {
-    console.error("[uploadAvatarAction] Database save failed:", err);
+  } catch {
+    console.error("[uploadAvatarAction] Database save failed");
     return { success: false, error: "Failed to save avatar image in profile." };
   }
 }
@@ -123,8 +124,8 @@ export async function removeAvatarAction() {
 
     revalidatePath("/settings/profile");
     return { success: true };
-  } catch (err: any) {
-    console.error("[removeAvatarAction] Database reset failed:", err);
+  } catch {
+    console.error("[removeAvatarAction] Database reset failed");
     return { success: false, error: "Failed to remove avatar image." };
   }
 }

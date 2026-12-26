@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { ProjectDetailPage } from "@/features/projects/project-detail/ProjectDetailPage";
 import { ShareLinksDialog } from "@/features/share-links/components/ShareLinksDialog";
@@ -86,6 +87,9 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
     );
   }
 
+  await connection();
+  const joinedAt = new Date().getTime();
+
   return (
     <>
       <div className="bg-background flex justify-end border-b px-4 py-2 sm:px-6">
@@ -106,7 +110,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           name: currentUserName,
           avatarUrl: currentUserAvatarUrl,
           activeTab: "milestones",
-          joinedAt: Date.now(),
+          joinedAt,
           isClient: false,
         }}
       />

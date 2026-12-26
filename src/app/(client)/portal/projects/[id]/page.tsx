@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { format } from "date-fns";
@@ -53,9 +54,15 @@ export default async function PortalProjectDetailPage({
         currentUserAvatarUrl = userProfile.avatarUrl ?? null;
       }
     } catch (err) {
-      console.error("[PortalProjectDetailPage] Failed to fetch user profile for presence:", err);
+      console.error(
+        "[PortalProjectDetailPage] Failed to fetch user profile for presence:",
+        err,
+      );
     }
   }
+
+  await connection();
+  const joinedAt = new Date().getTime();
 
   return (
     <div className="space-y-6">
@@ -68,7 +75,7 @@ export default async function PortalProjectDetailPage({
             name: currentUserName,
             avatarUrl: currentUserAvatarUrl,
             activeTab: "overview",
-            joinedAt: Date.now(),
+            joinedAt,
             isClient: true,
           }}
         />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -33,13 +33,17 @@ export function EditClientModal({
   const [contactName, setContactName] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  useEffect(() => {
+  const [previousClient, setPreviousClient] = useState<ClientListItem | null>(
+    null,
+  );
+  if (client !== previousClient) {
+    setPreviousClient(client);
     if (client) {
       setCompanyName(client.companyName ?? "");
       setContactName(client.contactName ?? "");
       setErrors({});
     }
-  }, [client]);
+  }
 
   const updateMutation = trpc.clients.updateClient.useMutation({
     onSuccess: () => {

@@ -19,10 +19,7 @@ import {
   uploadLogoAction,
   removeLogoAction,
 } from "@/features/settings/server/brandingActions";
-import {
-  shiftOklchLightness,
-  getContrastTextColor,
-} from "@/features/portal/components/PortalThemeProvider";
+import { getContrastTextColor } from "@/features/portal/components/PortalThemeProvider";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -244,7 +241,6 @@ function PortalPreview({
   accentColor: string;
 }) {
   const textColor = getContrastTextColor(accentColor);
-  const darkColor = shiftOklchLightness(accentColor, -0.08);
 
   return (
     <div className="overflow-hidden rounded-xl border shadow-sm">
@@ -315,10 +311,7 @@ function PortalPreview({
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export function BrandingSettings({
-  org,
-  orgId: _orgId,
-}: BrandingSettingsProps) {
+export function BrandingSettings({ org }: BrandingSettingsProps) {
   const [isPending, startTransition] = useTransition();
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -378,7 +371,7 @@ export function BrandingSettings({
           <h2 className="text-lg font-semibold">Logo &amp; Assets</h2>
           <p className="text-muted-foreground mt-1 text-sm">
             Upload your agency logo. Clients will see this instead of
-            "ClientSpace" in the portal header.
+            &quot;ClientSpace&quot; in the portal header.
           </p>
         </div>
 
@@ -595,7 +588,7 @@ export function BrandingSettings({
           />
           <div>
             <p className="text-sm font-medium">
-              Hide "Powered by ClientSpace" footer
+              Hide &quot;Powered by ClientSpace&quot; footer
             </p>
             <p className="text-muted-foreground mt-0.5 text-xs">
               When enabled, the ClientSpace attribution is completely removed

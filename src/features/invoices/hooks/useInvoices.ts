@@ -1,7 +1,12 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { trpc } from "@/lib/trpc/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { trpc, type RouterOutputs } from "@/lib/trpc/client";
 import { invoiceKeys } from "./queryKeys";
 import { revalidateTagAction } from "@/lib/actions";
+
+type InvoiceDetail = RouterOutputs["invoices"]["byId"];
+type CachedInvoiceDetail = Omit<InvoiceDetail, "updatedAt"> & {
+  updatedAt: InvoiceDetail["updatedAt"] | string;
+};
 
 const GC_TIME = 10 * 60 * 1000;
 
@@ -10,14 +15,17 @@ const GC_TIME = 10 * 60 * 1000;
  */
 export function useInvoiceList(
   orgId: string,
-  filters?: { status?: "draft" | "sent" | "paid" | "overdue"; clientId?: string }
+  filters?: {
+    status?: "draft" | "sent" | "paid" | "overdue";
+    clientId?: string;
+  },
 ) {
   return trpc.invoices.list.useQuery(
     { status: filters?.status, clientId: filters?.clientId },
     {
       staleTime: Infinity,
       gcTime: GC_TIME,
-    }
+    },
   );
 }
 
@@ -31,7 +39,7 @@ export function useInvoiceDetail(orgId: string, invoiceId: string) {
       staleTime: Infinity,
       gcTime: GC_TIME,
       enabled: !!invoiceId,
-    }
+    },
   );
 }
 
@@ -57,7 +65,10 @@ export function useCreateInvoiceMutation(orgId: string) {
 /**
  * Mutation hook to update invoice status. Performs optimistic update on the invoice detail cache.
  */
-export function useUpdateInvoiceStatusMutation(orgId: string, invoiceId: string) {
+export function useUpdateInvoiceStatusMutation(
+  orgId: string,
+  invoiceId: string,
+) {
   const queryClient = useQueryClient();
 
   return trpc.invoices.update.useMutation({
@@ -68,10 +79,11 @@ export function useUpdateInvoiceStatusMutation(orgId: string, invoiceId: string)
       await queryClient.cancelQueries({ queryKey: detailKey });
 
       // Snapshot previous value
-      const previousInvoice = queryClient.getQueryData(detailKey);
+      const previousInvoice =
+        queryClient.getQueryData<CachedInvoiceDetail>(detailKey);
 
       // Optimistically update invoice detail cache
-      queryClient.setQueryData(detailKey, (old: any) => {
+      queryClient.setQueryData<CachedInvoiceDetail>(detailKey, (old) => {
         if (!old) return old;
         return {
           ...old,
@@ -82,11 +94,11 @@ export function useUpdateInvoiceStatusMutation(orgId: string, invoiceId: string)
 
       return { previousInvoice };
     },
-    onError: (err, variables, context) => {
+    onError: (_error, _variables, context) => {
       if (context?.previousInvoice) {
         queryClient.setQueryData(
           invoiceKeys.detail(orgId, invoiceId),
-          context.previousInvoice
+          context.previousInvoice,
         );
       }
     },

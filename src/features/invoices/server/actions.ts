@@ -5,20 +5,27 @@ import { and, count, eq, gte } from "drizzle-orm";
 import { invoices, organizations, clients, projects } from "@/db/schema";
 import { withRLS } from "@/db/createDrizzleClient";
 import { getSessionContext } from "@/lib/auth/session";
+import { InvoicePaymentConflict } from "@/lib/stripe/payment-intents";
 import { inngest } from "@/inngest/client";
 import {
-  calculateTotals,
   canTransition,
   createInvoiceSchema,
   type CreateInvoiceInput,
   deleteInvoicesSchema,
   editInvoiceSchema,
   type EditInvoiceInput,
+  INVOICE_STATUSES,
   type InvoiceStatus,
   updateInvoiceStatusSchema,
   type UpdateInvoiceStatusInput,
 } from "../schemas";
-import { createInvoiceInDb, updateInvoiceInDb, updateInvoiceStatusInDb, deleteInvoicesInDb } from "./mutations";
+import {
+  createInvoiceInDb,
+  updateInvoiceInDb,
+  updateInvoiceStatusInDb,
+  deleteInvoicesInDb,
+  InvoiceMutationConflict,
+} from "./mutations";
 
 export type ActionState<T = undefined> = {
   success?: boolean;
@@ -33,6 +40,48 @@ export type CreateInvoiceResult = {
   formattedNumber: string;
   totalCents: number;
 };
+
+// Conflict classes can carry arbitrary text. Only known user-facing messages may leave the server.
+const publicMutationConflicts = new Set([
+  "Client not found in this organization.",
+  "Project not found in this organization.",
+  "Invoices not found or unauthorized.",
+  "Paid invoices cannot be deleted.",
+  "Issued invoices linked to billed time cannot be deleted.",
+]);
+
+const publicPaymentConflicts = new Set([
+  "This invoice has a payment in progress or already completed.",
+  "The invoice payment could not be canceled.",
+  "Could not verify or cancel the invoice payment. Please try again.",
+]);
+
+function publicInvoiceError(
+  error: unknown,
+  fallback: string,
+  targetStatus?: InvoiceStatus,
+): string {
+  if (
+    error instanceof InvoicePaymentConflict &&
+    publicPaymentConflicts.has(error.message)
+  ) {
+    return error.message;
+  }
+  if (error instanceof InvoiceMutationConflict) {
+    if (publicMutationConflicts.has(error.message)) return error.message;
+    if (
+      targetStatus &&
+      INVOICE_STATUSES.some(
+        (status) =>
+          error.message ===
+          `Cannot transition invoice from "${status}" to "${targetStatus}".`,
+      )
+    ) {
+      return error.message;
+    }
+  }
+  return fallback;
+}
 
 /**
  * Server Action to atomically create a new invoice and trigger tag invalidation.
@@ -50,7 +99,10 @@ export async function createInvoice(
   if (!parsed.success) {
     return {
       error: "Validation failed",
-      fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]>,
+      fieldErrors: parsed.error.flatten().fieldErrors as Record<
+        string,
+        string[]
+      >,
     };
   }
   const data = parsed.data;
@@ -79,7 +131,8 @@ export async function createInvoice(
 
       if ((countResult?.value ?? 0) >= 5) {
         return {
-          error: "You have reached the 5 invoice/month limit on the Starter plan. Upgrade to Pro to create more invoices.",
+          error:
+            "You have reached the 5 invoice/month limit on the Starter plan. Upgrade to Pro to create more invoices.",
         };
       }
     }
@@ -92,7 +145,10 @@ export async function createInvoice(
 
     if (data.projectId) {
       const project = await tx.query.projects.findFirst({
-        where: and(eq(projects.id, data.projectId), eq(projects.orgId, ctx.orgId)),
+        where: and(
+          eq(projects.id, data.projectId),
+          eq(projects.orgId, ctx.orgId),
+        ),
         columns: { id: true },
       });
       if (!project) return { error: "Project not found in your organization." };
@@ -128,9 +184,20 @@ export async function createInvoice(
         totalCents: newInvoice.amountCents,
       },
     };
-  } catch (err: any) {
-    console.error("[createInvoice] Action error:", err);
-    return { error: err.message || "Failed to save invoice. Please try again." };
+  } catch (error) {
+    console.error("[createInvoice] Action failed");
+    if (
+      error instanceof Error &&
+      error.message === "Only owners and admins can create invoices."
+    ) {
+      return { error: "Only owners and admins can create invoices." };
+    }
+    return {
+      error: publicInvoiceError(
+        error,
+        "Failed to save invoice. Please try again.",
+      ),
+    };
   }
 }
 
@@ -150,7 +217,10 @@ export async function updateInvoice(
   if (!parsed.success) {
     return {
       error: "Validation failed",
-      fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]>,
+      fieldErrors: parsed.error.flatten().fieldErrors as Record<
+        string,
+        string[]
+      >,
     };
   }
   const data = parsed.data;
@@ -171,7 +241,10 @@ export async function updateInvoice(
 
     if (data.projectId) {
       const project = await tx.query.projects.findFirst({
-        where: and(eq(projects.id, data.projectId), eq(projects.orgId, ctx.orgId)),
+        where: and(
+          eq(projects.id, data.projectId),
+          eq(projects.orgId, ctx.orgId),
+        ),
         columns: { id: true },
       });
       if (!project) return { error: "Project not found in your organization." };
@@ -198,7 +271,11 @@ export async function updateInvoice(
     });
 
     // If already sent or paid, trigger PDF regeneration
-    if (existingInvoiceStatus === "sent" || existingInvoiceStatus === "paid" || existingInvoiceStatus === "overdue") {
+    if (
+      existingInvoiceStatus === "sent" ||
+      existingInvoiceStatus === "paid" ||
+      existingInvoiceStatus === "overdue"
+    ) {
       await inngest.send({
         name: "invoices/generate.pdf.requested",
         data: { invoiceId: data.id, orgId: ctx.orgId },
@@ -218,9 +295,14 @@ export async function updateInvoice(
         totalCents: updated.amountCents,
       },
     };
-  } catch (err: any) {
-    console.error("[updateInvoice] Action error:", err);
-    return { error: err.message || "Failed to update invoice. Please try again." };
+  } catch (error) {
+    console.error("[updateInvoice] Action failed");
+    return {
+      error: publicInvoiceError(
+        error,
+        "Failed to update invoice. Please try again.",
+      ),
+    };
   }
 }
 
@@ -250,7 +332,9 @@ export async function updateInvoiceStatus(
     });
     if (!invoice) return { error: "Invoice not found." };
     if (!canTransition(invoice.status as InvoiceStatus, newStatus)) {
-      return { error: `Cannot transition invoice from "${invoice.status}" to "${newStatus}".` };
+      return {
+        error: `Cannot transition invoice from "${invoice.status}" to "${newStatus}".`,
+      };
     }
     return { invoice };
   });
@@ -258,7 +342,6 @@ export async function updateInvoiceStatus(
   if (validation.error || !validation.invoice) {
     return { error: validation.error };
   }
-  const currentInvoice = validation.invoice;
 
   try {
     await updateInvoiceStatusInDb(ctx.orgId, invoiceId, newStatus);
@@ -277,9 +360,15 @@ export async function updateInvoiceStatus(
     revalidateTag(`org-${ctx.orgId}-invoice-${invoiceId}`, "max");
 
     return { success: true };
-  } catch (error: any) {
-    console.error("[updateInvoiceStatus] Mutation failed:", error);
-    return { error: error.message || "Failed to update invoice status." };
+  } catch (error) {
+    console.error("[updateInvoiceStatus] Mutation failed");
+    return {
+      error: publicInvoiceError(
+        error,
+        "Failed to update invoice status.",
+        newStatus,
+      ),
+    };
   }
 }
 
@@ -295,7 +384,7 @@ export async function bulkUpdateInvoiceStatus(input: {
     const res = await updateInvoiceStatus({ invoiceId: id, status });
     if (!res.success) {
       allSuccess = false;
-      console.error(`Failed to update invoice ${id}:`, res.error);
+      console.error("[bulkUpdateInvoiceStatus] Invoice update failed");
     }
   }
 
@@ -308,10 +397,14 @@ export async function bulkUpdateInvoiceStatus(input: {
 /**
  * Server Action to delete invoices bulk/single.
  */
-export async function deleteInvoices(invoiceIds: string[]): Promise<ActionState> {
-  if (Array.isArray(invoiceIds) && invoiceIds.length === 0) return { success: true };
+export async function deleteInvoices(
+  invoiceIds: string[],
+): Promise<ActionState> {
+  if (Array.isArray(invoiceIds) && invoiceIds.length === 0)
+    return { success: true };
   const parsed = deleteInvoicesSchema.safeParse({ invoiceIds });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid invoice IDs." };
+  if (!parsed.success)
+    return { error: parsed.error.issues[0]?.message ?? "Invalid invoice IDs." };
 
   const ctx = await getSessionContext();
   if (!ctx) return { error: "You must be logged in." };
@@ -329,8 +422,8 @@ export async function deleteInvoices(invoiceIds: string[]): Promise<ActionState>
     }
 
     return { success: true };
-  } catch (error: any) {
-    console.error("[deleteInvoices] Action error:", error);
-    return { error: error.message || "Failed to delete invoices." };
+  } catch (error) {
+    console.error("[deleteInvoices] Action failed");
+    return { error: publicInvoiceError(error, "Failed to delete invoices.") };
   }
 }

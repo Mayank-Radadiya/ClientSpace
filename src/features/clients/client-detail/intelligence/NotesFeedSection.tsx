@@ -225,14 +225,17 @@ function NoteCard({
 
 // ─── Main Section ─────────────────────────────────────────────────────────────
 
-export function NotesFeedSection({ clientId, role }: NotesFeedSectionProps) {
+export function NotesFeedSection(props: NotesFeedSectionProps) {
+  if (props.role === "client") return null;
+
+  return <TeamNotesFeed {...props} />;
+}
+
+function TeamNotesFeed({ clientId, role }: NotesFeedSectionProps) {
   const utils = trpc.useUtils();
   const [composing, setComposing] = useState(false);
   const [draft, setDraft] = useState("");
   const composerRef = useRef<HTMLTextAreaElement>(null);
-
-  // Hidden entirely for client role
-  if (role === "client") return null;
 
   const {
     data,

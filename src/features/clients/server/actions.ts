@@ -325,7 +325,7 @@ export async function resendInviteAction(
         .set({
           tokenHash,
           expiresAt,
-        } as any)
+        })
         .where(eq(invitations.id, invitationId));
     });
 
@@ -369,7 +369,7 @@ export async function revokeInviteAction(
 
       await tx
         .update(invitations)
-        .set({ status: "revoked", updatedAt: new Date() } as any)
+        .set({ status: "revoked" })
         .where(eq(invitations.id, invitationId));
 
       return { ok: true };

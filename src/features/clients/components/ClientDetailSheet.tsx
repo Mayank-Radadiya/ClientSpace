@@ -7,9 +7,13 @@ import type { ClientListItem } from "../client.types";
 import { STATUS_DOT, CUBIC_BEZIER } from "../constants";
 import { statusLabel, formatCents, formatRelative } from "../utils/formatters";
 import { AnimatedCounter } from "./AnimatedCounter";
-import { trpc } from "@/lib/trpc/client";
+import { trpc, type RouterOutputs } from "@/lib/trpc/client";
 
 export type ClientSheetTab = "overview" | "projects" | "invoices" | "activity";
+
+type ClientQueries = RouterOutputs["clients"];
+
+type QueryState<T> = { data: T | undefined; isLoading: boolean };
 
 type DetailSheetProps = {
   isOpen: boolean;
@@ -17,9 +21,9 @@ type DetailSheetProps = {
   selectedClient: ClientListItem | null;
   tab: ClientSheetTab;
   setTab: (tab: ClientSheetTab) => void;
-  projectsQuery: any;
-  invoicesQuery: any;
-  activityQuery: any;
+  projectsQuery: QueryState<ClientQueries["getClientProjects"]>;
+  invoicesQuery: QueryState<ClientQueries["getClientInvoices"]>;
+  activityQuery: QueryState<ClientQueries["getClientActivity"]>;
   onClientArchived: () => void;
 };
 
@@ -263,21 +267,19 @@ export function ClientDetailSheet({
                             <Loader2 className="text-muted-foreground h-4 w-4 animate-spin" />
                           </div>
                         ) : (
-                          (activityQuery.data ?? [])
-                            .slice(0, 3)
-                            .map((act: any) => (
-                              <div
-                                key={act.id}
-                                className="border-border hover:bg-muted/40 flex items-center justify-between rounded-xl border bg-white/1 p-4 transition-colors"
-                              >
-                                <span className="text-foreground text-sm font-medium">
-                                  {act.eventType.replace("_", " ")}
-                                </span>
-                                <span className="text-muted-foreground text-[9px] tracking-widest uppercase">
-                                  {formatRelative(act.createdAt)}
-                                </span>
-                              </div>
-                            ))
+                          (activityQuery.data ?? []).slice(0, 3).map((act) => (
+                            <div
+                              key={act.id}
+                              className="border-border hover:bg-muted/40 flex items-center justify-between rounded-xl border bg-white/1 p-4 transition-colors"
+                            >
+                              <span className="text-foreground text-sm font-medium">
+                                {act.eventType.replace("_", " ")}
+                              </span>
+                              <span className="text-muted-foreground text-[9px] tracking-widest uppercase">
+                                {formatRelative(act.createdAt.toISOString())}
+                              </span>
+                            </div>
+                          ))
                         )}
                       </div>
                     </div>
@@ -297,7 +299,7 @@ export function ClientDetailSheet({
                         </p>
                       </div>
                     ) : (
-                      (projectsQuery.data ?? []).map((project: any) => (
+                      (projectsQuery.data ?? []).map((project) => (
                         <div
                           key={project.id}
                           className="border-border bg-muted/30 hover:border-border flex items-center justify-between rounded-xl border p-5 transition-colors"
@@ -330,7 +332,7 @@ export function ClientDetailSheet({
                         </p>
                       </div>
                     ) : (
-                      (invoicesQuery.data ?? []).map((invoice: any) => (
+                      (invoicesQuery.data ?? []).map((invoice) => (
                         <div
                           key={invoice.id}
                           className="border-border bg-muted/30 hover:border-border flex items-center justify-between rounded-xl border p-5 transition-colors"
@@ -366,7 +368,7 @@ export function ClientDetailSheet({
                         No timeline events recorded.
                       </p>
                     ) : (
-                      (activityQuery.data ?? []).map((act: any) => (
+                      (activityQuery.data ?? []).map((act) => (
                         <div key={act.id} className="relative mb-6">
                           <div className="border-border bg-popover absolute top-1.5 left-[-21px] h-2 w-2 rounded-full border" />
                           <p className="text-foreground text-sm font-bold">

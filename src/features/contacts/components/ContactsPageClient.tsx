@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useTransition } from "react";
+import React, { useState, useMemo } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -19,12 +19,10 @@ import {
   X,
   User,
   ArrowUpDown,
-  SlidersHorizontal,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 
-import { PageLayout } from "@/app/(dashboard)/_components/PageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,14 +40,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogPortal,
-  DialogTrigger,
-  DialogContent,
-} from "@/components/ui/dialog";
+import { Dialog, DialogPortal, DialogContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { trpc } from "@/lib/trpc/client";
+import { trpc, type RouterOutputs } from "@/lib/trpc/client";
 
 // ─── Zod Form Schema ──────────────────────────────────────────────────────────
 
@@ -136,7 +129,7 @@ interface Contact {
 
 interface ContactsPageClientProps {
   clients: LinkedClient[];
-  initialContacts: Contact[];
+  initialContacts: RouterOutputs["contacts"]["getAll"];
 }
 
 export function ContactsPageClient({
@@ -155,7 +148,7 @@ export function ContactsPageClient({
 
   // tRPC Operations
   const { data: contactsList } = trpc.contacts.getAll.useQuery(undefined, {
-    initialData: initialContacts as any,
+    initialData: initialContacts,
   });
 
   const createMutation = trpc.contacts.create.useMutation({
@@ -303,7 +296,7 @@ export function ContactsPageClient({
   }, [contactsList, search, selectedCategory, sortBy]);
 
   return (
-    <PageLayout bleed>
+    <>
       {/* HEADER SECTION */}
       <div className="flex flex-col gap-4 border-b border-[var(--inv-divider)] pb-6 md:flex-row md:items-center md:justify-between">
         <div>
@@ -343,7 +336,19 @@ export function ContactsPageClient({
         {/* View mode toggle, Sort & Filters */}
         <div className="flex items-center gap-3 self-end sm:self-auto">
           {/* Sort Selection */}
-          <Select value={sortBy} onValueChange={(val: any) => setSortBy(val)}>
+          <Select
+            value={sortBy}
+            onValueChange={(value) => {
+              if (
+                value === "name" ||
+                value === "company" ||
+                value === "category" ||
+                value === "date"
+              ) {
+                setSortBy(value);
+              }
+            }}
+          >
             <SelectTrigger className="inv-input-focus font-dm-mono h-10 w-[140px] rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-xs text-[var(--inv-text-primary)]">
               <div className="flex items-center gap-1.5">
                 <ArrowUpDown className="h-3 w-3" />
@@ -880,6 +885,6 @@ export function ContactsPageClient({
           </div>
         </DialogPortal>
       </Dialog>
-    </PageLayout>
+    </>
   );
 }
