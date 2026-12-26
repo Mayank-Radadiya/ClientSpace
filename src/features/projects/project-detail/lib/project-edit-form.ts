@@ -22,11 +22,15 @@ export function resetProjectEditor(
   project: ProjectEditFields & Pick<Project, "id" | "updated_at">,
   saved: SavedProject | null,
   reset: ProjectEditForm["reset"],
+  isEditing = false,
 ) {
+  if (isEditing) return false;
+
   const waitingForRefresh =
     saved?.id === project.id &&
     new Date(saved.updatedAt).getTime() > Date.parse(project.updated_at);
   reset(projectEditDefaults(waitingForRefresh ? saved : project));
+  return true;
 }
 
 export async function saveProjectEdits<T extends ProjectEditFields>(

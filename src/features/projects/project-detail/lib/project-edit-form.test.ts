@@ -109,3 +109,48 @@ it("uses external edits on reopen and preserves a newer save while props refresh
     unsubscribe();
   }
 });
+
+it("preserves draft values and dirty fields when Edit is clicked again", () => {
+  const project = {
+    id: "project",
+    name: "Saved project",
+    description: "Saved description",
+    status: "in_progress",
+    priority: "high",
+    budget: null,
+    updated_at: "2026-12-26T00:00:00.000Z",
+  } as const;
+  const form = createFormControl<UpdateProjectInput>({
+    defaultValues: projectEditDefaults(project),
+  });
+  const unsubscribe = form.subscribe({
+    formState: { dirtyFields: true },
+    callback: () => {},
+  });
+
+  try {
+    let isEditing = false;
+    const clickEdit = () => {
+      const opened = resetProjectEditor(project, null, form.reset, isEditing);
+      if (opened) isEditing = true;
+      return opened;
+    };
+
+    expect(clickEdit()).toBe(true);
+    form.register("name");
+    form.register("description");
+    form.setValue("name", "Draft project", { shouldDirty: true });
+    form.setValue("description", "Draft description", { shouldDirty: true });
+
+    expect(clickEdit()).toBe(false);
+
+    expect(form.getValues()).toMatchObject({
+      name: "Draft project",
+      description: "Draft description",
+    });
+    expect(form.getFieldState("name").isDirty).toBe(true);
+    expect(form.getFieldState("description").isDirty).toBe(true);
+  } finally {
+    unsubscribe();
+  }
+});

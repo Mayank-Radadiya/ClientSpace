@@ -352,8 +352,13 @@ export function ProjectDetailPage({
 
   // ── Handlers ──────────────────────────────────────────────
   const handleEdit = () => {
-    resetProjectEditor(initialProject, savedEdit.current, editForm.reset);
-    setIsEditing(true);
+    const opened = resetProjectEditor(
+      initialProject,
+      savedEdit.current,
+      editForm.reset,
+      isEditing,
+    );
+    if (opened) setIsEditing(true);
   };
   const handleArchive = () => setIsArchiveDialogOpen(true);
 
@@ -599,7 +604,7 @@ export function ProjectDetailPage({
             onCreateInvoice={canManageProject ? handleCreateInvoice : undefined}
             onArchive={canManageProject ? handleArchive : undefined}
             onDelete={canManageProject ? handleDelete : undefined}
-            onEdit={canEditMilestones ? handleEdit : undefined}
+            onEdit={canEditMilestones && !isEditing ? handleEdit : undefined}
             onAddMember={
               !isClient && permissions.canManageTeam
                 ? handleAddMember
