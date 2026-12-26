@@ -1,0 +1,145 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { trpc } from "@/lib/trpc/client";
+import { digestPeriod, type DigestPeriod } from "../schemas";
+
+const selectClass =
+  "border-input bg-background text-foreground focus-visible:ring-ring/50 h-9 min-w-0 rounded-md border px-2 text-sm outline-none focus-visible:ring-[3px]";
+
+export function DigestGenerationForm({
+  scope,
+  period,
+  openDigest,
+}: {
+  scope: string;
+  period: DigestPeriod;
+  openDigest: (digest: { id: string; status: "draft" | "sent" }) => void;
+}) {
+  const [projectId, setProjectId] = useState("");
+  const [search, setSearch] = useState("");
+  const [start, setStart] = useState(period.periodStart);
+  const [end, setEnd] = useState(period.periodEnd);
+  const [invalidPeriod, setInvalidPeriod] = useState(false);
+  const projects = trpc.statusDigests.targets.useQuery({ scope, search });
+  const generate = trpc.statusDigests.generate.useMutation({
+    onSuccess(result) {
+      openDigest(result);
+      if (result.method === "source")
+        toast.success("Draft created from recorded project activity.");
+      else if (result.method === "gemini") toast.success("Draft generated.");
+      else toast.info("Opened the existing digest for this period.");
+    },
+  });
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const parsed = digestPeriod.safeParse({
+      periodStart: start,
+      periodEnd: end,
+    });
+    setInvalidPeriod(!parsed.success);
+    if (parsed.success && projectId)
+      generate.mutate({ scope, projectId, ...parsed.data });
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="bg-card min-w-0 space-y-4 rounded-lg border p-4 sm:p-5"
+    >
+      <h2 className="text-base font-semibold">Generate a draft</h2>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem_9rem_auto] xl:items-end">
+        <label className="grid min-w-0 gap-1.5 text-sm">
+          Find a project
+          <Input
+            value={search}
+            maxLength={100}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setProjectId("");
+            }}
+          />
+        </label>
+        <label className="grid min-w-0 gap-1.5 text-sm">
+          Project
+          <select
+            className={selectClass}
+            required
+            value={projectId}
+            onChange={(event) => setProjectId(event.target.value)}
+          >
+            <option value="">
+              {projects.isPending ? "Loading projects…" : "Choose a project"}
+            </option>
+            {projects.data?.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid min-w-0 gap-1.5 text-sm">
+          Period start
+          <Input
+            className="min-w-0"
+            required
+            type="date"
+            value={start}
+            max={end}
+            onChange={(event) => setStart(event.target.value)}
+          />
+        </label>
+        <label className="grid min-w-0 gap-1.5 text-sm">
+          Period end
+          <Input
+            className="min-w-0"
+            required
+            type="date"
+            value={end}
+            min={start}
+            onChange={(event) => setEnd(event.target.value)}
+          />
+        </label>
+        <Button type="submit" disabled={!projectId || generate.isPending}>
+          {generate.isPending ? "Generating…" : "Generate draft"}
+        </Button>
+      </div>
+      {projects.isError && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-destructive text-sm">
+            Could not load projects.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void projects.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+      {projects.isSuccess && !projects.data.length && (
+        <p role="status" className="text-muted-foreground text-sm">
+          {search
+            ? "No projects match your search."
+            : "Add a project with an active client to generate a digest."}
+        </p>
+      )}
+      {invalidPeriod && (
+        <p role="alert" className="text-destructive text-sm">
+          Choose a period of one to seven days.
+        </p>
+      )}
+      {generate.isError && (
+        <p role="alert" className="text-destructive text-sm">
+          {generate.error.message}
+        </p>
+      )}
+    </form>
+  );
+}

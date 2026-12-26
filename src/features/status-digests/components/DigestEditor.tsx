@@ -1,0 +1,235 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { trpc } from "@/lib/trpc/client";
+import type { DigestItem } from "../server/drafts";
+import { digestCopy, digestSummaryLimit } from "../schemas";
+import { DigestContent, DigestDates } from "./DigestContent";
+
+export function DigestEditor({
+  digest,
+  scope,
+  canPublish,
+  refresh,
+}: {
+  digest: DigestItem;
+  scope: string;
+  canPublish: boolean;
+  refresh: () => void;
+}) {
+  const [summary, setSummary] = useState(digest.summaryMarkdown);
+  const [orders, setOrders] = useState(digest.changeOrders.join("\n"));
+  const [preview, setPreview] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [deliveryError, setDeliveryError] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+
+  const parsed = digestCopy.safeParse({
+    summaryMarkdown: summary,
+    changeOrders: orders
+      .split("\n")
+      .map((item) => item.trim())
+      .filter(Boolean),
+  });
+  const dirty =
+    summary !== digest.summaryMarkdown ||
+    orders !== digest.changeOrders.join("\n");
+  const edit = trpc.statusDigests.edit.useMutation({
+    onSuccess: () => {
+      toast.success("Draft saved.");
+      refresh();
+    },
+  });
+  const publish = trpc.statusDigests.publish.useMutation({
+    onSuccess({ outcome }) {
+      setConfirming(false);
+      if (outcome === "failed") {
+        setDeliveryError(true);
+        return;
+      }
+      if (outcome === "suppressed")
+        toast.info(
+          "Published to the portal. Email was suppressed for this recipient.",
+        );
+      else toast.success("Digest published and email sent.");
+      refresh();
+    },
+    onError: () => setConfirming(false),
+  });
+  const draft = digest.status === "draft";
+  const showingPreview = preview || !draft;
+  const payload = { scope, id: digest.id, revision: digest.revision };
+  const busy = edit.isPending || publish.isPending;
+  const changed =
+    edit.error?.data?.code === "CONFLICT" ||
+    publish.error?.data?.code === "CONFLICT";
+
+  return (
+    <section
+      aria-labelledby="digest-project"
+      className="bg-card min-w-0 space-y-5 rounded-lg border p-4 sm:p-5"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2
+            id="digest-project"
+            ref={heading}
+            tabIndex={-1}
+            className="text-lg font-semibold wrap-anywhere"
+          >
+            {digest.projectName}
+          </h2>
+          <DigestDates {...digest} />
+        </div>
+        {draft && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setPreview(!preview)}
+          >
+            {preview ? "Back to edit" : "Preview"}
+          </Button>
+        )}
+      </header>
+      {showingPreview ? (
+        <DigestContent
+          summaryMarkdown={summary}
+          changeOrders={orders.split("\n").filter((item) => item.trim())}
+        />
+      ) : (
+        <form
+          id="digest-copy"
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (parsed.success) edit.mutate({ ...payload, ...parsed.data });
+          }}
+        >
+          <label className="grid gap-1.5 text-sm">
+            Summary
+            <Textarea
+              required
+              rows={7}
+              maxLength={digestSummaryLimit}
+              value={summary}
+              onChange={(event) => setSummary(event.target.value)}
+            />
+          </label>
+          <label className="grid gap-1.5 text-sm">
+            Change orders
+            <Textarea
+              rows={4}
+              maxLength={10_020}
+              aria-describedby="orders-format"
+              value={orders}
+              onChange={(event) => setOrders(event.target.value)}
+            />
+            <span id="orders-format" className="text-muted-foreground text-xs">
+              Enter one request per line, up to 20 requests and 500 characters
+              per request.
+            </span>
+          </label>
+        </form>
+      )}
+      {draft && (
+        <div className="flex flex-wrap gap-2">
+          {!showingPreview && (
+            <Button
+              form="digest-copy"
+              type="submit"
+              disabled={!dirty || !parsed.success || busy || changed}
+            >
+              {edit.isPending ? "Saving…" : "Save draft"}
+            </Button>
+          )}
+          {canPublish && (
+            <AlertDialog
+              open={confirming}
+              onOpenChange={(open) => {
+                if (!publish.isPending) setConfirming(open);
+              }}
+            >
+              <AlertDialogTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant={showingPreview ? "default" : "outline"}
+                  />
+                }
+                disabled={dirty || busy || changed}
+              >
+                Send digest
+              </AlertDialogTrigger>
+              <AlertDialogPopup>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>
+                    Publish and notify the client?
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    The saved digest will become visible in the client portal.
+                    The client will receive an email with a link if delivery is
+                    available.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogClose
+                    render={<Button type="button" variant="outline" />}
+                    disabled={publish.isPending}
+                  >
+                    Cancel
+                  </AlertDialogClose>
+                  <Button
+                    type="button"
+                    disabled={publish.isPending}
+                    onClick={() => {
+                      setDeliveryError(false);
+                      publish.mutate(payload);
+                    }}
+                  >
+                    {publish.isPending ? "Sending…" : "Publish and send"}
+                  </Button>
+                </AlertDialogFooter>
+              </AlertDialogPopup>
+            </AlertDialog>
+          )}
+        </div>
+      )}
+      {dirty && !parsed.success && (
+        <p role="alert" className="text-destructive text-sm">
+          Add a summary and check the change order limits.
+        </p>
+      )}
+      {deliveryError && (
+        <p role="alert" className="text-destructive text-sm">
+          Email could not be sent. Your draft is saved. Check the client email
+          and try again.
+        </p>
+      )}
+      {(edit.error || publish.error) && (
+        <p role="alert" className="text-destructive text-sm">
+          {(edit.error ?? publish.error)?.message}
+        </p>
+      )}
+      {changed && (
+        <Button type="button" variant="outline" size="sm" onClick={refresh}>
+          Refresh digest
+        </Button>
+      )}
+    </section>
+  );
+}
