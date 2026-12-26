@@ -17,7 +17,6 @@ import {
 import { ContractStatusBadge } from "@/features/contracts/components/ContractStatusBadge";
 import { AuditTrailCard } from "@/features/contracts/components/AuditTrailCard";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import {
   ArrowLeft,
   Send,
@@ -153,7 +152,7 @@ export function ContractDetailClient({
         <h1 className="max-w-xs truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
           {contract.title}
         </h1>
-        <ContractStatusBadge status={contract.status as any} />
+        <ContractStatusBadge status={contract.status} />
       </div>
 
       {/* Body — two columns */}
@@ -207,13 +206,11 @@ export function ContractDetailClient({
                 Project
               </p>
               <Link
-                href={`/projects/${(contract.project as any).id}`}
+                href={`/projects/${contract.project.id}`}
                 className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-white p-3 text-sm transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:bg-neutral-800"
               >
                 <FolderKanban size={14} className="shrink-0 text-neutral-400" />
-                <span className="truncate">
-                  {(contract.project as any).name}
-                </span>
+                <span className="truncate">{contract.project.name}</span>
                 <ExternalLink
                   size={11}
                   className="ml-auto shrink-0 text-neutral-300"

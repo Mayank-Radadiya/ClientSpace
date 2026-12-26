@@ -4,7 +4,7 @@ import { z } from "zod";
 import { clients, contracts } from "@/db/schema";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import { withRLS } from "@/db/rls";
-import { enqueueSignedContract } from "@/inngest/client";
+import { dispatchSignedContractProcessing } from "@/features/contracts/server/dispatchSignedContractProcessing";
 import { isInternalDocumentRequest } from "@/lib/auth/internal-request";
 import { getSessionContext } from "@/lib/auth/session";
 import {
@@ -96,11 +96,7 @@ export async function GET(
         { status: 404, headers },
       );
     if (!contract.pdfUrl) {
-      try {
-        await enqueueSignedContract(contractId, contract.orgId);
-      } catch {
-        console.error("Failed to enqueue signed contract processing");
-      }
+      await dispatchSignedContractProcessing(contractId, contract.orgId);
       return NextResponse.json(
         {
           pdfStatus: "pending",
