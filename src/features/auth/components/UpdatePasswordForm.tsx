@@ -6,7 +6,14 @@ import { updatePasswordAction } from "../server/actions";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { motion } from "motion/react";
-import { KeyRound, Loader, Lock, ArrowLeft, AlertCircle, CheckCircle2 } from "lucide-react";
+import {
+  KeyRound,
+  Loader,
+  Lock,
+  ArrowLeft,
+  AlertCircle,
+  CheckCircle2,
+} from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { PasswordField } from "./PasswordField";
 
@@ -33,7 +40,7 @@ export function UpdatePasswordForm() {
           },
         },
       }}
-      className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/80 p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-all duration-300 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-black/40 sm:p-10"
+      className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/80 p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-all duration-300 sm:p-8 sm:p-10 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-black/40"
     >
       {/* Decorative top gradient line */}
       <div className="via-primary/50 absolute top-0 left-0 h-1 w-full bg-linear-to-r from-transparent to-transparent opacity-80" />
@@ -49,11 +56,8 @@ export function UpdatePasswordForm() {
             visible: { opacity: 1, scale: 1, rotate: 0 },
           }}
           transition={{ type: "spring", stiffness: 200, damping: 20 }}
-          className="relative mt-2 mb-8"
+          className="mt-2 mb-8"
         >
-          {/* Outer ripples */}
-          <div className="bg-primary/20 absolute inset-0 animate-pulse rounded-full blur-xl" />
-
           <div className="bg-primary/10 text-primary group border-primary/20 relative flex h-24 w-24 items-center justify-center rounded-full border shadow-inner">
             <KeyRound className="h-10 w-10 stroke-[1.5] transition-transform duration-500 ease-out group-hover:scale-110 group-hover:rotate-12" />
           </div>
@@ -141,7 +145,7 @@ export function UpdatePasswordForm() {
               disabled={pending}
               whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
-              className="group mt-2 h-11 w-full rounded-xl font-medium text-white shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all duration-200 ease-out"
+              className="group shadow-primary/20 hover:shadow-primary/30 mt-2 h-11 w-full rounded-xl font-medium text-white shadow-lg transition-all duration-200 ease-out"
             >
               {pending ? (
                 <>
@@ -192,7 +196,7 @@ export function UpdatePasswordForm() {
           <div className="mt-8 flex w-full flex-col items-center">
             <Link
               href="/login"
-              className="text-muted-foreground hover:text-foreground group flex items-center justify-center gap-2 text-sm font-medium transition-colors hover:underline underline-offset-4"
+              className="text-muted-foreground hover:text-foreground group flex items-center justify-center gap-2 text-sm font-medium underline-offset-4 transition-colors hover:underline"
             >
               <ArrowLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-1" />
               <span>Back to login</span>

@@ -273,7 +273,7 @@ body {
   outline-offset: 2px;
 }
 
-/* Compatibility for existing fills with hardcoded white ink. */
+/* Phase 5 Task 3 can remove these rules after migrating hardcoded white ink. */
 .bg-primary.text-white,
 .bg-destructive.text-white,
 .bg-\[var\(--inv-accent-primary\)\].text-white,

@@ -8,7 +8,7 @@ const statusStyles = {
   done: {
     title: "Completed",
     variant: "success",
-    dot: "border-success/40 bg-background text-success-foreground",
+    dot: "border-success/40 bg-background text-success",
     Icon: Check,
   },
   in_progress: {
