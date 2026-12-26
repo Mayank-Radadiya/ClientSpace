@@ -1,3 +1,4 @@
+import { outboundWebhookEvent } from "@/features/webhooks/server/events";
 import { inngest } from "@/inngest/client";
 import { paymentSucceededEvent } from "@/lib/stripe/webhook-events";
 import {
@@ -26,6 +27,16 @@ export const handlePaymentSucceeded = inngest.createFunction(
       name: "notifications/dispatch",
       data: result.notification,
     });
+    await step.sendEvent(
+      "dispatch-outbound-event",
+      outboundWebhookEvent({
+        type: "invoice.paid",
+        orgId: result.notification.orgId,
+        entityId: result.invoiceId,
+        occurredAt: result.webhookOccurredAt,
+        sourceId: eventId ?? event.id ?? data.data.paymentIntentId,
+      }),
+    );
     if (eventId) {
       await step.run("mark-notification-sent", () =>
         markPaymentNotificationSent(eventId),

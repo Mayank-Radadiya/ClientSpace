@@ -1,3 +1,4 @@
+import { outboundWebhookEvent } from "@/features/webhooks/server/events";
 import { inngest } from "@/inngest/client";
 import { withUnpaidInvoicePayment } from "@/lib/stripe/payment-intents";
 import type { NotificationPayload } from "@/lib/notifications/server";
@@ -42,6 +43,21 @@ export const handlePaymentFailed = inngest.createFunction(
           }),
       ),
     );
+    // Subscribers still receive the historical failure if the invoice changed after commit.
+    const outbound = outboundWebhookEvent({
+      type: "invoice.payment_failed",
+      orgId: notification.orgId,
+      entityId: result.invoiceId,
+      occurredAt: result.webhookOccurredAt,
+      sourceId: eventId ?? event.id ?? data.data.paymentIntentId,
+    });
+    await step.sendEvent("dispatch-outbound-event", {
+      ...outbound,
+      data: {
+        ...outbound.data,
+        slackPaymentIntentId: paymentFailure.paymentIntentId,
+      },
+    });
     if (eventId) {
       await step.run("mark-notification-sent", () =>
         markPaymentNotificationSent(eventId),

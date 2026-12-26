@@ -1,6 +1,16 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, exists, inArray, isNull, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  ne,
+  sql,
+} from "drizzle-orm";
 import {
   createTRPCRouter,
   protectedProcedure,
@@ -22,6 +32,7 @@ import {
   organizations,
   projects,
 } from "@/db/schema";
+import { scheduleWebhookEvents } from "@/features/webhooks/server/events";
 import { createInvoicePaymentIntent } from "./payments";
 
 import {
@@ -241,7 +252,7 @@ export const portalRouter = createTRPCRouter({
       );
     }),
 
-    projectAssets: protectedProcedure
+  projectAssets: protectedProcedure
     .input(z.object({ projectId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const client = await resolveClient(ctx);
@@ -315,7 +326,7 @@ export const portalRouter = createTRPCRouter({
                 eq(assets.projectId, input.projectId),
                 eq(assets.orgId, client.orgId),
                 isNull(assets.deletedAt),
-              )
+              ),
             )
             .orderBy(desc(assets.updatedAt));
 
@@ -336,8 +347,8 @@ export const portalRouter = createTRPCRouter({
                     eq(commentsModule.comments.assetId, row.id),
                     eq(commentsModule.comments.orgId, client.orgId),
                     isNull(commentsModule.comments.parentId),
-                    eq(commentsModule.comments.resolved, false)
-                  )
+                    eq(commentsModule.comments.resolved, false),
+                  ),
                 );
 
               const totalCountRes = await tx
@@ -356,7 +367,7 @@ export const portalRouter = createTRPCRouter({
                   eq(commentsModule.comments.assetId, row.id),
                   eq(commentsModule.comments.orgId, client.orgId),
                   isNull(commentsModule.comments.parentId),
-                  eq(commentsModule.comments.resolved, false)
+                  eq(commentsModule.comments.resolved, false),
                 ),
                 with: {
                   author: {
@@ -400,14 +411,27 @@ export const portalRouter = createTRPCRouter({
                   ? await tx.query.orgMemberships.findMany({
                       where: and(
                         eq(commentsModule.orgMemberships.orgId, row.orgId),
-                        inArray(commentsModule.orgMemberships.userId, authorIdsArr),
+                        inArray(
+                          commentsModule.orgMemberships.userId,
+                          authorIdsArr,
+                        ),
                       ),
                       columns: { userId: true, role: true },
                     })
                   : [];
-              const roleByUserId = new Map(memberships.map((m) => [m.userId, m.role]));
+              const roleByUserId = new Map(
+                memberships.map((m) => [m.userId, m.role]),
+              );
 
-              const formatUser = (u: { id: string; name: string | null; avatarUrl: string | null; email: string | null }, id: string) => ({
+              const formatUser = (
+                u: {
+                  id: string;
+                  name: string | null;
+                  avatarUrl: string | null;
+                  email: string | null;
+                },
+                id: string,
+              ) => ({
                 ...u,
                 role: roleByUserId.get(id) ?? null,
               });
@@ -434,7 +458,7 @@ export const portalRouter = createTRPCRouter({
                 hasAnnotations: (totalCountRes[0]?.count ?? 0) > 0,
                 initialAnnotations: sortedAnnotations,
               };
-            })
+            }),
           );
         },
       );
@@ -456,7 +480,8 @@ export const portalRouter = createTRPCRouter({
     .input(z.object({ projectId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       const client = await resolveClient(ctx);
-      const approvedCount = await withRLS(
+      const occurredAt = new Date();
+      const approvedIds = await withRLS(
         { userId: ctx.userId, orgId: client.orgId },
         async (tx) => {
           const project = await tx.query.projects.findFirst({
@@ -477,7 +502,7 @@ export const portalRouter = createTRPCRouter({
           return tx.transaction(async (trx) => {
             const approved = await trx
               .update(assets)
-              .set({ approvalStatus: "approved", updatedAt: new Date() })
+              .set({ approvalStatus: "approved", updatedAt: occurredAt })
               .where(
                 and(
                   eq(assets.projectId, project.id),
@@ -512,11 +537,19 @@ export const portalRouter = createTRPCRouter({
                 actorName: client.contactName || "Client",
               },
             });
-            return approved.length;
+            return approved.map(({ id }) => id);
           });
         },
       );
+      scheduleWebhookEvents(
+        approvedIds.map((id) => ({
+          orgId: client.orgId,
+          entityId: id,
+          type: "file.approved",
+          occurredAt: occurredAt.toISOString(),
+        })),
+      );
       revalidateTag(`org-${client.orgId}-files`, { expire: 0 });
-      return { success: true, approvedCount };
+      return { success: true, approvedCount: approvedIds.length };
     }),
 });

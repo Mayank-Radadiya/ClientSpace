@@ -98,6 +98,7 @@ const probes = {
     rpc.shareLinks.listLinks({ entityType: "project", entityId: a.project }),
   timeTracking: () => rpc.timeTracking.listEntries({}),
   recurringInvoices: () => rpc.recurringInvoices.listSchedules({}),
+  webhooks: () => rpc.webhooks.list({ workspaceOrgId: a.id }),
   statusDigests: () => rpc.statusDigests.listTeam({}),
 };
 
@@ -116,6 +117,58 @@ it.each(Object.entries(probes))(
     await expect(call()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   },
 );
+
+it.each(["", b.id])(
+  "denies legacy Slack routes without a verified selected workspace (%s)",
+  async (cookie) => {
+    become(a.owner, cookie);
+    for (const call of [
+      () => rpc.notifications.getSlackStatus(),
+      () =>
+        rpc.notifications.updateSlackWebhook({
+          expectedOrgId: a.id,
+          webhookUrl: "https://hooks.slack.com/services/fixture",
+        }),
+      () =>
+        rpc.notifications.updateSlackWebhook({
+          expectedOrgId: a.id,
+          webhookUrl: "",
+        }),
+      () => rpc.notifications.testSlackWebhook({ expectedOrgId: a.id }),
+    ]) {
+      await expect(call()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+  },
+);
+
+it("fails closed on legacy Slack mutations when the webhook limiter is unavailable", async () => {
+  become(a.owner, a.id);
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.invalid");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", undefined);
+  const workspace = { expectedOrgId: a.id };
+  await expect(
+    rpc.notifications.updateSlackWebhook({ ...workspace, webhookUrl: "" }),
+  ).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  await expect(
+    rpc.notifications.testSlackWebhook(workspace),
+  ).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+});
+
+it("rejects stale webhook workspace reads and writes after a cross-tab switch", async () => {
+  become(b.owner, b.id);
+  await expect(
+    rpc.webhooks.slackStatus({ workspaceOrgId: a.id }),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(
+    rpc.webhooks.saveSlack({ expectedOrgId: a.id, url: "" }),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(
+    rpc.notifications.updateSlackWebhook({
+      expectedOrgId: a.id,
+      webhookUrl: "",
+    }),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+});
 
 it.each([
   ["client in A", a.clientUser, a.id],
@@ -161,12 +214,24 @@ it.each([
   for (const call of privileged) {
     await expect(call()).rejects.toMatchObject({ code: "FORBIDDEN" });
   }
+  await expect(rpc.notifications.getSlackStatus()).rejects.toMatchObject({
+    code: "FORBIDDEN",
+  });
   await expect(
-    rpc.notifications.updateSlackWebhook({ webhookUrl: "" }),
-  ).rejects.toThrow("Only org owner or admin");
-  await expect(rpc.notifications.testSlackWebhook()).rejects.toThrow(
-    "Only org owner or admin",
-  );
+    rpc.notifications.updateSlackWebhook({
+      expectedOrgId: a.id,
+      webhookUrl: "https://hooks.slack.com/services/fixture",
+    }),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(
+    rpc.notifications.updateSlackWebhook({
+      expectedOrgId: a.id,
+      webhookUrl: "",
+    }),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(
+    rpc.notifications.testSlackWebhook({ expectedOrgId: a.id }),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(updateBrandingAction(new FormData())).resolves.toEqual({
     success: false,
     error: "Unauthorized",

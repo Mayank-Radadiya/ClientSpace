@@ -40,6 +40,8 @@ import { timeTrackingRouter } from "@/features/time-tracking/server/router";
 import { recurringInvoicesRouter } from "@/features/recurring-invoices/server/router";
 
 // eslint-disable-next-line boundaries/element-types -- The tRPC composition root mounts feature routers.
+import { webhooksRouter } from "@/features/webhooks/server/router";
+// eslint-disable-next-line boundaries/element-types -- The tRPC composition root mounts feature routers.
 import { projectTemplatesRouter } from "@/features/project-templates/server/router";
 // eslint-disable-next-line boundaries/element-types -- The tRPC composition root mounts feature routers.
 import { statusDigestsRouter } from "@/features/status-digests/server/router";
@@ -82,6 +84,7 @@ export const appRouter = createTRPCRouter({
   contacts: contactsRouter,
   messages: messagesRouter,
   shareLinks: shareLinksRouter,
+  webhooks: webhooksRouter,
 });
 
 export type AppRouter = typeof appRouter;

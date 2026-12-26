@@ -1,8 +1,9 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { headers } from "next/headers";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { getSessionContext } from "@/lib/auth/session";
 import { withRLS } from "@/db/createDrizzleClient";
 import { activityLogs, assets, clients, projects, users } from "@/db/schema";
@@ -11,6 +12,7 @@ import {
   resolveNotificationRecipients,
 } from "@/lib/notifications/server";
 import { NOTIFICATION_EVENTS } from "@/features/notifications/events";
+import { scheduleWebhookEvents } from "@/features/webhooks/server/events";
 import { updateAssetStatusSchema } from "../schemas";
 
 /** Record an approval or change request for an accessible project asset. */
@@ -24,6 +26,7 @@ export async function updateAssetStatusAction(
   if (!parsed.success) return { error: "Invalid input." };
 
   const { assetId, projectId, status, previewMode } = parsed.data;
+  const approved = status === "approved";
 
   const result = await withRLS(ctx, async (tx) => {
     const { orgId } = ctx;
@@ -96,11 +99,21 @@ export async function updateAssetStatusAction(
     const activityEvent =
       status === "approved" ? "asset.approved" : "asset.changes_requested";
 
-    await tx.transaction(async (trx) => {
-      await trx
+    const occurredAt = new Date();
+    const committed = await tx.transaction(async (trx) => {
+      const [changed] = await trx
         .update(assets)
-        .set({ approvalStatus: status, updatedAt: new Date() })
-        .where(assetScope);
+        .set({ approvalStatus: status, updatedAt: occurredAt })
+        .where(
+          and(
+            assetScope,
+            status === "approved"
+              ? ne(assets.approvalStatus, "approved")
+              : undefined,
+          ),
+        )
+        .returning({ id: assets.id });
+      if (!changed) return null;
 
       await trx.insert(activityLogs).values({
         orgId,
@@ -114,54 +127,78 @@ export async function updateAssetStatusAction(
           ipAddress,
         },
       });
+      return true;
     });
+    if (!committed) return { error: "This asset is already approved." };
 
+    return {
+      success: true,
+      assetName: asset.name,
+      projectName: project.name,
+      actorName,
+      occurredAt: occurredAt.toISOString(),
+      sourceId: randomUUID(),
+    } as const;
+  });
+  if (result.success !== true) return result;
+
+  const { orgId, userId } = ctx;
+  const { assetName, projectName, actorName } = result;
+
+  async function notifyRecipients(workspaceSlackHandled: boolean) {
     try {
       const recipients = await resolveNotificationRecipients(
         orgId,
         projectId,
         assetId,
-        ctx.userId,
+        userId,
       );
-
-      if (recipients.length > 0) {
-        const actionUrl = `/projects/${projectId}`;
-
-        await Promise.all(
-          recipients.map((recipientUserId) =>
-            dispatchNotification({
-              recipientUserId,
-              orgId,
-              type: status === "approved"
-                ? NOTIFICATION_EVENTS.ASSET_APPROVED
-                : NOTIFICATION_EVENTS.ASSET_CHANGES_REQUESTED,
-              title:
-                status === "approved"
-                  ? `File approved: ${asset.name}`
-                  : `Changes requested: ${asset.name}`,
-              body: `${actorName} ${status === "approved" ? "approved" : "requested changes for"} ${asset.name} in ${project.name}.`,
-              actionUrl: actionUrl,
-              actionLabel: "View project",
-              metadata: { assetName: asset.name, projectName: project.name, actorName },
-            }),
-          ),
-        );
-      }
-    } catch (error) {
+      await Promise.all(
+        recipients.map((recipientUserId) =>
+          dispatchNotification({
+            recipientUserId,
+            orgId,
+            ...(workspaceSlackHandled && { workspaceSlackHandled: true }),
+            type: approved
+              ? NOTIFICATION_EVENTS.ASSET_APPROVED
+              : NOTIFICATION_EVENTS.ASSET_CHANGES_REQUESTED,
+            title: approved
+              ? `File approved: ${assetName}`
+              : `Changes requested: ${assetName}`,
+            body: `${actorName} ${approved ? "approved" : "requested changes for"} ${assetName} in ${projectName}.`,
+            actionUrl: `/projects/${projectId}`,
+            actionLabel: "View project",
+            metadata: { assetName, projectName, actorName },
+          }),
+        ),
+      );
+    } catch {
       console.error(
-        "[updateAssetStatusAction] Inngest dispatch failed:",
-        error,
+        "[updateAssetStatusAction] Could not enqueue notifications",
       );
     }
-
-    return { success: true } as const;
-  });
-  if ("success" in result) {
-    revalidateTag(`org-${ctx.orgId}-files`, { expire: 0 });
-    revalidatePath(`/portal/projects/${projectId}/files`);
-    revalidatePath(`/projects/${projectId}/files`);
-    revalidatePath(`/projects/${projectId}`);
-    revalidatePath("/dashboard");
   }
-  return result;
+
+  const scheduled =
+    !previewMode &&
+    scheduleWebhookEvents(
+      [
+        {
+          orgId,
+          entityId: assetId,
+          type: approved ? "file.approved" : "file.changes_requested",
+          occurredAt: result.occurredAt,
+          sourceId: result.sourceId,
+        },
+      ],
+      notifyRecipients,
+    );
+  if (!scheduled) await notifyRecipients(false);
+
+  revalidateTag(`org-${orgId}-files`, { expire: 0 });
+  revalidatePath(`/portal/projects/${projectId}/files`);
+  revalidatePath(`/projects/${projectId}/files`);
+  revalidatePath(`/projects/${projectId}`);
+  revalidatePath("/dashboard");
+  return { success: true };
 }

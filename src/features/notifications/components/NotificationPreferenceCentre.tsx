@@ -12,7 +12,14 @@
 //   - Accessible: aria-labels on all toggles, focus-visible ring
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, CheckCircle2, Loader2, Mail, MessageSquare, Slack } from "lucide-react";
+import {
+  Bell,
+  CheckCircle2,
+  Loader2,
+  Mail,
+  MessageSquare,
+  Slack,
+} from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc/client";
 import { Button } from "@/components/ui/button";
@@ -35,14 +42,19 @@ type PrefsMap = Record<string, ChannelPreference>;
 type Props = {
   initialPreferences: PrefsMap;
   slackConnected: boolean;
+  slackWorkspaceOrgId: string | null;
 };
 
 // ─── Channel metadata ─────────────────────────────────────────────────────────
 
-const CHANNELS: { key: keyof ChannelPreference; label: string; Icon: React.ComponentType<{ className?: string }> }[] = [
-  { key: "in_app", label: "In-app",  Icon: Bell },
-  { key: "email",  label: "Email",   Icon: Mail },
-  { key: "slack",  label: "Slack",   Icon: Slack },
+const CHANNELS: {
+  key: keyof ChannelPreference;
+  label: string;
+  Icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { key: "in_app", label: "In-app", Icon: Bell },
+  { key: "email", label: "Email", Icon: Mail },
+  { key: "slack", label: "Slack", Icon: Slack },
 ];
 
 // Group events by category for the matrix UI
@@ -51,14 +63,24 @@ const CATEGORIES = Array.from(
 );
 
 function getEventsByCategory(category: string): NotificationEventType[] {
-  return (Object.entries(EVENT_LABELS) as [NotificationEventType, typeof EVENT_LABELS[NotificationEventType]][])
+  return (
+    Object.entries(EVENT_LABELS) as [
+      NotificationEventType,
+      (typeof EVENT_LABELS)[NotificationEventType],
+    ][]
+  )
     .filter(([, meta]) => meta.category === category)
     .map(([type]) => type);
 }
 
 // ─── Preference matrix component ──────────────────────────────────────────────
 
-export function NotificationPreferenceCentre({ initialPreferences, slackConnected }: Props) {
+export function NotificationPreferenceCentre({
+  initialPreferences,
+  slackConnected,
+  slackWorkspaceOrgId,
+}: Props) {
+  const utils = trpc.useUtils();
   const [prefs, setPrefs] = useState<PrefsMap>(initialPreferences);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -78,9 +100,15 @@ export function NotificationPreferenceCentre({ initialPreferences, slackConnecte
   });
 
   const updateSlack = trpc.notifications.updateSlackWebhook.useMutation({
-    onSuccess: () => {
-      toast.success(isSlackConnected ? "Slack disconnected." : "Slack connected!");
-      setIsSlackConnected((prev) => !prev);
+    gcTime: 0,
+    onSuccess: (_result, input) => {
+      const connected = Boolean(input.webhookUrl.trim());
+      utils.webhooks.slackStatus.setData(
+        { workspaceOrgId: input.expectedOrgId },
+        { connected },
+      );
+      toast.success(connected ? "Slack connected!" : "Slack disconnected.");
+      setIsSlackConnected(connected);
       setSlackUrl("");
     },
     onError: (err) => toast.error(`Slack error: ${err.message}`),
@@ -92,15 +120,22 @@ export function NotificationPreferenceCentre({ initialPreferences, slackConnecte
   });
 
   // Debounced autosave
-  const scheduleAutosave = useCallback((updated: PrefsMap) => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    setSaving(true);
-    debounceRef.current = setTimeout(() => {
-      updatePrefs.mutate({ preferences: updated });
-    }, 800);
-  }, [updatePrefs]);
+  const scheduleAutosave = useCallback(
+    (updated: PrefsMap) => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      setSaving(true);
+      debounceRef.current = setTimeout(() => {
+        updatePrefs.mutate({ preferences: updated });
+      }, 800);
+    },
+    [updatePrefs],
+  );
 
-  function handleToggle(type: NotificationEventType, channel: keyof ChannelPreference, value: boolean) {
+  function handleToggle(
+    type: NotificationEventType,
+    channel: keyof ChannelPreference,
+    value: boolean,
+  ) {
     const current = prefs[type] ?? DEFAULT_PREFERENCES[type];
     const updated: PrefsMap = {
       ...prefs,
@@ -115,7 +150,9 @@ export function NotificationPreferenceCentre({ initialPreferences, slackConnecte
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Notification preferences</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Notification preferences
+          </h1>
           <p className="text-muted-foreground mt-1 text-sm">
             Choose which events notify you and through which channels.
           </p>
@@ -129,7 +166,11 @@ export function NotificationPreferenceCentre({ initialPreferences, slackConnecte
           {!saving && savedAt && (
             <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
               <CheckCircle2 className="h-3 w-3 text-emerald-500" />
-              Saved {savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+              Saved{" "}
+              {savedAt.toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
             </span>
           )}
         </div>
@@ -147,11 +188,15 @@ export function NotificationPreferenceCentre({ initialPreferences, slackConnecte
 
             {/* Channel header row */}
             <div className="bg-muted/30 grid grid-cols-[1fr_repeat(3,_64px)] border-b px-5 py-2">
-              <span className="text-muted-foreground text-xs font-medium">Event</span>
+              <span className="text-muted-foreground text-xs font-medium">
+                Event
+              </span>
               {CHANNELS.map(({ key, label, Icon }) => (
                 <div key={key} className="flex flex-col items-center gap-0.5">
                   <Icon className="text-muted-foreground h-3.5 w-3.5" />
-                  <span className="text-muted-foreground text-[10px] font-medium">{label}</span>
+                  <span className="text-muted-foreground text-[10px] font-medium">
+                    {label}
+                  </span>
                 </div>
               ))}
             </div>
@@ -172,16 +217,23 @@ export function NotificationPreferenceCentre({ initialPreferences, slackConnecte
                 >
                   <div>
                     <p className="text-sm font-medium">{meta.label}</p>
-                    <p className="text-muted-foreground text-xs">{meta.description}</p>
+                    <p className="text-muted-foreground text-xs">
+                      {meta.description}
+                    </p>
                   </div>
 
                   {CHANNELS.map(({ key }) => {
                     return (
-                      <div key={key} className="flex items-center justify-center">
+                      <div
+                        key={key}
+                        className="flex items-center justify-center"
+                      >
                         <Switch
                           id={`pref-${type}-${key}`}
                           checked={current[key]}
-                          onCheckedChange={(val) => handleToggle(type, key, val)}
+                          onCheckedChange={(val) =>
+                            handleToggle(type, key, val)
+                          }
                           aria-label={`${meta.label} via ${key}`}
                         />
                       </div>
@@ -195,85 +247,111 @@ export function NotificationPreferenceCentre({ initialPreferences, slackConnecte
       })}
 
       {/* ─── Slack Integration ─────────────────────────────────────────────── */}
-      <div className="rounded-xl border">
-        <div className="border-b px-5 py-4">
-          <div className="flex items-center gap-2">
-            <Slack className="h-4 w-4" />
-            <h2 className="text-sm font-semibold">Slack integration</h2>
-            <Badge variant={isSlackConnected ? "secondary" : "outline"} className="ml-auto">
-              {isSlackConnected ? "Connected" : "Not connected"}
-            </Badge>
+      {slackWorkspaceOrgId && (
+        <div className="rounded-xl border">
+          <div className="border-b px-5 py-4">
+            <div className="flex items-center gap-2">
+              <Slack className="h-4 w-4" />
+              <h2 className="text-sm font-semibold">Slack integration</h2>
+              <Badge
+                variant={isSlackConnected ? "secondary" : "outline"}
+                className="ml-auto"
+              >
+                {isSlackConnected ? "Connected" : "Not connected"}
+              </Badge>
+            </div>
+            <p className="text-muted-foreground mt-1 text-xs">
+              Post notification events to a Slack channel via an Incoming
+              Webhook. Slack messages contain only the notification title and a
+              link — no financial data or PII.
+            </p>
           </div>
-          <p className="text-muted-foreground mt-1 text-xs">
-            Post notification events to a Slack channel via an Incoming Webhook.
-            Slack messages contain only the notification title and a link — no financial data or PII.
-          </p>
-        </div>
 
-        <div className="space-y-4 px-5 py-4">
-          {isSlackConnected ? (
-            <div className="flex items-center gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => testSlack.mutate()}
-                disabled={testSlack.isPending}
-                id="slack-test-btn"
-              >
-                {testSlack.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-                Send test message
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-destructive hover:text-destructive"
-                onClick={() => updateSlack.mutate({ webhookUrl: "" })}
-                disabled={updateSlack.isPending}
-                id="slack-disconnect-btn"
-              >
-                Disconnect
-              </Button>
-            </div>
-          ) : (
-            <div className="flex items-end gap-3">
-              <div className="flex-1 space-y-1.5">
-                <Label htmlFor="slack-webhook-url" className="text-xs">Incoming Webhook URL</Label>
-                <Input
-                  id="slack-webhook-url"
-                  type="url"
-                  placeholder="https://hooks.slack.com/services/T.../B.../..."
-                  value={slackUrl}
-                  onChange={(e) => setSlackUrl(e.target.value)}
-                  className="font-mono text-xs"
-                />
+          <div className="space-y-4 px-5 py-4">
+            {isSlackConnected ? (
+              <div className="flex items-center gap-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    testSlack.mutate({ expectedOrgId: slackWorkspaceOrgId })
+                  }
+                  disabled={testSlack.isPending}
+                  id="slack-test-btn"
+                >
+                  {testSlack.isPending ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  ) : null}
+                  Send test message
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() =>
+                    updateSlack.mutate({
+                      expectedOrgId: slackWorkspaceOrgId,
+                      webhookUrl: "",
+                    })
+                  }
+                  disabled={updateSlack.isPending}
+                  id="slack-disconnect-btn"
+                >
+                  Disconnect
+                </Button>
               </div>
-              <Button
-                size="sm"
-                onClick={() => updateSlack.mutate({ webhookUrl: slackUrl })}
-                disabled={updateSlack.isPending || !slackUrl.startsWith("https://hooks.slack.com/")}
-                id="slack-connect-btn"
+            ) : (
+              <div className="flex items-end gap-3">
+                <div className="flex-1 space-y-1.5">
+                  <Label htmlFor="slack-webhook-url" className="text-xs">
+                    Incoming Webhook URL
+                  </Label>
+                  <Input
+                    id="slack-webhook-url"
+                    type="url"
+                    placeholder="https://hooks.slack.com/services/T.../B.../..."
+                    value={slackUrl}
+                    onChange={(e) => setSlackUrl(e.target.value)}
+                    className="font-mono text-xs"
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    updateSlack.mutate({
+                      expectedOrgId: slackWorkspaceOrgId,
+                      webhookUrl: slackUrl,
+                    })
+                  }
+                  disabled={
+                    updateSlack.isPending ||
+                    !slackUrl.startsWith("https://hooks.slack.com/")
+                  }
+                  id="slack-connect-btn"
+                >
+                  {updateSlack.isPending ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  ) : null}
+                  Connect
+                </Button>
+              </div>
+            )}
+
+            <p className="text-muted-foreground text-xs">
+              Create a webhook at{" "}
+              <a
+                href="https://api.slack.com/messaging/webhooks"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline underline-offset-2"
               >
-                {updateSlack.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-                Connect
-              </Button>
-            </div>
-          )}
-
-          <p className="text-muted-foreground text-xs">
-            Create a webhook at{" "}
-            <a
-              href="https://api.slack.com/messaging/webhooks"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary underline underline-offset-2"
-            >
-              api.slack.com/messaging/webhooks
-            </a>
-            .
-          </p>
+                api.slack.com/messaging/webhooks
+              </a>
+              .
+            </p>
+          </div>
         </div>
-      </div>
-
+      )}
     </div>
   );
 }

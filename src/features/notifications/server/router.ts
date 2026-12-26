@@ -8,19 +8,30 @@
 //   notifications.testSlackWebhook       — fire a test message to configured webhook
 
 import { z } from "zod";
-import { parseSlackWebhookUrl, postSlackWebhook } from "@/lib/security/slack-webhook";
 import { and, eq } from "drizzle-orm";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
-import { withRLS, createDrizzleClient } from "@/db/createDrizzleClient";
-import { notificationPreferences, organizations, orgMemberships } from "@/db/schema";
-import { DEFAULT_PREFERENCES, EVENT_LABELS } from "@/features/notifications/events";
+import { withRLS } from "@/db/createDrizzleClient";
+import { notificationPreferences } from "@/db/schema";
+import { DEFAULT_PREFERENCES } from "@/features/notifications/events";
+
+// eslint-disable-next-line boundaries/element-types -- Legacy Slack routes share the webhook authorization and rate limiter.
+import {
+  webhookAdministrator,
+  webhookMutation,
+} from "@/features/webhooks/server/router";
+// eslint-disable-next-line boundaries/element-types -- Legacy Slack routes use the same stored destination as webhook settings.
+import {
+  getSlackStatus,
+  saveSlackWebhook,
+  testSlackWebhook,
+} from "@/features/webhooks/server/slack";
 
 // ─── Validators ───────────────────────────────────────────────────────────────
 
 const channelPreferenceSchema = z.object({
   in_app: z.boolean(),
-  email:  z.boolean(),
-  slack:  z.boolean(),
+  email: z.boolean(),
+  slack: z.boolean(),
 });
 
 const preferencesMapSchema = z.record(z.string(), channelPreferenceSchema);
@@ -43,7 +54,10 @@ export const notificationsRouter = createTRPCRouter({
         columns: { preferences: true },
       });
 
-      const saved = (row?.preferences ?? {}) as Record<string, Partial<{ in_app: boolean; email: boolean; slack: boolean }>>;
+      const saved = (row?.preferences ?? {}) as Record<
+        string,
+        Partial<{ in_app: boolean; email: boolean; slack: boolean }>
+      >;
 
       // Merge saved overrides onto defaults for every known event type
       const merged = Object.fromEntries(
@@ -53,8 +67,8 @@ export const notificationsRouter = createTRPCRouter({
             type,
             {
               in_app: override.in_app ?? defaults.in_app,
-              email:  override.email  ?? defaults.email,
-              slack:  override.slack  ?? defaults.slack,
+              email: override.email ?? defaults.email,
+              slack: override.slack ?? defaults.slack,
             },
           ];
         }),
@@ -93,7 +107,7 @@ export const notificationsRouter = createTRPCRouter({
         } else {
           await tx.insert(notificationPreferences).values({
             userId: ctx.userId,
-            orgId:  ctx.orgId,
+            orgId: ctx.orgId,
             preferences: input.preferences,
           });
         }
@@ -102,99 +116,14 @@ export const notificationsRouter = createTRPCRouter({
       });
     }),
 
-  /**
-   * Sets or clears the Slack Incoming Webhook URL for the org.
-   * Only org owner/admin can call this.
-   *
-   * Security: slackWebhookUrl is stored server-side only and MUST NOT
-   * be returned in client-facing query responses.
-   */
-  updateSlackWebhook: protectedProcedure
-    .input(
-      z.object({
-        webhookUrl: z.union([
-          z.string().max(2048).refine(
-            (value) => parseSlackWebhookUrl(value) !== null,
-            "Must be a Slack webhook URL",
-          ),
-          z.literal(""),
-        ]),
-      }),
-    )
+  updateSlackWebhook: webhookMutation
+    .input(z.object({ webhookUrl: z.string().trim().max(2048) }))
     .mutation(async ({ ctx, input }) => {
-      if (ctx.role !== "owner" && ctx.role !== "admin") {
-        throw new Error("Only org owner or admin can configure Slack integration.");
-      }
-
-      const db = await createDrizzleClient(ctx);
-      await db
-        .update(organizations)
-        .set({
-          slackWebhookUrl: input.webhookUrl === "" ? null : input.webhookUrl,
-          updatedAt: new Date(),
-        })
-        .where(eq(organizations.id, ctx.orgId));
-
+      await saveSlackWebhook(ctx, input.webhookUrl);
       return { success: true };
     }),
-
-  /**
-   * Sends a test Slack message to the org's configured webhook.
-   * Returns { ok: true } on success, throws on failure.
-   */
-  testSlackWebhook: protectedProcedure.mutation(async ({ ctx }) => {
-    if (ctx.role !== "owner" && ctx.role !== "admin") {
-      throw new Error("Only org owner or admin can test Slack integration.");
-    }
-
-    const db = await createDrizzleClient(ctx);
-    const org = await db.query.organizations.findFirst({
-      where: eq(organizations.id, ctx.orgId),
-      columns: { slackWebhookUrl: true, name: true },
-    });
-
-    if (!org?.slackWebhookUrl) {
-      throw new Error("No Slack webhook configured for this organization.");
-    }
-
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-
-    await postSlackWebhook(org.slackWebhookUrl, {
-      blocks: [
-        {
-          type: "section",
-          text: {
-            type: "mrkdwn",
-            text: `✅ *ClientSpace Slack integration is working!*\nNotifications for *${org.name}* will appear here.`,
-          },
-        },
-        {
-          type: "actions",
-          elements: [
-            {
-              type: "button",
-              text: { type: "plain_text", text: "Manage notifications", emoji: true },
-              url: `${appUrl}/settings/notifications`,
-            },
-          ],
-        },
-      ],
-    });
-
-    return { ok: true };
-  }),
-
-  /**
-   * Returns whether the org has a Slack webhook configured.
-   * SECURITY: Returns boolean only — never exposes the actual webhook URL.
-   */
-  getSlackStatus: protectedProcedure.query(async ({ ctx }) => {
-    const db = await createDrizzleClient(ctx);
-    const org = await db.query.organizations.findFirst({
-      where: eq(organizations.id, ctx.orgId),
-      columns: { slackWebhookUrl: true },
-    });
-
-    return { connected: Boolean(org?.slackWebhookUrl) };
-  }),
+  testSlackWebhook: webhookMutation.mutation(({ ctx }) =>
+    testSlackWebhook(ctx),
+  ),
+  getSlackStatus: webhookAdministrator.query(({ ctx }) => getSlackStatus(ctx)),
 });
