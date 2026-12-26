@@ -26,12 +26,17 @@ export function InvoicesPageClient({
       }
     >
       {canCreate && (
-        <Button asChild>
-          <Link href="/invoices/create">
-            <PlusIcon className="h-4 w-4" />
-            Create invoice
-          </Link>
-        </Button>
+        <>
+          <Button variant="ghost" asChild>
+            <Link href="/invoices/recurring">Recurring</Link>
+          </Button>
+          <Button asChild>
+            <Link href="/invoices/create">
+              <PlusIcon className="h-4 w-4" />
+              Create invoice
+            </Link>
+          </Button>
+        </>
       )}
     </InvoiceCollection>
   );
