@@ -63,15 +63,14 @@ it("warns when an address previously bounced after saving the client", async () 
 });
 
 it.each(["provider failure", "missing app URL"])(
-  "warns and points to the resend action on %s",
+  "reports that the client was saved and delivery failed on %s",
   async (failure) => {
     if (failure === "missing app URL") vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
     mocks.sendInvite.mockRejectedValue(new Error("Delivery failed"));
 
     await expect(addClient()).resolves.toEqual({
-      warning: expect.stringMatching(
-        /client was added.*could not be sent.*resend/i,
-      ),
+      warning:
+        "The client was added, but we couldn’t send the invitation email.",
     });
     expect(mocks.saveClient).toHaveBeenCalledOnce();
     expect(mocks.redirect).not.toHaveBeenCalled();

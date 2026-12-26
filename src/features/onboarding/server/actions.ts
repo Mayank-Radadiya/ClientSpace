@@ -96,7 +96,7 @@ export type OnboardClientState = {
 };
 
 const inviteNotSent =
-  "The client was added, but the invitation email could not be sent. You can resend the invitation from Clients.";
+  "The client was added, but we couldn’t send the invitation email.";
 
 /** Add the first client and report delivery failure after the client is saved. */
 export async function onboardClientAction(
