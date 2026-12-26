@@ -38,6 +38,19 @@ fresh installation. Apply these migrations from `supabase/migrations/` in order.
 3. `phase13-p4-features-rls.sql` after Drizzle 0022 is installed
 4. `phase14-security-polish-rls.sql` after deploying the app version that uses
    explicit organization column lists for reads and inserts
+5. `phase15-release-security-hardening.sql` **app first**: deploy the version
+   using service-only organization onboarding and serialized Connect binding,
+   live billing membership checks, and portal reads without Stripe IDs before
+   applying this migration. It is serialized and safe to apply twice.
+
+Phase 15 reserves provider-managed organization fields for `service_role` and
+removes direct authenticated reads of Stripe account/customer IDs. Authenticated
+owners retain column grants for safe profile and branding edits. Onboarding
+binds the session user as owner with a narrow service insert and database defaults.
+Connect operations lock the organization, recheck live owner/admin membership,
+and verify Stripe account metadata before creating any onboarding or login link.
+Invoice numbering, domain verification, email configuration and Slack settings
+already use scoped service writes and continue to do so.
 
 Phase 13 installs the policies, column grants and triggers together in a
 transaction and limits raw activity-log reads to the team. Apply Phase 13 before

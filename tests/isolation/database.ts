@@ -113,7 +113,7 @@ async function applySql(path: string) {
 
 let started = false;
 
-export async function startIsolationDatabase() {
+export async function startIsolationDatabase({ releaseHardening = true } = {}) {
   if (!hasPostgres18 || !bin || !dataDir || !directory) {
     throw new Error("The isolation suite needs local PostgreSQL 18 binaries.");
   }
@@ -191,6 +191,16 @@ export async function startIsolationDatabase() {
     "phase11-v2-rls-completeness.sql",
   ]) {
     await applySql(`supabase/migrations/${migration}`);
+  }
+  // Upgrade suites seed historical schemas before installing these explicitly.
+  if (releaseHardening) {
+    for (const migration of [
+      "phase12-lock-project-files-uploads.sql",
+      "phase13-p4-features-rls.sql",
+      "phase14-security-polish-rls.sql",
+      "phase15-release-security-hardening.sql",
+    ])
+      await applySql(`supabase/migrations/${migration}`);
   }
 }
 

@@ -141,3 +141,14 @@ it("preserves the conflict when trying to delete a paid invoice", async () => {
     error: "Paid invoices cannot be deleted.",
   });
 });
+
+it("returns the safe paid invoice edit conflict after settlement", async () => {
+  const message =
+    "Paid invoices cannot be edited. Create a new invoice or draft adjustment instead.";
+  vi.mocked(updateInvoiceInDb).mockRejectedValueOnce(
+    new InvoiceMutationConflict(message),
+  );
+  await expect(updateInvoice({ ...input, id: invoiceId })).resolves.toEqual({
+    error: message,
+  });
+});

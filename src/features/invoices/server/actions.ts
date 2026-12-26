@@ -47,6 +47,7 @@ const publicMutationConflicts = new Set([
   "Project not found in this organization.",
   "Invoices not found or unauthorized.",
   "Paid invoices cannot be deleted.",
+  "Paid invoices cannot be edited. Create a new invoice or draft adjustment instead.",
   "Issued invoices linked to billed time cannot be deleted.",
 ]);
 

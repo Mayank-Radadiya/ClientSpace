@@ -52,6 +52,18 @@ async function applyMigration(file: string) {
         "utf8",
       ),
     );
+    // A legacy policy reapply must not undo the final release privilege cutover.
+    if (file === "phase14-security-polish-rls.sql") {
+      await connection.unsafe(
+        readFileSync(
+          new URL(
+            "../../supabase/migrations/phase15-release-security-hardening.sql",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      );
+    }
   } catch (error) {
     await connection`ROLLBACK`;
     throw error;
@@ -87,7 +99,7 @@ function insertActivity(eventType: string, metadata: object) {
 
 describe.runIf(hasPostgres18)("Phase 14 RLS upgrade", () => {
   beforeAll(async () => {
-    await startIsolationDatabase();
+    await startIsolationDatabase({ releaseHardening: false });
     await installStorageLock();
     await applyMigration("phase13-p4-features-rls.sql");
     await seedIsolationFixtures();
@@ -401,7 +413,6 @@ describe.runIf(hasPostgres18)("Phase 14 RLS upgrade", () => {
     expect(invoice?.id).toBe(b.invoice);
     expect(invoice?.organization).toEqual({
       name: b.name,
-      stripeAccountId: null,
       stripeOnboardingComplete: false,
     });
   });

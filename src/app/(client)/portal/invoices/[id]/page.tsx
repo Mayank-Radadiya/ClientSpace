@@ -39,8 +39,7 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
   const isPaid = invoice.status === "paid";
   const canPay =
     !isPaid &&
-    !!org?.stripeAccountId &&
-    !!org.stripeOnboardingComplete &&
+    !!org?.stripeOnboardingComplete &&
     (invoice.status === "sent" || invoice.status === "overdue");
 
   const taxCents = Math.round(

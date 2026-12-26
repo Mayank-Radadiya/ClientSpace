@@ -1,4 +1,5 @@
 import { redirect, notFound } from "next/navigation";
+import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { withRLS } from "@/db/createDrizzleClient";
 import { clients, projects } from "@/db/schema";
@@ -12,9 +13,11 @@ interface EditInvoicePageProps {
   params: Promise<{ invoiceId: string }>;
 }
 
-export default async function EditInvoicePage({ params }: EditInvoicePageProps) {
+export default async function EditInvoicePage({
+  params,
+}: EditInvoicePageProps) {
   const { invoiceId } = await params;
-  
+
   const ctx = await createTRPCContext();
   if (!ctx || !ctx.orgId) redirect("/onboarding");
 
@@ -52,14 +55,33 @@ export default async function EditInvoicePage({ params }: EditInvoicePageProps) 
     notFound();
   }
 
+  if (invoice.status === "paid") {
+    return (
+      <section className="border-border bg-card text-card-foreground space-y-4 rounded-lg border p-6">
+        <h1 className="text-xl font-semibold">
+          Paid invoices cannot be edited
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Create a new invoice or draft adjustment instead.
+        </p>
+        <Link
+          href={`/invoices/${invoiceId}`}
+          className="text-primary text-sm font-medium underline focus-visible:outline-2"
+        >
+          Back to invoice
+        </Link>
+      </section>
+    );
+  }
+
   // Map quantity to string for type compliance (schema defines lineItems.quantity as string)
   const formattedInvoice = {
     ...invoice,
     taxRateBasisPoints: invoice.taxRateBasisPoints ?? 0,
-    lineItems: invoice.lineItems.map(item => ({
+    lineItems: invoice.lineItems.map((item) => ({
       ...item,
-      quantity: item.quantity.toString()
-    }))
+      quantity: item.quantity.toString(),
+    })),
   };
 
   return (
