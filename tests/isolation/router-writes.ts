@@ -413,27 +413,29 @@ export function testRouterWrites(rpc: IsolationCaller) {
   it("scopes preference updates by user and organization", async () => {
     const event = "invoice.overdue";
     const aPrefs = { in_app: false, email: false, slack: true };
-    const bPrefs = { in_app: true, email: true, slack: true };
+    const bPrefs = { in_app: true, email: false, slack: false };
+    const defaults = { in_app: true, email: true, slack: true };
     become(dualMember, a.id);
     await rpc.notifications.updatePreferences({
       preferences: { [event]: aPrefs },
     });
     become(dualMember, b.id);
     await expect(rpc.notifications.getPreferences()).resolves.toMatchObject({
-      preferences: { [event]: bPrefs },
+      preferences: { [event]: defaults },
     });
-    // The existing storage schema permits only one row per user. A write in B
-    // must never work around that constraint by changing the preference in A.
     await expect(
       rpc.notifications.updatePreferences({ preferences: { [event]: bPrefs } }),
-    ).rejects.toThrow();
+    ).resolves.toEqual({ success: true });
+    await expect(rpc.notifications.getPreferences()).resolves.toMatchObject({
+      preferences: { [event]: bPrefs },
+    });
     become(dualMember, a.id);
     await expect(rpc.notifications.getPreferences()).resolves.toMatchObject({
       preferences: { [event]: aPrefs },
     });
     become(a.admin, a.id);
     await expect(rpc.notifications.getPreferences()).resolves.toMatchObject({
-      preferences: { [event]: bPrefs },
+      preferences: { [event]: defaults },
     });
   });
 
