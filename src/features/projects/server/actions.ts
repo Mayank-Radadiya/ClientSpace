@@ -6,6 +6,7 @@ import { getSessionContext } from "@/lib/auth/session";
 import { withRLS } from "@/db/createDrizzleClient";
 import { projects, clients } from "@/db/schema";
 import { projectSchema, updateProjectSchema } from "../schemas";
+import { ProjectDeleteConflict } from "./project-delete-guards";
 import { createProject, updateProject, deleteProject } from "./mutations";
 
 export type ActionState = {
@@ -144,8 +145,13 @@ export async function deleteProjectAction(
   try {
     await deleteProject(ctx, projectId);
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to delete project." };
+  } catch (error) {
+    return {
+      error:
+        error instanceof ProjectDeleteConflict
+          ? error.message
+          : "Failed to delete project.",
+    };
   }
 }
 

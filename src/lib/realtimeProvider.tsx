@@ -6,6 +6,7 @@ import { trpc } from "@/lib/trpc/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { projectKeys } from "@/features/projects/hooks/queryKeys";
 import { fileKeys } from "@/features/files/hooks/queryKeys";
+import { subscribeToFileChanges } from "./realtime-file-subscription";
 import { invoiceKeys } from "@/features/invoices/hooks/queryKeys";
 
 type RealtimeProviderProps = {
@@ -50,28 +51,10 @@ export function GlobalRealtimeProvider({
       .subscribe();
 
     // 2. Files (assets) subscription
-    const filesChannel = supabase
-      .channel(`realtime:org-${orgId}-files`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "assets",
-          filter: `org_id=eq.${orgId}`,
-        },
-        (payload) => {
-          const projectId =
-            "project_id" in payload.new &&
-            typeof payload.new.project_id === "string"
-              ? payload.new.project_id
-              : undefined;
-          const input = projectId ? { projectId } : undefined;
-          void queryClient.invalidateQueries({ queryKey: fileKeys.all(orgId) });
-          void utils.file.list.invalidate(input);
-        },
-      )
-      .subscribe();
+    const filesChannel = subscribeToFileChanges(supabase, orgId, (input) => {
+      void queryClient.invalidateQueries({ queryKey: fileKeys.all(orgId) });
+      void utils.file.list.invalidate(input);
+    });
 
     // 3. Invoices subscription
     const invoicesChannel = supabase

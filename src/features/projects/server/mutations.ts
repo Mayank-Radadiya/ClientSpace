@@ -3,6 +3,7 @@ import { and, eq, exists, inArray } from "drizzle-orm";
 import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
 import { projects, projectMembers, orgMemberships, users } from "@/db/schema";
 import { revalidateProjectCache } from "./cache";
+import { assertProjectCanBeDeleted } from "./project-delete-guards";
 
 /**
  * Inserts a new project into the database with explicit column mapping.
@@ -187,32 +188,40 @@ export async function deleteProject(
   ctx: { orgId: string; userId: string },
   projectId: string,
 ) {
-  // Projects have no authenticated DELETE policy. Keep the tenant and current
-  // owner/admin check in the privileged delete itself.
-  const [deleted] = await withSystemRLS((tx) =>
-    tx
-      .delete(projects)
-      .where(
-        and(
-          eq(projects.id, projectId),
-          eq(projects.orgId, ctx.orgId),
-          exists(
-            tx
-              .select({ userId: orgMemberships.userId })
-              .from(orgMemberships)
-              .where(
-                and(
-                  eq(orgMemberships.orgId, projects.orgId),
-                  eq(orgMemberships.userId, ctx.userId),
-                  inArray(orgMemberships.role, ["owner", "admin"]),
-                ),
-              ),
+  // Authenticated users have no DELETE policy. Authorize and lock the project
+  // before inspecting its links, then recheck the role on the delete itself.
+  const deleted = await withSystemRLS(async (tx) => {
+    const authorizedProject = and(
+      eq(projects.id, projectId),
+      eq(projects.orgId, ctx.orgId),
+      exists(
+        tx
+          .select({ userId: orgMemberships.userId })
+          .from(orgMemberships)
+          .where(
+            and(
+              eq(orgMemberships.orgId, projects.orgId),
+              eq(orgMemberships.userId, ctx.userId),
+              inArray(orgMemberships.role, ["owner", "admin"]),
+            ),
           ),
-        ),
-      )
-      .returning({ id: projects.id }),
-  );
-  if (!deleted) throw new Error("Project not found or delete failed.");
+      ),
+    );
+    const [project] = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(authorizedProject)
+      .for("update");
+    if (!project) throw new Error("Project not found or delete failed.");
+
+    await assertProjectCanBeDeleted(tx, projectId, ctx.orgId);
+    const [row] = await tx
+      .delete(projects)
+      .where(authorizedProject)
+      .returning({ id: projects.id });
+    if (!row) throw new Error("Project not found or delete failed.");
+    return row;
+  });
   revalidateProjectCache(ctx.orgId, deleted.id);
   return deleted;
 }

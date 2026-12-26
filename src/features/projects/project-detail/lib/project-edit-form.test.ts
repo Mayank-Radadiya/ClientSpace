@@ -1,7 +1,11 @@
 import { createFormControl } from "react-hook-form";
 import { expect, it, vi } from "vitest";
 import type { UpdateProjectInput } from "../../schemas";
-import { projectEditDefaults, saveProjectEdits } from "./project-edit-form";
+import {
+  projectEditDefaults,
+  resetProjectEditor,
+  saveProjectEdits,
+} from "./project-edit-form";
 
 it("saves both renames when a project goes from A to B and back to A", async () => {
   const original = {
@@ -43,6 +47,64 @@ it("saves both renames when a project goes from A to B and back to A", async () 
     expect(form.getFieldState("name").isDirty).toBe(false);
     await submit();
     expect(save).toHaveBeenCalledTimes(2);
+  } finally {
+    unsubscribe();
+  }
+});
+
+it("uses external edits on reopen and preserves a newer save while props refresh", async () => {
+  const yesterday = "2026-12-24T00:00:00.000Z";
+  const original = {
+    id: "project",
+    name: "Project A",
+    description: "A description",
+    status: "in_progress",
+    priority: "high",
+    budget: null,
+    updated_at: yesterday,
+  } as const;
+  const external = {
+    ...original,
+    name: "Project B",
+    updated_at: "2026-12-25T00:00:00.000Z",
+  };
+  const saved = {
+    ...original,
+    updatedAt: new Date("2026-12-26T00:00:00.000Z"),
+  };
+  const form = createFormControl<UpdateProjectInput>({
+    defaultValues: projectEditDefaults(original),
+  });
+  let dirtyFields: Parameters<typeof saveProjectEdits>[1] = {};
+  const unsubscribe = form.subscribe({
+    formState: { dirtyFields: true },
+    callback: (state) => {
+      dirtyFields = state.dirtyFields ?? {};
+    },
+  });
+  const save = vi.fn(async () => saved);
+
+  try {
+    resetProjectEditor(external, null, form.reset);
+    expect(form.getValues("name")).toBe("Project B");
+    form.register("name");
+    form.setValue("name", "Project A", { shouldDirty: true });
+    await form.handleSubmit(async (values) => {
+      await saveProjectEdits(values, dirtyFields, save, form.reset);
+    })();
+    expect(save).toHaveBeenCalledExactlyOnceWith({ name: "Project A" });
+    resetProjectEditor(external, saved, form.reset);
+    expect(form.getValues("name")).toBe("Project A");
+    resetProjectEditor(
+      {
+        ...external,
+        name: "Project C",
+        updated_at: "2026-12-27T00:00:00.000Z",
+      },
+      saved,
+      form.reset,
+    );
+    expect(form.getValues("name")).toBe("Project C");
   } finally {
     unsubscribe();
   }

@@ -20,6 +20,7 @@ import { withRLS } from "@/db/createDrizzleClient";
 import { projectHealth, projects, clients } from "@/db/schema";
 import { eq, and, desc, inArray, gte, sql } from "drizzle-orm";
 import { inngest } from "@/inngest/client";
+import { ProjectDeleteConflict } from "./project-delete-guards";
 import { revalidateProjectCache } from "./cache";
 
 export const projectsRouter = createTRPCRouter({
@@ -124,6 +125,9 @@ export const projectsRouter = createTRPCRouter({
       try {
         return await deleteProject(ctx, input.id);
       } catch (error) {
+        if (error instanceof ProjectDeleteConflict) {
+          throw new TRPCError({ code: "CONFLICT", message: error.message });
+        }
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to delete project.",

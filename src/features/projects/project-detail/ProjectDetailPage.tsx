@@ -1,9 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { projectEditDefaults, saveProjectEdits } from "./lib/project-edit-form";
+import {
+  projectEditDefaults,
+  resetProjectEditor,
+  saveProjectEdits,
+} from "./lib/project-edit-form";
 import { useProjectDetail } from "./hooks/useProjectDetail";
 import { useProjectPermissions } from "./hooks/useProjectPermissions";
 import { useReducedMotion } from "./hooks/useReducedMotion";
@@ -215,7 +219,10 @@ export function ProjectDetailPage({
       toast.success("Project permanently deleted.");
       router.push("/projects");
     },
-    onError: () => toast.error("Failed to delete project."),
+    onError: (error) => {
+      if (error.data?.code === "CONFLICT") setDeleteError(error.message);
+      else toast.error("Failed to delete project.");
+    },
   });
 
   const inviteMember = trpc.projects.inviteMember.useMutation({
@@ -291,6 +298,9 @@ export function ProjectDetailPage({
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
 
+  const savedEdit = useRef<Parameters<typeof resetProjectEditor>[1]>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   const editForm = useForm<UpdateProjectInput>({
     resolver: zodResolver(updateProjectSchema) as any,
     defaultValues: projectEditDefaults(initialProject),
@@ -341,7 +351,10 @@ export function ProjectDetailPage({
   }));
 
   // ── Handlers ──────────────────────────────────────────────
-  const handleEdit = () => setIsEditing(true);
+  const handleEdit = () => {
+    resetProjectEditor(initialProject, savedEdit.current, editForm.reset);
+    setIsEditing(true);
+  };
   const handleArchive = () => setIsArchiveDialogOpen(true);
 
   const { dirtyFields } = editForm.formState;
@@ -353,6 +366,7 @@ export function ProjectDetailPage({
         (data) => updateProject.mutateAsync({ id: projectId, data }),
         editForm.reset,
       );
+      if (updated) savedEdit.current = updated;
       setIsEditing(false);
       if (!updated) return;
       utils.projects.byId.setData({ id: projectId }, (old) => {
@@ -656,16 +670,20 @@ export function ProjectDetailPage({
         open={isDeleteDialogOpen}
         onOpenChange={(open) => {
           setIsDeleteDialogOpen(open);
-          if (!open) setDeleteConfirmText("");
+          if (!open) {
+            setDeleteConfirmText("");
+            setDeleteError(null);
+          }
         }}
       >
         <DialogContent showCloseButton={false}>
           <DialogHeader>
             <DialogTitle>Permanently delete project?</DialogTitle>
             <DialogDescription>
-              This action is irreversible. All milestones, files, comments, and
-              invoices linked to this project will be permanently removed. Type
-              the project name to confirm.
+              Deleting a project permanently removes its milestones, files, and
+              comments. For projects with linked invoices or contracts, archive
+              the project to keep those records. Type the project name to
+              confirm.
             </DialogDescription>
           </DialogHeader>
           <div className="px-6 pb-2">
@@ -675,6 +693,11 @@ export function ProjectDetailPage({
               onChange={(e) => setDeleteConfirmText(e.target.value)}
               autoComplete="off"
             />
+            {deleteError && (
+              <p role="alert" className="text-destructive mt-2 text-sm">
+                {deleteError}
+              </p>
+            )}
           </div>
           <DialogFooter>
             <DialogClose
@@ -693,7 +716,10 @@ export function ProjectDetailPage({
                 deleteConfirmText !== initialProject.name ||
                 deleteProject.isPending
               }
-              onClick={() => deleteProject.mutate({ id: projectId })}
+              onClick={() => {
+                setDeleteError(null);
+                deleteProject.mutate({ id: projectId });
+              }}
             >
               {deleteProject.isPending ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

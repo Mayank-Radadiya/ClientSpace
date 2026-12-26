@@ -13,6 +13,22 @@ export function projectEditDefaults(project: ProjectEditFields) {
   return { name, description: description ?? "", status, priority, budget };
 }
 
+type SavedProject = ProjectEditFields & {
+  id: string;
+  updatedAt: Date | string;
+};
+
+export function resetProjectEditor(
+  project: ProjectEditFields & Pick<Project, "id" | "updated_at">,
+  saved: SavedProject | null,
+  reset: ProjectEditForm["reset"],
+) {
+  const waitingForRefresh =
+    saved?.id === project.id &&
+    new Date(saved.updatedAt).getTime() > Date.parse(project.updated_at);
+  reset(projectEditDefaults(waitingForRefresh ? saved : project));
+}
+
 export async function saveProjectEdits<T extends ProjectEditFields>(
   values: UpdateProjectInput,
   dirtyFields: ProjectEditForm["formState"]["dirtyFields"],

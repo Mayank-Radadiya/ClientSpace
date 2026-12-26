@@ -62,6 +62,39 @@ export const isolationPool = postgres({
   onnotice: () => {},
 });
 
+/** Observe committed rows from a second connection at a synchronous test boundary. */
+export function projectExistsOnSeparateConnection(projectId: string) {
+  if (!bin || !directory)
+    throw new Error("The local isolation database is unavailable.");
+  return (
+    execFileSync(
+      join(bin, "psql"),
+      [
+        "-X",
+        "-At",
+        "-h",
+        directory,
+        "-p",
+        String(port),
+        "-U",
+        "isolation",
+        "-d",
+        "postgres",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-v",
+        `project_id=${projectId}`,
+      ],
+      {
+        input:
+          "SELECT EXISTS (SELECT 1 FROM projects WHERE id = :'project_id');",
+        encoding: "utf8",
+        timeout: 3000,
+      },
+    ).trim() === "t"
+  );
+}
+
 function sqlFile(path: string) {
   return readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 }

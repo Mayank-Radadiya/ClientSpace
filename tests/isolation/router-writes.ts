@@ -1,7 +1,10 @@
 import { expect, it } from "vitest";
 import { a, b, dualMember, emailFor, storagePath } from "./fixtures";
 import { become, integrations } from "./runtime";
-import { isolationPool as sql } from "./database";
+import {
+  isolationPool as sql,
+  projectExistsOnSeparateConnection,
+} from "./database";
 import {
   brandingInput,
   contactInput,
@@ -54,6 +57,7 @@ export function testRouterWrites(rpc: IsolationCaller) {
               tag === listTag &&
               (profile as { expire?: number })?.expire === 0
             ) {
+              expect(projectExistsOnSeparateConnection(id)).toBe(false);
               integrations.cache.clear();
             }
           },
@@ -72,6 +76,61 @@ export function testRouterWrites(rpc: IsolationCaller) {
         expect(after.firstPage.projects.map(({ id }) => id)).not.toContain(id);
         expect(after.counts?.total).toBe(before.counts!.total - 1);
       } finally {
+        await sql`DELETE FROM projects WHERE id = ${id}`;
+      }
+    },
+  );
+
+  it("rejects deletion of an authorized project with a foreign milestone", async () => {
+    become(a.owner, a.id);
+    const [fixture] =
+      await sql`INSERT INTO projects (org_id, client_id, name, description, deadline)
+      VALUES (${a.id}, ${a.client}, 'Conflicted fixture', '', '2030-01-01') RETURNING id`;
+    const id = fixture!.id;
+    try {
+      const [milestone] =
+        await sql`INSERT INTO milestones (org_id, project_id, title, "order")
+        VALUES (${b.id}, ${id}, 'Legacy foreign milestone', 1) RETURNING id`;
+      await expect(rpc.projects.delete({ id })).rejects.toMatchObject({
+        code: "CONFLICT",
+        message: expect.stringContaining("linked across organizations"),
+      });
+      expect(await sql`SELECT id FROM projects WHERE id = ${id}`).toEqual([
+        { id },
+      ]);
+      expect(
+        await sql`SELECT org_id FROM milestones WHERE id = ${milestone!.id}`,
+      ).toEqual([{ org_id: b.id }]);
+      expect(integrations.revokeCache).not.toHaveBeenCalled();
+    } finally {
+      await sql`DELETE FROM projects WHERE id = ${id}`;
+    }
+  });
+
+  it.each(["invoices", "contracts"] as const)(
+    "suggests archiving a project with linked %s and preserves its records",
+    async (table) => {
+      become(a.owner, a.id);
+      const [fixture] =
+        await sql`INSERT INTO projects (org_id, client_id, name, description, deadline)
+        VALUES (${a.id}, ${a.client}, 'Linked fixture', '', '2030-01-01') RETURNING id`;
+      const id = fixture!.id;
+      const linkedId = table === "invoices" ? a.invoice : a.contract;
+      try {
+        await sql`UPDATE ${sql(table)} SET project_id = ${id} WHERE id = ${linkedId}`;
+        await expect(rpc.projects.delete({ id })).rejects.toMatchObject({
+          code: "CONFLICT",
+          message: expect.stringContaining("Archive"),
+        });
+        expect(await sql`SELECT id FROM projects WHERE id = ${id}`).toEqual([
+          { id },
+        ]);
+        expect(
+          await sql`SELECT project_id FROM ${sql(table)} WHERE id = ${linkedId}`,
+        ).toEqual([{ project_id: id }]);
+        expect(integrations.revokeCache).not.toHaveBeenCalled();
+      } finally {
+        await sql`UPDATE ${sql(table)} SET project_id = ${a.project} WHERE id = ${linkedId}`;
         await sql`DELETE FROM projects WHERE id = ${id}`;
       }
     },

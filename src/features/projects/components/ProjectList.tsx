@@ -1,5 +1,6 @@
 "use client";
 
+import { projectListRefetchOptions } from "../lib/project-list-query";
 import { useState, useMemo, useEffect, useDeferredValue } from "react";
 import { motion } from "motion/react";
 import { trpc, type RouterOutputs } from "@/lib/trpc/client";
@@ -74,7 +75,7 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
   );
   const clientQuery = trpc.project.getBootstrap.useQuery(
     {},
-    { initialData: bootstrap },
+    { ...projectListRefetchOptions, initialData: bootstrap },
   );
   const {
     data,
@@ -86,6 +87,7 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
     isError,
     refetch,
   } = trpc.project.getAll.useInfiniteQuery(input, {
+    ...projectListRefetchOptions,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     initialData:
       !isFiltering && bootstrap

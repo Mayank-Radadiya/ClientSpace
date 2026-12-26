@@ -1,3 +1,5 @@
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { subscribeToFileChanges } from "@/lib/realtime-file-subscription";
 import { isValidElement } from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { expect, it, vi } from "vitest";
@@ -269,8 +271,45 @@ export function testProjectRegressions(rpc: IsolationCaller) {
           { expire: 0 },
         );
         become(a.owner, a.id);
-        const after = await rpc.file.list({ projectId: a.project });
-        expect(after.items[0]?.approvalStatus).toBe(status);
+        const supabase = createSupabaseClient(
+          "http://127.0.0.1:54321",
+          "isolation-browser-key",
+        );
+        const channel = supabase.channel(`realtime:org-${a.id}-files`);
+        const on = vi.spyOn(channel, "on");
+        const subscribe = vi
+          .spyOn(channel, "subscribe")
+          .mockReturnValue(channel);
+        const invalidate = vi.fn(({ projectId } = { projectId: a.project }) =>
+          rpc.file.list({ projectId }),
+        );
+        subscribeToFileChanges(supabase, a.id, invalidate);
+        expect(subscribe).toHaveBeenCalledOnce();
+        expect(on).toHaveBeenCalledExactlyOnceWith(
+          "postgres_changes",
+          {
+            schema: "public",
+            event: "*",
+            table: "assets",
+            filter: `org_id=eq.${a.id}`,
+          },
+          expect.any(Function),
+        );
+        on.mock.calls[0]![2]({
+          schema: "public",
+          table: "assets",
+          eventType: "UPDATE",
+          new: { id: a.asset, project_id: a.project, approval_status: status },
+          old: { id: a.asset },
+        });
+        expect(invalidate).toHaveBeenCalledExactlyOnceWith({
+          projectId: a.project,
+        });
+        await expect(invalidate.mock.results[0]?.value).resolves.toMatchObject({
+          items: [
+            expect.objectContaining({ id: a.asset, approvalStatus: status }),
+          ],
+        });
       } finally {
         await sql`UPDATE assets SET approval_status = 'pending_review' WHERE id = ${a.asset}`;
         await sql`DELETE FROM activity_logs WHERE project_id = ${a.project}
