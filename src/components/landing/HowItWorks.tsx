@@ -85,21 +85,21 @@ function TypewriterLog({ stepIndex }: { stepIndex: number }) {
   }, [stepIndex]);
 
   return (
-    <div className="space-y-0.5 p-4 font-data text-[11px] leading-[1.8]">
+    <div className="font-data space-y-0.5 p-4 text-[11px] leading-5">
       {LOG_LINES.slice(0, visible).map((line, i) => (
         <motion.div
           key={i}
           initial={{ opacity: 0, x: -8 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.2, delay: i * 0.05 }}
-          className={`h-5 whitespace-nowrap ${line.highlight ? "-mx-3 bg-cs-hairline px-3 text-cs-ink" : "text-cs-faint"}`}
-          style={{ lineHeight: "20px" }}
+          className={`flex min-h-5 gap-2 ${line.highlight ? "bg-cs-hairline text-cs-ink -mx-3 px-3" : "text-cs-faint"}`}
         >
-          <span className="text-cs-faint/70">{line.time}</span> {line.msg}
+          <span className="text-cs-faint/70 shrink-0">{line.time}</span>
+          <span className="min-w-0 wrap-anywhere">{line.msg}</span>
         </motion.div>
       ))}
       {Array.from({ length: Math.max(0, 8 - visible) }).map((_, i) => (
-        <div key={`fill-${i}`} className="h-5" style={{ lineHeight: "20px" }} />
+        <div key={`fill-${i}`} className="h-5" />
       ))}
     </div>
   );
@@ -117,7 +117,7 @@ export function HowItWorks() {
         location="03:17 UTC"
       />
 
-      <h2 className="font-display mt-16 mb-16 text-[clamp(36px,5vw,64px)] leading-[1] tracking-[-0.01em] text-cs-ink italic">
+      <h2 className="font-display text-cs-ink mt-16 mb-16 text-[clamp(36px,5vw,64px)] leading-[1] tracking-[-0.01em] italic">
         Six minutes, one page,
         <br />
         no laptop.
@@ -135,35 +135,35 @@ export function HowItWorks() {
                 className="space-y-3"
               >
                 <div className="flex items-baseline gap-4">
-                  <span className="font-data text-[12px] text-cs-faint">
+                  <span className="font-data text-cs-faint text-[12px]">
                     {step.num} ·
                   </span>
-                  <span className="font-data text-[10px] tracking-[0.1em] text-cs-faint uppercase">
+                  <span className="font-data text-cs-faint text-[10px] tracking-[0.1em] uppercase">
                     {step.code}
                   </span>
                 </div>
-                <h3 className="font-sans text-[22px] font-medium text-cs-ink">
+                <h3 className="text-cs-ink font-sans text-[22px] font-medium">
                   {step.title}
                 </h3>
-                <p className="text-[14px] leading-[1.7] text-cs-ink-muted">
+                <p className="text-cs-ink-muted text-[14px] leading-[1.7]">
                   {step.desc}
                 </p>
-                <div className="border-b border-cs-hairline pt-4" />
+                <div className="border-cs-hairline border-b pt-4" />
               </motion.div>
             </div>
           ))}
         </div>
 
-        <div className="md:sticky md:top-24 md:self-start">
-          <div className="border border-cs-line-strong bg-cs-bg">
-            <div className="flex items-center justify-between border-b border-cs-line-strong px-4 py-3">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-cs-line-strong" />
-                <span className="font-data text-[9px] tracking-[0.15em] text-cs-faint uppercase">
+        <div className="min-w-0 md:sticky md:top-24 md:self-start">
+          <div className="border-cs-line-strong bg-cs-bg border">
+            <div className="border-cs-line-strong flex items-center justify-between gap-2 border-b px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="bg-cs-line-strong h-2 w-2 shrink-0 rounded-full" />
+                <span className="font-data text-cs-faint text-[9px] tracking-[0.15em] wrap-anywhere uppercase">
                   meridian/log · api.payments · sev-2
                 </span>
               </div>
-              <span className="font-data text-[8px] tracking-[0.15em] text-cs-ink-muted uppercase">
+              <span className="font-data text-cs-ink-muted shrink-0 text-[8px] tracking-[0.15em] uppercase">
                 [LIVE]
               </span>
             </div>
@@ -171,7 +171,7 @@ export function HowItWorks() {
               <TypewriterLog stepIndex={activeStep} />
             </div>
           </div>
-          <div className="mt-4 text-center font-data text-[10px] tracking-[0.15em] text-cs-faint uppercase">
+          <div className="font-data text-cs-faint mt-4 text-center text-[10px] tracking-[0.15em] uppercase">
             NOW SHOWING · {STEPS[activeStep]?.code ?? "PAGE"} &nbsp;&nbsp; STEP{" "}
             {activeStep + 1} / 4
           </div>
