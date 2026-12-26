@@ -83,6 +83,7 @@ const probes = {
   invoice: () => rpc.invoice.getById({ id: a.invoice }),
   invoices: () => rpc.invoices.byId({ id: a.invoice }),
   milestones: () => rpc.milestones.list({ projectId: a.project }),
+  messages: () => rpc.messages.listThreads({}),
   notifications: () => rpc.notifications.getSlackStatus(),
   organizations: () => rpc.organizations.getEmailDomainStatus(),
   portal: () => rpc.portal.orgBranding(),
