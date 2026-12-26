@@ -15,7 +15,7 @@ Orca item: `item:4`
   - `IDEAS.md` — frozen out-of-scope items
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
 - **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
-- **Phase 4 (New features):** **In progress** — `P4-DB-BATCH` (`20900a8`) & **`P4-02` duplicate invoice (`651bc54`, 1 of 11)** merged; `P4-01`, `P4-03`, and `P4-05` active
+- **Phase 4 (New features):** **In progress** — `P4-DB-BATCH` (`20900a8`), **`P4-02` duplicate invoice (`651bc54`)**, and **`P4-03` time tracking (`29669ae`)** merged (**2 of 11**); `P4-01`, `P4-04`, and `P4-05` active
 - **Phase 5 (Premium UI):** Pending
 - **Phase 6 (Release quality):** Pending
 
@@ -39,12 +39,13 @@ Orca item: `item:4`
 - Phase 4 **P4-DB-BATCH** merged into `v2.0.0` (`20900a8`; Drizzle `0022_phase4_features.sql`, Phase 13 RLS for 13 new tables + `share_links`/`csat_responses`, team-only `activity_logs` SELECT, `invitations.reserved_at`, `notification_preferences` `(user_id, org_id)` uniqueness, `contracts` per-recipient email timestamps, column-excluded secrets on `share_links` and `webhook_subscriptions`, composite same-org FKs, narrow `service_role` CSAT `UPDATE (id)` row-lock with unconditional immutability trigger; `REQUIRE_ISOLATION_DB=1` pass, 560 Vitest across 61 files incl. 50 Phase 4 checks, 30/30 Playwright, 205 ESLint errors)
 - Phase 3 **P3-SETTINGS-DOMAIN** merged into `v2.0.0` (`f02513c`; active-org custom vs email domain separation, fail-closed Upstash quota + verified Vercel `409`, cookie-free `GET`/`HEAD /switch-org/open` with same-origin CSRF `POST` & `getActiveOrgRole` check, local-only `signOut` on rejected custom-host login, first-party Forgot password & fragment/semicolon-safe continuation, contract save-flush/abort, SHA-256 `/sign/[token]/success`, real org owner agency email, `public/og-image.png`, `/loader` removed, invoice/signing activity logs with team-only read boundary & dashboard RSC guard, comment commit before mention dispatch, role-aware `/switch-org/open` notification links, error+retry states; `REQUIRE_ISOLATION_DB=1` pass, **648 Vitest across 74 files**, **45/45 Playwright**, lint baseline lowered **`205 -> 200`**)
 - Phase 4 **P4-02 Duplicate Invoice** merged into `v2.0.0` (`651bc54`; replaced `"coming soon"` across desktop/tablet/mobile/detail with owner/admin-only `withRLS` draft duplication, shared per-org advisory lock + durable `next_invoice_number` high-water claim restoring `authenticated` for both duplicate & ordinary `createInvoice`, preserved historical cent rounding matching Stripe `amountCents`, full payment/PDF reset, navigation-locked pending guard; `REQUIRE_ISOLATION_DB=1` pass, **676 Vitest across 75 files**, **47/47 Playwright**, `200` ESLint errors)
+- Phase 4 **P4-03 Time Tracking & 1-Click Billable Invoicing** merged into `v2.0.0` (`29669ae`; client-denied time tracking & project budget burn, honest member `"Your unbilled time"` view, atomic locked draft conversion with shared advisory lock & `<=50` positive lines, client-facing summaries, draft-invoice exclusion across portal list/detail/PDF/payments, atomic draft-delete `time_entries` unlinking, stale-selection conflict reconciliation; `REQUIRE_ISOLATION_DB=1` pass, **718 Vitest across 78 files**, **48/48 Playwright**, lint baseline lowered **`200 -> 199`**)
 
-## Running (3 of 3 worker slots, rotated across distinct Team Codex accounts)
+## Running (3 of 3 worker slots, rotated across distinct paid Codex accounts)
 
-- `p4-01-messaging` (`feat/p4-client-messaging`, `ctx_509051013a4c`): real client messaging replacing mock `/portal/messages` + agency `/messages` inbox.
-- `p4-03-time-tracking` (`feat/p4-time-tracking`, `ctx_21aa91a3aad3`): merging `651bc54` & fixing 6 review items (portal draft hiding + client-facing labels, draft-delete unlinking `time_entries`, <=50 lines & positive amounts, member burn label, stale selection reconcile).
-- `p4-05-public-share-links` (`feat/p4-public-share-links`): starting next from `v2.0.0` (read-only hashed share links, scrypt password gate, rate limit, atomic `maxViews`, short-lived signed asset URLs).
+- `p4-01-messaging` (`feat/p4-client-messaging`, `ctx_c6ccba0843d5`): finishing and verifying staged review fixes (archived-lifecycle client handoff check, fail-closed rate limiter, Enter-key search guard, Prettier).
+- `p4-05-public-share-links` (`feat/p4-public-share-links`, `ctx_ef9a8b0eb811`): implementing public share links, scrypt password gate, rate limiting, atomic `maxViews`, and `attachment`/`nosniff` signed downloads.
+- `p4-04-recurring-reminders` (`feat/p4-recurring-invoices-and-reminders`): starting next from `v2.0.0` (recurring schedules, atomic cron issuance, deduplicated payment reminders).
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
