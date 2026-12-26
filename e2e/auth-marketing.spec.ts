@@ -28,6 +28,33 @@ test("requires sign-in for onboarding with a stale workspace cookie", async ({
   ).toBeVisible();
 });
 
+test("sends a serialized return path with the sign-in form", async ({
+  page,
+}) => {
+  const destination = "/projects/café;report?name=東京;draft#résumé";
+  await page.goto(`/login?next=${encodeURIComponent(destination)}`);
+  await page.route(
+    (url) => url.pathname === "/login",
+    (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+
+  await page
+    .getByRole("textbox", { name: "Email address" })
+    .fill("member@example.test");
+  await page.getByLabel("Password", { exact: true }).fill("example-password");
+  const submission = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/login",
+  );
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  expect((await submission).postData()).toContain(
+    "/projects/caf%C3%A9%3Breport?name=%E6%9D%B1%E4%BA%AC%3Bdraft#r%C3%A9sum%C3%A9",
+  );
+});
+
 for (const width of [360, 1440]) {
   test.describe(`Unauthenticated marketing and auth at ${width}px`, () => {
     test.use({ viewport: { width, height: 800 } });

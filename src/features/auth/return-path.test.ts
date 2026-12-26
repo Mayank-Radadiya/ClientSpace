@@ -8,6 +8,17 @@ describe("login return path", () => {
   );
 
   it.each([
+    [
+      "/projects/café?name=東京#résumé",
+      "/projects/caf%C3%A9?name=%E6%9D%B1%E4%BA%AC#r%C3%A9sum%C3%A9",
+    ],
+    ["/projects/a;b?filter=c;d#e;f", "/projects/a%3Bb?filter=c%3Bd#e%3Bf"],
+  ])("serializes %s for the redirect header", (next, expected) => {
+    expect(getLoginReturnPath(next)).toBe(expected);
+    expect(getLoginReturnPath(expected)).toBe(expected);
+  });
+
+  it.each([
     undefined,
     ["/portal"],
     "portal",
