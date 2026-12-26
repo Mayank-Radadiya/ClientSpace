@@ -1,6 +1,6 @@
 # ClientSpace v2.0.0 Progress
 
-Last updated: 2026-12-27 (00:55 IST — overnight checkpoint)
+Last updated: 2026-12-27 (00:58 IST — overnight checkpoint saved, zero live workers)
 Branch: `v2.0.0` (branched from `main` at `11549ab`; dirty `main` working tree left untouched)
 Orchestration run: `run_8ca585615943`
 Orca item: `item:4`
@@ -17,7 +17,7 @@ Orca item: `item:4`
 - **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
 - **Phase 4 (New features):** **COMPLETE (11 of 11 + `phase14` RLS polish merged!)** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1** (`P4-01`, `P4-02`, `P4-03`), **Wave 4.2** (`P4-04`, `P4-05`, `P4-06`), **`P4-07` (`46ca97c`)**, **`P4-08` (`ecc25a2`)**, **`P4-09` (`3961c8c`)**, **`P4-10` (`ef937ec`)**, **`P4-11` (`33aea3c`)**, and **`phase14` RLS security polish (`9f2437d`)** all merged & verified on `v2.0.0` (**1,167/1,167 Vitest**, **74/74 Playwright**, **`197` ESLint errors**)
 - **Phase 5 (Premium UI):** **COMPLETE** — Tasks 1–3, shell fixes, and `Testimonials.tsx` collapsed-card fix (`39be759`) all merged & verified!
-- **Phase 6 (Release quality):** **Overnight checkpoint (99% done!)** — **`0` ESLint errors / `129` warnings**, `H1`+`M2`+`M4`+`phase15` RLS (`c213e18`) merged, reviewed **`MERGE`**, and pushed to `origin/v2.0.0`; `phase6-m1-m3` (`M1`+`M3`) is finishing its final 2-line invitation outage catch (`ctx_aa8358cc9838`, 16/16 focused tests green, running `verify.sh`). Morning: 1-min re-review of `M1/M3` -> merge -> final `verify.sh` -> update `FEATURES.md` & write `RELEASE.md` -> push `origin/v2.0.0` (never touch `main`)!
+- **Phase 6 (Release quality):** **Overnight checkpoint saved (zero live workers)** — **`0` ESLint errors / `129` warnings**, `H1`+`M2`+`M4`+`phase15` RLS (`c213e18`) merged, reviewed **`MERGE`**, and pushed to `origin/v2.0.0`; `feat/phase6-m1-m3` finished cleanly at **`d074ded`** (2 files, 60+/11-, **1,336 Vitest across 143 files**, **108/108 Playwright**, `0` ESLint errors / `123` warnings, clean worktree). Morning: 1-min review of `3586458..d074ded` -> merge -> final `verify.sh` -> update `FEATURES.md` & write `RELEASE.md` -> push `origin/v2.0.0` (never touch `main`)!
 
 ## Done
 
@@ -67,7 +67,7 @@ Orca item: `item:4`
 
 ## Active / Paused (Overnight Checkpoint)
 
-- `phase6-m1-m3` (`feat/phase6-m1-m3`, `ctx_aa8358cc9838`): wrapping up final 2-line `AcceptInviteResult` outage catch in `clients/server/actions.{ts,test.ts}` (on top of reviewed `ab58740` M3 + `3586458` M1 all-caller fix, 16/16 focused tests green, running `verify.sh`). Do NOT launch new tasks tonight.
+- `phase6-m1-m3` (`feat/phase6-m1-m3`, **clean tip `d074ded`**): **SAVED, ZERO LIVE WORKERS.** `ab58740` (M3 bounded idempotent reminder retries) + `3586458` (M1 all-caller fail-closed quotas) + `d074ded` (recoverable `AcceptInviteResult` outage states in `clients/server/actions.{ts,test.ts}`, **1,336 Vitest across 143 files**, **108/108 Playwright**, **`0` ESLint errors / `123` warnings**). Ready for morning 1-min re-review of `3586458..d074ded` and merge!
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
