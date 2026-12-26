@@ -79,6 +79,64 @@ it.each([false, true])(
   },
 );
 
+it.each([
+  {
+    description: "undecodable chunk",
+    cookies: [
+      { name: `${authCookie}.0`, value: "base64-ey" },
+      { name: `${authCookie}.1`, value: "!invalid!" },
+    ],
+  },
+  {
+    description: "invalid session JSON",
+    cookies: [{ name: authCookie, value: "base64-ew" }],
+  },
+  {
+    description: "invalid session fields",
+    cookies: [
+      {
+        name: authCookie,
+        value: JSON.stringify({
+          access_token: 42,
+          refresh_token: "fixture-refresh-token",
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+        }),
+      },
+    ],
+  },
+])(
+  "quietly signs out a read-only session with $description",
+  async ({ cookies }) => {
+    getAll.mockReturnValue(cookies);
+    fetch.mockResolvedValue(Response.json(user));
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const logWarning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const onUnhandledRejection = vi.fn();
+    process.on("unhandledRejection", onUnhandledRejection);
+    try {
+      const supabase = await createClient({ readOnly: true });
+      const [result] = await Promise.allSettled([supabase.auth.getUser()]);
+      // The SDK emits INITIAL_SESSION asynchronously after creating the client.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+
+      expect(onUnhandledRejection).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        status: "fulfilled",
+        value: {
+          data: { user: null },
+          error: { name: "AuthSessionMissingError" },
+        },
+      });
+      expect(fetch).not.toHaveBeenCalled();
+      expect(setCookie).not.toHaveBeenCalled();
+      expect(logError).not.toHaveBeenCalled();
+      expect(logWarning).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", onUnhandledRejection);
+    }
+  },
+);
+
 it("validates a current session with Supabase Auth in read-only mode", async () => {
   setSessionCookie(Math.floor(Date.now() / 1000) + 3600);
   fetch.mockResolvedValue(Response.json(user));

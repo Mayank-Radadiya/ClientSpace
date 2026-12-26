@@ -15,17 +15,21 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import type { Database } from "@/db/database.types";
 
-const sessionExpiry = z.object({ expires_at: z.number() });
+const readOnlySession = z.object({
+  access_token: z.string().min(1),
+  refresh_token: z.string().min(1),
+  expires_at: z.number(),
+});
 
-function isExpiredSessionCookie(value: string): boolean {
+function isInvalidOrExpiredSessionCookie(value: string): boolean {
   try {
     const json = value.startsWith("base64-")
       ? stringFromBase64URL(value.slice("base64-".length))
       : value;
-    const session = sessionExpiry.safeParse(JSON.parse(json));
-    return session.success && session.data.expires_at * 1000 <= Date.now();
+    const session = readOnlySession.safeParse(JSON.parse(json));
+    return !session.success || session.data.expires_at * 1000 <= Date.now();
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -67,8 +71,8 @@ export async function createClient({ readOnly = false } = {}) {
             authCookie,
             (name) => all.find((cookie) => cookie.name === name)?.value,
           );
-          // A read-only request cannot persist a refreshed session.
-          if (session && isExpiredSessionCookie(session)) {
+          // Avoid SDK decoding errors and refreshes that cannot persist.
+          if (session && isInvalidOrExpiredSessionCookie(session)) {
             return all.filter(({ name }) => !isChunkLike(name, authCookie));
           }
           return all;
