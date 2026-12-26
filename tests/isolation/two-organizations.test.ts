@@ -90,6 +90,8 @@ const probes = {
   project: () => rpc.project.getById({ id: a.project }),
   projectNotes: () => rpc.projectNotes.get({ projectId: a.project }),
   projects: () => rpc.projects.byId({ id: a.project }),
+  shareLinks: () =>
+    rpc.shareLinks.listLinks({ entityType: "project", entityId: a.project }),
   timeTracking: () => rpc.timeTracking.listEntries({}),
 };
 

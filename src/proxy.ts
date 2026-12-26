@@ -26,6 +26,7 @@ import {
 } from "@/lib/app-url";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
+import { SHARE_PRIVATE_HEADERS } from "@/features/share-links/server/security";
 
 // ---------------------------------------------------------------------------
 // Rate Limiting (Upstash)
@@ -171,6 +172,36 @@ export async function proxy(request: NextRequest) {
 
   const host = request.headers.get("host") ?? "";
   const firstParty = isClientspaceDomain(host);
+  if (
+    /^\/(?:share\/[^/]+|api\/share\/[^/]+\/(?:password|download))\/?$/.test(
+      pathname,
+    )
+  ) {
+    if (!firstParty)
+      return new NextResponse(null, {
+        status: 404,
+        headers: SHARE_PRIVATE_HEADERS,
+      });
+
+    // Avoid running the page for HEAD and browser-initiated speculation.
+    const prefetch =
+      request.headers.get("purpose") === "prefetch" ||
+      request.headers.get("sec-purpose")?.includes("prefetch");
+    if (request.method === "HEAD" || prefetch) {
+      return new NextResponse(null, {
+        status: 204,
+        headers: SHARE_PRIVATE_HEADERS,
+      });
+    }
+
+    const response = NextResponse.next({
+      request: { headers: sanitizedHeaders },
+    });
+    for (const [name, value] of Object.entries(SHARE_PRIVATE_HEADERS)) {
+      response.headers.set(name, value);
+    }
+    return response;
+  }
   if (pathname === PORTAL_WORKSPACE_PATH) {
     // The handoff reads auth on GET/HEAD. Only the route's origin-checked
     // POST may refresh the session or write cookies.
@@ -326,6 +357,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/share/:token",
+    "/api/share/:token/:action",
     /*
      * Match all request paths except for the ones starting with:
      * - _next/static (static files)
