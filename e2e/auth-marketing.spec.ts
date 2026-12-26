@@ -34,6 +34,76 @@ async function expectNoHorizontalOverflow(page: Page) {
   ).toBeLessThanOrEqual(0);
 }
 
+async function testimonialReadability(card: Locator) {
+  return card.evaluate((element) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d")!;
+    const background = getComputedStyle(
+      element.closest(".landing")!,
+    ).backgroundColor;
+    const luminance = (color: Uint8ClampedArray) =>
+      [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+        const channel = color[index]! / 255;
+        return (
+          sum +
+          weight *
+            (channel <= 0.04045
+              ? channel / 12.92
+              : ((channel + 0.055) / 1.055) ** 2.4)
+        );
+      }, 0);
+    const sample = (color: string, opacity = 1) => {
+      context.globalAlpha = 1;
+      context.fillStyle = background;
+      context.fillRect(0, 0, 1, 1);
+      context.globalAlpha = opacity;
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return luminance(context.getImageData(0, 0, 1, 1).data);
+    };
+
+    // Check every decorative gradient endpoint over the page background,
+    // including the untinted background, rather than assuming a flat card.
+    const backgrounds = [sample(background)];
+    for (const child of element.children) {
+      const style = getComputedStyle(child);
+      if (style.backgroundImage === "none") continue;
+      for (const stop of ["from", "via", "to"]) {
+        const color = style.getPropertyValue(`--tw-gradient-${stop}`).trim();
+        if (color && CSS.supports("color", color)) {
+          backgrounds.push(sample(color, Number(style.opacity)));
+        }
+      }
+    }
+
+    const bounds = element.getBoundingClientRect();
+    return Array.from(element.querySelectorAll("p, .font-data")).map((text) => {
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const lines = Array.from(range.getClientRects());
+      const foreground = sample(getComputedStyle(text).color);
+      return {
+        text: text.textContent,
+        contained: lines.every(
+          (line) =>
+            line.top >= bounds.top &&
+            line.bottom <= bounds.bottom &&
+            line.left >= bounds.left &&
+            line.right <= bounds.right,
+        ),
+        contrast: Math.min(
+          ...backgrounds.map(
+            (value) =>
+              (Math.max(foreground, value) + 0.05) /
+              (Math.min(foreground, value) + 0.05),
+          ),
+        ),
+      };
+    });
+  });
+}
+
 async function expectComparisonHeadingsToFit(page: Page, width: number) {
   const product = page.getByRole("heading", {
     name: "ClientSpace.",
@@ -75,8 +145,56 @@ for (const width of [360, 1440]) {
       test.use({ viewport: { width, height: 900 }, colorScheme });
 
       for (const reducedMotion of ["no-preference", "reduce"] as const) {
-        test.describe(`Login with motion ${reducedMotion}`, () => {
+        test.describe(`With motion ${reducedMotion}`, () => {
           test.use({ reducedMotion });
+
+          test("keeps all testimonial cards readable and contained", async ({
+            page,
+          }, testInfo) => {
+            const errors = collectBrowserErrors(page);
+            expect((await page.goto("/"))?.ok()).toBe(true);
+            await expect(page.locator("html")).toHaveClass(
+              new RegExp(`\\b${colorScheme}\\b`),
+            );
+            const section = page.locator("section").filter({
+              has: page.getByRole("heading", { name: /^Quieter,/ }),
+            });
+            const cards = section.locator(".carousel-track > div");
+            await expect(cards).toHaveCount(3);
+
+            for (const card of await cards.all()) {
+              expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(
+                180,
+              );
+              await card.scrollIntoViewIfNeeded();
+              await expect(card).toHaveCSS("opacity", "1");
+              const quote = card.locator("p");
+              await expect(quote).toBeVisible();
+              await expect(quote).toBeInViewport({ ratio: 1 });
+              const readability = await testimonialReadability(card);
+              expect(readability).toHaveLength(3);
+              for (const text of readability) {
+                expect(text.contained, text.text ?? "").toBe(true);
+                expect(text.contrast, text.text ?? "").toBeGreaterThanOrEqual(
+                  4.5,
+                );
+              }
+              await testInfo.attach("testimonial-readability", {
+                body: JSON.stringify(readability),
+                contentType: "application/json",
+              });
+              await expectNoHorizontalOverflow(page);
+            }
+            expect(errors).toEqual([]);
+            if (reducedMotion === "reduce") {
+              await cards.first().scrollIntoViewIfNeeded();
+              await page.screenshot({
+                path: testInfo.outputPath(
+                  `testimonials-${width}-${colorScheme}.png`,
+                ),
+              });
+            }
+          });
 
           test("hydrates without browser errors or horizontal overflow", async ({
             page,

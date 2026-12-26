@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { SectionMeta } from "./SectionMeta";
 
 const testimonials = [
@@ -39,6 +39,7 @@ const testimonials = [
 
 export function Testimonials() {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
 
   const scroll = (dir: "left" | "right") => {
     if (!scrollRef.current) return;
@@ -71,22 +72,25 @@ export function Testimonials() {
           {testimonials.map((t, i) => (
             <motion.div
               key={t.num}
-              initial={{ opacity: 0, x: 60 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.5, delay: i * 0.1 }}
-              className="scroll-snap-align-start border-cs-line-strong relative w-[380px] flex-shrink-0 overflow-hidden border"
+              initial={false}
+              whileInView={{ x: reducedMotion ? 0 : [24, 0] }}
+              viewport={{ once: true, amount: 0.1 }}
+              transition={{
+                duration: reducedMotion ? 0 : 0.5,
+                delay: reducedMotion ? 0 : i * 0.1,
+              }}
+              className="scroll-snap-align-start border-cs-line-strong relative flex min-h-[280px] w-[min(380px,calc(100vw-3rem))] flex-shrink-0 flex-col justify-between gap-6 overflow-hidden border p-6"
             >
               <div
-                className={`absolute inset-0 bg-gradient-to-br ${t.gradient} opacity-60`}
+                className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${t.gradient} opacity-60`}
               />
-              <div className="absolute top-4 left-4 z-10">
+              <div className="relative z-10">
                 <span className="font-data text-cs-ink text-[10px]">
                   ● № {t.num}
                 </span>
               </div>
-              <div className="from-cs-bg via-cs-bg/80 pointer-events-none absolute right-0 bottom-0 left-0 h-3/5 bg-gradient-to-t to-transparent" />
-              <div className="absolute right-0 bottom-0 left-0 z-10 p-6">
+              <div className="from-cs-bg via-cs-bg/80 pointer-events-none absolute inset-0 bg-gradient-to-t to-transparent" />
+              <div className="relative z-10">
                 <div className="text-cs-ink-muted mb-2 text-[20px] leading-none">
                   ❝
                 </div>
