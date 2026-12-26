@@ -8,6 +8,10 @@ import {
 import { organizations } from "@/db/schema";
 import { stripe } from "@/lib/stripe/server";
 import { withBillingOrganization } from "./organization";
+import {
+  getVerifiedConnectStatus,
+  verifyConnectAccount,
+} from "./connect-status";
 
 function requireOwnerOrAdmin(role: string) {
   if (role !== "owner" && role !== "admin") {
@@ -16,18 +20,6 @@ function requireOwnerOrAdmin(role: string) {
       message: "Only owners and admins can manage billing.",
     });
   }
-}
-
-async function verifiedAccount(accountId: string, orgId: string) {
-  const account = await stripe.accounts.retrieve(accountId);
-  if (account.id !== accountId || account.metadata?.orgId !== orgId) {
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message:
-        "Stripe account ownership could not be verified. Contact support.",
-    });
-  }
-  return account;
 }
 
 export const billingRouter = createTRPCRouter({
@@ -64,7 +56,7 @@ export const billingRouter = createTRPCRouter({
             });
           accountId = account.id;
         }
-        await verifiedAccount(accountId, ctx.orgId);
+        await verifyConnectAccount(accountId, ctx.orgId);
         const link = await stripe.accountLinks.create({
           account: accountId,
           refresh_url: `${appUrl}/settings/billing/connect/refresh`,
@@ -86,33 +78,7 @@ export const billingRouter = createTRPCRouter({
 
   getConnectStatus: protectedProcedure.query(async ({ ctx }) => {
     requireOwnerOrAdmin(ctx.role);
-    return withBillingOrganization(ctx, async (_tx, org) => {
-      if (!org.stripeAccountId)
-        return {
-          connected: false,
-          chargesEnabled: false,
-          payoutsEnabled: false,
-        };
-      try {
-        const account = await verifiedAccount(org.stripeAccountId, ctx.orgId);
-        return {
-          connected: true,
-          chargesEnabled: account.charges_enabled,
-          payoutsEnabled: account.payouts_enabled,
-          accountId: account.id,
-        };
-      } catch (error) {
-        if (error instanceof TRPCError) throw error;
-        console.error(
-          "[billing.getConnectStatus] Could not retrieve Stripe account",
-        );
-        return {
-          connected: false,
-          chargesEnabled: false,
-          payoutsEnabled: false,
-        };
-      }
-    });
+    return getVerifiedConnectStatus(ctx);
   }),
 
   createPortalLink: rateLimitedProcedure.mutation(async ({ ctx }) => {
@@ -125,7 +91,7 @@ export const billingRouter = createTRPCRouter({
             message: "Stripe account not fully connected yet.",
           });
         }
-        await verifiedAccount(org.stripeAccountId, ctx.orgId);
+        await verifyConnectAccount(org.stripeAccountId, ctx.orgId);
         const link = await stripe.accounts.createLoginLink(org.stripeAccountId);
         return { url: link.url };
       });

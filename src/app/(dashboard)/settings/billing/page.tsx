@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { withBillingOrganization } from "@/features/billing/server/organization";
+import { getVerifiedConnectStatus } from "@/features/billing/server/connect-status";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { ConnectStripeCard } from "@/features/billing/components/ConnectStripeCard";
 import { BillingStatusCard } from "@/features/billing/components/BillingStatusCard";
@@ -30,14 +30,8 @@ async function BillingContent() {
     redirect("/dashboard");
   }
 
-  const org = await withBillingOrganization(
-    ctx,
-    async (_tx, organization) => organization,
-  );
-
-  if (!org) redirect("/dashboard");
-
-  const isConnected = org.stripeOnboardingComplete && !!org.stripeAccountId;
+  // Fail closed without serializing stored IDs or provider errors into the page.
+  const status = await getVerifiedConnectStatus(ctx).catch(() => null);
 
   return (
     <div className="space-y-8">
@@ -52,11 +46,22 @@ async function BillingContent() {
       </div>
 
       {/* Main card */}
-      {isConnected ? (
+      {!status ? (
+        <div
+          role="status"
+          className="border-border bg-card text-card-foreground space-y-2 rounded-lg border p-6"
+        >
+          <h2 className="text-lg font-semibold">Stripe status unavailable</h2>
+          <p className="text-muted-foreground text-sm">
+            Refresh this page to try again. If the problem continues, contact
+            support.
+          </p>
+        </div>
+      ) : status.connected ? (
         <BillingStatusCard
-          chargesEnabled={true}
-          payoutsEnabled={true}
-          accountId={org.stripeAccountId ?? undefined}
+          chargesEnabled={status.chargesEnabled}
+          payoutsEnabled={status.payoutsEnabled}
+          accountId={status.accountId}
         />
       ) : (
         <ConnectStripeCard />
