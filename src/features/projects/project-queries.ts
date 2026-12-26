@@ -1,4 +1,5 @@
-import { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Json } from "@/db/database.types";
 
 /**
  * All queries must strictly filter by org_id per multitenancy rules.
@@ -19,11 +20,12 @@ export async function getProject(
   return data;
 }
 
+/** Update a project within the selected organization. */
 export async function updateProject(
   supabase: SupabaseClient,
   orgId: string,
   projectId: string,
-  updates: Record<string, any>,
+  updates: Record<string, Json | undefined>,
 ) {
   const { data, error } = await supabase
     .from("projects")
@@ -51,11 +53,12 @@ export async function getMilestones(
   return data;
 }
 
+/** Insert a milestone using the supplied project and organization. */
 export async function createMilestone(
   supabase: SupabaseClient,
   orgId: string,
   projectId: string,
-  milestone: Record<string, any>,
+  milestone: Record<string, Json | undefined>,
 ) {
   const { data, error } = await supabase
     .from("milestones")
@@ -66,11 +69,12 @@ export async function createMilestone(
   return data;
 }
 
+/** Update a milestone within the selected organization. */
 export async function updateMilestone(
   supabase: SupabaseClient,
   orgId: string,
   milestoneId: string,
-  updates: Record<string, any>,
+  updates: Record<string, Json | undefined>,
 ) {
   const { data, error } = await supabase
     .from("milestones")
@@ -172,11 +176,12 @@ export async function getComments(
   return data;
 }
 
+/** Insert a comment using the supplied project and organization. */
 export async function createComment(
   supabase: SupabaseClient,
   orgId: string,
   projectId: string,
-  comment: Record<string, any>,
+  comment: Record<string, Json | undefined>,
 ) {
   const { data, error } = await supabase
     .from("comments")
