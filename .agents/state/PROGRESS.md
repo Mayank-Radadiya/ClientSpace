@@ -1,6 +1,6 @@
 # ClientSpace v2.0.0 Progress
 
-Last updated: 2026-12-26 (16:48 IST)
+Last updated: 2026-12-26 (16:56 IST)
 Branch: `v2.0.0` (branched from `main` at `11549ab`; dirty `main` working tree left untouched)
 Orchestration run: `run_8ca585615943`
 Orca item: `item:4`
@@ -15,8 +15,8 @@ Orca item: `item:4`
   - `IDEAS.md` — frozen out-of-scope items
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
 - **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
-- **Phase 4 (New features):** **In progress (10 of 11 merged!)** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1 COMPLETE** (`P4-01`, `P4-02`, `P4-03`), **Wave 4.2 COMPLETE** (`P4-04`, `P4-05`, `P4-06`), **`P4-07` (`46ca97c`)**, **`P4-08` (`ecc25a2`)**, **`P4-09` (`3961c8c`)**, and **`P4-10` (`ef937ec`)** merged on `v2.0.0`; only **`P4-11`** (security fixes) remains in Phase 4, followed by serialized `phase14` RLS polish
-- **Phase 5 (Premium UI):** Pending
+- **Phase 4 (New features):** **COMPLETE (11 of 11 merged!)** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1** (`P4-01`, `P4-02`, `P4-03`), **Wave 4.2** (`P4-04`, `P4-05`, `P4-06`), **`P4-07` (`46ca97c`)**, **`P4-08` (`ecc25a2`)**, **`P4-09` (`3961c8c`)**, **`P4-10` (`ef937ec`)**, and **`P4-11` (`33aea3c`)** all merged & verified on `v2.0.0` (**1,134/1,134 Vitest**, **74/74 Playwright**, **`197` ESLint errors**); serialized `phase14` RLS security polish active now
+- **Phase 5 (Premium UI):** Queued next (right after `phase14` merges)
 - **Phase 6 (Release quality):** Pending
 
 ## Done
@@ -48,10 +48,11 @@ Orca item: `item:4`
 - Phase 4 **P4-08 Project Templates & Guided Client Onboarding Checklist** merged into `v2.0.0` (`ecc25a2`; role-gated template CRUD, strict folder edge-dot/whitespace & canonical `/portal/` `actionUrl` validation on write and render, cross-tab `expectedOrgId` guard, atomic instantiation sharing per-org advisory lock + plan cap with `projects/server/mutations.ts` (PG18 mixed-path race verified), safe typed `projectsRouter` error forwarding, explicit client-reassignment checklist `CONFLICT`, synchronous `useRef` double-dispatch guards, verified custom-host exception test, client-only `pending -> completed` backed by Phase 13 trigger; `REQUIRE_ISOLATION_DB=1` pass, **959 Vitest across 101 files**, **63/63 Playwright**, `197` ESLint errors / `182` warnings)
 - Phase 4 **P4-10 AI Weekly Client Status Digest & Change-Order Summary** merged into `v2.0.0` (`ef937ec`; lazy minimal `src/lib/ai/gemini.ts` preserving `projectHealthAnalysis`, server-only scoped `withSystemRLS` redaction + NFC & bare-domain stripping before Unicode-safe clipping, NUL/lone-surrogate rejection, opaque raw-row SHA-256 `reviewHash`, commit-before-send publish with Resend preflight & honest `sent`/`suppressed`/`published_email_failed`/`unknown` outcomes, fail-closed `STATUS_DIGEST_DELIVERY_SECRET` HMAC journal binding row ID/timestamp/monotonic sequence & preserving uncertainty across overlapping same-key reservations, synchronous `useRef` submit guards, `/digests` & `/portal/digests` nav links, zero `dangerouslySetInnerHTML`, idempotent draft-only weekly cron; `REQUIRE_ISOLATION_DB=1` pass, **1,027 Vitest across 108 files**, **71/71 Playwright**, `197` ESLint errors / `181` warnings)
 - Phase 4 **P4-09 Unified Portal "Needs Attention" Hub & Milestone Timeline** merged into `v2.0.0` (`3961c8c`; client-only explicit active-org / verified custom-host access, independent per-category error+retry with `"All caught up"` only when all 5 succeed and are empty, pending assets, unsigned contracts via narrowly scoped `withSystemRLS` projecting ONLY `{ id, title, status, hasActiveSigningLink }` with zero secrets/links, currency-partitioned unpaid invoices excluding drafts, unread messages excluding viewer's own team replies, required pending onboarding items, client-safe paginated milestone timeline, `19.20:1`/`14.87:1` link contrast, `UNAUTHORIZED` workspace recovery, single `<main>`; `REQUIRE_ISOLATION_DB=1` pass, **1,051 Vitest across 110 files**, **73/73 Playwright**, `197` ESLint errors / `182` warnings)
+- Phase 4 **P4-11 Slack Alerts & Signed Outbound Webhooks** merged into `v2.0.0` (`33aea3c`; AES-256-GCM AAD `WEBHOOK_ENCRYPTION_KEY` encryption for outbound secrets & new `slack_webhook_url` writes with legacy plaintext read compat, once-shown secret & metadata-only projections, SSRF/DNS-rebinding pinned-IP HTTPS transport rejecting all private/reserved/IPv4-mapped IPv6/3xx/5s deadline, HMAC-SHA256 exact-body signatures, guarded legacy Notifications Slack endpoints, org-scoped query keys & cross-tab `expectedOrgId`, `sent`+`overdue` Stripe `invoice.payment_failed` emission, acknowledged-enqueue portal Slack fallback, async Slack `paid`/current-intent recheck, contract-signing recovery & dedup, `8.39:1` dark / `5.32:1` light selected nav contrast, `SubscriptionDialog` split; `REQUIRE_ISOLATION_DB=1` pass, **1,134 Vitest across 120 files**, **74/74 Playwright**, `197` ESLint errors / `182` warnings)
 
 ## Active
 
-- `p4-11-slack-webhooks` (`feat/p4-slack-and-outbound-webhooks`, `ctx_1645de9fde5a`): fixing review items (merge `v2.0.0`, Slack URL encryption, legacy Notifications bypass, org-scoped query keys, Stripe/portal Slack edge cases, dark nav contrast, component split).
+- `phase14-rls-polish` (`feat/phase14-rls-security-polish`, `ctx_c49c84adf60e`): approved plan — client `invoices` draft exclusion, `status_digests` member assignment + `updated_at` trigger + `activity_logs` journal spoof block, and `organizations.slack_webhook_url` column SELECT/INSERT/UPDATE revoke.
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -84,6 +85,6 @@ Orca item: `item:4`
 - `src/lib/supabase/server.ts:16`: read-only expired-session auth check triggers Supabase SDK refresh log noise (2 expected `AuthApiError` traces per expired `GET`/`HEAD /switch-org/open`); clean up in Phase 6 so expired reads exit early before starting refresh.
 - **Deployment requirements (Phase 4):** set server-only `WEBHOOK_ENCRYPTION_KEY` (base64-encoded 32 random bytes for AES-256-GCM encryption of `webhook_subscriptions.signing_secret_ciphertext` & `slack_webhook_url` — P4-11) and `STATUS_DIGEST_DELIVERY_SECRET` (dedicated stable secret for HMAC delivery journal verification — P4-10); document in `.env.example` & `RELEASE.md` in Phase 6.
 - **Next:**
-  1. Complete final review & merge for `P4-11` (last of 11 Phase 4 features).
-  2. Serialized SQL polish (`phase14`): (a) add `AND status <> 'draft'` to direct-table client `invoices` SELECT RLS, (b) tighten direct-table `status_digests` RLS + `updated_at` bump trigger + block direct authenticated `activity_logs` inserts with `entity_type = 'status_digest'`, and (c) revoke `SELECT (slack_webhook_url)` on `organizations` from `authenticated`/`anon`.
-  3. Phase 5 UI polish (`globals.css` -> `src/components/ui/` -> areas, incl. pre-existing React `#418` login hydration error and inherited `PortalSidebar.tsx`/`ClientHeader.tsx` 360px menu-button brand overlap) -> Phase 6 lint `197 -> 0`, `CreateProjectForm.tsx:152` quota message preservation & `projects/server/actions.ts:76, :129` typed error mapping, portable authenticated Playwright fixture runner, follow-ups, docs, CI, final review, `RELEASE.md` (never merge to `main`).
+  1. Complete `phase14` RLS security polish review & merge (`ctx_c49c84adf60e`, active).
+  2. Phase 5 UI polish (`globals.css` -> `src/components/ui/` -> areas, incl. pre-existing React `#418` login hydration error and inherited `PortalSidebar.tsx`/`ClientHeader.tsx` 360px menu-button brand overlap).
+  3. Phase 6 lint `197 -> 0`, `CreateProjectForm.tsx:152` quota message preservation & `projects/server/actions.ts:76, :129` typed error mapping, portable authenticated Playwright fixture runner (incl. settled `360px` dark webhook dialog shot), follow-ups, docs, CI, final review, `RELEASE.md` (never merge to `main`).
