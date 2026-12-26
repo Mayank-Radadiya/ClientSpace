@@ -121,10 +121,10 @@ function eventIcon(eventType: string) {
 
 const STATUS_COLORS: Record<string, string> = {
   in_progress: "var(--primary)",
-  not_started: "var(--muted-foreground)",
-  review: "var(--success)",
+  not_started: "var(--chart-3)",
+  review: "var(--warning)",
   completed: "var(--success)",
-  on_hold: "var(--warning)",
+  on_hold: "var(--chart-2)",
   archived: "var(--muted-foreground)",
 };
 

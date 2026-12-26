@@ -47,8 +47,8 @@ export const STATUS_COLORS: Record<
     label: "In Progress",
   },
   review: {
-    color: TEAL,
-    bg: "color-mix(in srgb, var(--success) 10%, transparent)",
+    color: WARNING,
+    bg: "color-mix(in srgb, var(--warning) 10%, transparent)",
     label: "In Review",
   },
   completed: {

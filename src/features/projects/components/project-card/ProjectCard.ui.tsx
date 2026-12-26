@@ -70,7 +70,7 @@ function getStatusAccent(status: string, isOverdue: boolean): string {
     case "in_progress":
       return "var(--primary)";
     case "review":
-      return "var(--success)";
+      return "var(--warning)";
     case "on_hold":
       return "var(--warning)";
     default:

@@ -23,7 +23,7 @@ function ProgressRing({ value, accent }: { value: number; accent: string }) {
     >
       <svg className="h-full w-full -rotate-90 transform" viewBox="0 0 56 56">
         <circle
-          className="text-muted-foreground text-gray-100"
+          className="text-border"
           strokeWidth="4"
           stroke="currentColor"
           fill="transparent"

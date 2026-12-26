@@ -35,7 +35,7 @@ function statusAccent(s: string): string {
     case "in_progress":
       return "var(--primary)";
     case "review":
-      return "var(--success)";
+      return "var(--warning)";
     case "completed":
       return "var(--success)";
     case "on_hold":
