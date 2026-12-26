@@ -14,8 +14,8 @@ Orca item: `item:4`
   - `PLAN.md` — ordered Phases 2–6 respecting shared-path serialization
   - `IDEAS.md` — frozen out-of-scope items
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
-- **Phase 3 (Repair existing features):** Almost complete (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES` merged — **7 of 8 done**; `P3-SETTINGS-DOMAIN` `e6b1c01` in final 1-item re-check)
-- **Phase 4 (New features):** **DB foundation COMPLETE** (`P4-DB-BATCH` merged at `20900a8`); Wave 4.1 (`P4-01` messaging, `P4-02` duplicate invoice, `P4-03` time tracking) drafted and launching immediately after `P3-SETTINGS-DOMAIN` merges
+- **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
+- **Phase 4 (New features):** **In progress** — DB foundation **COMPLETE** (`P4-DB-BATCH` merged at `20900a8`); **Wave 4.1 starting** (`P4-01` messaging, `P4-02` duplicate invoice, `P4-03` time tracking & 1-click invoicing)
 - **Phase 5 (Premium UI):** Pending
 - **Phase 6 (Release quality):** Pending
 
@@ -37,10 +37,13 @@ Orca item: `item:4`
 - Phase 3 **P3-MOPUP** merged into `v2.0.0` (`3f472cc`; safe serialized login `?next=` return path, onboarding active-membership check + honest invite delivery warning, colleague client notes left join, draft invoice `Preparing PDF` badge gated on lifecycle, live RLS client financial & owner/admin project count aggregates, stale Phase 12 trigger function upgrade fixture; `REQUIRE_ISOLATION_DB=1` pass, 465 Vitest across 53 files, 29/29 Playwright, 210 lint errors at baseline)
 - Phase 3 **P3-PROJECTS-FILES** merged into `v2.0.0` (`370067b`; tenant-scoped project filters/pagination/CSV, milestone persistence & org-scoped progress, unified uploads & immediate committed Files approval refresh, report fresh tenant-scoped recipient join & recipient-only invoices, default-free patch schema & repeated-Edit guard, transaction-locked delete guarding cross-org legacy children & linked invoices/contracts, remount list refresh, confirmed `/invoices/create?projectId=` wiring; `REQUIRE_ISOLATION_DB=1` pass, 497 Vitest across 60 files, 30/30 Playwright, lint baseline lowered `210 -> 205`)
 - Phase 4 **P4-DB-BATCH** merged into `v2.0.0` (`20900a8`; Drizzle `0022_phase4_features.sql`, Phase 13 RLS for 13 new tables + `share_links`/`csat_responses`, team-only `activity_logs` SELECT, `invitations.reserved_at`, `notification_preferences` `(user_id, org_id)` uniqueness, `contracts` per-recipient email timestamps, column-excluded secrets on `share_links` and `webhook_subscriptions`, composite same-org FKs, narrow `service_role` CSAT `UPDATE (id)` row-lock with unconditional immutability trigger; `REQUIRE_ISOLATION_DB=1` pass, 560 Vitest across 61 files incl. 50 Phase 4 checks, 30/30 Playwright, 205 ESLint errors)
+- Phase 3 **P3-SETTINGS-DOMAIN** merged into `v2.0.0` (`f02513c`; active-org custom vs email domain separation, fail-closed Upstash quota + verified Vercel `409`, cookie-free `GET`/`HEAD /switch-org/open` with same-origin CSRF `POST` & `getActiveOrgRole` check, local-only `signOut` on rejected custom-host login, first-party Forgot password & fragment/semicolon-safe continuation, contract save-flush/abort, SHA-256 `/sign/[token]/success`, real org owner agency email, `public/og-image.png`, `/loader` removed, invoice/signing activity logs with team-only read boundary & dashboard RSC guard, comment commit before mention dispatch, role-aware `/switch-org/open` notification links, error+retry states; `REQUIRE_ISOLATION_DB=1` pass, **648 Vitest across 74 files**, **45/45 Playwright**, lint baseline lowered **`205 -> 200`**)
 
-## Running (1 of 3 worker slots active)
+## Running (Wave 4.1 — 3 of 3 worker slots, rotated across 3 distinct Team Codex accounts)
 
-- `re-review-p3-settings-domain` (`fix/settings-domain-activity-and-contracts` `e6b1c01`, `ctx_9ace21b6e162`): final read-only check confirming cookie-free `GET`/`HEAD /switch-org/open`.
+- `p4-01-messaging` (`feat/p4-client-messaging`): real client messaging replacing mock `/portal/messages` + agency `/messages` inbox.
+- `p4-02-duplicate-invoice` (`feat/p4-duplicate-invoice`): replacing `"coming soon"` Duplicate button with real draft-copy flow.
+- `p4-03-time-tracking` (`feat/p4-time-tracking`): time tracking, budget burn bar & atomic 1-click billable invoice conversion.
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -67,8 +70,9 @@ Orca item: `item:4`
 
 ## Next
 
+- `src/lib/supabase/server.ts:16`: read-only expired-session auth check triggers Supabase SDK refresh log noise (2 expected `AuthApiError` traces per expired `GET`/`HEAD /switch-org/open`); clean up in Phase 6 so expired reads exit early before starting refresh.
 - **Deployment requirement (P4-11):** set server-only `WEBHOOK_ENCRYPTION_KEY` (base64-encoded 32 random bytes for AES-256-GCM encryption of `webhook_subscriptions.signing_secret_ciphertext`); document in `.env.example` & `RELEASE.md` in Phase 6.
 - **Next:**
-  1. Merge `p3-settings-domain` (`e6b1c01`) -> verify -> lower lint baseline to `200` (**Phase 3 8/8 DONE!**).
-  2. Launch Wave 4.1 across 3 distinct Codex accounts (`P4-01` messaging, `P4-02` duplicate invoice, `P4-03` time tracking & 1-click invoicing).
-  3. Continue Wave 4.2–4.4 (remaining 8 Phase 4 features) -> Phase 5 UI polish (`globals.css` -> `src/components/ui/` -> areas) -> Phase 6 lint `200 -> 0`, docs, CI, final review, `RELEASE.md` (never merge to `main`).
+  1. Approve plans, review, verify & merge Wave 4.1 (`P4-01`, `P4-02`, `P4-03`).
+  2. Wave 4.2–4.4 (remaining 8 Phase 4 features: `P4-04` recurring invoices/reminders, `P4-05` public share links, `P4-06` CSAT surveys, `P4-07` contract templates/clauses, `P4-08` project templates/onboarding checklist, `P4-09` Needs Attention hub/timeline, `P4-10` AI weekly digest, `P4-11` Slack/signed webhooks).
+  3. Phase 5 UI polish (`globals.css` -> `src/components/ui/` -> areas) -> Phase 6 lint `200 -> 0`, docs, CI, final review, `RELEASE.md` (never merge to `main`).
