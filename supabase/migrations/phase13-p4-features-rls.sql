@@ -79,6 +79,7 @@ USING (
 DROP TRIGGER IF EXISTS phase4_immutable_org ON public.share_links;
 DROP TRIGGER IF EXISTS phase4_validate_share_write ON public.share_links;
 DROP TRIGGER IF EXISTS phase4_immutable_org ON public.csat_responses;
+DROP TRIGGER IF EXISTS phase4_immutable_csat_response ON public.csat_responses;
 
 WITH resolved AS (
   SELECT id, public.phase4_share_target_org(entity_type, entity_id) AS org_id
@@ -154,6 +155,15 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.phase4_reject_csat_update()
+RETURNS trigger
+LANGUAGE plpgsql SET search_path = ''
+AS $$
+BEGIN
+  RAISE EXCEPTION 'Survey responses cannot be updated' USING ERRCODE = '42501';
+END;
+$$;
+
 -- Service writes bypass row policies, so verify the stored sender label and
 -- the client's thread association at the write boundary as well.
 CREATE OR REPLACE FUNCTION public.phase4_guard_message_sender()
@@ -220,6 +230,7 @@ $$;
 
 REVOKE ALL ON FUNCTION public.phase4_guard_org_change(), public.phase4_guard_actor(),
   public.phase4_guard_share_write(), public.phase4_guard_csat_insert(),
+  public.phase4_reject_csat_update(),
   public.phase4_guard_message_sender(), public.phase4_guard_checklist_completion(),
   public.phase4_bump_message_thread()
   FROM PUBLIC, anon, authenticated, service_role;
@@ -231,6 +242,9 @@ FOR EACH ROW EXECUTE FUNCTION public.phase4_guard_share_write();
 DROP TRIGGER IF EXISTS phase4_validate_csat_insert ON public.csat_responses;
 CREATE TRIGGER phase4_validate_csat_insert BEFORE INSERT ON public.csat_responses
 FOR EACH ROW EXECUTE FUNCTION public.phase4_guard_csat_insert();
+
+CREATE TRIGGER phase4_immutable_csat_response BEFORE UPDATE ON public.csat_responses
+FOR EACH ROW EXECUTE FUNCTION public.phase4_reject_csat_update();
 
 DROP TRIGGER IF EXISTS phase4_check_client_completion ON public.onboarding_checklist_items;
 CREATE TRIGGER phase4_check_client_completion BEFORE UPDATE ON public.onboarding_checklist_items
@@ -304,6 +318,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.message_read_states,
   public.project_templates, public.onboarding_checklist_items, public.status_digests,
   public.share_links, public.webhook_subscriptions, public.webhook_deliveries TO service_role;
 GRANT SELECT, INSERT ON TABLE public.messages, public.invoice_reminder_logs, public.csat_responses TO service_role;
+-- The project deletion guard uses FOR UPDATE OF csat_responses. PostgreSQL
+-- requires an UPDATE privilege for row locks, and the trigger rejects writes.
+GRANT UPDATE (id) ON public.csat_responses TO service_role;
 GRANT SELECT, INSERT, DELETE ON TABLE public.message_threads TO service_role;
 GRANT UPDATE (subject, last_message_at, updated_at) ON public.message_threads TO service_role;
 

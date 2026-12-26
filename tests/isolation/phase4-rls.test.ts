@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
 import type { TransactionSql } from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import "./runtime";
+import { deleteProject } from "@/features/projects/server/mutations";
 import {
   hasPostgres18,
   installStorageLock,
@@ -18,6 +23,17 @@ import {
   secondaryProject,
   seedIsolationFixtures,
 } from "./fixtures";
+
+// Stop the shared bootstrap before 0022. Drizzle's migrator reads the full journal from disk.
+vi.mock(import("../../drizzle/meta/_journal.json"), async (importOriginal) => {
+  const { default: journal } = await importOriginal();
+  return {
+    default: {
+      ...journal,
+      entries: journal.entries.filter(({ idx }) => idx < 22),
+    },
+  };
+});
 
 type Session = { userId: string; orgId?: string } | "anon" | "service_role";
 
@@ -45,7 +61,12 @@ const migration = new URL(
 const legacyShare = randomUUID();
 const orphanShare = randomUUID();
 const legacyCsat = randomUUID();
+const crossOrgCsat = randomUUID();
+const otherClientCsat = randomUUID();
 const legacyPreference = randomUUID();
+const migrationsFolder = fileURLToPath(
+  new URL("../../drizzle/", import.meta.url),
+);
 
 const records = [a, b].map((org) => ({
   org,
@@ -163,9 +184,59 @@ describe.runIf(hasPostgres18)("Phase 4 RLS on disposable PostgreSQL 18", () => {
       VALUES (${legacyShare}, 'project', ${a.project}, 'legacy-share-fixture', ${a.owner}),
         (${orphanShare}, 'asset', ${randomUUID()}, 'orphan-share-fixture', ${a.owner})`;
     await sql`INSERT INTO csat_responses (id, project_id, client_id, score, feedback)
-      VALUES (${legacyCsat}, ${a.project}, ${a.client}, 5, 'Legacy response')`;
+      VALUES (${legacyCsat}, ${a.project}, ${a.client}, 5, 'Legacy response'),
+        (${crossOrgCsat}, ${a.project}, ${b.client}, 2, 'Cross-org legacy response'),
+        (${otherClientCsat}, ${b.project}, ${secondaryClient}, 3, 'Other client legacy response')`;
     await sql`INSERT INTO notification_preferences (id, user_id, org_id, preferences)
       VALUES (${legacyPreference}, ${dualMember}, ${a.id}, '{"email":true}')`;
+
+    // Match the permissive default ACLs used by Supabase before Phase 13.
+    await sql.unsafe(`
+      GRANT ALL ON TABLE public.share_links, public.csat_responses TO anon, authenticated, service_role;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+      CREATE SCHEMA drizzle;
+      CREATE TABLE drizzle.__drizzle_migrations (
+        id serial PRIMARY KEY, hash text NOT NULL, created_at bigint
+      );
+    `);
+    expect(
+      await sql`SELECT to_regclass('public.webhook_subscriptions') AS phase4`,
+    ).toEqual([{ phase4: null }]);
+    const { entries } = JSON.parse(
+      readFileSync(
+        new URL("../../drizzle/meta/_journal.json", import.meta.url),
+        "utf8",
+      ),
+    ) as {
+      entries: { tag: string; when: number }[];
+    };
+    const previous = entries.find(({ tag }) => tag.startsWith("0021_"))!;
+    const upgrade = entries.find(({ tag }) => tag.startsWith("0022_"))!;
+    // The shared bootstrap ran the preceding SQL without migration history.
+    await sql`INSERT INTO drizzle.__drizzle_migrations (hash, created_at)
+      VALUES ('fixture-baseline', ${previous.when})`;
+    const database = drizzle(sql);
+    await migrate(database, { migrationsFolder });
+    await migrate(database, { migrationsFolder });
+    expect(
+      await sql`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations WHERE created_at = ${upgrade.when}`,
+    ).toEqual([{ count: 1 }]);
+    await asSession("anon", (tx) => tx`SELECT token FROM share_links`);
+    expect(
+      await asSession(
+        "anon",
+        (tx) => tx`SELECT
+        has_column_privilege(current_user, 'public.csat_responses', 'score', 'SELECT') AS can_read`,
+      ),
+    ).toEqual([{ can_read: true }]);
+    await asSession(
+      "anon",
+      (tx) => tx`SELECT signing_secret_ciphertext FROM webhook_subscriptions`,
+    );
+    await asSession(
+      { userId: a.owner },
+      (tx) => tx`SELECT password_hash FROM share_links`,
+    );
 
     const connection = await sql.reserve();
     try {
@@ -181,6 +252,71 @@ describe.runIf(hasPostgres18)("Phase 4 RLS on disposable PostgreSQL 18", () => {
     await seedPhase4Fixtures();
   }, 30_000);
   afterAll(stopIsolationDatabase);
+
+  it("deletes an authorized project with its response while preserving unrelated CSAT data", async () => {
+    const projectId = randomUUID();
+    await sql`INSERT INTO projects (id, org_id, client_id, name, description, deadline)
+      VALUES (${projectId}, ${a.id}, ${a.client}, 'Disposable project', '', '2030-01-01')`;
+    const [response] = await asSession(
+      "service_role",
+      (tx) => tx`INSERT INTO csat_responses
+      (org_id, project_id, client_id, score) VALUES (${a.id}, ${projectId}, ${a.client}, 4) RETURNING id`,
+    );
+    await expect(
+      deleteProject({ orgId: a.id, userId: a.member }, projectId),
+    ).rejects.toThrow("Project not found or delete failed.");
+    await expect(
+      deleteProject({ orgId: a.id, userId: a.admin }, projectId),
+    ).resolves.toEqual({ id: projectId });
+    expect(await sql`SELECT id FROM projects WHERE id = ${projectId}`).toEqual(
+      [],
+    );
+    expect(
+      await sql`SELECT id FROM csat_responses WHERE id = ${response!.id}`,
+    ).toEqual([]);
+    expect(
+      await sql`SELECT score, feedback FROM csat_responses WHERE id = ${legacyCsat}`,
+    ).toEqual([{ score: 5, feedback: "Legacy response" }]);
+  });
+
+  it("lets the service lock a survey response but prevents changes to submitted data and its id", async () => {
+    const owner = { userId: a.owner, orgId: a.id };
+    const lock = (session: Session) =>
+      asSession(
+        session,
+        (tx) =>
+          tx`SELECT id FROM csat_responses WHERE id = ${legacyCsat} FOR UPDATE`,
+      );
+    await expect(lock("service_role")).resolves.toEqual([{ id: legacyCsat }]);
+    await expect(lock(owner)).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      asSession(
+        owner,
+        (tx) =>
+          tx`UPDATE csat_responses SET id = ${randomUUID()} WHERE id = ${legacyCsat}`,
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      asSession(
+        "service_role",
+        (tx) =>
+          tx`UPDATE csat_responses SET id = ${randomUUID()} WHERE id = ${legacyCsat}`,
+      ),
+    ).rejects.toMatchObject({
+      code: "42501",
+      message: "Survey responses cannot be updated",
+    });
+    await expect(
+      asSession(
+        "service_role",
+        (tx) =>
+          tx`UPDATE csat_responses SET score = 1 WHERE id = ${legacyCsat}`,
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+    expect(
+      await sql`SELECT id, score FROM csat_responses WHERE id = ${legacyCsat}`,
+    ).toEqual([{ id: legacyCsat, score: 5 }]);
+  });
 
   it("blocks direct reads of private activity for clients in both organizations", async () => {
     for (const org of [a, b]) {
@@ -207,6 +343,27 @@ describe.runIf(hasPostgres18)("Phase 4 RLS on disposable PostgreSQL 18", () => {
         (tx) => tx`SELECT DISTINCT org_id FROM activity_logs`,
       ),
     ).resolves.toEqual([{ org_id: a.id }]);
+  });
+
+  it("shows team members activity for assigned, same-organization projects", async () => {
+    const assigned = randomUUID();
+    const unassigned = randomUUID();
+    const mismatched = randomUUID();
+    await sql`INSERT INTO activity_logs (id, org_id, project_id, actor_id, event_type, metadata)
+      VALUES (${assigned}, ${b.id}, ${b.project}, ${b.owner}, 'assignment-control', '{}'),
+        (${unassigned}, ${b.id}, ${secondaryProject}, ${b.owner}, 'unassigned-project', '{}'),
+        (${mismatched}, ${b.id}, ${a.project}, ${b.owner}, 'mismatched-project', '{}')`;
+    const visible = (userId: string) =>
+      asSession(
+        { userId },
+        (tx) =>
+          tx`SELECT id FROM activity_logs WHERE id IN (${assigned}, ${unassigned}, ${mismatched})`,
+      );
+    await expect(visible(b.member)).resolves.toEqual([{ id: assigned }]);
+    await expect(visible(dualMember)).resolves.toEqual([{ id: assigned }]);
+    expect(new Set(await visible(b.owner))).toEqual(
+      new Set([{ id: assigned }, { id: unassigned }]),
+    );
   });
 
   it("preserves preferences and permits a second workspace for the same user", async () => {
@@ -270,7 +427,9 @@ describe.runIf(hasPostgres18)("Phase 4 RLS on disposable PostgreSQL 18", () => {
       }
       await expect(read("anon")).rejects.toMatchObject({ code: "42501" });
       await expect(read("service_role")).resolves.toEqual(
-        rule.table === "share_links" ? [a.id, b.id, null] : [a.id, b.id],
+        rule.table === "share_links" || rule.table === "csat_responses"
+          ? [a.id, b.id, null]
+          : [a.id, b.id],
       );
     },
   );
@@ -380,6 +539,25 @@ describe.runIf(hasPostgres18)("Phase 4 RLS on disposable PostgreSQL 18", () => {
     ).rejects.toMatchObject({ code: "42501" });
   });
 
+  it("lets a participant insert their read state on a visible thread under their own identity", async () => {
+    const thread = records[1]!.thread;
+    const team = { userId: b.member, orgId: b.id };
+    const markRead = (userId: string) =>
+      asSession(
+        team,
+        (tx) => tx`INSERT INTO message_read_states
+      (org_id, thread_id, user_id) VALUES (${b.id}, ${thread}, ${userId}) RETURNING user_id`,
+      );
+    await expect(
+      asSession(
+        team,
+        (tx) => tx`SELECT id FROM message_threads WHERE id = ${thread}`,
+      ),
+    ).resolves.toEqual([{ id: thread }]);
+    await expect(markRead(b.owner)).rejects.toMatchObject({ code: "42501" });
+    await expect(markRead(b.member)).resolves.toEqual([{ user_id: b.member }]);
+  });
+
   it("permits only the assigned client to complete a pending checklist item", async () => {
     const client = { userId: b.clientUser, orgId: b.id };
     const other = { userId: dualClient, orgId: b.id };
@@ -457,6 +635,9 @@ describe.runIf(hasPostgres18)("Phase 4 RLS on disposable PostgreSQL 18", () => {
       ).rejects.toMatchObject({ code: "42501" });
       await expect(
         asSession(owner, (tx) => tx`SELECT * FROM ${tx(table)}`),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        asSession("anon", (tx) => tx`SELECT ${tx(column)} FROM ${tx(table)}`),
       ).rejects.toMatchObject({ code: "42501" });
     }
     await expect(
@@ -659,6 +840,41 @@ describe.runIf(hasPostgres18)("Phase 4 RLS on disposable PostgreSQL 18", () => {
     ).rejects.toMatchObject({ code: "23505" });
   });
 
+  it("lets an assigned member edit their unbilled entries and protects billed entries", async () => {
+    const billed = randomUUID();
+    await asSession(
+      "service_role",
+      (tx) => tx`INSERT INTO time_entries
+      (id, org_id, project_id, user_id, description, duration_minutes, hourly_rate_cents,
+        currency, billed_invoice_id, entry_date)
+      VALUES (${billed}, ${a.id}, ${a.project}, ${a.member}, 'Billed work', 60, 12000, 'USD', ${a.invoice}, '2030-01-01')`,
+    );
+    const member = { userId: a.member, orgId: a.id };
+    await expect(
+      asSession(
+        member,
+        (tx) => tx`UPDATE time_entries SET duration_minutes = 75
+      WHERE project_id = ${a.project} AND billed_invoice_id IS NULL RETURNING duration_minutes`,
+      ),
+    ).resolves.toEqual([{ duration_minutes: 75 }]);
+    await expect(
+      asSession(
+        member,
+        (tx) => tx`UPDATE time_entries SET duration_minutes = 75
+      WHERE id = ${billed} RETURNING duration_minutes`,
+      ),
+    ).resolves.toEqual([]);
+    await expect(
+      asSession(
+        { userId: a.admin, orgId: a.id },
+        (tx) => tx`SELECT duration_minutes, billed_invoice_id
+      FROM time_entries WHERE id = ${billed}`,
+      ),
+    ).resolves.toEqual([
+      { duration_minutes: 60, billed_invoice_id: a.invoice },
+    ]);
+  });
+
   it("preserves legacy survey and unresolved share records", async () => {
     await expect(
       sql`SELECT org_id, score, feedback FROM csat_responses WHERE id = ${legacyCsat}`,
@@ -668,6 +884,41 @@ describe.runIf(hasPostgres18)("Phase 4 RLS on disposable PostgreSQL 18", () => {
     await expect(
       sql`SELECT org_id, token FROM share_links WHERE id = ${orphanShare}`,
     ).resolves.toEqual([{ org_id: null, token: "orphan-share-fixture" }]);
+    await expect(
+      asSession(
+        "service_role",
+        (tx) => tx`SELECT org_id, project_id, client_id, score, feedback
+      FROM csat_responses WHERE id IN (${crossOrgCsat}, ${otherClientCsat}) ORDER BY score`,
+      ),
+    ).resolves.toEqual([
+      {
+        org_id: null,
+        project_id: a.project,
+        client_id: b.client,
+        score: 2,
+        feedback: "Cross-org legacy response",
+      },
+      {
+        org_id: null,
+        project_id: b.project,
+        client_id: secondaryClient,
+        score: 3,
+        feedback: "Other client legacy response",
+      },
+    ]);
+    const responses = (session: Session) =>
+      asSession(
+        session,
+        (tx) => tx`SELECT id, score
+      FROM csat_responses WHERE id IN (${legacyCsat}, ${crossOrgCsat}, ${otherClientCsat})`,
+      );
+    await expect(responses({ userId: a.owner, orgId: a.id })).resolves.toEqual([
+      { id: legacyCsat, score: 5 },
+    ]);
+    await expect(responses({ userId: b.owner, orgId: b.id })).resolves.toEqual(
+      [],
+    );
+    await expect(responses("anon")).rejects.toMatchObject({ code: "42501" });
   });
 
   it("supports a durable stale reservation and independent notification recovery cursors", async () => {

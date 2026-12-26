@@ -69,7 +69,9 @@ own queries. In particular:
   response at submission. Store the token hash, expiry and submission time with
   that response. The unique token hash rejects a second submission. An analytics
   projection can read `score`, `feedback` or `comment`, and the two response
-  timestamps `created_at` and `submitted_at`.
+  timestamps `created_at` and `submitted_at`. The service role can lock survey
+  rows while checking project deletion. A database trigger rejects updates to
+  existing responses.
 - **Outbound webhooks.** Provision `WEBHOOK_ENCRYPTION_KEY` for P4-11 as a
   server-only, base64-encoded 32-byte key. P4-11 encrypts each signing secret in
   the application with AES-256-GCM before writing its versioned ciphertext
