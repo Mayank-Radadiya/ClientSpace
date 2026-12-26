@@ -5,6 +5,11 @@ import { revalidateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSessionContext } from "@/lib/auth/session";
 import { withRLS } from "@/db/createDrizzleClient";
+import {
+  checkSharedRateLimit,
+  RateLimitUnavailableError,
+  RATE_LIMIT_UNAVAILABLE,
+} from "@/lib/rate-limit-availability";
 import { getMutationRateLimiter } from "@/lib/redis";
 import {
   createUploadKey,
@@ -31,7 +36,10 @@ export async function getUploadToken(input: unknown): Promise<ActionState> {
 
   const request = parsed.data;
   try {
-    const { success } = await getMutationRateLimiter().limit(ctx.userId);
+    const success = await checkSharedRateLimit(
+      getMutationRateLimiter,
+      ctx.userId,
+    );
     if (!success)
       return { error: "Too many upload attempts. Try again shortly." };
     const { folderId, maxBytes } = await withRLS(ctx, (tx) =>
@@ -66,9 +74,11 @@ export async function getUploadToken(input: unknown): Promise<ActionState> {
   } catch (error) {
     return {
       error:
-        error instanceof UploadValidationError
-          ? error.message
-          : "Failed to prepare file upload.",
+        error instanceof RateLimitUnavailableError
+          ? RATE_LIMIT_UNAVAILABLE
+          : error instanceof UploadValidationError
+            ? error.message
+            : "Failed to prepare file upload.",
     };
   }
 }
@@ -86,7 +96,10 @@ export async function createFileVersion(input: unknown): Promise<ActionState> {
   }
 
   try {
-    const { success } = await getMutationRateLimiter().limit(ctx.userId);
+    const success = await checkSharedRateLimit(
+      getMutationRateLimiter,
+      ctx.userId,
+    );
     if (!success)
       return { error: "Too many upload attempts. Try again shortly." };
     const result = await createFileVersionInDb(ctx, parsed.data);
@@ -106,9 +119,11 @@ export async function createFileVersion(input: unknown): Promise<ActionState> {
   } catch (error) {
     return {
       error:
-        error instanceof UploadValidationError
-          ? error.message
-          : "Failed to save the uploaded file.",
+        error instanceof RateLimitUnavailableError
+          ? RATE_LIMIT_UNAVAILABLE
+          : error instanceof UploadValidationError
+            ? error.message
+            : "Failed to save the uploaded file.",
     };
   }
 }
@@ -135,9 +150,11 @@ export async function deleteAssetAction(
   } catch (error) {
     return {
       error:
-        error instanceof UploadValidationError
-          ? error.message
-          : "Failed to delete file.",
+        error instanceof RateLimitUnavailableError
+          ? RATE_LIMIT_UNAVAILABLE
+          : error instanceof UploadValidationError
+            ? error.message
+            : "Failed to delete file.",
     };
   }
 }

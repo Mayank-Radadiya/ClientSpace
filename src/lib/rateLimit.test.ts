@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
+  authRateLimit,
+  signupRateLimit,
+  passwordResetRateLimit,
+  contractSignRateLimit,
   checkAccountLockout,
   recordFailedLogin,
   inviteRateLimitRedis,
@@ -13,10 +17,14 @@ const mocks = vi.hoisted(() => ({
   setex: vi.fn(),
   del: vi.fn(),
   limit: vi.fn(),
+  construct: vi.fn(),
 }));
 vi.mock("./redis", () => ({ redis: mocks }));
 vi.mock("@upstash/ratelimit", () => ({
   Ratelimit: class {
+    constructor() {
+      mocks.construct();
+    }
     static slidingWindow = vi.fn();
     limit = mocks.limit;
   },
@@ -28,6 +36,18 @@ beforeEach(() => {
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
 });
 afterEach(() => vi.unstubAllEnvs());
+
+it("sanitizes provider initialization failures in invitation and token helpers", async () => {
+  mocks.construct.mockImplementation(() => {
+    throw new Error("secret Redis URL");
+  });
+  await expect(inviteRateLimitRedis("test@example.test")).rejects.toThrow(
+    "Service temporarily unavailable. Please try again shortly.",
+  );
+  await expect(tokenValidationRateLimitRedis("127.0.0.1")).rejects.toThrow(
+    "Service temporarily unavailable. Please try again shortly.",
+  );
+});
 
 it("does not allow token or invitation quotas on an Upstash timeout", async () => {
   mocks.limit.mockResolvedValue({ success: true, reason: "timeout" });
@@ -71,3 +91,22 @@ it("preserves intentionally unconfigured local lockout behavior", async () => {
   await expect(checkAccountLockout("test@example.test")).resolves.toBe(false);
   await expect(recordFailedLogin("test@example.test")).resolves.toBe(false);
 });
+
+it.each([
+  authRateLimit,
+  signupRateLimit,
+  passwordResetRateLimit,
+  contractSignRateLimit,
+])(
+  "protects direct shared limiter calls on timeout and Redis error",
+  async (limiter) => {
+    mocks.limit.mockResolvedValueOnce({ success: true, reason: "timeout" });
+    mocks.limit.mockRejectedValueOnce(new Error("secret Redis URL"));
+    await expect(limiter.limit("actor")).rejects.toThrow(
+      "Service temporarily unavailable. Please try again shortly.",
+    );
+    await expect(limiter.limit("actor")).rejects.toThrow(
+      "Service temporarily unavailable. Please try again shortly.",
+    );
+  },
+);

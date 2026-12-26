@@ -1,3 +1,7 @@
+import {
+  hasRedisRateLimitConfig,
+  usesLocalRateLimitFallback,
+} from "@/lib/rate-limit-availability";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { getSurveyStatus } from "@/features/csat/server/public-survey";
@@ -22,7 +26,9 @@ async function getPageState(token: string) {
   if (
     !(await allowSurveyRequest("view", surveyRequestSource(await headers())))
   ) {
-    return "rate-limited";
+    return hasRedisRateLimitConfig() || usesLocalRateLimitFallback()
+      ? "rate-limited"
+      : "unavailable";
   }
 
   try {

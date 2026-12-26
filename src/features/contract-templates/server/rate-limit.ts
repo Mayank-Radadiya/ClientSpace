@@ -29,7 +29,8 @@ function allowLocalWrite(userId: string) {
 async function allowWrite(userId: string) {
   const { UPSTASH_REDIS_REST_URL: url, UPSTASH_REDIS_REST_TOKEN: token } =
     process.env;
-  if (!url && !token) return allowLocalWrite(userId);
+  if (process.env.NODE_ENV !== "production" && !url && !token)
+    return allowLocalWrite(userId);
 
   if (url && token) {
     try {

@@ -1,3 +1,7 @@
+import {
+  checkSharedRateLimit,
+  RATE_LIMIT_UNAVAILABLE,
+} from "@/lib/rate-limit-availability";
 // src/app/(public)/sign/[token]/page.tsx
 // Public contract signing page — no authentication required.
 //
@@ -38,10 +42,12 @@ export function generateMetadata(): Metadata {
 
 function SigningError({ title, message }: { title: string; message: string }) {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-neutral-50 dark:bg-neutral-950 p-6">
-      <div className="max-w-md text-center space-y-3">
+    <div className="flex min-h-screen items-center justify-center bg-neutral-50 p-6 dark:bg-neutral-950">
+      <div className="max-w-md space-y-3 text-center">
         <div className="text-4xl">🔒</div>
-        <h1 className="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{title}</h1>
+        <h1 className="text-xl font-semibold text-neutral-900 dark:text-neutral-100">
+          {title}
+        </h1>
         <p className="text-sm text-neutral-500">{message}</p>
       </div>
     </div>
@@ -58,7 +64,17 @@ export default async function SignContractPage({ params }: PageProps) {
   const ip =
     (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "unknown";
-  const { success } = await contractSignRateLimit.limit(`view:${ip}`);
+  let success: boolean;
+  try {
+    success = await checkSharedRateLimit(contractSignRateLimit, `view:${ip}`);
+  } catch {
+    return (
+      <SigningError
+        title="Signing temporarily unavailable"
+        message={RATE_LIMIT_UNAVAILABLE}
+      />
+    );
+  }
   if (!success) {
     return (
       <SigningError
@@ -174,7 +190,8 @@ export default async function SignContractPage({ params }: PageProps) {
 
   const document = readDocumentSnapshot(documentSnapshot);
   const signerEmail = contract.client?.email ?? "";
-  const emailSuffix = signerEmail.length >= 4 ? signerEmail.slice(-4) : signerEmail;
+  const emailSuffix =
+    signerEmail.length >= 4 ? signerEmail.slice(-4) : signerEmail;
 
   return (
     <SigningPageClient

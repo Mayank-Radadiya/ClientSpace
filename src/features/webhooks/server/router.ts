@@ -68,7 +68,7 @@ export async function enforceWebhookMutationLimit(
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   let allowed: boolean;
-  if (!url && !token) {
+  if (process.env.NODE_ENV !== "production" && !url && !token) {
     allowed = localLimit(ctx.userId);
   } else {
     try {

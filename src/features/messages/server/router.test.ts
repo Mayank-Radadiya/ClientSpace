@@ -328,10 +328,6 @@ describe.skipIf(!hasPostgres18)("messaging with real RLS", () => {
         limiter.mockResolvedValueOnce({
           success: true,
           reason: "timeout",
-          limit: 30,
-          remaining: 0,
-          reset: 0,
-          pending: Promise.resolve(),
         });
 
       await expect(

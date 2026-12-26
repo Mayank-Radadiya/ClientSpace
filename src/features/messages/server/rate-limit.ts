@@ -29,9 +29,11 @@ function allowLocalWrite(userId: string) {
 async function allowWrite(userId: string) {
   const { UPSTASH_REDIS_REST_TOKEN: token, UPSTASH_REDIS_REST_URL: url } =
     process.env;
-  if (!token && !url) return allowLocalWrite(userId);
+  if (process.env.NODE_ENV !== "production" && !token && !url)
+    return allowLocalWrite(userId);
 
   try {
+    if (!url || !token) throw new Error();
     const result = await getMutationRateLimiter().limit(userId);
     if (result.reason !== "timeout") return result.success;
   } catch {

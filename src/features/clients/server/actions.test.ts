@@ -40,7 +40,10 @@ vi.mock("@/lib/resend/server", () => ({
   getResend: () => ({ emails: { send: mocks.sendEmail } }),
 }));
 vi.mock("@/lib/auth/orgSwitcher", () => ({ setActiveOrg: mocks.setActiveOrg }));
-vi.mock("@/lib/rateLimit", () => ({ inviteRateLimitRedis: async () => true }));
+vi.mock("@/lib/rateLimit", () => ({
+  inviteRateLimitRedis: async () => true,
+  tokenValidationRateLimitRedis: async () => true,
+}));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     auth: {

@@ -32,12 +32,18 @@ function allowLocalWrite(userId: string) {
 export async function limitProjectTemplateMutation(userId: string) {
   let allowed: boolean;
   if (
+    process.env.NODE_ENV !== "production" &&
     !process.env.UPSTASH_REDIS_REST_URL &&
     !process.env.UPSTASH_REDIS_REST_TOKEN
   ) {
     allowed = allowLocalWrite(userId);
   } else {
     try {
+      if (
+        !process.env.UPSTASH_REDIS_REST_URL ||
+        !process.env.UPSTASH_REDIS_REST_TOKEN
+      )
+        throw new Error();
       remoteLimiter ??= new Ratelimit({
         redis: getRedis(),
         limiter: Ratelimit.slidingWindow(maxWrites, "60 s"),

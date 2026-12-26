@@ -33,9 +33,11 @@ export async function allowSurveyRequest(kind: RequestKind, source: string) {
   const ip = isIP(source) ? source : "unknown";
   const { UPSTASH_REDIS_REST_URL: url, UPSTASH_REDIS_REST_TOKEN: token } =
     process.env;
-  if (!url && !token) return allowLocally(`${kind}:${ip}`, quotas[kind]);
+  if (process.env.NODE_ENV !== "production" && !url && !token)
+    return allowLocally(`${kind}:${ip}`, quotas[kind]);
 
   try {
+    if (!url || !token) return false;
     let limiter = limiters.get(kind);
     if (!limiter) {
       limiter = new Ratelimit({

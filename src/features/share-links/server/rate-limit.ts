@@ -67,7 +67,8 @@ export function shareRequestIdentity(headers: Pick<Headers, "get">) {
 export async function allowShareRequest(kind: Budget, identity: string) {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url && !token) return allowInMemory(kind, identity);
+  if (process.env.NODE_ENV !== "production" && !url && !token)
+    return allowInMemory(kind, identity);
   if (!url || !token) return false;
 
   try {
