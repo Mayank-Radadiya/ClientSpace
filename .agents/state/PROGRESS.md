@@ -1,6 +1,6 @@
 # ClientSpace v2.0.0 Progress
 
-Last updated: 2026-12-26 (22:13 IST)
+Last updated: 2026-12-26 (22:22 IST)
 Branch: `v2.0.0` (branched from `main` at `11549ab`; dirty `main` working tree left untouched)
 Orchestration run: `run_8ca585615943`
 Orca item: `item:4`
@@ -16,8 +16,8 @@ Orca item: `item:4`
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
 - **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
 - **Phase 4 (New features):** **COMPLETE (11 of 11 + `phase14` RLS polish merged!)** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1** (`P4-01`, `P4-02`, `P4-03`), **Wave 4.2** (`P4-04`, `P4-05`, `P4-06`), **`P4-07` (`46ca97c`)**, **`P4-08` (`ecc25a2`)**, **`P4-09` (`3961c8c`)**, **`P4-10` (`ef937ec`)**, **`P4-11` (`33aea3c`)**, and **`phase14` RLS security polish (`9f2437d`)** all merged & verified on `v2.0.0` (**1,167/1,167 Vitest**, **74/74 Playwright**, **`197` ESLint errors**)
-- **Phase 5 (Premium UI):** **In progress** — Task 1 (`4c83377`) merged & verified; Task 2 (`src/components/ui/`, `sonner`, `LifecycleRail`, badge contrast) & shell fixes (`AuthLayoutStructure` `#418`, `Hero`, `Comparison`, `360px` portal header) active now
-- **Phase 6 (Release quality):** **In progress** — Batch A (`bd79960`) merged & verified (CI workflow, project quota/action errors, raw `Cookie` header, read-only Supabase expiry & malformed-cookie fix, `share-links` poll; lint **`197 -> 194`**); read-only audit of remaining 194 lint errors/hex/mocks/deps/docs running now
+- **Phase 5 (Premium UI):** **In progress** — Task 1 (`4c83377`) & shell fixes (`b0f9427`) merged & verified; Task 2 (`src/components/ui/`, `sonner`, `LifecycleRail`, badge contrast) finishing final polish (`ctx_f56b524aff37`)
+- **Phase 6 (Release quality):** **In progress** — Batch A (`bd79960`) merged & verified; Lint Batch C (`63 -> 0`) & Batch D (docs/`.env.example`/`invoice-data.ts` move/`UpgradeProButton`) active now
 
 ## Done
 
@@ -52,12 +52,13 @@ Orca item: `item:4`
 - Phase 4 **Phase 14 RLS Security Polish** merged into `v2.0.0` (`9f2437d`; client-only `invoices` SELECT `status <> 'draft'`, restrictive `status_digests` member assignment policy + pre-1970/nonfinite legacy `updated_at` repair + fixed-`search_path` `BEFORE INSERT OR UPDATE` trigger with 1ms JS Date CAS floor, `activity_logs` journal spoof block for both `metadata->>'entity_type'` & action prefix, `organizations.slack_webhook_url` revoked from `PUBLIC`/`anon`/`authenticated` with 4 explicit safe-column app queries & documented app-first Phase 11–14 deploy order; double-apply PG18 verified across all 335 isolation tests incl. `two-organizations` & `status-digests`; **1,167 Vitest across 121 files**, **74/74 Playwright**, `197` ESLint errors / `182` warnings)
 - Phase 5 **Task 1 Design Tokens & Geist Fonts** merged into `v2.0.0` (`4c83377`; `-512` net lines deleting duplicate CSS, single `:root`/`.dark` `ui-system` blocks, Geist Sans & Mono loaded across dashboard/portal/landing, `6px`/`10px` radii, `2px` focus ring, reduced motion, `MilestoneTimeline` checkmark `5.69:1`/`8.25:1`, `HowItWorks` unclipped 360px walkthrough, `UpdatePasswordForm` decorative pulse removed; `REQUIRE_ISOLATION_DB=1` pass, **1,167 Vitest across 121 files**, **74/74 Playwright**, `197` ESLint errors / `182` warnings)
 - Phase 6 **Batch A CI & Tracked Low Follow-Ups** merged into `v2.0.0` (`bd79960`; `.github/workflows/ci.yml` PG18 + `REQUIRE_ISOLATION_DB=1` + `actionlint` green, `CreateProjectForm` safe quota message, `projects/server/actions.ts` typed error mapping, `recurring-invoices/server/access.ts` raw `Cookie` header check, read-only `supabase/server.ts` expired/malformed auth-cookie quiet sign-out, `share-links.test.ts` snapshot poll; verified items 7–8 already resolved; `REQUIRE_ISOLATION_DB=1` pass, **1,188 Vitest across 124 files**, **75/75 Playwright**, **`194` ESLint errors** / `177` warnings)
+- Phase 5 **Shell Fixes** merged into `v2.0.0` (`b0f9427`; `AuthLayoutStructure` `#418` login hydration removed, `Hero` static SSR/CSR + live reduced-motion subscription, `Comparison` 360px heading bounds, `ClientHeader`/`PortalSidebar` 48px mobile reservation + focusable control above drawer, self-contained PG18 `portal-shell.ts` E2E harness with Zod Redis 400 validation & verified failing-test teardown `0/12` PIDs / exact `82` temp dirs; `REQUIRE_ISOLATION_DB=1` pass, **1,188 Vitest across 124 files**, **93/93 Playwright**, `194` ESLint errors / `177` warnings)
 
 ## Active (3 Separate Codex Workspaces)
 
-- `phase5-ui-primitives` (`feat/phase5-ui-primitives`, `ctx_a63b6a32010b`): approved plan — migrate 17 `goey-toast` callers + single `sonner` mount, `LifecycleRail` (`invoice`/`contract`/`file`), `EmptyState`/`ErrorState`/`PageSkeleton`, fix 2 failing subtle badge variants, radius/ink polish in `src/components/ui/`.
-- `phase5-shell-fixes` (`feat/phase5-shell-fixes`, `ctx_8edd504b71bb`): fixing E2E teardown hardening + Redis mock 400 validation + `Comparison` heading bounds assertion (ALL production fixes already passed review!).
-- `v2.0.0` read-only audit (`ctx_a0cfd241e6ad`): breaking down remaining 194 ESLint errors, hardcoded hex, `text-white` compat targets, dead/mock items, unused deps, and docs drift.
+- `phase5-ui-primitives` (`feat/phase5-ui-primitives`, `ctx_f56b524aff37`): final polish — merge `v2.0.0` `b0f9427` (drops ESLint to `<= 192`), `checkbox.tsx` `6px` radius token, Prettier on 11 touched migration files.
+- `phase6-lint-batch-c` (`feat/phase6-lint-batch-c`, `ctx_dc056ab7949d`): fixing all 63 ESLint errors (+ 9 warnings) across `src/{db,emails,inngest,lib}` & `src/features/{billing,client-auth,dashboard,onboarding,reports}`.
+- `phase6-docs-and-cleanup` (`feat/phase6-docs-and-cleanup`, `ctx_59591d87a17d`): `.env.example` (`WEBHOOK_ENCRYPTION_KEY`, `STRIPE_CONNECT_WEBHOOK_SECRET`), `README.md` accuracy, `invoice-data.ts` move under `src/features/portal/server/`, `UpgradeProButton.tsx:42` dead `/#` link.
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -90,6 +91,6 @@ Orca item: `item:4`
 - `src/lib/supabase/server.ts:16`: read-only expired-session auth check triggers Supabase SDK refresh log noise (2 expected `AuthApiError` traces per expired `GET`/`HEAD /switch-org/open`); clean up in Phase 6 so expired reads exit early before starting refresh.
 - **Deployment requirements (Phase 4):** set server-only `WEBHOOK_ENCRYPTION_KEY` (base64-encoded 32 random bytes for AES-256-GCM encryption of `webhook_subscriptions.signing_secret_ciphertext` & `slack_webhook_url` — P4-11) and `STATUS_DIGEST_DELIVERY_SECRET` (dedicated stable secret for HMAC delivery journal verification — P4-10); document in `.env.example` & `RELEASE.md` in Phase 6.
 - **Next:**
-  1. Complete reviews & merges for `phase5-shell-fixes` and `phase5-ui-primitives` (Task 2).
-  2. Use the read-only remaining audit to launch parallel **Phase 5 Task 3+ & Phase 6 ESLint `194 -> 0`** cleanup batches (hex colors, `text-white` compat removal, `LifecycleRail`/empty/error adoption, `invoice-data.ts` move, `goey-toast` & unused UI cleanup).
-  3. Finalize `README.md`, `.env.example`, portable webhook dialog shot, page-speed check, final blind read-only review, `RELEASE.md` (never merge to `main`).
+  1. Complete reviews & merges for `phase5-ui-primitives`, `phase6-lint-batch-c` (`-63` errors), and `phase6-docs-and-cleanup`.
+  2. Run **Phase 6 ESLint Batches A (`65` errors) & B (`66` errors)** together with **Phase 5 Task 3+** hex/`text-white`/unused-dep cleanup (`goey-toast` + `@formkit/auto-animate`, `@radix-ui/react-tabs`, `@tiptap/extension-text-align`, `boneyard-js`, `@types/dompurify`, 24 unused UI files) -> **0 ESLint errors!**
+  3. Finalize page-speed check, settled `360px` dark webhook dialog shot, final blind read-only review, `FEATURES.md` & `PROGRESS.md`, `RELEASE.md` (never merge to `main`).
