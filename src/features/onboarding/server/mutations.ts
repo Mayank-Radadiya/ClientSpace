@@ -66,12 +66,13 @@ export async function createClientInDb(
       };
     });
   } catch (err) {
+    const fields = typeof err === "object" && err !== null ? err : {};
     console.error("[createClientInDb] Database error:", {
       error: err instanceof Error ? err.message : String(err),
-      code: (err as any)?.code,
-      detail: (err as any)?.detail,
-      constraint: (err as any)?.constraint,
-      table: (err as any)?.table_name,
+      code: "code" in fields ? fields.code : undefined,
+      detail: "detail" in fields ? fields.detail : undefined,
+      constraint: "constraint" in fields ? fields.constraint : undefined,
+      table: "table_name" in fields ? fields.table_name : undefined,
       userId,
       orgId,
     });

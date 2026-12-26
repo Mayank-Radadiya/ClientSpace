@@ -6,7 +6,7 @@ import { desc, eq, gte, sql, and } from "drizzle-orm";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
 import { requireActivityTeam } from "@/lib/activity/visibility";
-import { projects, invoices, assets, activityLogs, clients } from "@/db/schema";
+import { projects, invoices, assets, activityLogs } from "@/db/schema";
 
 // ─── Helper Functions ─────────────────────────────────────────────────────────
 
