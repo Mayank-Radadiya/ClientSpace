@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerCaller } from "@/lib/trpc/server";
@@ -5,6 +6,10 @@ import { ClientProjectCard } from "@/features/portal/components/ClientProjectCar
 import { ClientInvoiceList } from "@/features/portal/components/ClientInvoiceList";
 import { ActivityFeed } from "@/features/portal/components/ActivityFeed";
 import { sumByCurrency } from "@/features/portal/lib/currency";
+import {
+  NeedsAttentionSkeleton,
+  PortalAttention,
+} from "@/features/portal-hub/components/NeedsAttention";
 import { PortalDashboardClient } from "./PortalDashboardClient";
 
 export const metadata = { title: "Dashboard" };
@@ -12,6 +17,8 @@ export const metadata = { title: "Dashboard" };
 export default async function PortalHomePage() {
   const caller = await getServerCaller();
   if (!caller) redirect("/login");
+
+  const attention = caller.portalHub.attention().catch(() => null);
 
   const [projects, openInvoices, allInvoices, recentActivity] =
     await Promise.all([
@@ -37,13 +44,23 @@ export default async function PortalHomePage() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 [contain:inline-size]">
       <section>
         <h1 className="text-2xl font-semibold tracking-tight">Your Portal</h1>
         <p className="text-muted-foreground mt-1 text-sm">
           Review project progress, files, and billing in one place.
         </p>
+        <Link
+          href="/portal/timeline"
+          className="text-primary focus-visible:outline-ring mt-3 inline-block rounded-sm text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          View milestone timeline
+        </Link>
       </section>
+
+      <Suspense fallback={<NeedsAttentionSkeleton />}>
+        <PortalAttention data={attention} />
+      </Suspense>
 
       <PortalDashboardClient cards={overviewCards} />
 
