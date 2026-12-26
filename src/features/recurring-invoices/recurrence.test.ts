@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advanceNextRun } from "./recurrence";
+import { advanceNextRun, calendarAnchor } from "./recurrence";
 
 describe("recurring invoice calculations", () => {
   it.each([
@@ -14,6 +14,7 @@ describe("recurring invoice calculations", () => {
         "monthly",
         1,
         new Date(now),
+        calendarAnchor(new Date(nextRun)),
       ).toISOString(),
     ).toBe(expected);
   });

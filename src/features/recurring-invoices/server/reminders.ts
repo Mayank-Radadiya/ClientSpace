@@ -9,7 +9,11 @@ import {
   type ReminderCandidate,
   type ReminderStage,
 } from "../schemas";
-import { billingRecipient, sendBillingEmail } from "./billing-email";
+import {
+  billingRecipient,
+  getBillingEmailClient,
+  sendBillingEmail,
+} from "./billing-email";
 
 export const reminderBatchSize = 100;
 const historyPageSize = 20;
@@ -87,7 +91,7 @@ async function reminderInvoice(tx: TransactionScope, data: ReminderCandidate) {
 /** Reserve a stage before sending and append its receipt only after provider acceptance. */
 export async function dispatchReminder(data: ReminderCandidate) {
   const claimType = `claim:${data.stage}`;
-  const claimedRecipient = await withSystemRLS(async (tx) => {
+  const delivery = await withSystemRLS(async (tx) => {
     const invoice = await reminderInvoice(tx, data);
     if (!invoice) return null;
     const [existing] = await tx
@@ -105,6 +109,7 @@ export async function dispatchReminder(data: ReminderCandidate) {
 
     const to = await billingRecipient(tx, data.orgId, invoice.clientId);
     if (!to) return null;
+    const client = getBillingEmailClient();
 
     // Logs are append-only. A committed claim also survives an unknown provider outcome.
     const [claim] = await tx
@@ -117,17 +122,17 @@ export async function dispatchReminder(data: ReminderCandidate) {
       })
       .onConflictDoNothing({ target: [logs.invoiceId, logs.reminderType] })
       .returning({ id: logs.id });
-    return claim ? to : null;
+    return claim ? { to, client } : null;
   });
-  if (!claimedRecipient) return false;
+  if (!delivery) return false;
 
   return withSystemRLS(async (tx) => {
     // Hold the invoice lock through delivery so a concurrent payment cannot pass this check.
     const invoice = await reminderInvoice(tx, data);
     if (!invoice) return false;
     const to = await billingRecipient(tx, data.orgId, invoice.clientId);
-    if (to !== claimedRecipient) return false;
-    await sendBillingEmail({
+    if (to !== delivery.to) return false;
+    await sendBillingEmail(delivery.client, {
       orgId: data.orgId,
       invoiceId: data.invoiceId,
       to,

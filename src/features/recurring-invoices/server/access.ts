@@ -7,6 +7,14 @@ import type { TRPCContext } from "@/lib/trpc/init";
 
 type ManagerContext = Pick<TRPCContext, "orgId" | "userId" | "role">;
 
+/** Allow the default membership only when no workspace cookie was provided. */
+export async function canManageRecurringInvoices(ctx: ManagerContext) {
+  if (!ctx.orgId || (ctx.role !== "owner" && ctx.role !== "admin"))
+    return false;
+  const activeOrgId = await getActiveOrgId();
+  return activeOrgId === undefined || activeOrgId === ctx.orgId;
+}
+
 /** Disallow mutations from a tab that was rendered in a different workspace. */
 export function recurringInvoiceScope({ orgId, userId, role }: ManagerContext) {
   return `${orgId}/${userId}/${role}`;
@@ -18,11 +26,8 @@ export async function withRecurringManager<T>(
   scope: string | undefined,
   run: (tx: TransactionScope) => Promise<T>,
 ) {
-  const activeOrgId = await getActiveOrgId();
   if (
-    !ctx.orgId ||
-    (activeOrgId && activeOrgId !== ctx.orgId) ||
-    (ctx.role !== "owner" && ctx.role !== "admin") ||
+    !(await canManageRecurringInvoices(ctx)) ||
     (scope !== undefined && scope !== recurringInvoiceScope(ctx))
   ) {
     throw new TRPCError({

@@ -7,7 +7,12 @@ import {
   recurringInvoiceSchedules as schedules,
 } from "@/db/schema";
 import { calculateTotals } from "@/features/invoices/schemas";
-import { dateWithOffset } from "../recurrence";
+import { z } from "zod";
+import {
+  calendarAnchor,
+  dateWithOffset,
+  type CalendarAnchor,
+} from "../recurrence";
 import {
   persistedSchedule,
   scheduleLineItems,
@@ -17,6 +22,35 @@ import {
 const pageSize = 20;
 const optionsLimit = 50;
 type ScheduleRow = typeof schedules.$inferSelect;
+
+const storedFirstLine = z.looseObject({
+  recurrenceAnchor: z
+    .union([z.number().int().min(1).max(31), z.literal("month-end")])
+    .optional(),
+});
+
+/** Keep the calendar anchor in the existing JSON array and strip it from invoice lines. */
+export function storeScheduleLines(
+  lineItems: ScheduleFields["lineItems"],
+  anchor: CalendarAnchor,
+) {
+  return lineItems.map((line, index) =>
+    index === 0 ? { ...line, recurrenceAnchor: anchor } : line,
+  );
+}
+
+/** Read the anchor alongside strictly validated lines, including older arrays without metadata. */
+export function readScheduleLines(value: unknown) {
+  const lines = Array.isArray(value) ? value : [];
+  const first = storedFirstLine.safeParse(lines[0]);
+  if (!first.success)
+    return { items: scheduleLineItems.safeParse(value), anchor: undefined };
+  const { recurrenceAnchor: anchor, ...line } = first.data;
+  return {
+    items: scheduleLineItems.safeParse([line, ...lines.slice(1)]),
+    anchor,
+  };
+}
 
 /** Apply the same client eligibility rules to schedule inputs and delivery. */
 export function activeBillingClient(orgId: string) {
@@ -79,20 +113,23 @@ export async function checkScheduleTargets(
 }
 
 /** Translate validated form fields into the existing schedule storage columns. */
-export function scheduleValues({
-  title,
-  clientId,
-  projectId,
-  currency,
-  cadence,
-  intervalCount,
-  nextRunAt,
-  dueDays,
-  taxRateBp,
-  notes,
-  lineItems,
-  autoSend,
-}: ScheduleFields) {
+export function scheduleValues(
+  {
+    title,
+    clientId,
+    projectId,
+    currency,
+    cadence,
+    intervalCount,
+    nextRunAt,
+    dueDays,
+    taxRateBp,
+    notes,
+    lineItems,
+    autoSend,
+  }: ScheduleFields,
+  anchor = calendarAnchor(new Date(nextRunAt)),
+) {
   return {
     title,
     clientId,
@@ -104,7 +141,7 @@ export function scheduleValues({
     dueDays,
     taxRateBp,
     notes,
-    lineItemsJson: lineItems,
+    lineItemsJson: storeScheduleLines(lineItems, anchor),
     autoSend,
     updatedAt: new Date(),
   };
@@ -112,7 +149,9 @@ export function scheduleValues({
 
 /** Validate persisted schedule data before using it to calculate or issue invoices. */
 export function readScheduleFields(row: ScheduleRow) {
-  return persistedSchedule.safeParse({
+  const { items, anchor } = readScheduleLines(row.lineItemsJson);
+  if (!items.success) return items;
+  const fields = persistedSchedule.safeParse({
     title: row.title,
     clientId: row.clientId,
     projectId: row.projectId,
@@ -123,9 +162,14 @@ export function readScheduleFields(row: ScheduleRow) {
     dueDays: row.dueDays,
     taxRateBp: row.taxRateBp,
     notes: row.notes,
-    lineItems: row.lineItemsJson,
+    lineItems: items.data,
     autoSend: row.autoSend,
   });
+  if (!fields.success) return fields;
+  return {
+    success: true as const,
+    data: { ...fields.data, anchor: anchor ?? calendarAnchor(row.nextRunAt) },
+  };
 }
 
 /** Preview the amount and payment terms that issuance would use. */
@@ -195,7 +239,7 @@ export async function listSchedules(
       .slice(0, pageSize)
       .map(({ schedule, clientName, contactName, projectName }) => {
         const { lineItemsJson, ...data } = schedule;
-        const items = scheduleLineItems.safeParse(lineItemsJson);
+        const { items } = readScheduleLines(lineItemsJson);
         return {
           ...data,
           nextRunAt: schedule.nextRunAt.toISOString(),

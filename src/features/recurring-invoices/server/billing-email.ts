@@ -10,6 +10,14 @@ import { activeBillingClient } from "./schedules";
 const emailSchema = z.email().max(254);
 const defaultSender = "ClientSpace <hello@clientspace.qzz.io>";
 
+/** Resolve the mail client before consuming a durable delivery claim. */
+export function getBillingEmailClient() {
+  if (!process.env.RESEND_API_KEY?.trim()) {
+    throw new Error("Invoice email delivery is not configured.");
+  }
+  return getResend();
+}
+
 /** Match the central email sender's permanent-bounce suppression for an active client. */
 export async function billingRecipient(
   tx: TransactionScope,
@@ -38,26 +46,29 @@ export async function billingRecipient(
 }
 
 /** Send a first-party invoice email through the authenticated workspace handoff. */
-export async function sendBillingEmail({
-  orgId,
-  invoiceId,
-  to,
-  subject,
-  text,
-  key,
-}: {
-  orgId: string;
-  invoiceId: string;
-  to: string;
-  subject: string;
-  text: string;
-  key: string;
-}) {
+export async function sendBillingEmail(
+  client: ReturnType<typeof getBillingEmailClient>,
+  {
+    orgId,
+    invoiceId,
+    to,
+    subject,
+    text,
+    key,
+  }: {
+    orgId: string;
+    invoiceId: string;
+    to: string;
+    subject: string;
+    text: string;
+    key: string;
+  },
+) {
   const url = getAppUrl(
     workspacePortalPath(orgId, `/portal/invoices/${invoiceId}`),
   );
   try {
-    const { error } = await getResend().emails.send(
+    const { error } = await client.emails.send(
       {
         from:
           process.env.DEFAULT_FROM_EMAIL ??

@@ -1,5 +1,15 @@
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import * as orgSwitcher from "@/lib/auth/orgSwitcher";
 import {
   hasPostgres18,
   isolationPool as sql,
@@ -70,6 +80,11 @@ describe.runIf(hasPostgres18)("recurring invoices under PostgreSQL RLS", () => {
     await seedIsolationFixtures();
   }, 30_000);
   afterAll(stopIsolationDatabase);
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
   beforeEach(async () => {
     resetRuntime();
     become(a.owner);
@@ -78,6 +93,75 @@ describe.runIf(hasPostgres18)("recurring invoices under PostgreSQL RLS", () => {
     await sql`UPDATE organizations SET next_invoice_number = 4501 WHERE id = ${a.id}`;
     await sql`UPDATE clients SET status = 'active', lifecycle_status = 'active' WHERE id = ${a.client}`;
   });
+
+  it("allows the first membership when the active workspace cookie is absent", async () => {
+    vi.spyOn(orgSwitcher, "getActiveOrgId").mockResolvedValue(undefined);
+    await expect(rpc.listSchedules({})).resolves.toMatchObject({
+      schedules: [],
+    });
+  });
+
+  it.each(["", "invalid", b.id])(
+    "rejects an explicitly invalid workspace selection %j",
+    async (cookie) => {
+      become(a.owner, cookie);
+      await expect(rpc.listSchedules({})).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      await expect(schedule()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    },
+  );
+
+  it("limits local writes when Redis is unconfigured and resets the next minute", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+    const dateNow = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.parse("2035-01-01T09:00:00Z"));
+    for (let index = 0; index < 30; index++) await schedule();
+    await expect(schedule()).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+    });
+    dateNow.mockReturnValue(Date.parse("2035-01-01T09:01:00Z"));
+    await expect(schedule()).resolves.toMatchObject({ id: expect.any(String) });
+  });
+
+  it.each([
+    ["2025-01-29", "2025-02-28", "2025-03-29"],
+    ["2025-01-30", "2025-02-28", "2025-03-30"],
+    ["2025-01-31", "2025-02-28", "2025-03-31"],
+    ["2025-02-28", "2025-03-31", "2025-04-30"],
+    ["2024-02-29", "2024-03-31", "2024-04-30"],
+  ])(
+    "advances %s consistently across separate and coalesced runs",
+    async (start, second, expected) => {
+      const timestamp = (day: string) => `${day}T09:00:00.000Z`;
+      const sequential = await schedule({ nextRunAt: timestamp(start) });
+      const coalesced = await schedule({ nextRunAt: timestamp(start) });
+      const run = (scheduleId: string, date: string, today: string) =>
+        issueOccurrence(
+          { orgId: a.id, scheduleId, nextRunAt: timestamp(date) },
+          new Date(timestamp(today)),
+        );
+      expect(await run(sequential.id, start, start)).not.toBeNull();
+      await rpc.updateSchedule({
+        ...scheduleInput,
+        id: sequential.id,
+        title: "Edited without changing the next run",
+        nextRunAt: timestamp(second),
+        lineItems: [...scheduleInput.lineItems],
+      });
+      expect(await run(sequential.id, second, second)).not.toBeNull();
+      expect(await run(coalesced.id, start, second)).not.toBeNull();
+      const { schedules } = await rpc.listSchedules({});
+      for (const id of [sequential.id, coalesced.id]) {
+        expect(schedules.find((row) => row.id === id)).toMatchObject({
+          nextRunAt: timestamp(expected),
+          lineItems: scheduleInput.lineItems,
+        });
+      }
+    },
+  );
 
   it.each([a.owner, a.admin])(
     "lets manager %s manage schedules in their active workspace",

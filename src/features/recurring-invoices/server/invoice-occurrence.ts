@@ -15,8 +15,16 @@ import {
 } from "@/features/invoices/server/invoiceNumber";
 import { advanceNextRun, dateWithOffset } from "../recurrence";
 import type { Occurrence } from "../schemas";
-import { billingRecipient, sendBillingEmail } from "./billing-email";
-import { readScheduleFields, scheduleWhere } from "./schedules";
+import {
+  billingRecipient,
+  getBillingEmailClient,
+  sendBillingEmail,
+} from "./billing-email";
+import {
+  readScheduleFields,
+  scheduleWhere,
+  storeScheduleLines,
+} from "./schedules";
 
 const pageSize = 100;
 const providerRetryWindowMs = 23 * 60 * 60 * 1000;
@@ -106,6 +114,7 @@ export async function issueOccurrence(data: Occurrence, now: Date) {
         "Recurring invoice schedule needs correction.",
       );
     const {
+      anchor,
       lineItems,
       cadence,
       intervalCount,
@@ -143,7 +152,14 @@ export async function issueOccurrence(data: Occurrence, now: Date) {
       .update(schedules)
       .set({
         lastRunAt: now,
-        nextRunAt: advanceNextRun(row.nextRunAt, cadence, intervalCount, now),
+        nextRunAt: advanceNextRun(
+          row.nextRunAt,
+          cadence,
+          intervalCount,
+          now,
+          anchor,
+        ),
+        lineItemsJson: storeScheduleLines(lineItems, anchor),
         updatedAt: now,
       })
       .where(scheduleWhere(data.orgId, data.scheduleId));
@@ -200,7 +216,7 @@ export async function sendRecurringInvoice(
       style: "currency",
       currency: invoice.currency,
     }).format(invoice.amountCents / 100);
-    await sendBillingEmail({
+    await sendBillingEmail(getBillingEmailClient(), {
       orgId: data.orgId,
       invoiceId: issued.invoiceId,
       to,

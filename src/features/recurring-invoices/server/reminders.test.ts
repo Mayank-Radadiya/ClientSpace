@@ -1,5 +1,13 @@
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import {
   hasPostgres18,
   isolationPool as sql,
@@ -85,6 +93,19 @@ describe.runIf(hasPostgres18)(
         expect(integrations.send).not.toHaveBeenCalled();
       },
     );
+
+    it("leaves the stage available when the Resend API key is missing", async () => {
+      vi.stubEnv("RESEND_API_KEY", undefined);
+      await expect(dispatchReminder(candidate)).rejects.toThrow(/configured/i);
+      expect(integrations.send).not.toHaveBeenCalled();
+      await expect(sql`SELECT id FROM invoice_reminder_logs`).resolves.toEqual(
+        [],
+      );
+
+      vi.stubEnv("RESEND_API_KEY", "re_isolation");
+      await expect(dispatchReminder(candidate)).resolves.toBe(true);
+      expect(integrations.send).toHaveBeenCalledOnce();
+    });
 
     it("does not send if the invoice becomes paid after the claim", async () => {
       await sql.unsafe(`

@@ -6,9 +6,18 @@ export const cadences = [
   "yearly",
 ] as const;
 type Cadence = (typeof cadences)[number];
+export type CalendarAnchor = number | "month-end";
 
 const dayMs = 86_400_000;
 const monthsPerCadence = { monthly: 1, quarterly: 3, yearly: 12 };
+
+/** Capture the original UTC day before any short month can clamp it. */
+export function calendarAnchor(date: Date): CalendarAnchor {
+  const monthEnd = new Date(date);
+  monthEnd.setUTCMonth(date.getUTCMonth() + 1, 0);
+  const day = date.getUTCDate();
+  return day === monthEnd.getUTCDate() ? "month-end" : day;
+}
 
 /** Move by whole calendar intervals in UTC and coalesce missed runs. */
 export function advanceNextRun(
@@ -16,6 +25,7 @@ export function advanceNextRun(
   cadence: Cadence,
   interval: number,
   now: Date,
+  anchor: CalendarAnchor,
 ) {
   if (cadence === "weekly" || cadence === "biweekly") {
     const period = (cadence === "weekly" ? 7 : 14) * interval * dayMs;
@@ -32,16 +42,11 @@ export function advanceNextRun(
     now.getUTCMonth() -
     date.getUTCMonth();
   const cycles = Math.max(1, Math.floor(elapsedMonths / months));
-  const day = date.getUTCDate();
-  const endOfMonth = new Date(date);
-  endOfMonth.setUTCMonth(date.getUTCMonth() + 1, 0);
-  const anchoredToEnd = day === endOfMonth.getUTCDate();
-
   function atCycle(cycle: number) {
     const target = new Date(date);
     target.setUTCMonth(date.getUTCMonth() + cycle * months + 1, 0);
-    if (!anchoredToEnd) {
-      target.setUTCDate(Math.min(day, target.getUTCDate()));
+    if (anchor !== "month-end") {
+      target.setUTCDate(Math.min(anchor, target.getUTCDate()));
     }
     return target;
   }

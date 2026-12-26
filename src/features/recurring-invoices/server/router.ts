@@ -1,11 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { recurringInvoiceSchedules as schedules } from "@/db/schema";
 import { inngest } from "@/inngest/client";
-import {
-  createTRPCRouter,
-  protectedProcedure,
-  rateLimitedProcedure,
-} from "@/lib/trpc/init";
+import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import {
   createScheduleInput,
   paginationInput,
@@ -15,18 +11,32 @@ import {
   toggleScheduleInput,
   updateScheduleInput,
 } from "../schemas";
-import { withRecurringManager } from "./access";
+import { canManageRecurringInvoices, withRecurringManager } from "./access";
 import { occurrenceEvent } from "./invoice-occurrence";
+import { enforceRecurringMutationLimit } from "./mutation-limit";
 import { listReminderHistory } from "./reminders";
 import {
   checkScheduleTargets,
   listSchedules,
   listTargets,
+  readScheduleLines,
   previewSchedule,
   requireSchedule,
   scheduleValues,
   scheduleWhere,
 } from "./schedules";
+
+const recurringMutation = protectedProcedure.use(async ({ ctx, next }) => {
+  if (!(await canManageRecurringInvoices(ctx))) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message:
+        "Only workspace owners and admins can manage recurring invoices.",
+    });
+  }
+  await enforceRecurringMutationLimit(ctx.userId);
+  return next();
+});
 
 export const recurringInvoicesRouter = createTRPCRouter({
   listSchedules: protectedProcedure
@@ -50,7 +60,7 @@ export const recurringInvoicesRouter = createTRPCRouter({
         listTargets(tx, ctx.orgId, input),
       ),
     ),
-  createSchedule: rateLimitedProcedure
+  createSchedule: recurringMutation
     .input(createScheduleInput)
     .mutation(({ ctx, input }) =>
       withRecurringManager(ctx, input.scope, async (tx) => {
@@ -66,7 +76,7 @@ export const recurringInvoicesRouter = createTRPCRouter({
         return requireSchedule(created);
       }),
     ),
-  updateSchedule: rateLimitedProcedure
+  updateSchedule: recurringMutation
     .input(updateScheduleInput)
     .mutation(({ ctx, input }) =>
       withRecurringManager(ctx, input.scope, async (tx) => {
@@ -75,17 +85,21 @@ export const recurringInvoicesRouter = createTRPCRouter({
           .select({
             lastRunAt: schedules.lastRunAt,
             nextRunAt: schedules.nextRunAt,
+            cadence: schedules.cadence,
+            lineItemsJson: schedules.lineItemsJson,
           })
           .from(schedules)
           .where(where)
           .for("update");
-        const { lastRunAt, nextRunAt } = requireSchedule(current);
-        const values = scheduleValues(input);
-        if (
-          lastRunAt &&
-          values.nextRunAt.getTime() !== nextRunAt.getTime() &&
-          values.nextRunAt <= lastRunAt
-        ) {
+        const { lastRunAt, nextRunAt, cadence, lineItemsJson } =
+          requireSchedule(current);
+        const sameDate = nextRunAt.getTime() === Date.parse(input.nextRunAt);
+        const anchor =
+          sameDate && cadence === input.cadence
+            ? readScheduleLines(lineItemsJson).anchor
+            : undefined;
+        const values = scheduleValues(input, anchor);
+        if (lastRunAt && !sameDate && values.nextRunAt <= lastRunAt) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "Choose a next run after the last invoice was created.",
@@ -100,7 +114,7 @@ export const recurringInvoicesRouter = createTRPCRouter({
         return requireSchedule(updated);
       }),
     ),
-  toggleActive: rateLimitedProcedure
+  toggleActive: recurringMutation
     .input(toggleScheduleInput)
     .mutation(({ ctx, input }) =>
       withRecurringManager(ctx, input.scope, async (tx) => {
@@ -112,7 +126,7 @@ export const recurringInvoicesRouter = createTRPCRouter({
         return requireSchedule(updated);
       }),
     ),
-  deleteSchedule: rateLimitedProcedure
+  deleteSchedule: recurringMutation
     .input(scheduleIdInput)
     .mutation(({ ctx, input }) =>
       withRecurringManager(ctx, input.scope, async (tx) => {
@@ -123,7 +137,7 @@ export const recurringInvoicesRouter = createTRPCRouter({
         return requireSchedule(deleted);
       }),
     ),
-  runNow: rateLimitedProcedure
+  runNow: recurringMutation
     .input(runScheduleInput)
     .mutation(async ({ ctx, input }) => {
       const preview = await withRecurringManager(
