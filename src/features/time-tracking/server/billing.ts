@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, inArray, isNull, lt, max, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { z } from "zod";
 import type { TransactionScope } from "@/db/rls";
 import {
@@ -7,82 +7,16 @@ import {
   currencyEnum,
   invoiceLineItems,
   invoices,
-  organizations,
-  orgMemberships,
   timeEntries,
 } from "@/db/schema";
+import { getActiveOrgRole } from "@/db/tenantReferences";
 import {
-  MAX_DB_INTEGER,
-  MAX_TIME_DESCRIPTION_LENGTH,
-  type convertInput,
-} from "../schemas";
+  claimInvoiceNumber,
+  lockInvoiceNumbering,
+} from "@/features/invoices/server/invoiceNumber";
+import { MAX_DB_INTEGER, type convertInput } from "../schemas";
 import { requireTimeProject, type TimeActor } from "./access";
 import { roundedEntryCents } from "./money";
-
-async function claimInvoiceNumber(tx: TransactionScope, actor: TimeActor) {
-  // Every invoice creator must serialize counter claims on this same key.
-  const lockKey = `invoice_numbering_${actor.orgId}`;
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
-  const [membership] = await tx
-    .select({ userId: orgMemberships.userId })
-    .from(orgMemberships)
-    .where(
-      and(
-        eq(orgMemberships.orgId, actor.orgId),
-        eq(orgMemberships.userId, actor.userId),
-        inArray(orgMemberships.role, ["owner", "admin"]),
-      ),
-    );
-  if (!membership)
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message: "Only owners and admins can create invoices.",
-    });
-
-  const [live] = await tx
-    .select({ highest: max(invoices.number) })
-    .from(invoices)
-    .where(eq(invoices.orgId, actor.orgId));
-  const minimum = (live?.highest ?? 0) + 1;
-  if (minimum >= MAX_DB_INTEGER) {
-    throw new TRPCError({
-      code: "CONFLICT",
-      message: "The workspace has reached its invoice numbering limit.",
-    });
-  }
-
-  // The organization settings policy only permits owners to write. Use the
-  // server role for this one counter field after verifying current membership.
-  await tx.execute(sql`SELECT set_config('role', 'service_role', true)`);
-  try {
-    // Roll back a failed statement to the savepoint before restoring the role.
-    const [claim] = await tx.transaction((counterTx) =>
-      counterTx
-        .update(organizations)
-        .set({
-          nextInvoiceNumber: sql`greatest(${organizations.nextInvoiceNumber}, ${minimum}::integer) + 1`,
-        })
-        .where(
-          and(
-            eq(organizations.id, actor.orgId),
-            lt(organizations.nextInvoiceNumber, MAX_DB_INTEGER),
-          ),
-        )
-        .returning({
-          number: sql<number>`${organizations.nextInvoiceNumber} - 1`,
-        }),
-    );
-    if (!claim) {
-      throw new TRPCError({
-        code: "CONFLICT",
-        message: "The workspace cannot allocate another invoice number.",
-      });
-    }
-    return claim.number;
-  } finally {
-    await tx.execute(sql`SELECT set_config('role', 'authenticated', true)`);
-  }
-}
 
 /** Creates a draft and links the selected time entries within the caller's RLS transaction. */
 export async function convertTimeEntries(
@@ -158,21 +92,22 @@ export async function convertTimeEntries(
     });
   }
 
-  const lines = selected.map((entry) => {
-    const detailedDescription = `${entry.description} (${entry.durationMinutes} min · ${entry.entryDate})`;
-    return {
-      description:
-        detailedDescription.length <= MAX_TIME_DESCRIPTION_LENGTH
-          ? detailedDescription
-          : entry.description.slice(0, MAX_TIME_DESCRIPTION_LENGTH),
-      quantity: "1",
-      // Invoice quantities cannot represent exact minutes at two decimal places.
-      unitPriceCents: roundedEntryCents(
-        entry.durationMinutes,
-        entry.hourlyRateCents,
-      ),
-    };
-  });
+  const lines = selected.map((entry) => ({
+    // Keep internal notes in the time log. Invoice quantities cannot represent exact minutes.
+    description: `Project work (${entry.durationMinutes} min · ${entry.entryDate})`,
+    quantity: "1",
+    unitPriceCents: roundedEntryCents(
+      entry.durationMinutes,
+      entry.hourlyRateCents,
+    ),
+  }));
+  if (lines.some(({ unitPriceCents }) => unitPriceCents <= 0)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message:
+        "Each invoice line must round to at least one cent. Adjust the rate or duration.",
+    });
+  }
   const amountCents = lines.reduce((sum, line) => sum + line.unitPriceCents, 0);
   if (amountCents > MAX_DB_INTEGER) {
     throw new TRPCError({
@@ -182,7 +117,15 @@ export async function convertTimeEntries(
     });
   }
 
-  const number = await claimInvoiceNumber(tx, actor);
+  await lockInvoiceNumbering(tx, actor.orgId);
+  const role = await getActiveOrgRole(tx, actor);
+  if (role !== "owner" && role !== "admin") {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Only owners and admins can create invoices.",
+    });
+  }
+  const number = await claimInvoiceNumber(tx, actor.orgId);
   const [invoice] = await tx
     .insert(invoices)
     .values({

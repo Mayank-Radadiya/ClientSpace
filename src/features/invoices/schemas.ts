@@ -8,6 +8,7 @@ import { z } from "zod";
 
 export const INVOICE_STATUSES = ["draft", "sent", "paid", "overdue"] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+export const MAX_INVOICE_LINE_ITEMS = 50;
 
 export const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD"] as const;
 export type Currency = (typeof CURRENCIES)[number];
@@ -157,7 +158,10 @@ export const createInvoiceSchema = z
     items: z
       .array(invoiceLineItemSchema)
       .min(1, "At least one line item is required")
-      .max(50, "Maximum 50 line items allowed"),
+      .max(
+        MAX_INVOICE_LINE_ITEMS,
+        `Maximum ${MAX_INVOICE_LINE_ITEMS} line items allowed`,
+      ),
   })
   .refine(
     (data) => {
@@ -193,7 +197,10 @@ export const editInvoiceSchema = z
     items: z
       .array(invoiceLineItemSchema)
       .min(1, "At least one line item is required")
-      .max(50, "Maximum 50 line items allowed"),
+      .max(
+        MAX_INVOICE_LINE_ITEMS,
+        `Maximum ${MAX_INVOICE_LINE_ITEMS} line items allowed`,
+      ),
   })
   .refine(
     (data) => {

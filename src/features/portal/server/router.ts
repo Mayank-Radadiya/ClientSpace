@@ -154,6 +154,7 @@ export const portalRouter = createTRPCRouter({
         where: and(
           eq(invoices.clientId, client.id),
           eq(invoices.orgId, client.orgId),
+          ne(invoices.status, "draft"),
         ),
         orderBy: [desc(invoices.createdAt)],
       });

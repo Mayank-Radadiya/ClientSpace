@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { withRLS } from "@/db/createDrizzleClient";
 import { clients, invoices } from "@/db/schema";
 
@@ -23,6 +23,7 @@ export function getPortalInvoice(
         eq(invoices.id, invoiceId),
         eq(invoices.orgId, session.orgId),
         eq(invoices.clientId, client.id),
+        ne(invoices.status, "draft"),
       ),
       with: {
         lineItems: true,

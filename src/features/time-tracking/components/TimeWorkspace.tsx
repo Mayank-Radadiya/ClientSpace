@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc/client";
+import { MAX_INVOICE_LINE_ITEMS } from "@/features/invoices/schemas";
 import { ProjectBurn } from "./ProjectBurn";
 import {
   InvoiceSelection,
@@ -80,7 +81,7 @@ export function TimeWorkspace({
       page,
       pageSize,
     },
-    { enabled: !invalidRange },
+    { enabled: !invalidRange, refetchOnMount: "always" },
   );
   const projectQuery = trpc.timeTracking.getProjectBurn.useQuery(
     { scope, projectId: project?.id ?? "" },
@@ -92,8 +93,8 @@ export function TimeWorkspace({
   };
 
   function refreshEntries() {
-    void utils.timeTracking.listEntries.invalidate();
-    void utils.timeTracking.getProjectBurn.invalidate();
+    void utils.timeTracking.listEntries.invalidate({ scope });
+    void utils.timeTracking.getProjectBurn.invalidate({ scope });
   }
 
   const convert = trpc.timeTracking.convertToInvoice.useMutation({
@@ -104,8 +105,10 @@ export function TimeWorkspace({
       toast.success("Draft invoice created.");
       router.push(`/invoices/${id}/edit`);
     },
-    onError: (error) => {
+    onError: (error, { entryIds }) => {
       if (error.data?.code === "CONFLICT" || error.data?.code === "NOT_FOUND") {
+        const stale = new Set(entryIds);
+        setSelected((items) => items.filter(({ id }) => !stale.has(id)));
         refreshEntries();
       }
     },
@@ -148,7 +151,7 @@ export function TimeWorkspace({
   }
 
   function toggleSelected(entry: TimeEntry) {
-    if (convert.isPending) return;
+    if (convert.isPending || entry.amountCents <= 0) return;
     convert.reset();
     if (selected.some(({ id }) => id === entry.id)) {
       setSelected(selected.filter(({ id }) => id !== entry.id));
@@ -159,9 +162,11 @@ export function TimeWorkspace({
         (item) =>
           item.projectId === entry.projectId &&
           item.currency === entry.currency,
-      ).length >= 100
+      ).length >= MAX_INVOICE_LINE_ITEMS
     ) {
-      toast.error("Select up to 100 entries per draft invoice.");
+      toast.error(
+        `Select up to ${MAX_INVOICE_LINE_ITEMS} entries per draft invoice.`,
+      );
       return;
     }
     setSelected([...selected, entry]);
@@ -343,6 +348,14 @@ export function TimeWorkspace({
           )}
         </section>
         <div className="grid min-w-0 gap-4">
+          {convert.error && (
+            <p
+              className="text-destructive bg-card rounded-lg border p-3 text-sm"
+              role="alert"
+            >
+              {convert.error.message}
+            </p>
+          )}
           <InvoiceSelection
             selected={selected}
             onClear={resetSelection}
@@ -350,7 +363,6 @@ export function TimeWorkspace({
               convert.mutate({ projectId, entryIds })
             }
             isPending={convert.isPending}
-            error={convert.error?.message}
           />
           <ProjectBurn
             scope={scope}

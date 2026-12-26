@@ -175,7 +175,7 @@ export async function listTimeEntries(
   return { entries, ...(await collectTotals(tx, where)) };
 }
 
-/** Reports project-level minutes and unbilled money, using the actor's entry visibility. */
+/** Reports project totals to managers and personal unbilled time to members. */
 export async function getTimeProjectBurn(
   tx: TransactionScope,
   actor: TimeActor,
@@ -198,7 +198,7 @@ export async function getTimeProjectBurn(
     .orderBy(asc(milestones.order), asc(milestones.id));
   return {
     projectName: project.name,
-    budgetMinutes: project.budgetMinutes,
+    budgetMinutes: actor.role === "member" ? null : project.budgetMinutes,
     milestones: projectMilestones,
     ...totals,
   };

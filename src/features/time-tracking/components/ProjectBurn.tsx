@@ -21,7 +21,7 @@ export function ProjectBurn({
 }) {
   const query = trpc.timeTracking.getProjectBurn.useQuery(
     { scope, projectId: projectId ?? "" },
-    { enabled: Boolean(projectId) },
+    { enabled: Boolean(projectId), refetchOnMount: "always" },
   );
   const utils = trpc.useUtils();
   const [editing, setEditing] = useState(false);
@@ -44,7 +44,8 @@ export function ProjectBurn({
   }
 
   const burn = query.data;
-  const budget = burn?.budgetMinutes ?? null;
+  const budget = canManage ? (burn?.budgetMinutes ?? null) : null;
+  const title = canManage ? "Project time budget" : "Your unbilled time";
   const over =
     budget !== null && burn ? Math.max(0, burn.loggedMinutes - budget) : 0;
 
@@ -59,22 +60,28 @@ export function ProjectBurn({
           aria-hidden="true"
         />
         <h2 id="project-burn-title" className="text-sm font-semibold">
-          Project time budget
+          {title}
         </h2>
       </div>
       {!projectId ? (
         <p className="text-muted-foreground p-4 text-sm">
-          Choose a project to see its time budget and hours logged.
+          {canManage
+            ? "Choose a project to see its time budget and hours logged."
+            : "Choose a project to see your unbilled time."}
         </p>
       ) : query.isError ? (
         <TimeLoadError
-          message="The project time budget could not be loaded."
+          message={
+            canManage
+              ? "The project time budget could not be loaded."
+              : "Your unbilled time could not be loaded."
+          }
           onRetry={() => void query.refetch()}
         />
       ) : !burn ? (
         <div
           role="status"
-          aria-label="Loading project time budget"
+          aria-label={`Loading ${title.toLowerCase()}`}
           className="grid gap-3 p-4"
         >
           <Skeleton className="h-5 w-2/3 motion-reduce:animate-none" />
@@ -87,15 +94,17 @@ export function ProjectBurn({
             <p className="text-muted-foreground text-sm break-words">
               {burn.projectName}
             </p>
-            {budget === null ? (
+            {!canManage ? (
+              <p className="mt-1 text-xl font-semibold tabular-nums">
+                {showMinutes(burn.loggedMinutes)}
+              </p>
+            ) : budget === null ? (
               <>
                 <p className="mt-1 text-xl font-semibold tabular-nums">
                   {showMinutes(burn.loggedMinutes)} logged
                 </p>
                 <p className="text-muted-foreground mt-2 text-sm">
-                  {canManage
-                    ? "Set a time budget to track how much of it is used."
-                    : "This project has no time budget yet."}
+                  Set a time budget to track how much of it is used.
                 </p>
               </>
             ) : (

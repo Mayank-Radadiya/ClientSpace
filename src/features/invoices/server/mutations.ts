@@ -1,7 +1,12 @@
 import { revalidateTag } from "next/cache";
 import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { sql, and, asc, eq, inArray } from "drizzle-orm";
-import { activityLogs, invoices, invoiceLineItems } from "@/db/schema";
+import {
+  activityLogs,
+  invoices,
+  invoiceLineItems,
+  timeEntries,
+} from "@/db/schema";
 import {
   findOrgClient,
   findOrgProject,
@@ -258,7 +263,11 @@ export async function deleteInvoicesInDb(orgId: string, invoiceIds: string[]) {
   );
   try {
     const ctx = await resolveRequestContext();
-    if (!ctx || ctx.orgId !== orgId) {
+    if (
+      !ctx ||
+      ctx.orgId !== orgId ||
+      (ctx.role !== "owner" && ctx.role !== "admin")
+    ) {
       throw new InvoiceMutationConflict("Invoices not found or unauthorized.");
     }
 
@@ -266,6 +275,7 @@ export async function deleteInvoicesInDb(orgId: string, invoiceIds: string[]) {
       // Lock in a consistent order so overlapping bulk deletes cannot deadlock.
       const locked = await tx
         .select({
+          id: invoices.id,
           status: invoices.status,
           stripePaymentIntentId: invoices.stripePaymentIntentId,
         })
@@ -283,11 +293,45 @@ export async function deleteInvoicesInDb(orgId: string, invoiceIds: string[]) {
         throw new InvoiceMutationConflict("Paid invoices cannot be deleted.");
       }
 
+      const draftIds = locked
+        .filter(({ status }) => status === "draft")
+        .map(({ id }) => id);
+      const issuedIds = locked
+        .filter(({ status }) => status !== "draft")
+        .map(({ id }) => id);
+      if (issuedIds.length > 0) {
+        const linkedTime = await tx.query.timeEntries.findFirst({
+          where: and(
+            eq(timeEntries.orgId, orgId),
+            inArray(timeEntries.billedInvoiceId, issuedIds),
+          ),
+          columns: { id: true },
+        });
+        if (linkedTime) {
+          throw new InvoiceMutationConflict(
+            "Issued invoices linked to billed time cannot be deleted.",
+          );
+        }
+      }
+
       await cancelInvoicePaymentIntents(
         locked
           .map((invoice) => invoice.stripePaymentIntentId)
           .filter((id) => id !== null),
       );
+
+      // Discarding a draft releases its time in the same transaction.
+      if (draftIds.length > 0) {
+        await tx
+          .update(timeEntries)
+          .set({ billedInvoiceId: null, updatedAt: new Date() })
+          .where(
+            and(
+              eq(timeEntries.orgId, orgId),
+              inArray(timeEntries.billedInvoiceId, draftIds),
+            ),
+          );
+      }
 
       // The invoice foreign key cascades line item deletion in the same transaction.
       const deleted = await tx

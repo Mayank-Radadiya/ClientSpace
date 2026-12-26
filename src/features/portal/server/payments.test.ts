@@ -117,6 +117,7 @@ describe("portal Stripe payments", () => {
       input.invoiceId,
       client.orgId,
       client.id,
+      "draft",
     ]);
     expect(create).not.toHaveBeenCalled();
   });

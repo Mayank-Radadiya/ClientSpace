@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { RouterOutputs } from "@/lib/trpc/client";
+import { MAX_INVOICE_LINE_ITEMS } from "@/features/invoices/schemas";
 
 type EntryPage = RouterOutputs["timeTracking"]["listEntries"];
 export type TimeEntry = EntryPage["entries"][number];
@@ -150,7 +151,11 @@ export function TimeEntryRows({
                   type="checkbox"
                   className="accent-primary focus-visible:outline-ring mt-1 size-4 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2"
                   aria-label={`Select ${entry.description} on ${entry.entryDate} in ${entry.currency}`}
-                  checked={selected.some(({ id }) => id === entry.id)}
+                  disabled={entry.amountCents <= 0}
+                  checked={
+                    entry.amountCents > 0 &&
+                    selected.some(({ id }) => id === entry.id)
+                  }
                   onChange={() => toggleSelected(entry)}
                 />
               )}
@@ -191,6 +196,12 @@ export function TimeEntryRows({
               ) : (
                 <span>{entry.billable ? "Unbilled" : "Non-billable"}</span>
               )}
+              {canBill &&
+                entry.billable &&
+                !entry.billedInvoiceId &&
+                entry.amountCents <= 0 && (
+                  <span>Adjust rate or duration to invoice this entry.</span>
+                )}
             </div>
             {!entry.billedInvoiceId && (
               <div className="flex justify-end gap-1">
@@ -254,13 +265,11 @@ export function InvoiceSelection({
   onClear,
   convert,
   isPending,
-  error,
 }: {
   selected: TimeEntry[];
   onClear: () => void;
   convert: (projectId: string, entryIds: string[]) => void;
   isPending: boolean;
-  error?: string;
 }) {
   if (selected.length === 0) return null;
   const groups = Map.groupBy(
@@ -283,11 +292,6 @@ export function InvoiceSelection({
           Clear selection
         </Button>
       </div>
-      {error && (
-        <p className="text-destructive my-2 text-sm" role="alert">
-          {error}
-        </p>
-      )}
       <ul className="divide-border divide-y">
         {Array.from(groups, ([key, entries]) => {
           const first = entries[0]!;
@@ -311,7 +315,11 @@ export function InvoiceSelection({
               </div>
               <Button
                 size="sm"
-                disabled={isPending}
+                disabled={
+                  isPending ||
+                  entries.length > MAX_INVOICE_LINE_ITEMS ||
+                  entries.some((entry) => entry.amountCents <= 0)
+                }
                 onClick={() =>
                   convert(
                     first.projectId,

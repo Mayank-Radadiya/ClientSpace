@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_INVOICE_LINE_ITEMS } from "@/features/invoices/schemas";
 
 const entityId = z.string().uuid();
 const entryDate = z.iso.date();
@@ -53,7 +54,7 @@ export const convertInput = projectIdInput.extend({
   entryIds: z
     .array(entityId)
     .min(1)
-    .max(100)
+    .max(MAX_INVOICE_LINE_ITEMS)
     .refine(
       (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
       "An entry can only be selected once.",

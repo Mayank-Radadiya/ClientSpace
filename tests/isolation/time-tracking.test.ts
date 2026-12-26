@@ -15,21 +15,21 @@ import {
   isolationPool as sql,
   startIsolationDatabase,
   stopIsolationDatabase,
-} from "../../../../tests/isolation/database";
-import {
-  a,
-  b,
-  seedIsolationFixtures,
-} from "../../../../tests/isolation/fixtures";
-import { become, resetRuntime } from "../../../../tests/isolation/runtime";
+} from "./database";
+import { a, b, seedIsolationFixtures } from "./fixtures";
+import { become, resetRuntime } from "./runtime";
 import { appRouter } from "@/lib/trpc/root";
+import { getPortalInvoice } from "@/app/(client)/portal/invoices/[id]/invoice-data";
+import { GET as getInvoicePdf } from "@/app/api/invoices/[invoiceId]/pdf/route";
+import { NextRequest } from "next/server";
 
-const time = appRouter.createCaller({
+const rpc = appRouter.createCaller({
   orgId: b.id,
   userId: b.owner,
   role: "owner",
   availableOrgs: [],
-}).timeTracking;
+});
+const time = rpc.timeTracking;
 const values = {
   projectId: a.project,
   milestoneId: a.milestone,
@@ -53,7 +53,7 @@ describe.runIf(hasPostgres18)("time tracking with PostgreSQL 18 RLS", () => {
       await connection.unsafe(
         readFileSync(
           new URL(
-            "../../../../supabase/migrations/phase13-p4-features-rls.sql",
+            "../../supabase/migrations/phase13-p4-features-rls.sql",
             import.meta.url,
           ),
           "utf8",
@@ -88,7 +88,7 @@ describe.runIf(hasPostgres18)("time tracking with PostgreSQL 18 RLS", () => {
       CREATE FUNCTION reject_fixture_line() RETURNS trigger
       LANGUAGE plpgsql AS $$
       BEGIN
-        IF NEW.description LIKE 'Reject after counter claim%' THEN
+        IF NEW.unit_price_cents = 777 THEN
           RAISE EXCEPTION 'Fixture rejects this invoice line';
         END IF;
         RETURN NEW;
@@ -262,16 +262,157 @@ describe.runIf(hasPostgres18)("time tracking with PostgreSQL 18 RLS", () => {
     ).toEqual([{ next_invoice_number: 5002 }]);
   });
 
-  it("keeps long time descriptions within the invoice editor limit", async () => {
-    const description = "A".repeat(500);
+  it("keeps converted drafts private and publishes only a client-facing work summary", async () => {
+    const description = "Internal escalation notes for this customer";
     const entry = await time.logEntry({ ...values, description });
     const draft = await time.convertToInvoice({
       projectId: a.project,
       entryIds: [entry.id],
     });
+    expect((await time.listEntries({ billed: true })).entries).toMatchObject([
+      { id: entry.id, description, billedInvoiceId: draft.id },
+    ]);
+    const session = { userId: a.clientUser, orgId: a.id };
+    become(session.userId);
+    expect(await rpc.portal.allInvoices()).toEqual([
+      expect.objectContaining({ id: a.invoice }),
+    ]);
+    expect(await getPortalInvoice(session, draft.id)).toEqual({
+      invoice: undefined,
+    });
+    expect(await rpc.invoices.list({ status: "draft" })).toEqual({ items: [] });
+    expect(await rpc.invoice.getByProject({ projectId: a.project })).toEqual([
+      expect.objectContaining({ id: a.invoice }),
+    ]);
+    await expect(rpc.invoice.getById({ id: draft.id })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
     expect(
-      await sql`SELECT description FROM invoice_line_items WHERE invoice_id = ${draft.id}`,
-    ).toEqual([{ description }]);
+      await rpc.invoices.getProjectFinancials({ projectId: a.project }),
+    ).toMatchObject({
+      invoiceCount: 1,
+      totalBilled: 1200,
+    });
+    const response = await getInvoicePdf(
+      new NextRequest(`https://app.example.test/api/invoices/${draft.id}/pdf`),
+      {
+        params: Promise.resolve({ invoiceId: draft.id }),
+      },
+    );
+    expect(response.status).toBe(404);
+    await expect(
+      rpc.portal.createPaymentIntent({ invoiceId: draft.id }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await sql`UPDATE invoices SET status = 'sent' WHERE id = ${draft.id}`;
+    expect(await rpc.portal.allInvoices()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: draft.id, status: "sent" }),
+      ]),
+    );
+    const sent = await getPortalInvoice(session, draft.id);
+    expect(sent?.invoice?.lineItems).toMatchObject([
+      { description: "Project work (1 min · 2030-01-10)", unitPriceCents: 1 },
+    ]);
+    expect(JSON.stringify(sent)).not.toContain(description);
+  });
+
+  it("returns time to unbilled and billable when an admin discards the draft", async () => {
+    const entry = await time.logEntry(values);
+    const draft = await time.convertToInvoice({
+      projectId: a.project,
+      entryIds: [entry.id],
+    });
+    become(a.member);
+    await expect(
+      rpc.invoices.delete({ invoiceIds: [draft.id] }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    become(a.admin);
+    await expect(
+      rpc.invoices.delete({ invoiceIds: [draft.id] }),
+    ).resolves.toEqual([draft]);
+    expect(
+      (await time.listEntries({ billed: false, billable: true })).entries,
+    ).toMatchObject([{ id: entry.id, billedInvoiceId: null, billable: true }]);
+    expect(
+      await sql`SELECT id FROM invoice_line_items WHERE invoice_id = ${draft.id}`,
+    ).toEqual([]);
+    const replacement = await time.convertToInvoice({
+      projectId: a.project,
+      entryIds: [entry.id],
+    });
+    expect(replacement.id).not.toBe(draft.id);
+  });
+
+  it("keeps time linked after its invoice has been sent", async () => {
+    const entry = await time.logEntry(values);
+    const sent = await time.convertToInvoice({
+      projectId: a.project,
+      entryIds: [entry.id],
+    });
+    await sql`UPDATE invoices SET status = 'sent' WHERE id = ${sent.id}`;
+    await expect(
+      rpc.invoices.delete({ invoiceIds: [sent.id] }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect((await time.listEntries({ billed: true })).entries).toMatchObject([
+      { id: entry.id, billedInvoiceId: sent.id },
+    ]);
+  });
+
+  it("rejects 51 entries before claiming a number or linking time", async () => {
+    const entries = await sql`INSERT INTO time_entries
+      (org_id, project_id, user_id, description, duration_minutes, hourly_rate_cents, currency, entry_date)
+      SELECT ${a.id}, ${a.project}, ${a.owner}, 'Billable test entry', 60, 150, 'USD', '2030-01-10'
+      FROM generate_series(1, 51) RETURNING id`;
+    const before =
+      await sql`SELECT next_invoice_number FROM organizations WHERE id = ${a.id}`;
+    await expect(
+      time.convertToInvoice({
+        projectId: a.project,
+        entryIds: entries.map(({ id }) => id),
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect((await time.listEntries({ billed: true })).totalCount).toBe(0);
+    expect(
+      await sql`SELECT next_invoice_number FROM organizations WHERE id = ${a.id}`,
+    ).toEqual(before);
+  });
+
+  it.each([0, 29])(
+    "rejects a rounded zero-cent line at a rate of %s cents without side effects",
+    async (hourlyRateCents) => {
+      const positive = await time.logEntry(values);
+      const zero = await time.logEntry({ ...values, hourlyRateCents });
+      const before =
+        await sql`SELECT next_invoice_number FROM organizations WHERE id = ${a.id}`;
+      await expect(
+        time.convertToInvoice({
+          projectId: a.project,
+          entryIds: [positive.id, zero.id],
+        }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect((await time.listEntries({ billed: true })).totalCount).toBe(0);
+      expect(
+        await sql`SELECT next_invoice_number FROM organizations WHERE id = ${a.id}`,
+      ).toEqual(before);
+    },
+  );
+
+  it("shows members only their own unbilled time without the project budget", async () => {
+    await time.updateBudget({ projectId: a.project, budgetMinutes: 120 });
+    await time.logEntry({ ...values, durationMinutes: 60 });
+    become(a.member);
+    await time.logEntry({ ...values, durationMinutes: 15 });
+    expect(await time.getProjectBurn({ projectId: a.project })).toMatchObject({
+      budgetMinutes: null,
+      loggedMinutes: 15,
+      billableMinutes: 15,
+    });
+    become(a.admin);
+    expect(await time.getProjectBurn({ projectId: a.project })).toMatchObject({
+      budgetMinutes: 120,
+      loggedMinutes: 75,
+      billableMinutes: 75,
+    });
   });
 
   it("cannot switch to the service role from a database session limited to authenticated", async () => {
@@ -291,6 +432,8 @@ describe.runIf(hasPostgres18)("time tracking with PostgreSQL 18 RLS", () => {
     const entry = await time.logEntry({
       ...values,
       description: "Reject after counter claim",
+      durationMinutes: 60,
+      hourlyRateCents: 777,
     });
     await expect(
       time.convertToInvoice({ projectId: a.project, entryIds: [entry.id] }),

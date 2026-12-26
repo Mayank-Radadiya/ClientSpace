@@ -1,6 +1,6 @@
 import { isInternalDocumentRequest } from "@/lib/auth/internal-request";
 import { type NextRequest, NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { invoices } from "@/db/schema";
 import { withSystemRLS } from "@/db/createDrizzleClient";
@@ -57,7 +57,11 @@ export async function GET(
       ? await withRLS(ctx, (tx) =>
           tx.query.invoices.findFirst({
             ...query,
-            where: and(invoiceIdFilter, eq(invoices.orgId, ctx.orgId)),
+            where: and(
+              invoiceIdFilter,
+              eq(invoices.orgId, ctx.orgId),
+              ctx.role === "client" ? ne(invoices.status, "draft") : undefined,
+            ),
           }),
         )
       : await withSystemRLS((tx) =>
