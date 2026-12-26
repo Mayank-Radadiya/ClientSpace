@@ -45,6 +45,17 @@ export async function billingRecipient(
   return bounce ? null : parsed.data;
 }
 
+/** Safe delivery classification; provider messages and credentials never escape. */
+export class BillingEmailDeliveryError extends Error {
+  constructor(readonly outcome: "retryable_failure" | "unknown") {
+    super(
+      outcome === "retryable_failure"
+        ? "Invoice email was not accepted. Please try again shortly."
+        : "Could not confirm invoice email delivery.",
+    );
+  }
+}
+
 /** Send a first-party invoice email through the authenticated workspace handoff. */
 export async function sendBillingEmail(
   client: ReturnType<typeof getBillingEmailClient>,
@@ -64,9 +75,15 @@ export async function sendBillingEmail(
     key: string;
   },
 ) {
-  const url = getAppUrl(
-    workspacePortalPath(orgId, `/portal/invoices/${invoiceId}`),
-  );
+  let url: string;
+  try {
+    url = getAppUrl(
+      workspacePortalPath(orgId, `/portal/invoices/${invoiceId}`),
+    );
+  } catch {
+    // No provider request has started, so retrying cannot duplicate a message.
+    throw new BillingEmailDeliveryError("retryable_failure");
+  }
   try {
     const { error } = await client.emails.send(
       {
@@ -82,8 +99,17 @@ export async function sendBillingEmail(
       },
       { idempotencyKey: key },
     );
-    if (error) throw new Error("Email provider rejected the request.");
-  } catch {
-    throw new Error("Could not confirm invoice email delivery.");
+    if (error) {
+      const definitelyRejected = [400, 401, 403, 422, 429].includes(
+        error.statusCode ?? 0,
+      );
+      throw new BillingEmailDeliveryError(
+        definitelyRejected ? "retryable_failure" : "unknown",
+      );
+    }
+  } catch (error) {
+    if (error instanceof BillingEmailDeliveryError) throw error;
+    // A dropped connection, timeout or server failure may follow acceptance.
+    throw new BillingEmailDeliveryError("unknown");
   }
 }
