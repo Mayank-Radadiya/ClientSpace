@@ -75,6 +75,7 @@ const probes = {
   clients: () => rpc.clients.getClientById({ clientId: a.client }),
   comments: () => rpc.comments.byAssetId({ assetId: a.asset }),
   contacts: () => rpc.contacts.getAll(),
+  contractTemplates: () => rpc.contractTemplates.listTemplates({}),
   contracts: () => rpc.contracts.list({}),
   csat: () => rpc.csat.getPulseSummary(),
   customDomain: () => rpc.customDomain.getDomainSettings(),
@@ -90,6 +91,7 @@ const probes = {
   portal: () => rpc.portal.orgBranding(),
   project: () => rpc.project.getById({ id: a.project }),
   projectNotes: () => rpc.projectNotes.get({ projectId: a.project }),
+  projectTemplates: () => rpc.projectTemplates.list({}),
   projects: () => rpc.projects.byId({ id: a.project }),
   shareLinks: () =>
     rpc.shareLinks.listLinks({ entityType: "project", entityId: a.project }),

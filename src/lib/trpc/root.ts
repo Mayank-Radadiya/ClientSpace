@@ -16,6 +16,8 @@ import { clientRouter } from "@/features/clients/server/router";
 import { clientNotesRouter } from "@/features/clients/server/clientNotesRouter";
 import { billingRouter } from "@/features/billing/server/router";
 import { contractsRouter } from "@/features/contracts/server/router";
+// eslint-disable-next-line boundaries/element-types -- The tRPC root composes feature routers.
+import { contractTemplatesRouter } from "@/features/contract-templates/server/router";
 import { customDomainRouter } from "@/features/organizations/server/router";
 import { organizationsRouter } from "@/features/settings/server/organizationsRouter";
 import { notificationsRouter } from "@/features/notifications/server/router";
@@ -36,6 +38,8 @@ import { timeTrackingRouter } from "@/features/time-tracking/server/router";
 import { recurringInvoicesRouter } from "@/features/recurring-invoices/server/router";
 
 // eslint-disable-next-line boundaries/element-types -- The tRPC composition root mounts feature routers.
+import { projectTemplatesRouter } from "@/features/project-templates/server/router";
+// eslint-disable-next-line boundaries/element-types -- The tRPC composition root mounts feature routers.
 import { statusDigestsRouter } from "@/features/status-digests/server/router";
 
 export const appRouter = createTRPCRouter({
@@ -47,6 +51,7 @@ export const appRouter = createTRPCRouter({
   // v4 feature routers
   milestones: milestonesRouter,
   projectNotes: projectNotesRouter,
+  projectTemplates: projectTemplatesRouter,
   timeTracking: timeTrackingRouter,
   recurringInvoices: recurringInvoicesRouter,
   statusDigests: statusDigestsRouter,
@@ -67,6 +72,7 @@ export const appRouter = createTRPCRouter({
   clientNotes: clientNotesRouter,
   billing: billingRouter,
   contracts: contractsRouter,
+  contractTemplates: contractTemplatesRouter,
   organizations: organizationsRouter,
   customDomain: customDomainRouter,
   notifications: notificationsRouter,
