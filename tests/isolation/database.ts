@@ -195,6 +195,20 @@ export async function installLegacyStoragePoliciesAndTrigger() {
         )
       );
 
+    -- The stale body guards archiving but permits completing projects.
+    CREATE OR REPLACE FUNCTION public.guard_project_terminal_status()
+    RETURNS trigger
+    LANGUAGE plpgsql SET search_path = ''
+    AS $$
+    BEGIN
+      IF current_user = 'authenticated' AND NEW.status = 'archived'
+        AND NEW.status IS DISTINCT FROM OLD.status THEN
+        RAISE EXCEPTION 'Legacy archive guard' USING ERRCODE = '42501';
+      END IF;
+      RETURN NEW;
+    END;
+    $$;
+
     DROP TRIGGER guard_project_terminal_status ON public.projects;
     CREATE TRIGGER guard_project_terminal_status BEFORE UPDATE OF name ON public.projects
       FOR EACH ROW EXECUTE FUNCTION public.guard_project_terminal_status();
