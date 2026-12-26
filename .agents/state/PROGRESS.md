@@ -1,6 +1,6 @@
 # ClientSpace v2.0.0 Progress
 
-Last updated: 2026-12-26 (17:27 IST)
+Last updated: 2026-12-26 (17:35 IST — paused for dinner checkpoint)
 Branch: `v2.0.0` (branched from `main` at `11549ab`; dirty `main` working tree left untouched)
 Orchestration run: `run_8ca585615943`
 Orca item: `item:4`
@@ -16,7 +16,7 @@ Orca item: `item:4`
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
 - **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
 - **Phase 4 (New features):** **COMPLETE (11 of 11 + `phase14` RLS polish merged!)** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1** (`P4-01`, `P4-02`, `P4-03`), **Wave 4.2** (`P4-04`, `P4-05`, `P4-06`), **`P4-07` (`46ca97c`)**, **`P4-08` (`ecc25a2`)**, **`P4-09` (`3961c8c`)**, **`P4-10` (`ef937ec`)**, **`P4-11` (`33aea3c`)**, and **`phase14` RLS security polish (`9f2437d`)** all merged & verified on `v2.0.0` (**1,167/1,167 Vitest**, **74/74 Playwright**, **`197` ESLint errors**)
-- **Phase 5 (Premium UI):** **In progress** — Task 1 (`globals.css` design tokens & Geist fonts) active now (`ctx_b53578911a05`)
+- **Phase 5 (Premium UI):** **Paused for dinner (Task 1 checkpointed at `502f9bf`)** — `feat/phase5-design-tokens` clean & gate-passed (1,167 Vitest, 74 Playwright, 197 ESLint); final browser pass + 2 subtle badge contrast fixes + review + merge queued after dinner
 - **Phase 6 (Release quality):** Pending
 
 ## Done
@@ -51,9 +51,9 @@ Orca item: `item:4`
 - Phase 4 **P4-11 Slack Alerts & Signed Outbound Webhooks** merged into `v2.0.0` (`33aea3c`; AES-256-GCM AAD `WEBHOOK_ENCRYPTION_KEY` encryption for outbound secrets & new `slack_webhook_url` writes with legacy plaintext read compat, once-shown secret & metadata-only projections, SSRF/DNS-rebinding pinned-IP HTTPS transport rejecting all private/reserved/IPv4-mapped IPv6/3xx/5s deadline, HMAC-SHA256 exact-body signatures, guarded legacy Notifications Slack endpoints, org-scoped query keys & cross-tab `expectedOrgId`, `sent`+`overdue` Stripe `invoice.payment_failed` emission, acknowledged-enqueue portal Slack fallback, async Slack `paid`/current-intent recheck, contract-signing recovery & dedup, `8.39:1` dark / `5.32:1` light selected nav contrast, `SubscriptionDialog` split; `REQUIRE_ISOLATION_DB=1` pass, **1,134 Vitest across 120 files**, **74/74 Playwright**, `197` ESLint errors / `182` warnings)
 - Phase 4 **Phase 14 RLS Security Polish** merged into `v2.0.0` (`9f2437d`; client-only `invoices` SELECT `status <> 'draft'`, restrictive `status_digests` member assignment policy + pre-1970/nonfinite legacy `updated_at` repair + fixed-`search_path` `BEFORE INSERT OR UPDATE` trigger with 1ms JS Date CAS floor, `activity_logs` journal spoof block for both `metadata->>'entity_type'` & action prefix, `organizations.slack_webhook_url` revoked from `PUBLIC`/`anon`/`authenticated` with 4 explicit safe-column app queries & documented app-first Phase 11–14 deploy order; double-apply PG18 verified across all 335 isolation tests incl. `two-organizations` & `status-digests`; **1,167 Vitest across 121 files**, **74/74 Playwright**, `197` ESLint errors / `182` warnings)
 
-## Active
+## Paused / Checkpoint (After Dinner)
 
-- `phase5-design-tokens` (`feat/phase5-design-tokens`, `ctx_b53578911a05`): Phase 5 Task 1 — approved plan editing `src/app/globals.css` & `src/lib/fonts.ts` (Geist/Geist Mono, exact `ui-system` `:root`/`.dark` blocks, focus rings, reduced motion, contrast audit, login `#418` investigation).
+- **`phase5-design-tokens`** (`feat/phase5-design-tokens`, clean worktree at **`502f9bf`**): `REQUIRE_ISOLATION_DB=1` gate passed — **1,167/1,167 Vitest**, **74/74 Playwright**, **`197` ESLint errors**. Report: `/tmp/clientspace-phase5-design-tokens/report.md` (contrast table, 2 failing subtle badge variants to fix, `AuthLayoutStructure` reduced-motion `#418` login hydration root cause, preliminary screenshots, final browser pass deferred). Zero workers running.
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -85,6 +85,8 @@ Orca item: `item:4`
 - `tests/isolation/share-links.test.ts:350-361`: `pg_stat_activity` snapshot poll inside writer transaction can miss cold-pool connection; tighten in Phase 6 if flaky (Low).
 - `src/lib/supabase/server.ts:16`: read-only expired-session auth check triggers Supabase SDK refresh log noise (2 expected `AuthApiError` traces per expired `GET`/`HEAD /switch-org/open`); clean up in Phase 6 so expired reads exit early before starting refresh.
 - **Deployment requirements (Phase 4):** set server-only `WEBHOOK_ENCRYPTION_KEY` (base64-encoded 32 random bytes for AES-256-GCM encryption of `webhook_subscriptions.signing_secret_ciphertext` & `slack_webhook_url` — P4-11) and `STATUS_DIGEST_DELIVERY_SECRET` (dedicated stable secret for HMAC delivery journal verification — P4-10); document in `.env.example` & `RELEASE.md` in Phase 6.
-- **Next:**
-  1. Complete Phase 5 Task 1 (`globals.css` + `src/lib/fonts.ts`), Task 2 (`src/components/ui/`: `sonner` replacing `goey-toast`, shared lifecycle rail, skeleton/empty/error primitives), then Task 3+ per area (zero hex in TSX, `360px`/`1440px` light/dark, keyboard, React `#418` login hydration error, inherited `PortalSidebar.tsx`/`ClientHeader.tsx` 360px menu-button brand overlap).
-  2. Phase 6 lint `197 -> 0`, `CreateProjectForm.tsx:152` quota message preservation & `projects/server/actions.ts:76, :129` typed error mapping, portable authenticated Playwright fixture runner (incl. settled `360px` dark webhook dialog shot), follow-ups, docs, CI, final review, `RELEASE.md` (never merge to `main`).
+- **Next (resume after dinner):**
+  1. Finish **Phase 5 Task 1** (`502f9bf`): fix the 2 failing subtle badge contrast variants noted in `/tmp/clientspace-phase5-design-tokens/report.md`, complete final 360px/1440px light/dark browser pass, review, merge, verify, push.
+  2. **Phase 5 Task 2** (`src/components/ui/`: replace `goey-toast` with `sonner`, shared `LifecycleRail`, `EmptyState`/`ErrorState`/skeletons) — spec ready in coordinator scratch dir (`spec-phase5-ui-primitives.md`).
+  3. **Phase 5 Task 3+** per area (zero hex in TSX, fix `AuthLayoutStructure` reduced-motion `#418` login hydration error, fix inherited `PortalSidebar.tsx`/`ClientHeader.tsx` 360px menu-button brand overlap, keyboard checks, `360px`/`1440px` light/dark).
+  4. **Phase 6** lint `197 -> 0`, `CreateProjectForm.tsx:152` quota message preservation & `projects/server/actions.ts:76, :129` typed error mapping, portable authenticated Playwright fixture runner (incl. settled `360px` dark webhook dialog shot), unused deps (`goey-toast` etc.), docs/`.env.example`, `.github/workflows/ci.yml` (PG18), final blind review, `RELEASE.md` (never merge to `main`).
