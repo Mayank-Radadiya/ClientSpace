@@ -287,9 +287,7 @@ export function ProjectDetailPage({
   const [selectedMilestone, setSelectedMilestone] = useState<Milestone | null>(
     null,
   );
-  const [isPreviewMode, setIsPreviewMode] = useState(
-    () => searchParams.get("preview") === "guest",
-  );
+  const isGuestPreview = searchParams.get("preview") === "guest";
   const [reportPanelOpen, setReportPanelOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(
     () => effectiveRole !== "client" && searchParams.get("edit") === "1",
@@ -315,11 +313,10 @@ export function ProjectDetailPage({
     const newUrl =
       params.size > 0 ? `${pathname}?${params.toString()}` : pathname;
     router.replace(newUrl, { scroll: false });
-    setIsPreviewMode(false);
   };
 
   // Effective role for rendering (preview mode forces "client")
-  const renderRole = isPreviewMode ? "client" : effectiveRole;
+  const renderRole = isGuestPreview ? "client" : effectiveRole;
   const isClient = renderRole === "client";
 
   // ── Transform activity data to v3 format ──────────────────
@@ -484,7 +481,7 @@ export function ProjectDetailPage({
     <>
       <div className="flex min-h-screen flex-col bg-gray-50 text-gray-900 dark:bg-[#0A0A0A] dark:text-gray-100">
         {/* ═══ Zone 0 — Guest Preview Bar ═══════════════════════ */}
-        {isPreviewMode && <GuestPreviewBar onExitPreview={exitPreview} />}
+        {isGuestPreview && <GuestPreviewBar onExitPreview={exitPreview} />}
 
         {/* ═══ Zone 1 — Top Bar + Health Ring ═══════════════════ */}
         <div className="flex items-start gap-4">
@@ -535,7 +532,7 @@ export function ProjectDetailPage({
             pendingAssets={pendingAssets}
             projectId={projectId}
             previewMode={
-              isPreviewMode &&
+              isGuestPreview &&
               (effectiveRole === "owner" || effectiveRole === "admin")
             }
           />

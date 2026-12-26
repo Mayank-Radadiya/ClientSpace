@@ -2,7 +2,6 @@
 
 // src/features/projects/project-detail/components/v3/GuestPreviewBar.tsx
 // 48px sticky amber bar at Zone 0.
-// Activated when `isPreviewMode` is true.
 
 import { Eye } from "lucide-react";
 
