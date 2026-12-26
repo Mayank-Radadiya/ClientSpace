@@ -72,7 +72,7 @@ export function PortalSidebar() {
       {/* Mobile trigger */}
       <button
         type="button"
-        className="bg-background fixed top-4 left-4 z-50 flex h-9 w-9 items-center justify-center rounded-lg border md:hidden"
+        className="bg-background border-border focus-visible:outline-ring fixed top-4 left-4 z-50 flex size-9 items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 md:hidden"
         onClick={() => setOpen(!open)}
         aria-controls="portal-mobile-nav"
         aria-expanded={open}
@@ -93,11 +93,11 @@ export function PortalSidebar() {
       <aside
         id="portal-mobile-nav"
         className={cn(
-          "bg-background fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r transition-transform duration-200 md:hidden",
+          "bg-background fixed inset-y-0 left-0 z-[45] flex w-64 flex-col border-r motion-safe:transition-transform motion-safe:duration-[260ms] motion-safe:ease-[cubic-bezier(0.2,0.8,0.2,1)] md:hidden",
           open ? "translate-x-0" : "invisible -translate-x-full",
         )}
       >
-        <div className="flex h-14 items-center border-b px-4 font-semibold">
+        <div className="flex h-16 items-center border-b pr-4 pl-16 font-semibold">
           Portal
         </div>
         {nav}
