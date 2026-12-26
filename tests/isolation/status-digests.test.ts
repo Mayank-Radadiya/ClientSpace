@@ -114,6 +114,15 @@ describe.runIf(hasPostgres18)(
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
     });
 
+    it("keeps edits within a member's existing project access", async () => {
+      const unassigned = await generate(secondaryProject);
+      become(b.member, b.id);
+      expect((await rpc.listTeam({})).items).toEqual([]);
+      await expect(
+        rpc.edit({ id: unassigned.id, revision: unassigned.revision, ...copy }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    });
+
     it("only shows sent digests for the exact client, even within the same organization", async () => {
       const mine = await generate(b.project);
       const peer = await generate(secondaryProject);

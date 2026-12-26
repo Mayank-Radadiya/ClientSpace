@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, exists, sql } from "drizzle-orm";
 import type { TransactionScope } from "@/db/rls";
 import { clients, projects, statusDigests as digests } from "@/db/schema";
 import {
@@ -178,7 +178,22 @@ export async function editDigestDraft(
     changeOrders,
   }: DigestCopy & { id: string; revision: string },
 ) {
-  const where = and(eq(digests.orgId, orgId), eq(digests.id, id));
+  // Reuse project visibility in the write so members cannot edit a digest hidden from their queue.
+  const visibleProject = tx
+    .select({ id: projects.id })
+    .from(projects)
+    .where(
+      and(
+        eq(projects.orgId, digests.orgId),
+        eq(projects.id, digests.projectId),
+        eq(projects.clientId, digests.clientId),
+      ),
+    );
+  const where = and(
+    eq(digests.orgId, orgId),
+    eq(digests.id, id),
+    exists(visibleProject),
+  );
   const [row] = await tx
     .update(digests)
     .set({
@@ -195,10 +210,12 @@ export async function editDigestDraft(
     )
     .returning(identity);
   if (row) return digestIdentity(row);
-  if (
-    !(await tx.query.statusDigests.findFirst({ where, columns: { id: true } }))
-  )
-    throw digestNotFound();
+  const [existing] = await tx
+    .select({ id: digests.id })
+    .from(digests)
+    .where(where)
+    .limit(1);
+  if (!existing) throw digestNotFound();
   throw digestChanged();
 }
 
