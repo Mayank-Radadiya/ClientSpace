@@ -84,7 +84,7 @@ export class ProjectStatusForbidden extends Error {
 }
 
 /**
- * Updates an existing project in the database and returns the modified record.
+ * Updates a project and reports whether it transitioned to completed.
  */
 export async function updateProject(
   ctx: { orgId: string; userId: string; role: string },
@@ -108,9 +108,13 @@ export async function updateProject(
   },
 ) {
   const { orgId } = ctx;
-  const updatedProject = await withRLS(ctx, async (db) => {
+  const { updatedProject, completed } = await withRLS(ctx, async (db) => {
     const scope = and(eq(projects.id, projectId), eq(projects.orgId, orgId));
-    if (ctx.role === "member" && input.status !== undefined) {
+    let completed = false;
+    if (
+      input.status === "completed" ||
+      (ctx.role === "member" && input.status !== undefined)
+    ) {
       const [current] = await db
         .select({ status: projects.status })
         .from(projects)
@@ -118,12 +122,15 @@ export async function updateProject(
         .for("update");
       if (!current) throw new Error("Project not found or update failed.");
       if (
+        ctx.role === "member" &&
         current.status !== input.status &&
         (current.status === "archived" ||
           input.status === "completed" ||
           input.status === "archived")
       )
         throw new ProjectStatusForbidden();
+      completed =
+        input.status === "completed" && current.status !== "completed";
     }
 
     if (input.clientId && !(await findOrgClient(db, orgId, input.clientId))) {
@@ -177,10 +184,10 @@ export async function updateProject(
     if (!updated) {
       throw new Error("Project not found or update failed.");
     }
-    return updated;
+    return { updatedProject: updated, completed };
   });
   revalidateProjectCache(orgId, projectId);
-  return updatedProject;
+  return { updatedProject, completed };
 }
 
 /** Delete the project and expire its list and detail snapshots after commit. */

@@ -53,6 +53,9 @@ vi.mock("@/lib/auth/getOrgMemberships", async (importOriginal) => {
 });
 vi.mock("@/lib/auth/orgSwitcher", () => ({
   getActiveOrgId: async () => state.orgId,
+  setActiveOrg: async (orgId: string) => {
+    state.orgId = orgId;
+  },
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({

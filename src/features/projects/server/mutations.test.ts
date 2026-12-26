@@ -7,11 +7,16 @@ const mocks = vi.hoisted(() => ({
   findClient: vi.fn(),
   insert: vi.fn(),
   revalidate: vi.fn(),
+  completedSurvey: vi.fn(),
 }));
 vi.mock("@/db/createDrizzleClient", () => ({ withRLS: mocks.withRLS }));
 vi.mock("./cache", () => ({ revalidateProjectCache: mocks.revalidate }));
+vi.mock("@/features/csat/server/send-survey", () => ({
+  sendSurveyForProject: mocks.completedSurvey,
+}));
 
 import { createProject } from "./mutations";
+import { updateProjectWithSurvey } from "@/trpc/project-updates";
 
 const orgA = "00000000-0000-4000-8000-000000000001";
 const orgB = "00000000-0000-4000-8000-000000000002";
@@ -36,11 +41,9 @@ beforeEach(() => {
     ].find(({ id, orgId }) => params.includes(id) && params.includes(orgId));
   });
   mocks.insert.mockReturnValue({
-    values: vi
-      .fn()
-      .mockReturnValue({
-        returning: vi.fn().mockResolvedValue([{ id: "project" }]),
-      }),
+    values: vi.fn().mockReturnValue({
+      returning: vi.fn().mockResolvedValue([{ id: "project" }]),
+    }),
   });
   const tx = {
     query: { clients: { findFirst: mocks.findClient } },
@@ -64,4 +67,87 @@ it("rejects a foreign client inside the same RLS transaction used to insert", as
   ).resolves.toEqual({ id: "project" });
   expect(mocks.withRLS).toHaveBeenCalledTimes(2);
   expect(mocks.insert).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["in_progress", true],
+  ["completed", false],
+] as const)(
+  "sends after commit when completing a project previously %s",
+  async (status, shouldSend) => {
+    const updated = { id: "project", clientId: clientA, status: "completed" };
+    const tx = {
+      select: () => ({
+        from: () => ({ where: () => ({ for: async () => [{ status }] }) }),
+      }),
+      update: () => ({
+        set: () => ({ where: () => ({ returning: async () => [updated] }) }),
+      }),
+    };
+    let committed = false;
+    let committedAtDelivery = false;
+    mocks.withRLS.mockImplementation(
+      async (_ctx, run: (scope: typeof tx) => unknown) => {
+        const result = await run(tx);
+        committed = true;
+        return result;
+      },
+    );
+    mocks.completedSurvey.mockImplementation(() => {
+      committedAtDelivery = committed;
+    });
+
+    const actor = { ...session, role: "owner" };
+    await expect(
+      updateProjectWithSurvey(actor, updated.id, { status: "completed" }),
+    ).resolves.toEqual({ updatedProject: updated, completed: shouldSend });
+    if (shouldSend) {
+      expect(committedAtDelivery).toBe(true);
+      expect(mocks.completedSurvey).toHaveBeenCalledExactlyOnceWith(
+        actor,
+        updated.id,
+        "completion",
+      );
+    } else {
+      expect(mocks.completedSurvey).not.toHaveBeenCalled();
+    }
+  },
+);
+
+it("keeps project completion successful when survey delivery rejects after commit", async () => {
+  const updated = { id: "project", clientId: clientA, status: "completed" };
+  let committed = false;
+  let committedAtDelivery = false;
+  const tx = {
+    select: () => ({
+      from: () => ({
+        where: () => ({ for: async () => [{ status: "in_progress" }] }),
+      }),
+    }),
+    update: () => ({
+      set: () => ({ where: () => ({ returning: async () => [updated] }) }),
+    }),
+  };
+  mocks.withRLS.mockImplementation(
+    async (_ctx, run: (scope: typeof tx) => unknown) => {
+      const result = await run(tx);
+      committed = true;
+      return result;
+    },
+  );
+  mocks.completedSurvey.mockImplementation(async () => {
+    committedAtDelivery = committed;
+    throw new Error("Mocked Resend rejection");
+  });
+
+  const actor = { ...session, role: "owner" };
+  await expect(
+    updateProjectWithSurvey(actor, updated.id, { status: "completed" }),
+  ).resolves.toEqual({
+    updatedProject: updated,
+    completed: true,
+  });
+  expect(committed).toBe(true);
+  expect(committedAtDelivery).toBe(true);
+  expect(mocks.completedSurvey).toHaveBeenCalledOnce();
 });
