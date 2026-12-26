@@ -205,10 +205,37 @@ it.each([
   ["phone", "+1 (555) 867-5309", "+1 ("],
   ["URL", "https://example.invalid/contacts", "https:"],
 ])("redacts a %s crossing the title boundary", (_kind, value, fragment) => {
+  const prompt = buildDigestPrompt(
+    {
+      ...sources,
+      project: "z".repeat(152) + " " + value,
+    },
+    ["Taylor Morgan"],
+  );
+  expect(JSON.parse(prompt.split("\n")[1]!).project).not.toContain(fragment);
+});
+
+it("matches equivalent composed and decomposed recipient names", () => {
+  const composed = "André";
+  const decomposed = composed.normalize("NFD");
+  const prompt = buildDigestPrompt(
+    {
+      ...sources,
+      project: composed + " with " + decomposed,
+    },
+    [decomposed],
+  );
+  expect(JSON.parse(prompt.split("\n")[1]!).project).toBe(
+    "[contact omitted] with [contact omitted]",
+  );
+});
+
+it("redacts ordinary bare-domain links before clipping", () => {
   const prompt = buildDigestPrompt({
     ...sources,
-    redact: ["Taylor Morgan"],
-    project: "z".repeat(152) + " " + value,
+    project: "x".repeat(117) + " www.example.com example.net/path acme.io",
   });
-  expect(JSON.parse(prompt.split("\n")[1]!).project).not.toContain(fragment);
+  const project = JSON.parse(prompt.split("\n")[1]!).project;
+  expect(project).not.toMatch(/example|acme/);
+  expect(project).toContain("[link omitted]");
 });

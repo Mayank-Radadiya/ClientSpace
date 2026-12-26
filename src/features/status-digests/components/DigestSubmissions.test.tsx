@@ -84,6 +84,8 @@ it.each(["Generate", "Save", "Publish"])(
                 changeOrders: [],
                 revision: "2026-12-26T00:00:00.000Z",
                 sentAt: null,
+                reviewHash: "a".repeat(64),
+                emailOutcome: null,
               }}
             />
           ),
@@ -124,6 +126,12 @@ it.each(["Generate", "Save", "Publish"])(
         submit();
       });
       expect(send).toHaveBeenCalledOnce();
+      if (action === "Publish")
+        expect(send).toHaveBeenCalledWith({
+          scope,
+          id: "draft",
+          reviewHash: "a".repeat(64),
+        });
       await act(() => finish());
       await act(() => submit());
       expect(send).toHaveBeenCalledTimes(2);

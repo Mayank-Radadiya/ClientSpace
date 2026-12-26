@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import { and, eq, ilike, ne } from "drizzle-orm";
 import { clients, projects } from "@/db/schema";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
@@ -19,7 +20,6 @@ import {
   resolveDigestClient,
   withDigestWorkspace,
 } from "./access";
-import { generateDigestCopy } from "./draft";
 import {
   digestIdentity,
   digestNotFound,
@@ -29,7 +29,11 @@ import {
   listDigests,
 } from "./drafts";
 import { publishDigest, retryDigestEmail } from "./publish";
-import { findDigestProject, readDigestSources } from "./sources";
+import {
+  findDigestProject,
+  generateScopedDigestCopy,
+  readDigestSources,
+} from "./sources";
 
 const digestMutation = protectedProcedure.use(async ({ ctx, next, path }) => {
   requireDigestWorkspace(ctx, "team");
@@ -135,7 +139,17 @@ export const statusDigestsRouter = createTRPCRouter({
         } as const;
       }
       const { key, sources } = selected;
-      const { copy, method } = await generateDigestCopy(sources);
+      const { copy, method } = await generateScopedDigestCopy(
+        sources,
+        key,
+        ctx.userId,
+      ).catch((error: unknown) => {
+        if (error instanceof TRPCError) throw error;
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Could not prepare the digest. Try again.",
+        });
+      });
       return withDigestWorkspace(ctx, "team", scope, async (tx) => {
         if (!(await findDigestProject(tx, key))) throw digestNotFound();
         const created = await insertDigestDraft(tx, key, ctx.userId, copy);

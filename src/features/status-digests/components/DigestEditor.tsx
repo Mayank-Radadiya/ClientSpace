@@ -83,6 +83,7 @@ export function DigestEditor({
   const retryEmail = trpc.statusDigests.retryEmail.useMutation({
     onSuccess({ outcome }) {
       showDelivery(outcome, true);
+      refresh();
     },
   });
 
@@ -229,13 +230,12 @@ export function DigestEditor({
                     onClick={() =>
                       void submit(async () => {
                         try {
-                          await publish.mutateAsync({
-                            ...payload,
-                            reviewed: {
-                              summaryMarkdown: digest.summaryMarkdown,
-                              changeOrders: digest.changeOrders,
-                            },
-                          });
+                          if (digest.reviewHash)
+                            await publish.mutateAsync({
+                              scope,
+                              id: digest.id,
+                              reviewHash: digest.reviewHash,
+                            });
                         } finally {
                           setConfirming(false);
                         }
@@ -255,18 +255,22 @@ export function DigestEditor({
           Add a summary and check the change order limits.
         </p>
       )}
-      {!draft && canPublish && (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            void submit(() => retryEmail.mutateAsync({ scope, id: digest.id }))
-          }
-        >
-          {retryEmail.isPending ? "Sending…" : "Retry email"}
-        </Button>
-      )}
+      {!draft &&
+        canPublish &&
+        (!digest.emailOutcome || digest.emailOutcome === "email_failed") && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              void submit(() =>
+                retryEmail.mutateAsync({ scope, id: digest.id }),
+              )
+            }
+          >
+            {retryEmail.isPending ? "Sending…" : "Retry email"}
+          </Button>
+        )}
       {(edit.error || publish.error || retryEmail.error) && (
         <p role="alert" className="text-destructive text-sm">
           {(edit.error ?? publish.error ?? retryEmail.error)?.message}

@@ -9,6 +9,12 @@ import {
   type DigestPeriod,
 } from "../schemas";
 import { activeDigestClient } from "./access";
+import {
+  digestDeliverySecret,
+  readDigestDelivery,
+  type DigestEmailOutcome,
+} from "./delivery-log";
+import { digestReviewFields, digestReviewHash } from "./review-hash";
 
 const pageSize = 12;
 const identity = {
@@ -21,7 +27,8 @@ const listing = {
   projectName: projects.name,
   periodStart: digests.periodStart,
   periodEnd: digests.periodEnd,
-  summaryMarkdown: digests.summaryMarkdown,
+  ...digestReviewFields,
+  projectId: digests.projectId,
   changeOrdersJson: digests.changeOrdersJson,
   sentAt: digests.sentAt,
 };
@@ -146,23 +153,63 @@ export async function listDigests(
     .orderBy(desc(digests.periodEnd), desc(digests.createdAt), desc(digests.id))
     .limit(pageSize + 1)
     .offset((options.page - 1) * pageSize);
-  return {
-    items: rows
+  const secret = digestDeliverySecret();
+  const items = await Promise.all(
+    rows
       .slice(0, pageSize)
-      .map(({ changeOrdersJson, updatedAt, ...row }) => ({
-        ...row,
-        revision: updatedAt.toISOString(),
-        // Earlier rows may contain an empty array or other JSON values allowed by the table.
-        changeOrders: Array.isArray(changeOrdersJson)
-          ? changeOrdersJson
-              .filter(
-                (item): item is string =>
-                  typeof item === "string" && item.trim().length > 0,
-              )
-              .slice(0, changeOrderLimit)
-              .map((item) => item.slice(0, changeOrderLength))
-          : [],
-      })),
+      .map(
+        async ({
+          changeOrdersJson,
+          updatedAt,
+          rawOrders,
+          rawRevision,
+          projectId,
+          ...row
+        }) => {
+          const reviewHash =
+            row.status === "draft"
+              ? digestReviewHash({
+                  summaryMarkdown: row.summaryMarkdown,
+                  rawOrders,
+                  rawRevision,
+                })
+              : null;
+          let emailOutcome: DigestEmailOutcome | null = null;
+          if (
+            !options.portal &&
+            options.digestId &&
+            row.status === "sent" &&
+            secret
+          ) {
+            const delivery = await readDigestDelivery(
+              tx,
+              { orgId, projectId, id: row.id },
+              secret,
+            );
+            if (delivery && delivery.outcome !== "email_attempt")
+              emailOutcome = delivery.outcome;
+          }
+          return {
+            ...row,
+            revision: updatedAt.toISOString(),
+            reviewHash,
+            emailOutcome,
+            // The hash covers the raw row, including older values this UI cannot display.
+            changeOrders: Array.isArray(changeOrdersJson)
+              ? changeOrdersJson
+                  .filter(
+                    (item): item is string =>
+                      typeof item === "string" && item.trim().length > 0,
+                  )
+                  .slice(0, changeOrderLimit)
+                  .map((item) => item.slice(0, changeOrderLength))
+              : [],
+          };
+        },
+      ),
+  );
+  return {
+    items,
     hasNextPage: rows.length > pageSize,
   };
 }

@@ -10,7 +10,7 @@ export const sourceLimits = {
 
 export type DigestSources = {
   project: string;
-  redact?: (string | null)[];
+
   period: DigestPeriod;
   milestones: { title: string; status: string }[];
   assets: { title: string; status: string }[];
@@ -24,12 +24,13 @@ function clipText(value: string, limit: number) {
 
 function normalizeSource(value: string) {
   return value
+    .normalize("NFC")
     .replace(/[\p{Cc}\p{Cf}]/gu, " ")
     .replace(/\s+/gu, " ")
     .trim();
 }
 
-function sourceRedactor(contacts: DigestSources["redact"]) {
+function sourceRedactor(contacts?: (string | null)[]) {
   const known = [
     ...new Set(
       contacts?.flatMap((value) => {
@@ -49,8 +50,12 @@ function sourceRedactor(contacts: DigestSources["redact"]) {
     let text = normalizeSource(value)
       .replace(/(?:(?:https?|ftp):\/\/|www\.)[^\s<>"']+/gi, "[link omitted]")
       .replace(
-        /(?:mailto:)?[\p{L}\p{N}.!#$%&'*+/=?^_`{|}~-]+@[\p{L}\p{N}.-]+/giu,
+        /(?<![\p{L}\p{N}.!#$%&'*+/=?^_`{|}~-])(?:mailto:)?[\p{L}\p{N}.!#$%&'*+/=?^_`{|}~-]+@[\p{L}\p{N}.-]+/giu,
         "[email omitted]",
+      )
+      .replace(
+        /(?<![\p{L}\p{N}.-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:[\p{L}]{2,63}|xn--[a-z0-9-]+)(?![\p{L}\p{N}-])(?::\d{1,5})?(?:[/?#][^\s<>"']*)?/giu,
+        "[link omitted]",
       )
       .replace(
         /(?:tel:)?\+?\(?\d(?:[().\s-]*\d){6,}(?:\s*(?:ext\.?|x)\s*\d+)?/gi,
@@ -61,8 +66,11 @@ function sourceRedactor(contacts: DigestSources["redact"]) {
   };
 }
 
-function boundSources(sources: DigestSources): DigestSources {
-  const sourceText = sourceRedactor(sources.redact);
+function boundSources(
+  sources: DigestSources,
+  redact?: (string | null)[],
+): DigestSources {
+  const sourceText = sourceRedactor(redact);
   return {
     project: sourceText(sources.project, sourceLimits.title),
     period: {
@@ -92,8 +100,11 @@ function boundSources(sources: DigestSources): DigestSources {
 }
 
 /** Quote allowlisted project facts inside a boundary source text cannot close. */
-export function buildDigestPrompt(sources: DigestSources) {
-  const quoted = JSON.stringify(boundSources(sources)).replace(
+export function buildDigestPrompt(
+  sources: DigestSources,
+  redact?: (string | null)[],
+) {
+  const quoted = JSON.stringify(boundSources(sources, redact)).replace(
     /[<>&\u2028\u2029]/g,
     (character) =>
       `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
@@ -106,8 +117,8 @@ export function parseDigestCopy(text: string) {
   return digestCopy.parse(JSON.parse(text));
 }
 
-function sourceDraft(sources: DigestSources) {
-  const { milestones, assets, comments } = boundSources(sources);
+function sourceDraft(sources: DigestSources, redact?: (string | null)[]) {
+  const { milestones, assets, comments } = boundSources(sources, redact);
   const label = (status: string) => status.replaceAll("_", " ");
   const list = (items: DigestSources["assets"]) =>
     items
@@ -153,7 +164,10 @@ Omit contact details and hyperlinks. Return only JSON with the exact shape {"sum
 Use plain text and line breaks. If no changes are recorded, return an empty changeOrders array.`;
 
 /** Generate a reviewable draft, falling back to recorded facts when Gemini is unavailable. */
-export async function generateDigestCopy(sources: DigestSources) {
+export async function generateDigestCopy(
+  sources: DigestSources,
+  redact?: (string | null)[],
+) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (apiKey) {
     try {
@@ -163,7 +177,10 @@ export async function generateDigestCopy(sources: DigestSources) {
         JSON.stringify({
           systemInstruction: { parts: [{ text: instruction }] },
           contents: [
-            { role: "user", parts: [{ text: buildDigestPrompt(sources) }] },
+            {
+              role: "user",
+              parts: [{ text: buildDigestPrompt(sources, redact) }],
+            },
           ],
           generationConfig: {
             temperature: 0.2,
@@ -182,5 +199,5 @@ export async function generateDigestCopy(sources: DigestSources) {
       // Provider payloads can contain client text. Keep them out of logs and errors.
     }
   }
-  return { method: "source", copy: sourceDraft(sources) } as const;
+  return { method: "source", copy: sourceDraft(sources, redact) } as const;
 }

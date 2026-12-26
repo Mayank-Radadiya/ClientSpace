@@ -12,6 +12,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { withSystemRLS } from "@/db/createDrizzleClient";
 import type { TransactionScope } from "@/db/rls";
 import {
   activityLogs,
@@ -19,13 +20,16 @@ import {
   clients,
   comments,
   contacts,
+  orgMemberships,
+  projectMembers,
   users,
   milestones,
   projects,
 } from "@/db/schema";
 import type { DigestPeriod } from "../schemas";
 import { activeDigestClient } from "./access";
-import { sourceLimits, type DigestSources } from "./draft";
+import { digestNotFound } from "./drafts";
+import { generateDigestCopy, sourceLimits, type DigestSources } from "./draft";
 
 type ProjectIdentity = { orgId: string; projectId: string; clientId?: string };
 
@@ -136,13 +140,7 @@ export async function readDigestSources(
     isNull(assets.deletedAt),
     lt(assets.createdAt, end),
   );
-  const [
-    milestoneFacts,
-    assetFacts,
-    proofingFacts,
-    recipients,
-    linkedContacts,
-  ] = await Promise.all([
+  const [milestoneFacts, assetFacts, proofingFacts] = await Promise.all([
     tx
       .select({
         title: milestones.title,
@@ -203,47 +201,81 @@ export async function readDigestSources(
       )
       .orderBy(desc(comments.createdAt), comments.id)
       .limit(sourceLimits.comments),
-    tx
+  ]);
+  return {
+    project,
+    period,
+    milestones: milestoneFacts,
+    assets: assetFacts,
+    comments: proofingFacts,
+  };
+}
+
+/** Read only redaction values after rechecking the actor and exact project/client binding. */
+export async function generateScopedDigestCopy(
+  sources: DigestSources,
+  { orgId, projectId, clientId }: Required<ProjectIdentity>,
+  userId: string,
+) {
+  const identifiers = await withSystemRLS(async (tx) => {
+    const membership = and(
+      eq(orgMemberships.orgId, orgId),
+      eq(orgMemberships.userId, userId),
+      or(
+        inArray(orgMemberships.role, ["owner", "admin"]),
+        and(
+          eq(orgMemberships.role, "member"),
+          exists(
+            tx
+              .select({ id: projectMembers.projectId })
+              .from(projectMembers)
+              .where(
+                and(
+                  eq(projectMembers.projectId, projectId),
+                  eq(projectMembers.userId, userId),
+                ),
+              ),
+          ),
+        ),
+      ),
+    );
+    // Users RLS is self-only. The privileged read remains bound to the selected client and project.
+    const [recipient] = await tx
       .select({
-        email: clients.email,
-        name: clients.contactName,
-        account: users.name,
+        recipientEmail: clients.email,
+        contactName: clients.contactName,
+        accountName: users.name,
         accountEmail: users.email,
-        phone: users.phone,
+        accountPhone: users.phone,
       })
-      .from(clients)
+      .from(projects)
+      .innerJoin(orgMemberships, membership)
+      .innerJoin(
+        clients,
+        and(activeDigestClient(orgId), eq(clients.id, projects.clientId)),
+      )
       .leftJoin(users, eq(users.id, clients.userId))
       .where(
         and(
-          currentProject,
-          activeDigestClient(orgId),
-          eq(clients.id, clientId),
+          eq(projects.orgId, orgId),
+          eq(projects.id, projectId),
+          eq(projects.clientId, clientId),
+          ne(projects.status, "archived"),
         ),
-      ),
-    tx
+      )
+      .for("share", { of: [projects, clients, orgMemberships] });
+    if (!recipient) throw digestNotFound();
+    const linkedContacts = await tx
       .select({
         name: contacts.name,
         email: contacts.email,
         phone: contacts.phone,
       })
       .from(contacts)
-      .where(
-        and(
-          currentProject,
-          eq(contacts.orgId, orgId),
-          eq(contacts.clientId, clientId),
-        ),
-      ),
-  ]);
-
-  return {
-    project,
-    redact: [...recipients, ...linkedContacts].flatMap((contact) =>
-      Object.values(contact),
-    ),
-    period,
-    milestones: milestoneFacts,
-    assets: assetFacts,
-    comments: proofingFacts,
-  };
+      .where(and(eq(contacts.orgId, orgId), eq(contacts.clientId, clientId)));
+    return [recipient, ...linkedContacts].flatMap((entry) =>
+      Object.values(entry),
+    );
+  });
+  return generateDigestCopy(sources, identifiers);
 }

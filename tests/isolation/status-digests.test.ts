@@ -50,16 +50,9 @@ function generate(projectId: string) {
   return rpc.generate({ projectId, ...period });
 }
 
-async function review(draft: { id: string; revision: string }) {
+async function review(draft: { id: string }) {
   const [row] = (await rpc.listTeam({ digestId: draft.id })).items;
-  return {
-    id: draft.id,
-    revision: draft.revision,
-    reviewed: {
-      summaryMarkdown: row!.summaryMarkdown,
-      changeOrders: row!.changeOrders,
-    },
-  };
+  return { id: draft.id, reviewHash: row!.reviewHash! };
 }
 
 describe.runIf(hasPostgres18)(
@@ -89,15 +82,18 @@ describe.runIf(hasPostgres18)(
 
     beforeEach(async () => {
       resetRuntime();
+      vi.stubEnv("STATUS_DIGEST_DELIVERY_SECRET", "");
       vi.stubEnv("GEMINI_API_KEY", "");
       vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.invalid");
       vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "isolation");
       become(b.owner, b.id);
       await sql`DELETE FROM status_digests`;
       await sql`DELETE FROM bounced_emails`;
+      await sql`DELETE FROM activity_logs WHERE metadata->>'entity_type' = 'status_digest'`;
     });
 
     afterEach(() => {
+      vi.useRealTimers();
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();
     });
@@ -240,33 +236,75 @@ describe.runIf(hasPostgres18)(
       }
     });
 
+    it("redacts the assigned client profile and linked contact names under agency RLS", async () => {
+      vi.stubEnv("GEMINI_API_KEY", "fixture");
+      const profile = "Deliberately Distinct Profile";
+      const contact = "Linked Billing Contact";
+      const profileFragment = profile + " shared feedback.";
+      const originalEmail = emailFor(b.clientUser);
+      await sql`UPDATE users SET name = ${profile} WHERE id = ${b.clientUser}`;
+      await sql`UPDATE contacts SET client_id = ${b.client}, name = ${contact} WHERE id = ${b.contact}`;
+      await sql`UPDATE assets SET name = ${profileFragment + " " + contact}, created_at = '2026-12-18T00:00:00Z' WHERE id = ${b.asset}`;
+      integrations.fetch.mockResolvedValueOnce(
+        Response.json({
+          candidates: [
+            {
+              finishReason: "STOP",
+              content: { parts: [{ text: JSON.stringify(copy) }] },
+            },
+          ],
+        }),
+      );
+      try {
+        become(b.member, b.id);
+        await expect(generate(b.project)).resolves.toMatchObject({
+          method: "gemini",
+        });
+        const sent = String(integrations.fetch.mock.calls[0]?.[1]?.body);
+        expect(sent).toContain("shared feedback");
+        expect(sent).not.toContain(profile);
+        expect(sent).not.toContain(contact);
+      } finally {
+        await sql`UPDATE users SET name = ${originalEmail} WHERE id = ${b.clientUser}`;
+        await sql`UPDATE contacts SET client_id = NULL, name = ${b.name} WHERE id = ${b.contact}`;
+        await sql`UPDATE assets SET name = ${b.name}, created_at = now() WHERE id = ${b.asset}`;
+      }
+    });
+
+    it("publishes the reviewed legacy row with trailing whitespace", async () => {
+      const draft = await generate(b.project);
+      await sql`UPDATE status_digests SET summary_markdown = 'Legacy summary  ', change_orders_json = '["Legacy order  "]'::jsonb WHERE id = ${draft.id}`;
+      await expect(rpc.publish(await review(draft))).resolves.toMatchObject({
+        outcome: "sent",
+      });
+      const [stored] =
+        await sql`SELECT summary_markdown, change_orders_json FROM status_digests WHERE id = ${draft.id}`;
+      expect(stored).toEqual({
+        summary_markdown: "Legacy summary  ",
+        change_orders_json: ["Legacy order  "],
+      });
+    });
+
     it("allows member edits and requires an owner or admin to publish the reviewed revision", async () => {
       become(b.member, b.id);
       const draft = await generate(b.project);
-      const edited = await rpc.edit({
+      const originalReview = await review(draft);
+      await rpc.edit({
         id: draft.id,
         revision: draft.revision,
         ...copy,
       });
-      await expect(
-        rpc.publish({
-          id: draft.id,
-          revision: edited.revision,
-          reviewed: copy,
-        }),
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
-      become(b.owner, b.id);
       await expect(rpc.publish(await review(draft))).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      become(b.owner, b.id);
+      await expect(rpc.publish(originalReview)).rejects.toMatchObject({
         code: "CONFLICT",
       });
       expect(integrations.send).not.toHaveBeenCalled();
-      expect(
-        await rpc.publish({
-          id: draft.id,
-          revision: edited.revision,
-          reviewed: copy,
-        }),
-      ).toMatchObject({ outcome: "sent" });
+      expect(await rpc.publish(await review(draft))).toMatchObject({
+        outcome: "sent",
+      });
       const mail = integrations.send.mock.calls[0]?.[0];
       expect(mail).toMatchObject({ to: emailFor(b.clientUser) });
       expect(mail?.text).toContain(
@@ -292,11 +330,13 @@ describe.runIf(hasPostgres18)(
     it("rejects changes to either reviewed field even without a revision bump", async () => {
       const draft = await generate(b.project);
       const input = await review(draft);
+      const [stored] =
+        await sql`SELECT summary_markdown FROM status_digests WHERE id = ${draft.id}`;
       await sql`UPDATE status_digests SET summary_markdown = 'Unreviewed summary' WHERE id = ${draft.id}`;
       await expect(rpc.publish(input)).rejects.toMatchObject({
         code: "CONFLICT",
       });
-      await sql`UPDATE status_digests SET summary_markdown = ${input.reviewed.summaryMarkdown}, change_orders_json = '["Unreviewed order"]'::jsonb WHERE id = ${draft.id}`;
+      await sql`UPDATE status_digests SET summary_markdown = ${stored!.summary_markdown}, change_orders_json = '["Unreviewed order"]'::jsonb WHERE id = ${draft.id}`;
       await expect(rpc.publish(input)).rejects.toMatchObject({
         code: "CONFLICT",
       });
@@ -353,11 +393,95 @@ describe.runIf(hasPostgres18)(
       );
     });
 
+    it("records successful delivery without raw PII and prevents another send", async () => {
+      const draft = await generate(b.project);
+      await rpc.publish(await review(draft));
+      const [[digest], logs] = await Promise.all([
+        rpc.listTeam({ digestId: draft.id }).then((result) => result.items),
+        sql`SELECT event_type, metadata FROM activity_logs WHERE org_id = ${b.id} AND metadata->>'entity_type' = 'status_digest' AND metadata->>'entity_id' = ${draft.id}`,
+      ]);
+      expect(digest).toMatchObject({ emailOutcome: "email_sent" });
+      expect(logs).toContainEqual(
+        expect.objectContaining({ event_type: "email_sent" }),
+      );
+      expect(JSON.stringify(logs)).not.toContain(emailFor(b.clientUser));
+      await expect(rpc.retryEmail({ id: draft.id })).rejects.toMatchObject({
+        code: "CONFLICT",
+      });
+      expect(integrations.send).toHaveBeenCalledOnce();
+    });
+
+    it("preserves delivery history through Supabase key rotation with a dedicated journal key", async () => {
+      vi.stubEnv("STATUS_DIGEST_DELIVERY_SECRET", "isolation-journal-key");
+      const draft = await generate(b.project);
+      await rpc.publish(await review(draft));
+      vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "rotated-fixture-key");
+      await expect(rpc.retryEmail({ id: draft.id })).rejects.toMatchObject({
+        code: "CONFLICT",
+      });
+      expect(integrations.send).toHaveBeenCalledOnce();
+    });
+
+    it("does not treat an unsigned activity entry as a successful delivery", async () => {
+      const draft = await generate(b.project);
+      integrations.send.mockResolvedValueOnce({
+        error: { message: "fixture failure" },
+      });
+      await expect(rpc.publish(await review(draft))).resolves.toMatchObject({
+        outcome: "published_email_failed",
+      });
+      await sql`INSERT INTO activity_logs (org_id, project_id, actor_id, event_type, metadata)
+        VALUES (${b.id}, ${b.project}, ${b.owner}, 'email_sent', ${JSON.stringify(
+          {
+            entity_type: "status_digest",
+            entity_id: draft.id,
+            recipientHash: "a".repeat(64),
+            windowStartedAt: Date.now(),
+            signature: "b".repeat(64),
+          },
+        )}::jsonb)`;
+      const [row] = (await rpc.listTeam({ digestId: draft.id })).items;
+      expect(row?.emailOutcome).toBe("email_failed");
+      await expect(rpc.retryEmail({ id: draft.id })).resolves.toMatchObject({
+        outcome: "sent",
+      });
+    });
+
+    it.each(["recipient changed", "window expired"])(
+      "uses a fresh attempt key when the %s",
+      async (scenario) => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        const draft = await generate(b.project);
+        integrations.send.mockResolvedValueOnce({
+          error: { message: "fixture failure" },
+        });
+        await expect(rpc.publish(await review(draft))).resolves.toMatchObject({
+          outcome: "published_email_failed",
+        });
+        try {
+          if (scenario === "recipient changed") {
+            await sql`UPDATE clients SET email = 'revised@example.invalid' WHERE id = ${b.client}`;
+          } else {
+            vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000 + 1);
+          }
+          await expect(rpc.retryEmail({ id: draft.id })).resolves.toMatchObject(
+            { outcome: "sent" },
+          );
+          expect(integrations.send.mock.calls[0]?.[1]).not.toEqual(
+            integrations.send.mock.calls[1]?.[1],
+          );
+        } finally {
+          await sql`UPDATE clients SET email = ${emailFor(b.clientUser)} WHERE id = ${b.client}`;
+        }
+      },
+    );
+
     it("rejects publishing after the client has been archived", async () => {
       const draft = await generate(b.project);
+      const input = await review(draft);
       await sql`UPDATE clients SET lifecycle_status = 'archived' WHERE id = ${b.client}`;
       try {
-        await expect(rpc.publish(await review(draft))).rejects.toMatchObject({
+        await expect(rpc.publish(input)).rejects.toMatchObject({
           code: "PRECONDITION_FAILED",
         });
         expect(integrations.send).not.toHaveBeenCalled();

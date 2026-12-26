@@ -65,7 +65,9 @@ const editTarget = z.object({
   revision,
   scope: digestScope,
 });
-export const publishInput = editTarget.extend({ reviewed: digestCopy });
+export const publishInput = retryEmailInput.extend({
+  reviewHash: z.string().regex(/^[0-9a-f]{64}$/),
+});
 export const editInput = editTarget.extend(digestCopy.shape);
 
 export type DigestPeriod = z.infer<typeof digestPeriod>;

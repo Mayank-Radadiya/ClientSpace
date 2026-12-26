@@ -3,9 +3,12 @@ import { withSystemRLS } from "@/db/createDrizzleClient";
 import type { TransactionScope } from "@/db/rls";
 import { clients, organizations, orgMemberships, projects } from "@/db/schema";
 import type { DigestPeriod } from "../schemas";
-import { generateDigestCopy } from "./draft";
 import { findPeriodDigest, insertDigestDraft } from "./drafts";
-import { findDigestProject, readDigestSources } from "./sources";
+import {
+  findDigestProject,
+  generateScopedDigestCopy,
+  readDigestSources,
+} from "./sources";
 
 const activeStatuses = ["not_started", "in_progress", "review"] as const;
 const day = 86_400_000;
@@ -115,7 +118,7 @@ export async function createWeeklyDraft(
   });
   if (!sources) return false;
 
-  const { copy } = await generateDigestCopy(sources);
+  const { copy } = await generateScopedDigestCopy(sources, key, createdBy);
   return withSystemRLS(async (tx) => {
     if (
       !(await weeklyTargetIsActive(tx, target)) ||
