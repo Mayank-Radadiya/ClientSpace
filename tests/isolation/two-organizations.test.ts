@@ -75,6 +75,7 @@ const probes = {
   clients: () => rpc.clients.getClientById({ clientId: a.client }),
   comments: () => rpc.comments.byAssetId({ assetId: a.asset }),
   contacts: () => rpc.contacts.getAll(),
+  contractTemplates: () => rpc.contractTemplates.listTemplates({}),
   contracts: () => rpc.contracts.list({}),
   customDomain: () => rpc.customDomain.getDomainSettings(),
   dashboard: () => rpc.dashboard.getMetrics(),
