@@ -91,9 +91,13 @@ export function outboundWebhookEvent(input: WebhookEventInput) {
 }
 
 /** Queue committed request events after the response, keeping queue failures out of the write path. */
-export function scheduleWebhookEvents(events: WebhookEventInput[]) {
-  if (events.length === 0) return;
+export function scheduleWebhookEvents(
+  events: WebhookEventInput[],
+  onEnqueued?: (acknowledged: boolean) => Promise<void>,
+) {
+  if (events.length === 0) return false;
   const enqueue = async () => {
+    let acknowledged = false;
     try {
       // Chunk bulk approvals to keep the amount sent in a single request bounded.
       for (let offset = 0; offset < events.length; offset += 100) {
@@ -101,14 +105,18 @@ export function scheduleWebhookEvents(events: WebhookEventInput[]) {
           events.slice(offset, offset + 100).map(outboundWebhookEvent),
         );
       }
+      acknowledged = true;
     } catch {
       console.error("Could not enqueue webhook events");
     }
+    await onEnqueued?.(acknowledged);
   };
   try {
     after(enqueue);
+    return true;
   } catch {
     // A direct procedure caller has no response lifecycle for a request-scoped event.
     console.error("Could not schedule webhook events outside a request");
+    return false;
   }
 }

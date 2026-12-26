@@ -26,6 +26,7 @@ export async function updateAssetStatusAction(
   if (!parsed.success) return { error: "Invalid input." };
 
   const { assetId, projectId, status, previewMode } = parsed.data;
+  const approved = status === "approved";
 
   const result = await withRLS(ctx, async (tx) => {
     const { orgId } = ctx;
@@ -130,75 +131,74 @@ export async function updateAssetStatusAction(
     });
     if (!committed) return { error: "This asset is already approved." };
 
+    return {
+      success: true,
+      assetName: asset.name,
+      projectName: project.name,
+      actorName,
+      occurredAt: occurredAt.toISOString(),
+      sourceId: randomUUID(),
+    } as const;
+  });
+  if (result.success !== true) return result;
+
+  const { orgId, userId } = ctx;
+  const { assetName, projectName, actorName } = result;
+
+  async function notifyRecipients(workspaceSlackHandled: boolean) {
     try {
       const recipients = await resolveNotificationRecipients(
         orgId,
         projectId,
         assetId,
-        ctx.userId,
+        userId,
       );
-
-      if (recipients.length > 0) {
-        const actionUrl = `/projects/${projectId}`;
-
-        await Promise.all(
-          recipients.map((recipientUserId) =>
-            dispatchNotification({
-              recipientUserId,
-              orgId,
-              workspaceSlackHandled: !previewMode,
-              type:
-                status === "approved"
-                  ? NOTIFICATION_EVENTS.ASSET_APPROVED
-                  : NOTIFICATION_EVENTS.ASSET_CHANGES_REQUESTED,
-              title:
-                status === "approved"
-                  ? `File approved: ${asset.name}`
-                  : `Changes requested: ${asset.name}`,
-              body: `${actorName} ${status === "approved" ? "approved" : "requested changes for"} ${asset.name} in ${project.name}.`,
-              actionUrl: actionUrl,
-              actionLabel: "View project",
-              metadata: {
-                assetName: asset.name,
-                projectName: project.name,
-                actorName,
-              },
-            }),
-          ),
-        );
-      }
-    } catch (error) {
+      await Promise.all(
+        recipients.map((recipientUserId) =>
+          dispatchNotification({
+            recipientUserId,
+            orgId,
+            ...(workspaceSlackHandled && { workspaceSlackHandled: true }),
+            type: approved
+              ? NOTIFICATION_EVENTS.ASSET_APPROVED
+              : NOTIFICATION_EVENTS.ASSET_CHANGES_REQUESTED,
+            title: approved
+              ? `File approved: ${assetName}`
+              : `Changes requested: ${assetName}`,
+            body: `${actorName} ${approved ? "approved" : "requested changes for"} ${assetName} in ${projectName}.`,
+            actionUrl: `/projects/${projectId}`,
+            actionLabel: "View project",
+            metadata: { assetName, projectName, actorName },
+          }),
+        ),
+      );
+    } catch {
       console.error(
-        "[updateAssetStatusAction] Inngest dispatch failed:",
-        error,
+        "[updateAssetStatusAction] Could not enqueue notifications",
       );
     }
+  }
 
-    return {
-      success: true,
-      occurredAt: occurredAt.toISOString(),
-      sourceId: randomUUID(),
-    } as const;
-  });
-  if (result.success === true) {
-    if (!previewMode) {
-      scheduleWebhookEvents([
+  const scheduled =
+    !previewMode &&
+    scheduleWebhookEvents(
+      [
         {
-          orgId: ctx.orgId,
+          orgId,
           entityId: assetId,
-          type:
-            status === "approved" ? "file.approved" : "file.changes_requested",
+          type: approved ? "file.approved" : "file.changes_requested",
           occurredAt: result.occurredAt,
           sourceId: result.sourceId,
         },
-      ]);
-    }
-    revalidateTag(`org-${ctx.orgId}-files`, { expire: 0 });
-    revalidatePath(`/portal/projects/${projectId}/files`);
-    revalidatePath(`/projects/${projectId}/files`);
-    revalidatePath(`/projects/${projectId}`);
-    revalidatePath("/dashboard");
-    return { success: true };
-  }
-  return result;
+      ],
+      notifyRecipients,
+    );
+  if (!scheduled) await notifyRecipients(false);
+
+  revalidateTag(`org-${orgId}-files`, { expire: 0 });
+  revalidatePath(`/portal/projects/${projectId}/files`);
+  revalidatePath(`/projects/${projectId}/files`);
+  revalidatePath(`/projects/${projectId}`);
+  revalidatePath("/dashboard");
+  return { success: true };
 }

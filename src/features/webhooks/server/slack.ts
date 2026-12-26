@@ -11,6 +11,10 @@ import {
   parseSlackWebhookUrl,
   postSlackWebhook,
 } from "@/lib/security/slack-webhook";
+import {
+  invoicePaymentScope,
+  withUnpaidInvoicePayment,
+} from "@/lib/stripe/payment-intents";
 import type { WebhookEventType } from "../events";
 import type { WebhookEvent } from "./events";
 import { encryptSlackDestination, readSlackDestination } from "./secrets";
@@ -109,7 +113,10 @@ export async function testSlackWebhook(ctx: SessionContext) {
 }
 
 /** Send one workspace alert using the owner's saved event preference and existing defaults. */
-export async function sendSlackAlert(event: WebhookEvent) {
+export async function sendSlackAlert(
+  event: WebhookEvent,
+  paymentIntentId?: unknown,
+) {
   const preference = preferenceKeys[event.type];
   const destination = await withSystemRLS(async (tx) => {
     const org = await tx.query.organizations.findFirst({
@@ -134,12 +141,23 @@ export async function sendSlackAlert(event: WebhookEvent) {
     return enabled ? org.slackWebhookUrl : null;
   });
   if (!destination) return "skipped";
-  try {
-    await postSavedSlackWebhook(event.orgId, destination, {
-      text: event.summary,
-    });
-    return "sent";
-  } catch {
-    return "failed";
-  }
+  const post = async () => {
+    try {
+      await postSavedSlackWebhook(event.orgId, destination, {
+        text: event.summary,
+      });
+      return "sent";
+    } catch {
+      return "failed";
+    }
+  };
+
+  if (event.type !== "invoice.payment_failed") return post();
+  const scope = invoicePaymentScope.safeParse({
+    orgId: event.orgId,
+    invoiceId: event.entityId,
+    paymentIntentId,
+  });
+  if (!scope.success) return "skipped";
+  return (await withUnpaidInvoicePayment(scope.data, post)) ?? "skipped";
 }

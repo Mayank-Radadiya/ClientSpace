@@ -1,5 +1,6 @@
 import { become, resetRuntime, integrations } from "./runtime";
 import { readFileSync } from "node:fs";
+import { createHmac } from "node:crypto";
 import {
   afterAll,
   afterEach,
@@ -260,6 +261,71 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
       await sql`UPDATE assets SET approval_status = 'pending_review' WHERE id = ${a.asset}`;
     }
   });
+
+  it.each([
+    { status: "paid", intent: "pi_original" },
+    { status: "sent", intent: "pi_replacement" },
+  ])(
+    "delivers a signed historical failure without Slack after the invoice changes (%o)",
+    async ({ status, intent }) => {
+      const { buildWebhookEvent } =
+        await import("@/features/webhooks/server/events");
+      const { dispatchWebhookEvent } =
+        await import("@/inngest/functions/webhooks/dispatch");
+      const { attemptDelivery } =
+        await import("@/features/webhooks/server/deliveries");
+      const caller = await createCallerFactory();
+      become(b.owner, b.id);
+      const { subscription, secret } = await caller.create({
+        ...createInput,
+        expectedOrgId: b.id,
+        events: ["invoice.payment_failed"],
+      });
+      try {
+        await sql`UPDATE invoices SET status = ${status}, stripe_payment_intent_id = ${intent} WHERE id = ${b.invoice}`;
+        const event = buildWebhookEvent({
+          type: "invoice.payment_failed",
+          orgId: b.id,
+          entityId: b.invoice,
+          occurredAt: new Date(Date.now() + 100).toISOString(),
+        });
+        const step = {
+          run: vi.fn(async (_name, run) => run()),
+          sendEvent: vi.fn(),
+        };
+        await expect(
+          dispatchWebhookEvent(
+            { ...event, slackPaymentIntentId: "pi_original" },
+            step,
+          ),
+        ).resolves.toEqual({ queued: 1, slack: "skipped" });
+        expect(integrations.fetch).not.toHaveBeenCalled();
+        const delivery = step.sendEvent.mock.calls[0]?.[1][0];
+        transport.post.mockResolvedValueOnce({ status: 200 });
+        const attemptAt = new Date(Date.now() + 1_000);
+        await expect(attemptDelivery(delivery.data, attemptAt)).resolves.toBe(
+          "delivered",
+        );
+        const body = JSON.stringify(event);
+        const timestamp = Math.floor(attemptAt.getTime() / 1000);
+        const digest = createHmac("sha256", secret)
+          .update(`${timestamp}.${body}`)
+          .digest("hex");
+        expect(transport.post).toHaveBeenCalledExactlyOnceWith(
+          createInput.url,
+          body,
+          {
+            "X-ClientSpace-Signature": `t=${timestamp},v1=${digest}`,
+            "X-ClientSpace-Event": "invoice.payment_failed",
+            "X-ClientSpace-Delivery": event.id,
+          },
+        );
+      } finally {
+        await sql`UPDATE invoices SET status = 'sent', stripe_payment_intent_id = NULL WHERE id = ${b.invoice}`;
+        await caller.remove({ id: subscription.id, expectedOrgId: b.id });
+      }
+    },
+  );
 
   it("keeps a manual retry to one attempt after a signing error blocked the first POST", async () => {
     const { buildWebhookEvent } =

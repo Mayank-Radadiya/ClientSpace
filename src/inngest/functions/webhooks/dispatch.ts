@@ -12,12 +12,25 @@ import { sendSlackAlert } from "@/features/webhooks/server/slack";
 import { inngest } from "@/inngest/client";
 
 type DispatchStep = Pick<GetStepTools<typeof inngest>, "run" | "sendEvent">;
+const dispatchPayload = z.looseObject({
+  slackPaymentIntentId: z.unknown().optional(),
+});
 const signedPayload = z.object({ orgId: z.uuid(), contractId: z.uuid() });
 
 /** Fan out a canonical event without letting a failed Slack post block outbound delivery. */
 export async function dispatchWebhookEvent(data: unknown, step: DispatchStep) {
-  const event = parseWebhookEvent(data);
-  if (!event) return { skipped: "invalid_payload" };
+  const parsed = dispatchPayload.safeParse(data);
+  if (!parsed.success) return { skipped: "invalid_payload" };
+  // Only the queue uses the intent reference. Delivery storage and signing use the canonical event.
+  const { slackPaymentIntentId, ...body } = parsed.data;
+  const event = parseWebhookEvent(body);
+  if (
+    !event ||
+    (slackPaymentIntentId !== undefined &&
+      event.type !== "invoice.payment_failed")
+  ) {
+    return { skipped: "invalid_payload" };
+  }
   const rows = await step.run("create-delivery-rows", () =>
     queueDeliveries(event),
   );
@@ -31,7 +44,7 @@ export async function dispatchWebhookEvent(data: unknown, step: DispatchStep) {
     );
   }
   const slack = await step.run("post-workspace-slack-alert", () =>
-    sendSlackAlert(event),
+    sendSlackAlert(event, slackPaymentIntentId),
   );
   return { queued: rows.length, slack };
 }

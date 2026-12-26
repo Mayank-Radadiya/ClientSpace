@@ -420,30 +420,46 @@ describe("Stripe event workers", () => {
     await apply("stripe/payment.failed", failure, memo);
     expect(invoice.status).toBe("paid");
     expect(receipts[failure.eventId]?.lastError).toBeNull();
-    expect(sendEvent).toHaveBeenCalledTimes(3);
+    const historicalFailures = sendEvent.mock.calls.filter(
+      ([step, value]) =>
+        step === "dispatch-outbound-event" &&
+        value?.data?.type === "invoice.payment_failed",
+    );
+    expect(historicalFailures).toHaveLength(1);
+    expect(historicalFailures[0]?.[1].data).toMatchObject({
+      entityId: invoiceId,
+      slackPaymentIntentId: intentId,
+    });
+    expect(
+      sendEvent.mock.calls.filter(([event]) => event?.data?.paymentFailure),
+    ).toHaveLength(1);
+  });
+
+  it("emits the first failure on a sent invoice without a status write or duplicate receipt", async () => {
+    await apply("stripe/payment.failed", failure);
+    await apply("stripe/payment.failed", failure);
+
+    expect(invoice.status).toBe("sent");
+    expect(invoiceWrite).not.toHaveBeenCalled();
+    expect(activity).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ eventType: "invoice.payment_failed" }),
+    );
+    expect(sendEvent).toHaveBeenCalledWith(
+      "dispatch-outbound-event",
+      expect.objectContaining({
+        name: "webhooks/event",
+        data: expect.objectContaining({
+          type: "invoice.payment_failed",
+          entityId: invoiceId,
+        }),
+      }),
+    );
     expect(
       sendEvent.mock.calls.filter(
         ([step]) => step === "dispatch-outbound-event",
       ),
     ).toHaveLength(1);
-  });
-
-  it("ignores two distinct failure events for an already-sent invoice", async () => {
-    receipts.evt_failure_again = {
-      eventType: "payment_intent.payment_failed",
-      status: "received",
-      lastError: null,
-    };
-    await apply("stripe/payment.failed", failure);
-    await apply("stripe/payment.failed", {
-      ...failure,
-      eventId: "evt_failure_again",
-    });
-    expect(invoiceWrite).not.toHaveBeenCalled();
-    expect(activity).not.toHaveBeenCalled();
-    expect(sendEvent).not.toHaveBeenCalled();
-    expect(receipts[failure.eventId]?.status).toBe("ignored");
-    expect(receipts.evt_failure_again?.status).toBe("ignored");
+    expect(receipts[failure.eventId]?.status).toBe("processed");
   });
 
   it.each([{ amount: 4199 }, { currency: "eur" }])(

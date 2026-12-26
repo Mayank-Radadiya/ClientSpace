@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import {
@@ -168,33 +168,39 @@ export async function applyPaymentEvent(event: PaymentEvent) {
       return { skipped: "payment_total_mismatch" };
     }
 
-    const now = new Date();
-    const [transition] = await tx
-      .update(invoices)
-      .set(
-        event.outcome === "succeeded"
-          ? {
-              status: "paid",
-              paidAt: now,
-              paymentMethod: event.data.paymentMethod,
-              updatedAt: now,
-            }
-          : { status: "sent", updatedAt: now },
-      )
-      .where(
-        and(
-          eq(invoices.id, invoice.id),
-          eq(invoices.orgId, invoice.orgId),
-          eq(invoices.stripePaymentIntentId, paymentIntentId),
-          event.outcome === "succeeded"
-            ? inArray(invoices.status, ["sent", "overdue"])
-            : eq(invoices.status, "overdue"),
-        ),
-      )
-      .returning({ id: invoices.id });
-    if (!transition) {
+    if (invoice.status !== "sent" && invoice.status !== "overdue") {
       await finishStripeReceipt(tx, eventId, "ignored", references);
       return { skipped: "invoice_not_payable" };
+    }
+
+    const now = new Date();
+    // A failed attempt on an already-sent invoice is still a recordable event.
+    if (event.outcome === "succeeded" || invoice.status === "overdue") {
+      const [transition] = await tx
+        .update(invoices)
+        .set(
+          event.outcome === "succeeded"
+            ? {
+                status: "paid",
+                paidAt: now,
+                paymentMethod: event.data.paymentMethod,
+                updatedAt: now,
+              }
+            : { status: "sent", updatedAt: now },
+        )
+        .where(
+          and(
+            eq(invoices.id, invoice.id),
+            eq(invoices.orgId, invoice.orgId),
+            eq(invoices.stripePaymentIntentId, paymentIntentId),
+            eq(invoices.status, invoice.status),
+          ),
+        )
+        .returning({ id: invoices.id });
+      if (!transition) {
+        await finishStripeReceipt(tx, eventId, "ignored", references);
+        return { skipped: "invoice_not_payable" };
+      }
     }
 
     const eventType =
