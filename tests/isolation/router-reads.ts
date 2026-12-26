@@ -161,19 +161,27 @@ export function testRouterReads(rpc: IsolationCaller) {
     }
   });
 
-  it("checks client access before returning warm activity and analytics", async () => {
+  it("keeps warm raw activity team-only and rechecks client analytics", async () => {
     await sql`UPDATE invoices SET status = 'paid', paid_at = now() WHERE id = ${a.invoice}`;
-    become(a.clientUser, a.id);
     try {
-      await expect(rpc.activity.getActivityLogs({})).rejects.toMatchObject({
-        code: "FORBIDDEN",
-      });
+      become(a.owner, a.id);
       await expect(
         rpc.activity.byProject({ projectId: a.project }),
       ).resolves.toMatchObject({
         items: [expect.objectContaining({ id: a.activity })],
       });
-      await expect(rpc.activity.dashboard({})).resolves.toHaveLength(1);
+      await expect(rpc.activity.dashboard({})).resolves.toEqual([
+        expect.objectContaining({ id: a.activity }),
+      ]);
+
+      become(a.clientUser, a.id);
+      await expect(rpc.activity.getActivityLogs({})).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      await expect(
+        rpc.activity.byProject({ projectId: a.project }),
+      ).resolves.toMatchObject({ items: [] });
+      await expect(rpc.activity.dashboard({})).resolves.toEqual([]);
       await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
         activeProjects: 1,
         revenueTotalCents: 1200,

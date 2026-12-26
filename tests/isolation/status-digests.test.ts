@@ -66,15 +66,23 @@ describe.runIf(hasPostgres18)(
       await installStorageLock();
       const connection = await sql.reserve();
       try {
-        await connection.unsafe(
-          readFileSync(
-            new URL(
-              "../../supabase/migrations/phase13-p4-features-rls.sql",
-              import.meta.url,
+        for (const migration of [
+          "phase13-p4-features-rls.sql",
+          "phase14-security-polish-rls.sql",
+        ]) {
+          await connection.unsafe(
+            readFileSync(
+              new URL(
+                `../../supabase/migrations/${migration}`,
+                import.meta.url,
+              ),
+              "utf8",
             ),
-            "utf8",
-          ),
-        );
+          );
+        }
+      } catch (error) {
+        await connection`ROLLBACK`;
+        throw error;
       } finally {
         connection.release();
       }
@@ -333,12 +341,25 @@ describe.runIf(hasPostgres18)(
       const draft = await generate(b.project);
       const input = await review(draft);
       const [stored] =
-        await sql`SELECT summary_markdown FROM status_digests WHERE id = ${draft.id}`;
-      await sql`UPDATE status_digests SET summary_markdown = 'Unreviewed summary' WHERE id = ${draft.id}`;
+        await sql`SELECT summary_markdown, change_orders_json::text AS orders FROM status_digests WHERE id = ${draft.id}`;
+      async function writeLegacyContent(summary: string, orders: string) {
+        // Emulate a Phase 13 edit while keeping the revision guard active for app calls.
+        await sql.begin(async (tx) => {
+          await tx`ALTER TABLE status_digests DISABLE TRIGGER phase14_advance_digest_revision`;
+          await tx`UPDATE status_digests SET summary_markdown = ${summary}, change_orders_json = ${orders}::jsonb WHERE id = ${draft.id}`;
+          await tx`ALTER TABLE status_digests ENABLE TRIGGER phase14_advance_digest_revision`;
+        });
+        const [row] = (await rpc.listTeam({ digestId: draft.id })).items;
+        expect(row?.revision).toBe(draft.revision);
+      }
+      await writeLegacyContent("Unreviewed summary", stored!.orders);
       await expect(rpc.publish(input)).rejects.toMatchObject({
         code: "CONFLICT",
       });
-      await sql`UPDATE status_digests SET summary_markdown = ${stored!.summary_markdown}, change_orders_json = '["Unreviewed order"]'::jsonb WHERE id = ${draft.id}`;
+      await writeLegacyContent(
+        stored!.summary_markdown,
+        '["Unreviewed order"]',
+      );
       await expect(rpc.publish(input)).rejects.toMatchObject({
         code: "CONFLICT",
       });
@@ -457,6 +478,7 @@ describe.runIf(hasPostgres18)(
         if (scenario === "rotated key") {
           vi.stubEnv("STATUS_DIGEST_DELIVERY_SECRET", "changed-journal-key");
         } else {
+          // Seed a legacy journal entry through the fixture connection.
           await sql`INSERT INTO activity_logs (org_id, project_id, actor_id, event_type, metadata)
             VALUES (${b.id}, ${b.project}, ${b.owner}, 'unknown_event', ${JSON.stringify(
               {

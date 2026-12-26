@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { withRLS } from "@/db/rls";
-import { orgMemberships } from "@/db/schema";
+import { organizations, orgMemberships } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
 /**
@@ -8,19 +8,19 @@ import { eq } from "drizzle-orm";
  * ponytail: one query per request instead of two (session.ts + init.ts both need this)
  */
 export const getOrgMemberships = cache(async (userId: string) => {
-  return withRLS({ userId, orgId: "SYSTEM" }, async (tx) => {
-    return tx.query.orgMemberships.findMany({
-      where: eq(orgMemberships.userId, userId),
-      columns: { orgId: true, role: true },
-      with: {
+  return withRLS({ userId, orgId: "SYSTEM" }, (tx) =>
+    tx
+      .select({
+        orgId: orgMemberships.orgId,
+        role: orgMemberships.role,
         organization: {
-          columns: {
-            id: true,
-            name: true,
-            slug: true,
-          },
+          id: organizations.id,
+          name: organizations.name,
+          slug: organizations.slug,
         },
-      },
-    });
-  });
+      })
+      .from(orgMemberships)
+      .innerJoin(organizations, eq(organizations.id, orgMemberships.orgId))
+      .where(eq(orgMemberships.userId, userId)),
+  );
 });

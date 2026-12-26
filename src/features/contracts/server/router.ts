@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { createTRPCRouter, protectedProcedure, rateLimitedProcedure } from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
 import { createDrizzleClient, withSystemRLS } from "@/db/createDrizzleClient";
-import { contracts, clients, projects } from "@/db/schema";
+import { contracts, clients, organizations, projects } from "@/db/schema";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { ContractSigningRequest } from "@/emails/ContractSigningRequest";
 import { getResend } from "@/lib/resend/server";
@@ -94,7 +94,6 @@ export const contractsRouter = createTRPCRouter({
         with: {
           client: { columns: { id: true, contactName: true, companyName: true, email: true } },
           project: { columns: { id: true, name: true, startDate: true } },
-          organization: { columns: { id: true, name: true, logoUrl: true } },
         },
       });
 
@@ -102,6 +101,10 @@ export const contractsRouter = createTRPCRouter({
         throw new TRPCError({ code: "NOT_FOUND", message: "Contract not found." });
       }
 
+      const organization = await db.query.organizations.findFirst({
+        where: eq(organizations.id, ctx.orgId),
+        columns: { id: true, name: true, logoUrl: true },
+      });
       const { signatureImageUrl, ...details } = contract;
       const canReadEvidence = ctx.role === "owner" || ctx.role === "admin";
       const signature =
@@ -122,6 +125,7 @@ export const contractsRouter = createTRPCRouter({
           : contract;
       return {
         ...details,
+        organization: organization ?? null,
         bodyHtml: sanitizeContractHtml(storedDocument.bodyHtml),
         pdfUrl:
           canReadEvidence && contract.status === "signed"
@@ -288,7 +292,6 @@ export const contractsRouter = createTRPCRouter({
             },
           },
           project: signingDocumentRelations.project,
-          organization: signingDocumentRelations.organization,
         },
       });
 
@@ -314,7 +317,14 @@ export const contractsRouter = createTRPCRouter({
         });
       }
 
-      const documentSnapshot = canonicalSigningSnapshot(contract);
+      const organization = await db.query.organizations.findFirst({
+        where: eq(organizations.id, ctx.orgId),
+        columns: signingDocumentRelations.organization.columns,
+      });
+      const documentSnapshot = canonicalSigningSnapshot({
+        ...contract,
+        organization,
+      });
       const { bodyPlainText } = readDocumentSnapshot(documentSnapshot);
       if (
         /\{\{(?:client_name|project_name|contract_value|start_date|agency_name)\}\}/.test(
@@ -372,7 +382,7 @@ export const contractsRouter = createTRPCRouter({
           message: "The draft changed. Refresh and try again.",
         });
 
-      const orgName = contract.organization?.name ?? "Your partner";
+      const orgName = organization?.name ?? "Your partner";
       try {
         const { error } = await getResend().emails.send({
           from:
