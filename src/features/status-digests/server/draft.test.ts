@@ -165,3 +165,50 @@ describe("digest generation", () => {
     expect(fetch.mock.calls[0]?.[1].signal).toBeInstanceOf(AbortSignal);
   });
 });
+
+it("rejects NUL and isolated surrogates before storing digest JSON", () => {
+  for (const value of [
+    "Unsafe\u0000copy",
+    "Unsafe\ud800copy",
+    "Unsafe\udc00copy",
+  ]) {
+    expect(() =>
+      parseDigestCopy(
+        JSON.stringify({
+          summaryMarkdown: value,
+          changeOrders: [],
+        }),
+      ),
+    ).toThrow();
+    expect(() =>
+      parseDigestCopy(
+        JSON.stringify({
+          summaryMarkdown: "Valid",
+          changeOrders: [value],
+        }),
+      ),
+    ).toThrow();
+  }
+});
+
+it("clips a source title without splitting a Unicode character", () => {
+  const prompt = buildDigestPrompt({
+    ...sources,
+    project: "a".repeat(159) + "🚀",
+  });
+  expect(JSON.parse(prompt.split("\n")[1]!).project).toBe("a".repeat(159));
+});
+
+it.each([
+  ["known name", "Taylor Morgan", "Taylor"],
+  ["email", "name@example.invalid", "name@"],
+  ["phone", "+1 (555) 867-5309", "+1 ("],
+  ["URL", "https://example.invalid/contacts", "https:"],
+])("redacts a %s crossing the title boundary", (_kind, value, fragment) => {
+  const prompt = buildDigestPrompt({
+    ...sources,
+    redact: ["Taylor Morgan"],
+    project: "z".repeat(152) + " " + value,
+  });
+  expect(JSON.parse(prompt.split("\n")[1]!).project).not.toContain(fragment);
+});

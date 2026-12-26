@@ -8,6 +8,8 @@ import {
   generateInput,
   portalListInput,
   publishInput,
+  retryEmailInput,
+  validDigestText,
   teamListInput,
 } from "../schemas";
 import {
@@ -26,7 +28,7 @@ import {
   insertDigestDraft,
   listDigests,
 } from "./drafts";
-import { publishDigest } from "./publish";
+import { publishDigest, retryDigestEmail } from "./publish";
 import { findDigestProject, readDigestSources } from "./sources";
 
 const digestMutation = protectedProcedure.use(async ({ ctx, next, path }) => {
@@ -35,7 +37,8 @@ const digestMutation = protectedProcedure.use(async ({ ctx, next, path }) => {
   if (
     operation === "generate" ||
     operation === "edit" ||
-    operation === "publish"
+    operation === "publish" ||
+    operation === "retryEmail"
   ) {
     await enforceDigestMutationLimit(ctx.userId, operation);
   }
@@ -65,7 +68,7 @@ export const statusDigestsRouter = createTRPCRouter({
     .input(
       z.object({
         scope: digestScope,
-        search: z.string().trim().max(100).default(""),
+        search: z.string().trim().max(100).refine(validDigestText).default(""),
       }),
     )
     .query(({ ctx, input }) =>
@@ -154,4 +157,7 @@ export const statusDigestsRouter = createTRPCRouter({
   publish: digestMutation
     .input(publishInput)
     .mutation(({ ctx, input }) => publishDigest(ctx, input)),
+  retryEmail: digestMutation
+    .input(retryEmailInput)
+    .mutation(({ ctx, input }) => retryDigestEmail(ctx, input)),
 });

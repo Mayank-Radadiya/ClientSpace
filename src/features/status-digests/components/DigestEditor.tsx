@@ -34,7 +34,7 @@ export function DigestEditor({
   const [orders, setOrders] = useState(digest.changeOrders.join("\n"));
   const [preview, setPreview] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [deliveryError, setDeliveryError] = useState(false);
+  const submitting = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
@@ -54,26 +54,53 @@ export function DigestEditor({
       refresh();
     },
   });
+  function showDelivery(
+    outcome: "sent" | "suppressed" | "published_email_failed",
+    retry = false,
+  ) {
+    if (outcome === "suppressed")
+      toast.info(
+        retry
+          ? "Email is suppressed for this recipient. The digest is available in the portal."
+          : "Published to the portal. Email was suppressed for this recipient.",
+      );
+    else if (outcome === "published_email_failed")
+      toast.error(
+        "The digest is published. Email could not be sent. Use Retry email to try again.",
+      );
+    else
+      toast.success(
+        retry ? "Digest email sent." : "Digest published and email sent.",
+      );
+  }
+
   const publish = trpc.statusDigests.publish.useMutation({
     onSuccess({ outcome }) {
-      setConfirming(false);
-      if (outcome === "failed") {
-        setDeliveryError(true);
-        return;
-      }
-      if (outcome === "suppressed")
-        toast.info(
-          "Published to the portal. Email was suppressed for this recipient.",
-        );
-      else toast.success("Digest published and email sent.");
+      showDelivery(outcome);
       refresh();
     },
-    onError: () => setConfirming(false),
   });
+  const retryEmail = trpc.statusDigests.retryEmail.useMutation({
+    onSuccess({ outcome }) {
+      showDelivery(outcome, true);
+    },
+  });
+
+  async function submit(run: () => Promise<unknown>) {
+    if (submitting.current) return;
+    submitting.current = true;
+    try {
+      await run();
+    } catch {
+      // Mutation errors are rendered next to the actions.
+    } finally {
+      submitting.current = false;
+    }
+  }
   const draft = digest.status === "draft";
   const showingPreview = preview || !draft;
   const payload = { scope, id: digest.id, revision: digest.revision };
-  const busy = edit.isPending || publish.isPending;
+  const busy = edit.isPending || publish.isPending || retryEmail.isPending;
   const changed =
     edit.error?.data?.code === "CONFLICT" ||
     publish.error?.data?.code === "CONFLICT";
@@ -117,7 +144,10 @@ export function DigestEditor({
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (parsed.success) edit.mutate({ ...payload, ...parsed.data });
+            if (parsed.success)
+              void submit(() =>
+                edit.mutateAsync({ ...payload, ...parsed.data }),
+              );
           }}
         >
           <label className="grid gap-1.5 text-sm">
@@ -196,10 +226,21 @@ export function DigestEditor({
                   <Button
                     type="button"
                     disabled={publish.isPending}
-                    onClick={() => {
-                      setDeliveryError(false);
-                      publish.mutate(payload);
-                    }}
+                    onClick={() =>
+                      void submit(async () => {
+                        try {
+                          await publish.mutateAsync({
+                            ...payload,
+                            reviewed: {
+                              summaryMarkdown: digest.summaryMarkdown,
+                              changeOrders: digest.changeOrders,
+                            },
+                          });
+                        } finally {
+                          setConfirming(false);
+                        }
+                      })
+                    }
                   >
                     {publish.isPending ? "Sending…" : "Publish and send"}
                   </Button>
@@ -214,15 +255,21 @@ export function DigestEditor({
           Add a summary and check the change order limits.
         </p>
       )}
-      {deliveryError && (
-        <p role="alert" className="text-destructive text-sm">
-          Email could not be sent. Your draft is saved. Check the client email
-          and try again.
-        </p>
+      {!draft && canPublish && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() =>
+            void submit(() => retryEmail.mutateAsync({ scope, id: digest.id }))
+          }
+        >
+          {retryEmail.isPending ? "Sending…" : "Retry email"}
+        </Button>
       )}
-      {(edit.error || publish.error) && (
+      {(edit.error || publish.error || retryEmail.error) && (
         <p role="alert" className="text-destructive text-sm">
-          {(edit.error ?? publish.error)?.message}
+          {(edit.error ?? publish.error ?? retryEmail.error)?.message}
         </p>
       )}
       {changed && (

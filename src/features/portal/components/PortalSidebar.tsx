@@ -26,6 +26,7 @@ const navItems: NavItem[] = [
   { label: "Projects", href: "/portal/projects", icon: FolderKanban },
   { label: "Invoices", href: "/portal/invoices", icon: FileText },
   { label: "Messages", href: "/portal/messages", icon: MessageSquare },
+  { label: "Status digests", href: "/portal/digests", icon: FileText },
   { label: "Documents", href: "/portal/documents", icon: FileIcon },
   { label: "Settings", href: "/portal/settings", icon: Settings },
 ];

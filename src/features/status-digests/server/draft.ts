@@ -10,24 +10,59 @@ export const sourceLimits = {
 
 export type DigestSources = {
   project: string;
+  redact?: (string | null)[];
   period: DigestPeriod;
   milestones: { title: string; status: string }[];
   assets: { title: string; status: string }[];
   comments: { asset: string; body: string; status: string }[];
 };
 
-function sourceText(value: string, limit: number) {
+function clipText(value: string, limit: number) {
+  // Keep UTF-16 length limits while dropping any unmatched surrogate at the boundary.
+  return value.slice(0, limit).replace(/[\uD800-\uDFFF]/gu, "");
+}
+
+function normalizeSource(value: string) {
   return value
     .replace(/[\p{Cc}\p{Cf}]/gu, " ")
     .replace(/\s+/gu, " ")
-    .replace(/\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b/g, "[email omitted]")
-    .replace(/(?:https?:\/\/|www\.)[^\s<>"']+/gi, "[link omitted]")
-    .replace(/\+?\d(?:[().\s-]*\d){8,14}\b/g, "[number omitted]")
-    .trim()
-    .slice(0, limit);
+    .trim();
+}
+
+function sourceRedactor(contacts: DigestSources["redact"]) {
+  const known = [
+    ...new Set(
+      contacts?.flatMap((value) => {
+        const normalized = value && normalizeSource(value);
+        return normalized ? [normalized] : [];
+      }),
+    ),
+  ].sort((a, b) => b.length - a.length);
+  const pattern = known.length
+    ? new RegExp(
+        `(?<![\\p{L}\\p{N}])(?:${known.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}])`,
+        "giu",
+      )
+    : null;
+
+  return (value: string, limit: number) => {
+    let text = normalizeSource(value)
+      .replace(/(?:(?:https?|ftp):\/\/|www\.)[^\s<>"']+/gi, "[link omitted]")
+      .replace(
+        /(?:mailto:)?[\p{L}\p{N}.!#$%&'*+/=?^_`{|}~-]+@[\p{L}\p{N}.-]+/giu,
+        "[email omitted]",
+      )
+      .replace(
+        /(?:tel:)?\+?\(?\d(?:[().\s-]*\d){6,}(?:\s*(?:ext\.?|x)\s*\d+)?/gi,
+        "[number omitted]",
+      );
+    if (pattern) text = text.replace(pattern, "[contact omitted]");
+    return clipText(text, limit);
+  };
 }
 
 function boundSources(sources: DigestSources): DigestSources {
+  const sourceText = sourceRedactor(sources.redact);
   return {
     project: sourceText(sources.project, sourceLimits.title),
     period: {
@@ -106,7 +141,7 @@ function sourceDraft(sources: DigestSources) {
     );
   }
   return digestCopy.parse({
-    summaryMarkdown: sections.join("\n\n").slice(0, digestSummaryLimit),
+    summaryMarkdown: clipText(sections.join("\n\n"), digestSummaryLimit),
     changeOrders,
   });
 }
@@ -139,7 +174,7 @@ export async function generateDigestCopy(sources: DigestSources) {
         }),
       );
       const candidate = response.ok ? response.data.candidates?.[0] : undefined;
-      const text = candidate?.content?.parts[0]?.text;
+      const text = candidate?.content?.parts?.[0]?.text;
       if (candidate?.finishReason === "STOP" && text) {
         return { method: "gemini", copy: parseDigestCopy(text) } as const;
       }

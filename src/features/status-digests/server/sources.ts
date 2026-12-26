@@ -18,6 +18,8 @@ import {
   assets,
   clients,
   comments,
+  contacts,
+  users,
   milestones,
   projects,
 } from "@/db/schema";
@@ -134,10 +136,16 @@ export async function readDigestSources(
     isNull(assets.deletedAt),
     lt(assets.createdAt, end),
   );
-  const [milestoneFacts, assetFacts, proofingFacts] = await Promise.all([
+  const [
+    milestoneFacts,
+    assetFacts,
+    proofingFacts,
+    recipients,
+    linkedContacts,
+  ] = await Promise.all([
     tx
       .select({
-        title: sql<string>`left(${milestones.title}, ${sourceLimits.title})`,
+        title: milestones.title,
         status: milestones.status,
       })
       .from(milestones)
@@ -159,7 +167,7 @@ export async function readDigestSources(
       .limit(sourceLimits.milestones),
     tx
       .select({
-        title: sql<string>`left(${assets.name}, ${sourceLimits.title})`,
+        title: assets.name,
         status: assets.approvalStatus,
       })
       .from(assets)
@@ -168,8 +176,8 @@ export async function readDigestSources(
       .limit(sourceLimits.assets),
     tx
       .select({
-        asset: sql<string>`left(${assets.name}, ${sourceLimits.title})`,
-        body: sql<string>`left(${comments.body}, ${sourceLimits.comment})`,
+        asset: assets.name,
+        body: comments.body,
         status: assets.approvalStatus,
       })
       .from(comments)
@@ -195,10 +203,44 @@ export async function readDigestSources(
       )
       .orderBy(desc(comments.createdAt), comments.id)
       .limit(sourceLimits.comments),
+    tx
+      .select({
+        email: clients.email,
+        name: clients.contactName,
+        account: users.name,
+        accountEmail: users.email,
+        phone: users.phone,
+      })
+      .from(clients)
+      .leftJoin(users, eq(users.id, clients.userId))
+      .where(
+        and(
+          currentProject,
+          activeDigestClient(orgId),
+          eq(clients.id, clientId),
+        ),
+      ),
+    tx
+      .select({
+        name: contacts.name,
+        email: contacts.email,
+        phone: contacts.phone,
+      })
+      .from(contacts)
+      .where(
+        and(
+          currentProject,
+          eq(contacts.orgId, orgId),
+          eq(contacts.clientId, clientId),
+        ),
+      ),
   ]);
 
   return {
     project,
+    redact: [...recipients, ...linkedContacts].flatMap((contact) =>
+      Object.values(contact),
+    ),
     period,
     milestones: milestoneFacts,
     assets: assetFacts,

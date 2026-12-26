@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,7 @@ export function DigestGenerationForm({
   period: DigestPeriod;
   openDigest: (digest: { id: string; status: "draft" | "sent" }) => void;
 }) {
+  const submitting = useRef(false);
   const [projectId, setProjectId] = useState("");
   const [search, setSearch] = useState("");
   const [start, setStart] = useState(period.periodStart);
@@ -35,15 +36,22 @@ export function DigestGenerationForm({
     },
   });
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = digestPeriod.safeParse({
       periodStart: start,
       periodEnd: end,
     });
     setInvalidPeriod(!parsed.success);
-    if (parsed.success && projectId)
-      generate.mutate({ scope, projectId, ...parsed.data });
+    if (!parsed.success || !projectId || submitting.current) return;
+    submitting.current = true;
+    try {
+      await generate.mutateAsync({ scope, projectId, ...parsed.data });
+    } catch {
+      // The mutation error is rendered below the form.
+    } finally {
+      submitting.current = false;
+    }
   }
 
   return (

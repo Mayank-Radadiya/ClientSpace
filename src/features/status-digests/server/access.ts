@@ -9,7 +9,7 @@ import type { TRPCContext } from "@/lib/trpc/init";
 import { digestId } from "../schemas";
 
 type Audience = "team" | "client";
-type Change = "generate" | "edit" | "publish";
+type Change = "generate" | "edit" | "publish" | "retryEmail";
 
 function denied() {
   return new TRPCError({
@@ -27,7 +27,10 @@ export function activeDigestClient(orgId: string) {
   );
 }
 
-/** Verify that the selected workspace is explicit and matches the server's membership. */
+/**
+ * Require explicit workspace selection and a matching membership.
+ * The proxy's verified client host is an explicit selection and takes precedence over the cookie in tRPC context.
+ */
 export function requireDigestWorkspace(
   ctx: TRPCContext,
   audience: Audience,

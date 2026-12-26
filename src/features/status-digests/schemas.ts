@@ -1,7 +1,14 @@
 import { z } from "zod";
 
 export const digestId = z.string().uuid();
-export const digestScope = z.string().max(90).optional();
+export function validDigestText(value: string) {
+  return !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value);
+}
+export const digestScope = z
+  .string()
+  .max(90)
+  .refine(validDigestText)
+  .optional();
 export const digestStatus = z.enum(["draft", "sent"]);
 export const digestPeriod = z
   .object({
@@ -21,10 +28,17 @@ export const digestSummaryLimit = 6_000;
 export const changeOrderLimit = 20;
 export const changeOrderLength = 500;
 export const changeOrdersSchema = z
-  .array(z.string().trim().min(1).max(changeOrderLength))
+  .array(
+    z.string().trim().min(1).max(changeOrderLength).refine(validDigestText),
+  )
   .max(changeOrderLimit);
 export const digestCopy = z.strictObject({
-  summaryMarkdown: z.string().trim().min(1).max(digestSummaryLimit),
+  summaryMarkdown: z
+    .string()
+    .trim()
+    .min(1)
+    .max(digestSummaryLimit)
+    .refine(validDigestText),
   changeOrders: changeOrdersSchema,
 });
 
@@ -45,12 +59,14 @@ export const generateInput = digestPeriod.safeExtend({
   projectId: digestId,
   scope: digestScope,
 });
-export const publishInput = z.object({
+export const retryEmailInput = z.object({ id: digestId, scope: digestScope });
+const editTarget = z.object({
   id: digestId,
   revision,
   scope: digestScope,
 });
-export const editInput = publishInput.extend(digestCopy.shape);
+export const publishInput = editTarget.extend({ reviewed: digestCopy });
+export const editInput = editTarget.extend(digestCopy.shape);
 
 export type DigestPeriod = z.infer<typeof digestPeriod>;
 export type DigestCopy = z.infer<typeof digestCopy>;
