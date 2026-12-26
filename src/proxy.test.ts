@@ -131,8 +131,7 @@ describe("proxy request headers", () => {
   });
 
   it("forwards verified tenant identity upstream on custom domain rewrites", async () => {
-    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example");
-    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
+    getUser.mockResolvedValueOnce({ data: { user: { id: "user" } } });
     lookup.mockResolvedValueOnce([
       { id: "verified-id", slug: "verified-slug" },
     ]);
@@ -147,22 +146,19 @@ describe("proxy request headers", () => {
     expect(headers.get("x-custom-domain")).toBe("portal.example");
     for (const name of identityHeaders)
       expect(response.headers.has(name)).toBe(false);
-    expect(redisSet).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    "/portal",
-    "/portal/projects/project/files",
-    "/api/trpc/portal.recentActivity",
-    "/login",
-  ])("keeps the existing route %s on a verified host", async (path) => {
-    lookup.mockResolvedValueOnce([
-      { id: "verified-id", slug: "verified-slug" },
-    ]);
-    const result = await proxy(request("portal.example", path));
-    expect(result.headers.get("x-middleware-rewrite")).toBeNull();
-    expect(forwardedHeaders(result).get("x-org-id")).toBe("verified-id");
-  });
+  it.each(["/api/trpc/portal.recentActivity", "/login"])(
+    "keeps the existing route %s on a verified host",
+    async (path) => {
+      lookup.mockResolvedValueOnce([
+        { id: "verified-id", slug: "verified-slug" },
+      ]);
+      const result = await proxy(request("portal.example", path));
+      expect(result.headers.get("x-middleware-rewrite")).toBeNull();
+      expect(forwardedHeaders(result).get("x-org-id")).toBe("verified-id");
+    },
+  );
 
   it.each(["invoices", "contracts"])(
     "preserves private %s PDF routes on a verified custom domain",
@@ -196,22 +192,59 @@ describe("proxy request headers", () => {
     expect(headers.get("x-request-test")).toBe("preserved");
   });
 
-  it("does not cache an unknown domain", async () => {
+  it("routes by committed bindings while a lookup overlaps revocation and reassignment", async () => {
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example");
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
-    lookup
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: "verified-id", slug: "verified-slug" }]);
+    const oldOrg = { id: "old-org", slug: "old" };
+    const newOrg = { id: "new-org", slug: "new" };
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
 
-    const first = await proxy(request("portal.example"));
-    expect(first.headers.get("x-middleware-rewrite")).toBe(
-      "https://portal.example/domain-not-found",
+    redisSet.mockImplementation(async (_key, value) => {
+      redisGet.mockResolvedValue(value);
+    });
+    lookup.mockImplementationOnce(async () => {
+      started.resolve();
+      await release.promise;
+      return [oldOrg];
+    });
+    const concurrent = proxy(
+      request("portal.example", "/api/invoices/fixture/pdf"),
     );
-    expect(redisSet).not.toHaveBeenCalled();
+    await started.promise;
 
-    const second = await proxy(request("portal.example"));
-    expect(forwardedHeaders(second).get("x-org-id")).toBe("verified-id");
-    expect(redisSet).toHaveBeenCalledOnce();
+    const revoked = await proxy(
+      request("portal.example", "/api/invoices/fixture/pdf"),
+    );
+    expect(forwardedHeaders(revoked).get("x-org-id")).toBeNull();
+
+    lookup.mockResolvedValue([newOrg]);
+    release.resolve();
+    await concurrent;
+    const reassigned = await proxy(
+      request("portal.example", "/api/invoices/fixture/pdf"),
+    );
+    expect(forwardedHeaders(reassigned).get("x-org-id")).toBe("new-org");
+  });
+
+  it("sends password recovery to the first-party app from a custom host", async () => {
+    const response = await proxy(request("portal.example", "/forgot-password"));
+    expect(response.headers.get("location")).toBe(
+      "https://clientspace.qzz.io/forgot-password",
+    );
+  });
+
+  it("keeps the requested portal resource through custom-host sign-in", async () => {
+    lookup.mockResolvedValueOnce([{ id: "org", slug: "portal" }]);
+    const response = await proxy(
+      request("portal.example", "/portal/invoices/abc?from=email"),
+    );
+    const location = new URL(response.headers.get("location")!);
+    expect(location.origin).toBe("https://portal.example");
+    expect(location.pathname).toBe("/login");
+    expect(location.searchParams.get("next")).toBe(
+      "/portal/invoices/abc?from=email",
+    );
   });
 
   it.each(["/signup", "/sign-up"])(

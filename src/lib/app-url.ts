@@ -23,3 +23,8 @@ export function parseAppOrigin(value: string | undefined): string | null {
 export function getAppOrigin(): string {
   return parseAppOrigin(process.env.NEXT_PUBLIC_APP_URL) ?? DEFAULT_APP_ORIGIN;
 }
+
+/** Resolve an internal app path against the validated first-party origin. */
+export function getAppUrl(path: string): string {
+  return getAppOrigin() + path;
+}

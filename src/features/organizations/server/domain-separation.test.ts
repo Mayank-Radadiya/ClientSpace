@@ -6,6 +6,8 @@ import { customDomainRouter } from "./router";
 
 const mocks = vi.hoisted(() => ({
   addVercelDomain: vi.fn(),
+  removeVercelDomain: vi.fn(),
+  reserve: vi.fn(),
   org: vi.fn(),
   membership: vi.fn(),
   write: vi.fn(),
@@ -56,7 +58,16 @@ vi.mock("@/features/settings/server/updateOrganizationSettings", () => ({
 vi.mock("@/lib/vercel/domains", () => ({
   addDomainToVercel: mocks.addVercelDomain,
   getDomainVerificationStatus: vi.fn(),
-  removeDomainFromVercel: vi.fn(),
+  removeDomainFromVercel: mocks.removeVercelDomain,
+}));
+
+vi.mock("@/lib/redis", () => ({
+  getRedis: () => ({
+    get: async () => 0,
+    incr: mocks.reserve,
+    eval: mocks.reserve,
+  }),
+  getRedisKey: (key: string) => key,
 }));
 
 const activeOrgId = "active-org";
@@ -157,4 +168,39 @@ it("rejects a caller-supplied organization before connecting a hostname", async 
     caller().customDomain.addCustomDomain(input),
   ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   expect(mocks.addVercelDomain).not.toHaveBeenCalled();
+});
+
+it("leaves Vercel untouched when the domain quota cannot be reserved", async () => {
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test");
+  mocks.reserve.mockRejectedValue(new Error("Redis unavailable"));
+
+  await expect(
+    caller().customDomain.addCustomDomain({ domain: "portal.agency.test" }),
+  ).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  expect(mocks.addVercelDomain).not.toHaveBeenCalled();
+  expect(mocks.write).not.toHaveBeenCalled();
+});
+
+it("reconciles a new Vercel registration after the database transaction fails", async () => {
+  mocks.addVercelDomain.mockResolvedValue({ success: true, created: true });
+  mocks.removeVercelDomain.mockResolvedValue({ success: true });
+  mocks.write.mockRejectedValue(new Error("Database write failed"));
+
+  await expect(
+    caller().customDomain.addCustomDomain({ domain: "portal.agency.test" }),
+  ).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+  expect(mocks.removeVercelDomain).toHaveBeenCalledExactlyOnceWith(
+    "portal.agency.test",
+  );
+});
+
+it("preserves an existing Vercel registration the failed request did not create", async () => {
+  mocks.addVercelDomain.mockResolvedValue({ success: true, created: false });
+  mocks.write.mockRejectedValue(new Error("Database write failed"));
+
+  await expect(
+    caller().customDomain.addCustomDomain({ domain: "portal.agency.test" }),
+  ).rejects.toThrow();
+  expect(mocks.removeVercelDomain).not.toHaveBeenCalled();
 });

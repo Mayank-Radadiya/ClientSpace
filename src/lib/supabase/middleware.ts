@@ -7,7 +7,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { User } from "@supabase/supabase-js";
 
-const ADMIN_ROLES = new Set(["owner", "admin", "member"]);
+import { portalLoginDestination } from "@/lib/auth/portal-destination";
 
 /** Refresh the session and forward the proxy's sanitized request headers. */
 export async function updateSession(
@@ -81,9 +81,16 @@ export async function updateSession(
   }
 
   // 1c. Protect new portal route: unauthenticated users go to login with return path
-  if (!customPortal && request.nextUrl.pathname.startsWith("/portal") && !user) {
+  if (
+    !customPortal &&
+    request.nextUrl.pathname.startsWith("/portal") &&
+    !user
+  ) {
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("next", request.nextUrl.pathname);
+    loginUrl.searchParams.set(
+      "next",
+      request.nextUrl.pathname + request.nextUrl.search,
+    );
 
     const redirectResp = NextResponse.redirect(loginUrl);
     response.cookies.getAll().forEach((c) => {
@@ -93,25 +100,6 @@ export async function updateSession(
       response: redirectResp,
       user: null,
     };
-  }
-
-  // 1d. Portal role split: team users are redirected back to dashboard
-  if (!customPortal && request.nextUrl.pathname.startsWith("/portal") && user) {
-    const orgRole = (user.app_metadata as Record<string, unknown> | undefined)
-      ?.org_role;
-
-    if (typeof orgRole === "string" && ADMIN_ROLES.has(orgRole)) {
-      const redirectResp = NextResponse.redirect(
-        new URL("/dashboard", request.url),
-      );
-      response.cookies.getAll().forEach((c) => {
-        redirectResp.cookies.set(c.name, c.value, c);
-      });
-      return {
-        response: redirectResp,
-        user,
-      };
-    }
   }
 
   // 1e. Client role cannot access dashboard clients route
@@ -159,8 +147,15 @@ export async function updateSession(
       request.nextUrl.pathname.startsWith("/verify")) &&
     user
   ) {
+    const next =
+      request.nextUrl.pathname === "/login"
+        ? portalLoginDestination(
+            request.nextUrl.searchParams.get("next"),
+            false,
+          )
+        : null;
     const redirectResp = NextResponse.redirect(
-      new URL("/dashboard", request.url),
+      new URL(next ?? "/dashboard", request.url),
     );
     response.cookies.getAll().forEach((c) => {
       redirectResp.cookies.set(c.name, c.value, c);

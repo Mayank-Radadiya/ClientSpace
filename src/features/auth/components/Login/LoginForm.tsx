@@ -4,7 +4,13 @@ import { motion } from "motion/react";
 import AuthCard from "../AuthCard";
 import LoginFormFields from "./LoginFormFields";
 
-export function LoginForm() {
+export function LoginForm({
+  next,
+  recoveryUrl,
+}: {
+  next?: string;
+  recoveryUrl: string;
+}) {
   return (
     <div className="w-full">
       {/* Animated container for smooth entry */}
@@ -17,7 +23,7 @@ export function LoginForm() {
         {/* AuthCard switches UI copy and links for login */}
         <AuthCard formType="login">
           {/* Login form inputs and submission logic */}
-          <LoginFormFields />
+          <LoginFormFields next={next} recoveryUrl={recoveryUrl} />
         </AuthCard>
       </motion.div>
     </div>

@@ -1,18 +1,24 @@
 "use client";
 
-import { trpc } from "@/lib/trpc/client";
+import { Button } from "@/components/ui/button";
+import { trpc, type RouterOutputs } from "@/lib/trpc/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ActivityTimeline } from "@/features/activity/components/ActivityTimeline";
 
-export function RecentActivityFeed({ initialData }: { initialData?: any }) {
-  const { data, isLoading } = trpc.activity.getActivityLogs.useQuery(
-    { limit: 10 },
-    {
-      staleTime: 30_000, // Activity data: refresh every 30s
-      initialData,
-    },
-  );
+export function RecentActivityFeed({
+  initialData,
+}: {
+  initialData?: RouterOutputs["activity"]["getActivityLogs"];
+}) {
+  const { data, isLoading, isError, isFetching, refetch } =
+    trpc.activity.getActivityLogs.useQuery(
+      { limit: 10 },
+      {
+        staleTime: 30_000, // Activity data: refresh every 30s
+        initialData,
+      },
+    );
 
   if (isLoading) {
     return (
@@ -43,11 +49,25 @@ export function RecentActivityFeed({ initialData }: { initialData?: any }) {
         <CardTitle>Recent Activity</CardTitle>
       </CardHeader>
       <CardContent>
-        <ActivityTimeline
-          items={data?.logs ?? []}
-          showProject
-          maxHeight="360px"
-        />
+        {isError ? (
+          <div role="alert" className="space-y-2 text-sm">
+            <p>Couldn’t load recent activity.</p>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isFetching}
+              onClick={() => refetch()}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <ActivityTimeline
+            items={data?.logs ?? []}
+            showProject
+            maxHeight="360px"
+          />
+        )}
       </CardContent>
     </Card>
   );

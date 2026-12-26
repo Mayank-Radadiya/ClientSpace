@@ -31,7 +31,7 @@ export default async function ClientLayout({
   const customDomain = requestHeaders.get("x-custom-domain");
   const session = await getSessionContext();
   if (!session) redirect("/login");
-  if (session.role !== "client") notFound();
+  if (session.role !== "client") redirect("/dashboard");
 
   const client = await withRLS(session, (tx) =>
     tx.query.clients.findFirst({

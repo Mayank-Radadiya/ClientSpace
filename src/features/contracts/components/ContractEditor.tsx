@@ -10,7 +10,14 @@
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { trpc } from "@/lib/trpc/client";
 import { PLACEHOLDERS, resolvePlaceholders } from "../schemas";
 import type { PlaceholderKey } from "../schemas";
@@ -56,10 +63,10 @@ export interface ContractEditorHandle {
 type SaveState = "idle" | "saving" | "saved" | "error";
 
 const SAVE_INDICATOR: Record<SaveState, { text: string; className: string }> = {
-  idle:   { text: "",          className: "" },
-  saving: { text: "Saving…",  className: "text-neutral-400" },
-  saved:  { text: "Saved ✓",  className: "text-emerald-500" },
-  error:  { text: "Save failed", className: "text-red-500" },
+  idle: { text: "", className: "" },
+  saving: { text: "Saving…", className: "text-neutral-400" },
+  saved: { text: "Saved ✓", className: "text-emerald-500" },
+  error: { text: "Save failed", className: "text-red-500" },
 };
 
 // ─── Editor Component ─────────────────────────────────────────────────────────
@@ -74,7 +81,9 @@ export function ContractEditor({
   const [previewMode, setPreviewMode] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [showPlaceholderMenu, setShowPlaceholderMenu] = useState(false);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
 
   const pendingEdit = useRef<{ bodyHtml: string } | null>(null);
   const inFlightSave = useRef<Promise<void> | null>(null);
@@ -117,7 +126,8 @@ export function ContractEditor({
     editable: !readOnly && !previewMode,
     editorProps: {
       attributes: {
-        class: "prose prose-neutral dark:prose-invert max-w-none min-h-[400px] focus:outline-none p-6",
+        class:
+          "prose prose-neutral dark:prose-invert max-w-none min-h-[400px] focus:outline-none p-6",
       },
     },
     onUpdate({ editor }) {
@@ -132,12 +142,16 @@ export function ContractEditor({
     },
   });
 
-  useImperativeHandle(ref, () => ({
-    flushPendingEdits,
-    setEditingLocked(locked) {
-      editor?.setEditable(!locked && !readOnly && !previewMode, false);
-    },
-  }), [editor, flushPendingEdits, previewMode, readOnly]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      flushPendingEdits,
+      setEditingLocked(locked) {
+        editor?.setEditable(!locked && !readOnly && !previewMode, false);
+      },
+    }),
+    [editor, flushPendingEdits, previewMode, readOnly],
+  );
 
   // Cleanup timer on unmount
   useEffect(() => () => clearTimeout(saveTimerRef.current), []);
@@ -170,7 +184,10 @@ export function ContractEditor({
 
   // ── Preview mode: resolve placeholders and render static HTML ──────────────
   if (previewMode) {
-    const resolvedHtml = resolvePlaceholders(editor?.getHTML() ?? initialHtml, resolvedData);
+    const resolvedHtml = resolvePlaceholders(
+      editor?.getHTML() ?? initialHtml,
+      resolvedData,
+    );
     return (
       <div className="flex flex-col">
         <EditorToolbar
@@ -184,7 +201,7 @@ export function ContractEditor({
           readOnly={readOnly}
         />
         <div
-          className="prose prose-neutral dark:prose-invert max-w-none p-6 rounded-b-lg border border-t-0 border-neutral-200 dark:border-neutral-800 min-h-[400px]"
+          className="prose prose-neutral dark:prose-invert min-h-[400px] max-w-none rounded-b-lg border border-t-0 border-neutral-200 p-6 dark:border-neutral-800"
           dangerouslySetInnerHTML={{ __html: resolvedHtml }}
         />
       </div>
@@ -192,7 +209,7 @@ export function ContractEditor({
   }
 
   return (
-    <div className="flex flex-col rounded-lg border border-neutral-200 dark:border-neutral-800 overflow-hidden">
+    <div className="flex flex-col overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
       <EditorToolbar
         editor={editor}
         previewMode={previewMode}
@@ -203,9 +220,17 @@ export function ContractEditor({
         saveState={saveState}
         readOnly={readOnly}
       />
-      <EditorContent editor={editor} className="bg-white dark:bg-neutral-950/50" />
+      <EditorContent
+        editor={editor}
+        className="bg-white dark:bg-neutral-950/50"
+      />
       {saveIndicator.text && (
-        <div className={cn("px-4 py-2 text-xs border-t border-neutral-200 dark:border-neutral-800", saveIndicator.className)}>
+        <div
+          className={cn(
+            "border-t border-neutral-200 px-4 py-2 text-xs dark:border-neutral-800",
+            saveIndicator.className,
+          )}
+        >
           {saveIndicator.text}
         </div>
       )}
@@ -236,7 +261,7 @@ function EditorToolbar({
   readOnly,
 }: EditorToolbarProps) {
   return (
-    <div className="flex items-center gap-1 p-2 bg-neutral-50 dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 flex-wrap">
+    <div className="flex flex-wrap items-center gap-1 border-b border-neutral-200 bg-neutral-50 p-2 dark:border-neutral-800 dark:bg-neutral-900">
       {/* Formatting buttons — only in edit mode */}
       {!previewMode && !readOnly && editor && (
         <>
@@ -256,7 +281,9 @@ function EditorToolbar({
           </ToolbarButton>
           <ToolbarButton
             active={editor.isActive("heading", { level: 2 })}
-            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+            onClick={() =>
+              editor.chain().focus().toggleHeading({ level: 2 }).run()
+            }
             title="Heading"
           >
             <Heading2 size={14} />
@@ -284,7 +311,7 @@ function EditorToolbar({
           </ToolbarButton>
 
           {/* Divider */}
-          <div className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
+          <div className="mx-1 h-5 w-px bg-neutral-200 dark:bg-neutral-700" />
 
           {/* Placeholder insertion dropdown */}
           <div className="relative">
@@ -293,16 +320,16 @@ function EditorToolbar({
               onClick={onTogglePlaceholderMenu}
               title="Insert Placeholder"
             >
-              <span className="text-xs font-mono">{"{ }"}</span>
+              <span className="font-mono text-xs">{"{ }"}</span>
               <ChevronDown size={10} className="ml-0.5" />
             </ToolbarButton>
             {showPlaceholderMenu && (
-              <div className="absolute left-0 top-full mt-1 z-50 min-w-[180px] rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 shadow-lg py-1">
+              <div className="absolute top-full left-0 z-50 mt-1 min-w-[180px] rounded-lg border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
                 {PLACEHOLDERS.map(({ key, label }) => (
                   <button
                     key={key}
                     type="button"
-                    className="w-full text-left px-3 py-2 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800 flex items-center gap-2"
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800"
                     onClick={() => onInsertPlaceholder(key, label)}
                   >
                     <span className="font-mono text-xs text-blue-600 dark:text-blue-400">{`{{${key}}}`}</span>
@@ -325,7 +352,9 @@ function EditorToolbar({
           title={previewMode ? "Edit mode" : "Preview mode"}
         >
           {previewMode ? <Pencil size={14} /> : <Eye size={14} />}
-          <span className="text-xs ml-1">{previewMode ? "Edit" : "Preview"}</span>
+          <span className="ml-1 text-xs">
+            {previewMode ? "Edit" : "Preview"}
+          </span>
         </ToolbarButton>
       )}
     </div>
@@ -349,10 +378,10 @@ function ToolbarButton({
       title={title}
       onClick={onClick}
       className={cn(
-        "flex items-center justify-center h-7 px-2 rounded-md text-sm transition-colors",
+        "flex h-7 items-center justify-center rounded-md px-2 text-sm transition-colors",
         active
-          ? "bg-neutral-200 dark:bg-neutral-700 text-neutral-900 dark:text-neutral-100"
-          : "text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800",
+          ? "bg-neutral-200 text-neutral-900 dark:bg-neutral-700 dark:text-neutral-100"
+          : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800",
       )}
     >
       {children}

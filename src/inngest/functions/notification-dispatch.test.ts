@@ -230,8 +230,31 @@ it("delivers a portal CTA to a client for a queued dashboard link", async () => 
   expect(mocks.sendEmail).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       html: expect.stringContaining(
-        'href="https://app.example.test/portal/invoices"',
+        `href="https://app.example.test/switch-org/open?orgId=${orgId}&next=%2Fportal%2Finvoices"`,
       ),
     }),
   );
+});
+
+it("delivers the resource and settings on the recipient's verified active portal", async () => {
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
+  mocks.loadMembership.mockResolvedValue({ role: "client" });
+  mocks.loadOrg.mockResolvedValue({
+    id: orgId,
+    name: "Second workspace",
+    slackWebhookUrl: null,
+    customDomain: "portal.agency.test",
+    customDomainVerified: true,
+    customDomainStatus: "active",
+  });
+
+  await deliver({
+    ...payload,
+    actionUrl: "/invoices/details?from=email#total",
+  });
+  const html = mocks.sendEmail.mock.calls[0]?.[0].html;
+  expect(html).toContain(
+    'href="https://portal.agency.test/portal/invoices/details?from=email#total"',
+  );
+  expect(html).toContain('href="https://portal.agency.test/portal/settings"');
 });

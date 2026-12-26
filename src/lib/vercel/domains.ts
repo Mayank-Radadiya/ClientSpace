@@ -72,7 +72,7 @@ export interface VercelDomainStatus {
  */
 export async function addDomainToVercel(
   domain: string,
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; created?: boolean; error?: string }> {
   const url = getProjectUrl("/domains");
 
   let res: Response;
@@ -91,11 +91,11 @@ export async function addDomainToVercel(
 
   // 409 = domain already exists on THIS project — idempotent success
   if (res.status === 409) {
-    return { success: true };
+    return { success: true, created: false };
   }
 
   if (res.status === 200 || res.status === 201) {
-    return { success: true };
+    return { success: true, created: true };
   }
 
   // 403 = domain is in use on another Vercel project
@@ -139,9 +139,11 @@ export async function removeDomainFromVercel(
       headers: getHeaders(),
     });
   } catch (err) {
-    console.error("[vercel/domains] removeDomainFromVercel network error:", err);
-    // Best-effort — return success to avoid blocking org cleanup
-    return { success: true };
+    console.error(
+      "[vercel/domains] removeDomainFromVercel network error:",
+      err,
+    );
+    return { success: false };
   }
 
   // 404 = already gone — treat as success
@@ -152,8 +154,7 @@ export async function removeDomainFromVercel(
   console.error(
     `[vercel/domains] removeDomainFromVercel unexpected status ${res.status} for ${domain}`,
   );
-  // Still return success — we don't want a Vercel glitch to block domain removal in our DB
-  return { success: true };
+  return { success: false };
 }
 
 /**

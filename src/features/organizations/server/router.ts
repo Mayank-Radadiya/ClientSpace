@@ -58,8 +58,66 @@ function configuredRedis() {
   }
 }
 
-async function invalidateDomainCache(domain: string) {
-  await configuredRedis()?.del(getRedisKey(`domain:lookup:${domain}`));
+async function reserveDomainQuota(orgId: string) {
+  const redis = configuredRedis();
+  if (!redis) return;
+
+  let reserved;
+  try {
+    reserved = await redis.eval(
+      `local count = tonumber(redis.call('GET', KEYS[1]) or '0')
+       if redis.call('TTL', KEYS[1]) == -1 then
+         redis.call('EXPIRE', KEYS[1], ARGV[2])
+       end
+       if count >= tonumber(ARGV[1]) then return 0 end
+       if redis.call('INCR', KEYS[1]) == 1 then
+         redis.call('EXPIRE', KEYS[1], ARGV[2])
+       end
+       return 1`,
+      [getRedisKey(`domain:ratelimit:${orgId}`)],
+      [MAX_DOMAIN_CHANGES_PER_DAY, DAY_IN_SECONDS],
+    );
+  } catch {
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: "The portal domain could not be connected right now. Try again.",
+    });
+  }
+
+  if (reserved !== 1) {
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: "You can connect up to three portal domains per day.",
+    });
+  }
+}
+
+function lockDomainHost(tx: TransactionScope, domain: string) {
+  return tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext(${`portal-domain-host:${domain}`}))`,
+  );
+}
+
+async function reconcileNewRegistration(domain: string) {
+  try {
+    await withSystemRLS(async (tx) => {
+      await lockDomainHost(tx, domain);
+      // The write may have committed despite a connection error, or another
+      // workspace may already have claimed the domain after a rollback.
+      const binding = await tx.query.organizations.findFirst({
+        where: eq(organizations.customDomain, domain),
+        columns: { id: true },
+      });
+      if (binding) return;
+      if (!(await removeDomainFromVercel(domain)).success) {
+        throw new Error("Provider cleanup failed");
+      }
+    });
+  } catch {
+    console.error("[customDomain] Provider registration needs reconciliation", {
+      domain,
+    });
+  }
 }
 
 function withDomainAdmin<T>(
@@ -123,91 +181,86 @@ export const customDomainRouter = createTRPCRouter({
         });
       }
 
-      return withDomainAdmin(ctx, async (tx) => {
-        const org = await tx.query.organizations.findFirst({
-          where: eq(organizations.id, ctx.orgId),
-          columns: { plan: true, customDomain: true },
-        });
-        if (!org) throw new TRPCError({ code: "NOT_FOUND" });
-        if (org.plan === "starter") {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "A Pro plan or higher is required for a portal domain.",
+      let createdRegistration = false;
+      try {
+        return await withDomainAdmin(ctx, async (tx) => {
+          const org = await tx.query.organizations.findFirst({
+            where: eq(organizations.id, ctx.orgId),
+            columns: { plan: true, customDomain: true },
           });
-        }
-        if (org.customDomain) {
-          throw new TRPCError({
-            code: "CONFLICT",
-            message:
-              "Remove the current portal domain before connecting another.",
-          });
-        }
+          if (!org) throw new TRPCError({ code: "NOT_FOUND" });
+          if (org.plan === "starter") {
+            throw new TRPCError({
+              code: "FORBIDDEN",
+              message: "A Pro plan or higher is required for a portal domain.",
+            });
+          }
+          if (org.customDomain) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message:
+                "Remove the current portal domain before connecting another.",
+            });
+          }
 
-        const redis = configuredRedis();
-        const rateLimitKey = getRedisKey(`domain:ratelimit:${ctx.orgId}`);
-        if (
-          ((await redis?.get<number>(rateLimitKey)) ?? 0) >=
-          MAX_DOMAIN_CHANGES_PER_DAY
-        ) {
-          throw new TRPCError({
-            code: "TOO_MANY_REQUESTS",
-            message: "You can connect up to three portal domains per day.",
-          });
-        }
-
-        // The schema has a non-unique domain index. Serialize claims for the
-        // exact hostname across organizations before checking for duplicates.
-        await tx.execute(
-          sql`SELECT pg_advisory_xact_lock(hashtext(${`portal-domain-host:${domain}`}))`,
-        );
-        const conflict = await tx.query.organizations.findFirst({
-          where: and(
-            eq(organizations.customDomain, domain),
-            ne(organizations.id, ctx.orgId),
-          ),
-          columns: { id: true },
-        });
-        if (conflict) {
-          throw new TRPCError({
-            code: "CONFLICT",
-            message:
-              "This hostname is already configured by another workspace.",
-          });
-        }
-
-        const result = await addDomainToVercel(domain);
-        if (!result.success) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message:
-              "The portal domain could not be connected. Check the hostname and try again.",
-          });
-        }
-
-        const addedAt = new Date();
-        await tx
-          .update(organizations)
-          .set({
-            customDomain: domain,
-            customDomainVerified: false,
-            customDomainStatus: "pending",
-            customDomainError: null,
-            customDomainAddedAt: addedAt,
-            customDomainVerifiedAt: null,
-          })
-          .where(
-            and(
-              eq(organizations.id, ctx.orgId),
-              isNull(organizations.customDomain),
+          // The schema has a non-unique domain index. Serialize claims for the
+          // exact hostname across organizations before checking for duplicates.
+          await lockDomainHost(tx, domain);
+          const conflict = await tx.query.organizations.findFirst({
+            where: and(
+              eq(organizations.customDomain, domain),
+              ne(organizations.id, ctx.orgId),
             ),
-          );
+            columns: { id: true },
+          });
+          if (conflict) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message:
+                "This hostname is already configured by another workspace.",
+            });
+          }
 
-        if (redis && (await redis.incr(rateLimitKey)) === 1) {
-          await redis.expire(rateLimitKey, DAY_IN_SECONDS);
-        }
+          await reserveDomainQuota(ctx.orgId);
+          const result = await addDomainToVercel(domain);
+          if (!result.success) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message:
+                "The portal domain could not be connected. Check the hostname and try again.",
+            });
+          }
 
-        return { domain, cnameTarget: CNAME_TARGET, addedAt };
-      });
+          createdRegistration = result.created === true;
+          const addedAt = new Date();
+          await tx
+            .update(organizations)
+            .set({
+              customDomain: domain,
+              customDomainVerified: false,
+              customDomainStatus: "pending",
+              customDomainError: null,
+              customDomainAddedAt: addedAt,
+              customDomainVerifiedAt: null,
+            })
+            .where(
+              and(
+                eq(organizations.id, ctx.orgId),
+                isNull(organizations.customDomain),
+              ),
+            );
+
+          return { domain, cnameTarget: CNAME_TARGET, addedAt };
+        });
+      } catch (cause) {
+        if (createdRegistration) await reconcileNewRegistration(domain);
+        if (cause instanceof TRPCError) throw cause;
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "The portal domain could not be saved. Try again.",
+          cause,
+        });
+      }
     }),
 
   checkDomainStatus: domainAdminMutation.mutation(async ({ ctx }) => {
@@ -216,7 +269,6 @@ export const customDomainRouter = createTRPCRouter({
         where: eq(organizations.id, ctx.orgId),
         columns: {
           customDomain: true,
-          customDomainVerified: true,
           customDomainVerifiedAt: true,
         },
       });
@@ -243,10 +295,6 @@ export const customDomainRouter = createTRPCRouter({
         })
         .where(eq(organizations.id, ctx.orgId));
 
-      if (org.customDomainVerified && !result.verified) {
-        await invalidateDomainCache(org.customDomain);
-      }
-
       return {
         status: result.status,
         verifiedAt,
@@ -257,7 +305,7 @@ export const customDomainRouter = createTRPCRouter({
   }),
 
   removeCustomDomain: domainAdminMutation.mutation(async ({ ctx }) => {
-    const domain = await withDomainAdmin(ctx, async (tx) => {
+    return withDomainAdmin(ctx, async (tx) => {
       const org = await tx.query.organizations.findFirst({
         where: eq(organizations.id, ctx.orgId),
         columns: { customDomain: true },
@@ -269,7 +317,13 @@ export const customDomainRouter = createTRPCRouter({
         });
       }
 
-      await removeDomainFromVercel(org.customDomain);
+      await lockDomainHost(tx, org.customDomain);
+      if (!(await removeDomainFromVercel(org.customDomain)).success) {
+        throw new TRPCError({
+          code: "BAD_GATEWAY",
+          message: "The portal domain could not be removed. Try again.",
+        });
+      }
       await tx
         .update(organizations)
         .set({
@@ -281,10 +335,7 @@ export const customDomainRouter = createTRPCRouter({
           customDomainVerifiedAt: null,
         })
         .where(eq(organizations.id, ctx.orgId));
-      return org.customDomain;
+      return { success: true };
     });
-
-    await invalidateDomainCache(domain);
-    return { success: true };
   }),
 });

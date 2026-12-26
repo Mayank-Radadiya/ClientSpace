@@ -6,13 +6,11 @@
 //
 // When a request arrives from a non-clientspace domain (e.g. portal.acme.com):
 //   1. Strip incoming tenant identity headers
-//   2. Check Redis cache (TTL 5 min) to avoid a database roundtrip on every request
-//   3. If cache miss: look up the org that owns this custom domain
-//      (must have custom_domain_verified = true)
-//   4. If found: rewrite the request to the existing /portal routes
+//   2. Resolve the verified hostname against the database for this request
+//   3. If found: rewrite the request to the existing /portal routes
 //      and forward verified tenant identity in request headers
-//   5. If not found: rewrite to /domain-not-found
-//   6. Admin/dashboard paths on custom domains → redirect to the app dashboard
+//   4. If not found: rewrite to /domain-not-found
+//   5. Admin/dashboard paths on custom domains → redirect to the app dashboard
 
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
@@ -22,6 +20,7 @@ import { organizations } from "@/db/schema";
 import {
   DEFAULT_APP_ORIGIN,
   getAppOrigin,
+  getAppUrl,
   parseAppOrigin,
 } from "@/lib/app-url";
 import { Ratelimit } from "@upstash/ratelimit";
@@ -71,16 +70,14 @@ function getRateLimiters() {
 }
 
 // ---------------------------------------------------------------------------
-// Custom Domain Cache
+// Custom Domain Resolution
 // ---------------------------------------------------------------------------
 
-/** Cached org info for a custom domain. null = confirmed not found. */
-type DomainCacheEntry = {
+type DomainBinding = {
   orgId: string;
   slug: string;
 } | null;
 
-const DOMAIN_CACHE_TTL = 300; // 5 minutes in seconds
 const PRIMARY_HOST = new URL(DEFAULT_APP_ORIGIN).hostname;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -130,36 +127,9 @@ export function isClientspaceDomain(
   );
 }
 
-function getRedisKeyForDomain(domain: string): string {
-  const isProd = process.env.NODE_ENV === "production";
-  const prefix = isProd ? "clientspace:prod:" : "clientspace:dev:";
-  return `${prefix}domain:lookup:${domain}`;
-}
-
-async function lookupOrgByDomain(domain: string): Promise<DomainCacheEntry> {
-  // 1. Check Redis cache first — avoids DB roundtrip on every custom domain request
-  if (
-    process.env.UPSTASH_REDIS_REST_URL &&
-    process.env.UPSTASH_REDIS_REST_TOKEN
-  ) {
-    try {
-      const redisClient = new Redis({
-        url: process.env.UPSTASH_REDIS_REST_URL,
-        token: process.env.UPSTASH_REDIS_REST_TOKEN,
-      });
-      const cached = await redisClient.get<DomainCacheEntry | "not-found">(
-        getRedisKeyForDomain(domain),
-      );
-      // Ignore legacy negative entries once deployed.
-      if (cached && cached !== "not-found") return cached;
-    } catch (err) {
-      // Cache failure — fall through to DB lookup
-      console.warn("[middleware] Redis cache read failed:", err);
-    }
-  }
-
-  // A verified host must resolve before the client has a session to sign in.
-  let orgData: DomainCacheEntry = null;
+async function lookupOrgByDomain(domain: string): Promise<DomainBinding> {
+  // Read the indexed binding on every request. A lookup racing a revocation
+  // can see its original snapshot, but cannot republish that binding.
   try {
     const matches = await withSystemRLS((tx) =>
       tx.query.organizations.findMany({
@@ -172,33 +142,12 @@ async function lookupOrgByDomain(domain: string): Promise<DomainCacheEntry> {
         limit: 2,
       }),
     );
-    if (matches.length === 1 && matches[0]) {
-      orgData = { orgId: matches[0].id, slug: matches[0].slug };
-    }
+    const match = matches.length === 1 ? matches[0] : null;
+    return match ? { orgId: match.id, slug: match.slug } : null;
   } catch {
     console.error("[proxy] Portal domain lookup failed");
     return null;
   }
-
-  if (
-    orgData &&
-    process.env.UPSTASH_REDIS_REST_URL &&
-    process.env.UPSTASH_REDIS_REST_TOKEN
-  ) {
-    try {
-      const redisClient = new Redis({
-        url: process.env.UPSTASH_REDIS_REST_URL,
-        token: process.env.UPSTASH_REDIS_REST_TOKEN,
-      });
-      await redisClient.set(getRedisKeyForDomain(domain), orgData, {
-        ex: DOMAIN_CACHE_TTL,
-      });
-    } catch {
-      // Cache write failure is non-fatal
-    }
-  }
-
-  return orgData;
 }
 
 // ---------------------------------------------------------------------------
@@ -226,6 +175,10 @@ export async function proxy(request: NextRequest) {
 
   // ── 0. Custom domain routing ──────────────────────────────────────────────
   if (!isClientspaceDomain(host)) {
+    if (pathname === "/forgot-password") {
+      return NextResponse.redirect(getAppUrl("/forgot-password"));
+    }
+
     // Admin/dashboard paths on custom domains → redirect to main app
     // Custom domains are portal-only.
     if (
@@ -269,17 +222,29 @@ export async function proxy(request: NextRequest) {
       }
     }
 
-    if (
-      isLogin ||
-      /^\/api\/trpc(?:\/|$)/.test(pathname) ||
-      pathname === "/portal" ||
-      pathname.startsWith("/portal/")
-    ) {
-      return response;
+    if (isLogin || /^\/api\/trpc(?:\/|$)/.test(pathname)) return response;
+
+    const isPortalPath =
+      pathname === "/portal" || pathname.startsWith("/portal/");
+    const portalPath = isPortalPath
+      ? pathname
+      : pathname === "/"
+        ? "/portal"
+        : `/portal${pathname}`;
+    if (!user) {
+      const login = new URL("/login", request.url);
+      login.host = host.trim();
+      login.searchParams.set("next", portalPath + request.nextUrl.search);
+      const redirect = NextResponse.redirect(login);
+      response.cookies
+        .getAll()
+        .forEach((cookie) => redirect.cookies.set(cookie));
+      return redirect;
     }
+    if (isPortalPath) return response;
 
     const url = request.nextUrl.clone();
-    url.pathname = pathname === "/" ? "/portal" : `/portal${pathname}`;
+    url.pathname = portalPath;
     const rewrite = NextResponse.rewrite(url, {
       request: { headers: sanitizedHeaders },
     });

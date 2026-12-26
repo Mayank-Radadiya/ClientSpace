@@ -130,7 +130,6 @@ async function dispatchMentionNotifications(args: {
 }
 
 async function dispatchCommentNotification(args: {
-  tx: TransactionScope;
   actorId: string;
   actorName: string;
   actorRole: "owner" | "admin" | "member" | "client";
@@ -145,14 +144,19 @@ async function dispatchCommentNotification(args: {
       if (owner && owner.userId !== args.actorId)
         recipientUserId = owner.userId;
     } else if (args.project.clientId) {
-      const clientRow = await args.tx.query.clients.findFirst({
-        where: and(
-          eq(clients.id, args.project.clientId),
-          eq(clients.orgId, args.project.orgId),
-          eq(clients.status, "active"),
-        ),
-        columns: { userId: true },
-      });
+      const clientId = args.project.clientId;
+      const clientRow = await withRLS(
+        { userId: args.actorId, orgId: args.project.orgId },
+        (tx) =>
+          tx.query.clients.findFirst({
+            where: and(
+              eq(clients.id, clientId),
+              eq(clients.orgId, args.project.orgId),
+              eq(clients.status, "active"),
+            ),
+            columns: { userId: true },
+          }),
+      );
       if (clientRow?.userId && clientRow.userId !== args.actorId) {
         recipientUserId = clientRow.userId;
       }
@@ -188,7 +192,7 @@ export async function createCommentAction(rawInput: unknown) {
 
   const { body, assetId, parentId } = parsed.data;
 
-  return withRLS(ctx, async (tx) => {
+  const result = await withRLS(ctx, async (tx) => {
     let access;
     try {
       access = await verifyAssetAccess(tx, ctx.userId, ctx.orgId, assetId);
@@ -252,17 +256,23 @@ export async function createCommentAction(rawInput: unknown) {
       },
     });
 
-    const actorName = access.userRow.name ?? access.userRow.email ?? "Someone";
+    return { access, commentId: newComment?.id ?? "" };
+  });
 
-    await dispatchCommentNotification({
-      tx,
-      actorId: ctx.userId,
-      actorName,
-      actorRole: ctx.role,
-      asset: access.asset,
-      project: access.project,
-    });
+  if (!result.access) return { error: result.error };
 
+  // Finish the write transaction before looking up recipients or enqueueing.
+  const { access, commentId } = result;
+  const actorName = access.userRow.name ?? access.userRow.email ?? "Someone";
+  await dispatchCommentNotification({
+    actorId: ctx.userId,
+    actorName,
+    actorRole: ctx.role,
+    asset: access.asset,
+    project: access.project,
+  });
+
+  try {
     await dispatchMentionNotifications({
       body,
       actorId: ctx.userId,
@@ -271,10 +281,12 @@ export async function createCommentAction(rawInput: unknown) {
       orgId: ctx.orgId,
       clientId: access.project.clientId,
     });
+  } catch {
+    console.error("[createCommentAction] Could not resolve mention recipients");
+  }
 
-    revalidatePath(`/projects/${access.project.id}/files/${assetId}`);
-    return { success: true as const, commentId: newComment?.id ?? "" };
-  });
+  revalidatePath(`/projects/${access.project.id}/files/${assetId}`);
+  return { success: true as const, commentId };
 }
 
 /** Edit a comment authored by the current user. */

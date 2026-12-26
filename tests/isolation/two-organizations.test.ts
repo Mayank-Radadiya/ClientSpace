@@ -18,6 +18,8 @@ import {
   dualMember,
   outsider,
   seedIsolationFixtures,
+  secondaryProject,
+  secondaryClient,
 } from "./fixtures";
 import {
   hasPostgres18,
@@ -305,10 +307,55 @@ describe.runIf(hasPostgres18)(
         become(a.clientUser, a.id);
         const { notifications } = await rpc.activity.getNotifications({});
         expect(notifications).toContainEqual(
-          expect.objectContaining({ id, link: `/portal/invoices/${a.invoice}` }),
+          expect.objectContaining({
+            id,
+            link: `/portal/invoices/${a.invoice}`,
+          }),
         );
       } finally {
         await sql`DELETE FROM notifications WHERE id = ${id}`;
+      }
+    });
+
+    it("keeps private activity out of the feeds of two clients in the same organization", async () => {
+      const signed = "10000000-0000-4000-8000-000000000701";
+      const draft = "10000000-0000-4000-8000-000000000702";
+      await sql`INSERT INTO activity_logs (id, org_id, project_id, actor_id, event_type, metadata)
+        VALUES (${signed}, ${b.id}, NULL, ${b.owner}, 'contract_signed',
+          '{"event":"contract.signed","contractTitle":"Confidential","clientName":"Private signer"}'),
+          (${draft}, ${b.id}, ${b.project}, ${b.owner}, 'invoice_created',
+          '{"event":"invoice.created","invoiceNumber":9999}')`;
+      try {
+        become(b.owner, b.id);
+        const { logs } = await rpc.activity.getActivityLogs({});
+        expect(logs.map(({ id }) => id)).toEqual(
+          expect.arrayContaining([signed, draft]),
+        );
+
+        for (const [user, projectId, clientId] of [
+          [b.clientUser, b.project, b.client],
+          [dualClient, secondaryProject, secondaryClient],
+        ] as const) {
+          become(user, b.id);
+          await expect(rpc.activity.getActivityLogs({})).rejects.toMatchObject({
+            code: "FORBIDDEN",
+          });
+          await expect(
+            rpc.dashboard.getRecentActivity({}),
+          ).rejects.toMatchObject({ code: "FORBIDDEN" });
+          await expect(
+            rpc.clients.getClientActivity({ clientId }),
+          ).rejects.toMatchObject({ code: "FORBIDDEN" });
+          const visible = [
+            ...(await rpc.portal.recentActivity()),
+            ...(await rpc.activity.dashboard({})),
+            ...(await rpc.activity.byProject({ projectId })).items,
+          ];
+          expect(visible.map(({ id }) => id)).not.toContain(signed);
+          expect(visible.map(({ id }) => id)).not.toContain(draft);
+        }
+      } finally {
+        await sql`DELETE FROM activity_logs WHERE id IN (${signed}, ${draft})`;
       }
     });
 

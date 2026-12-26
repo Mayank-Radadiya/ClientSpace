@@ -12,7 +12,13 @@ import { motion } from "motion/react";
 
 const MotionButton = motion(Button);
 
-function LoginFormFields() {
+function LoginFormFields({
+  next,
+  recoveryUrl,
+}: {
+  next?: string;
+  recoveryUrl: string;
+}) {
   const {
     register,
     handleSubmit,
@@ -20,7 +26,7 @@ function LoginFormFields() {
     state,
     isSubmitting,
     formState,
-  } = useLoginForm();
+  } = useLoginForm(next);
 
   useEffect(() => {
     if (state?.error) {
@@ -53,7 +59,7 @@ function LoginFormFields() {
               type="email"
               placeholder="name@company.com"
               required
-              className="bg-zinc-50/50 dark:bg-zinc-900/50 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/50 focus-visible:bg-background focus-visible:ring-[3px] focus-visible:ring-primary/20 focus-visible:border-primary/40 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-11 items-center rounded-xl border border-zinc-200/50 dark:border-zinc-800/50 pr-3 pl-10 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-200 ease-out disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-zinc-300 dark:placeholder:text-zinc-500"
+              className="focus-visible:bg-background focus-visible:ring-primary/20 focus-visible:border-primary/40 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-11 items-center rounded-xl border border-zinc-200/50 bg-zinc-50/50 pr-3 pl-10 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-200 ease-out placeholder:text-zinc-300 hover:bg-zinc-100/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-800/50 dark:bg-zinc-900/50 dark:placeholder:text-zinc-500 dark:hover:bg-zinc-800/50"
               aria-invalid={!!formState.errors.email}
             />
           </div>
@@ -80,8 +86,8 @@ function LoginFormFields() {
               Password
             </Label>
             <Link
-              href="/forgot-password"
-              className="text-muted-foreground hover:text-primary text-xs font-medium transition-colors hover:underline underline-offset-4"
+              href={recoveryUrl}
+              className="text-muted-foreground hover:text-primary text-xs font-medium underline-offset-4 transition-colors hover:underline"
             >
               Forgot password?
             </Link>
@@ -110,7 +116,7 @@ function LoginFormFields() {
           disabled={isSubmitting}
           whileHover={{ scale: 1.01 }}
           whileTap={{ scale: 0.98 }}
-          className="group mt-2 h-11 w-full rounded-xl font-medium text-white shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all duration-200 ease-out"
+          className="group shadow-primary/20 hover:shadow-primary/30 mt-2 h-11 w-full rounded-xl font-medium text-white shadow-lg transition-all duration-200 ease-out"
         >
           {isSubmitting ? (
             <>

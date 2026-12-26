@@ -7,6 +7,7 @@ import {
   rateLimitedProcedure,
 } from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
+import { CLIENT_VISIBLE_ACTIVITY_EVENTS } from "@/lib/activity/visibility";
 import { createClient } from "@/lib/supabase/server";
 import { pool } from "@/db/pool";
 import { inngest } from "@/inngest/client";
@@ -28,17 +29,6 @@ import {
   createShortLivedSignedUrl,
   PROJECT_ASSET_TTL_SECONDS,
 } from "@/lib/storage/private-documents";
-
-const CLIENT_VISIBLE_EVENTS = [
-  "project_created",
-  "status_changed",
-  "file_uploaded",
-  "file_approved",
-  "changes_requested",
-  // Invoice creation is logged before the draft is issued to the client.
-  "invoice_status_changed",
-  "milestone_completed",
-] as const;
 
 async function getSignedProjectAssetUrl(key: string): Promise<string | null> {
   try {
@@ -199,7 +189,7 @@ export const portalRouter = createTRPCRouter({
         .where(
           and(
             eq(activityLogs.orgId, client.orgId),
-            inArray(activityLogs.eventType, [...CLIENT_VISIBLE_EVENTS]),
+            inArray(activityLogs.eventType, CLIENT_VISIBLE_ACTIVITY_EVENTS),
             exists(
               tx
                 .select({ one: sql`1` })

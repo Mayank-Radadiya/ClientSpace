@@ -66,3 +66,23 @@ test("the public fallback page links to the app and serves the preview image", a
   expect(preview.ok()).toBe(true);
   expect(preview.headers()["content-type"]).toBe("image/png");
 });
+
+test("a portal notification keeps its workspace and destination through sign-in", async ({
+  page,
+}) => {
+  const next =
+    "/portal/invoices/10000000-0000-4000-8000-000000000001?from=email#total";
+  const query = new URLSearchParams({
+    orgId: "10000000-0000-4000-8000-000000000002",
+    next,
+  });
+  await page.goto(`/switch-org/open?${query}`);
+
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  const login = new URL(page.url());
+  expect(login.pathname).toBe("/login");
+  const selection = new URL(login.searchParams.get("next")!, login.origin);
+  expect(selection.pathname).toBe("/switch-org/open");
+  expect(selection.searchParams.get("orgId")).toBe(query.get("orgId"));
+  expect(selection.searchParams.get("next")).toBe(next);
+});

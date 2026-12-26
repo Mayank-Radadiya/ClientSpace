@@ -4,12 +4,14 @@ import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { withRLS, createDrizzleClient } from "@/db/createDrizzleClient";
 import { activityLogs, notifications, orgMemberships } from "@/db/schema";
 import { notificationActionPath } from "@/lib/notifications/links";
+import { requireActivityTeam } from "@/lib/activity/visibility";
 import { getActivityLogsCached } from "./queries";
 
 export const activityRouter = createTRPCRouter({
   getActivityLogs: protectedProcedure
     .input(z.object({ limit: z.number().int().min(1).max(50).default(10) }))
     .query(async ({ ctx, input }) => {
+      requireActivityTeam(ctx.role);
       const result = await getActivityLogsCached(
         ctx.orgId,
         ctx.userId,
@@ -38,7 +40,13 @@ export const activityRouter = createTRPCRouter({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const result = await getActivityLogsCached(ctx.orgId, ctx.userId, input.projectId, input.limit, input.cursor);
+      const result = await getActivityLogsCached(
+        ctx.orgId,
+        ctx.userId,
+        input.projectId,
+        input.limit,
+        input.cursor,
+      );
       return {
         items: result?.logs ?? [],
         nextCursor: result?.nextCursor,
