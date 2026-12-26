@@ -1,8 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { withRLS } from "@/db/createDrizzleClient";
-import { organizations } from "@/db/schema";
+import { withBillingOrganization } from "@/features/billing/server/organization";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { ConnectStripeCard } from "@/features/billing/components/ConnectStripeCard";
 import { BillingStatusCard } from "@/features/billing/components/BillingStatusCard";
@@ -15,7 +13,7 @@ export const metadata = {
 // ── Skeleton ──────────────────────────────────────────────────────────────────
 function BillingPageSkeleton() {
   return (
-    <div className="space-y-6 animate-pulse">
+    <div className="animate-pulse space-y-6">
       <div className="h-8 w-48 rounded-lg bg-neutral-200 dark:bg-neutral-800" />
       <div className="h-5 w-80 rounded-md bg-neutral-100 dark:bg-neutral-800/60" />
       <div className="h-52 rounded-2xl bg-neutral-100 dark:bg-neutral-800/60" />
@@ -32,18 +30,9 @@ async function BillingContent() {
     redirect("/dashboard");
   }
 
-  const org = await withRLS(
-    { userId: ctx.userId, orgId: ctx.orgId },
-    async (tx) => {
-      return tx.query.organizations.findFirst({
-        where: eq(organizations.id, ctx.orgId),
-        columns: {
-          stripeAccountId: true,
-          stripeOnboardingComplete: true,
-          name: true,
-        },
-      });
-    },
+  const org = await withBillingOrganization(
+    ctx,
+    async (_tx, organization) => organization,
   );
 
   if (!org) redirect("/dashboard");
@@ -81,7 +70,7 @@ async function BillingContent() {
         <ol className="space-y-2">
           {[
             "Connect your Stripe account in under 5 minutes.",
-            "Clients see a \"Pay now\" button on their invoice.",
+            'Clients see a "Pay now" button on their invoice.',
             "They pay by card, Apple Pay, Google Pay, or bank transfer.",
             "Funds arrive in your bank within 2 business days.",
             "Invoice status updates to Paid automatically.",

@@ -40,7 +40,6 @@ const invoices = [
 ];
 const organization = {
   name: "Second agency",
-  stripeAccountId: "acct_second",
   stripeOnboardingComplete: true,
 };
 const dialect = new PgDialect();
@@ -91,7 +90,6 @@ it("loads the invoice for the client's active organization", async () => {
   const [organizationLookup] = mocks.findOrganization.mock.calls[0]!;
   expect(organizationLookup.columns).toEqual({
     name: true,
-    stripeAccountId: true,
     stripeOnboardingComplete: true,
   });
   expect(dialect.sqlToQuery(organizationLookup.where)).toMatchObject({

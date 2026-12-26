@@ -1,5 +1,5 @@
 import { count, eq, sql } from "drizzle-orm";
-import { withRLS } from "@/db/createDrizzleClient";
+import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import {
   clients,
   invitations,
@@ -87,11 +87,12 @@ export async function createOrganizationInDb(
   const slug = generateSlug(name);
 
   try {
-    const result = await withRLS({ userId, orgId: "SYSTEM" }, async (tx) => {
-      // The ORM includes every column on INSERT, including the restricted Slack destination.
+    const result = await withSystemRLS(async (tx) => {
+      // This internal helper receives the authenticated user ID from the server session.
+      // Owner binding is service-only; all provider state uses database defaults.
       const [org] = await tx.execute<{ id: string }>(sql`
-        INSERT INTO ${organizations} (name, slug, owner_id, plan, next_invoice_number)
-        VALUES (${name}, ${slug}, ${userId}, 'starter', 1001)
+        INSERT INTO ${organizations} (name, slug, owner_id)
+        VALUES (${name}, ${slug}, ${userId})
         RETURNING id
       `);
 

@@ -170,7 +170,7 @@ describe("Phase 4 schema upgrade", () => {
 
 describe.runIf(hasPostgres18)("Phase 4 RLS on disposable PostgreSQL 18", () => {
   beforeAll(async () => {
-    await startIsolationDatabase();
+    await startIsolationDatabase({ releaseHardening: false });
     await seedIsolationFixtures();
     await installStorageLock();
 
@@ -243,6 +243,17 @@ describe.runIf(hasPostgres18)("Phase 4 RLS on disposable PostgreSQL 18", () => {
       const phase13 = readFileSync(migration, "utf8");
       await connection.unsafe(phase13);
       await connection.unsafe(phase13);
+      for (const file of [
+        "phase14-security-polish-rls.sql",
+        "phase15-release-security-hardening.sql",
+      ]) {
+        await connection.unsafe(
+          readFileSync(
+            new URL(`../../supabase/migrations/${file}`, import.meta.url),
+            "utf8",
+          ),
+        );
+      }
     } catch (error) {
       await connection`ROLLBACK`;
       throw error;

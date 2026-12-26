@@ -409,6 +409,11 @@ export async function updateInvoiceInDb(
   try {
     return await withLockedInvoice(orgId, invoiceId, async (tx, existing) => {
       // 2. Calculate totals
+      if (existing.status === "paid") {
+        throw new InvoiceMutationConflict(
+          "Paid invoices cannot be edited. Create a new invoice or draft adjustment instead.",
+        );
+      }
       const { total: grandTotalCents } = calculateTotals(
         input.items,
         input.taxRateBasisPoints ?? 0,
@@ -478,7 +483,11 @@ export async function updateInvoiceInDb(
       return updatedInvoice;
     });
   } catch (error) {
-    if (error instanceof InvoicePaymentConflict) throw error;
+    if (
+      error instanceof InvoicePaymentConflict ||
+      error instanceof InvoiceMutationConflict
+    )
+      throw error;
     console.error("[updateInvoiceInDb] Invoice update failed");
     throw new Error("Failed to update invoice.");
   }

@@ -49,6 +49,22 @@ const session = `base64-${encode({
   token_type: "bearer",
 })}`;
 
+const adminUser = { ...user, id: a.admin, email: emailFor(a.admin) };
+const adminToken = [
+  encode({ alg: "HS256", typ: "JWT" }),
+  encode({ sub: adminUser.id, exp: expires, role: adminUser.role }),
+  "admin-fixture",
+].join(".");
+const adminSession = `base64-${encode({
+  user: adminUser,
+  access_token: adminToken,
+  refresh_token: "admin-fixture",
+  expires_at: expires,
+  expires_in: 3600,
+  token_type: "bearer",
+})}`;
+const paidInvoiceId = "10000000-0000-4000-8000-000000000401";
+
 const redisCommand = z
   .tuple([z.string().min(1)])
   .rest(z.union([z.string(), z.number(), z.boolean(), z.null()]));
@@ -75,10 +91,19 @@ const auth = createServer(async (request, response) => {
   response.setHeader("Content-Type", "application/json");
   if (request.method === "GET" && request.url === "/session") {
     response.end(JSON.stringify({ session, orgId: a.id }));
+  } else if (request.method === "GET" && request.url === "/session/admin") {
+    response.end(
+      JSON.stringify({ session: adminSession, orgId: a.id, paidInvoiceId }),
+    );
   } else if (request.method === "GET" && request.url === "/auth/v1/user") {
-    const valid = request.headers.authorization === `Bearer ${token}`;
-    response.statusCode = valid ? 200 : 401;
-    response.end(JSON.stringify(valid ? user : { message: "Invalid session" }));
+    const identity =
+      request.headers.authorization === `Bearer ${token}`
+        ? user
+        : request.headers.authorization === `Bearer ${adminToken}`
+          ? adminUser
+          : null;
+    response.statusCode = identity ? 200 : 401;
+    response.end(JSON.stringify(identity ?? { message: "Invalid session" }));
   } else if (
     request.method === "POST" &&
     (request.url === "/redis" || request.url === "/redis/pipeline")
@@ -176,6 +201,7 @@ try {
     for (const migration of [
       "phase13-p4-features-rls.sql",
       "phase14-security-polish-rls.sql",
+      "phase15-release-security-hardening.sql",
     ]) {
       const sql = await readFile(`supabase/migrations/${migration}`, "utf8");
       await database.unsafe(sql);
@@ -184,6 +210,10 @@ try {
     database.release();
   }
   await seedIsolationFixtures();
+  await isolationPool`INSERT INTO invoices (id, org_id, client_id, number, status, amount_cents, currency, paid_at)
+    VALUES (${paidInvoiceId}, ${a.id}, ${a.client}, 1002, 'paid', 1200, 'USD', now())`;
+  await isolationPool`INSERT INTO invoice_line_items (invoice_id, description, quantity, unit_price_cents)
+    VALUES (${paidInvoiceId}, 'Manually paid work', 1, 1200)`;
   await isolationPool`UPDATE organizations SET brand_name = ${brand} WHERE id = ${a.id}`;
 
   if (!shutdown.signal.aborted) {

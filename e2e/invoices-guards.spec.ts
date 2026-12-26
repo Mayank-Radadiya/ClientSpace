@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 const paths = [
   "/invoices",
   "/invoices/create",
+  "/invoices/10000000-0000-4000-8000-000000000001/edit",
   "/settings/billing",
   "/settings/billing/connect/refresh",
   "/settings/billing/connect/callback",

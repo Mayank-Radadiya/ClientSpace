@@ -33,7 +33,6 @@ export function getPortalInvoice(
       where: eq(organizations.id, invoice.orgId),
       columns: {
         name: true,
-        stripeAccountId: true,
         stripeOnboardingComplete: true,
       },
     });
