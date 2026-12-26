@@ -70,7 +70,7 @@ export const MobileSidebar = ({
             />
 
             <motion.aside
-              className="fixed top-0 left-0 z-50 flex h-full w-[280px] flex-col gap-6 border-r border-neutral-200/50 bg-white/95 px-4 py-6 shadow-2xl backdrop-blur-xl md:hidden dark:border-neutral-800/50 dark:bg-neutral-950/95"
+              className="fixed top-0 left-0 z-50 flex h-full w-[280px] flex-col gap-6 overflow-y-auto overscroll-y-contain border-r border-neutral-200/50 bg-white/95 px-4 py-6 shadow-2xl backdrop-blur-xl md:hidden dark:border-neutral-800/50 dark:bg-neutral-950/95"
               initial={{ x: "-100%", opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: "-100%", opacity: 0 }}

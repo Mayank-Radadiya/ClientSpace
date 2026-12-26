@@ -1,7 +1,7 @@
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, expect, it, vi } from "vitest";
-import { getPortalInvoice } from "./invoice-data";
+import { getPortalInvoice } from "@/features/portal/server/invoice-data";
 
 const mocks = vi.hoisted(() => ({
   withRLS: vi.fn(),
