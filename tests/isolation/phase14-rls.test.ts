@@ -7,6 +7,7 @@ import { getPortalInvoice } from "@/app/(client)/portal/invoices/[id]/invoice-da
 import { contractsRouter } from "@/features/contracts/server/router";
 import { createOrganizationInDb } from "@/features/onboarding/server/mutations";
 import { deleteProject } from "@/features/projects/server/mutations";
+import { statusDigestsRouter } from "@/features/status-digests/server/router";
 import { getOrgMemberships } from "@/lib/auth/getOrgMemberships";
 import {
   hasPostgres18,
@@ -95,7 +96,7 @@ describe.runIf(hasPostgres18)("Phase 14 RLS upgrade", () => {
     await sql`INSERT INTO status_digests
       (id, org_id, project_id, client_id, period_start, period_end, summary_markdown, created_by, updated_at)
       VALUES (${assignedDraft}, ${b.id}, ${b.project}, ${b.client}, '2030-01-01', '2030-01-07', 'Original draft', ${b.owner}, ${oldRevision}),
-        (${unassignedDraft}, ${b.id}, ${secondaryProject}, ${secondaryClient}, '2030-01-01', '2030-01-07', 'Other project', ${b.owner}, now())`;
+        (${unassignedDraft}, ${b.id}, ${secondaryProject}, ${secondaryClient}, '2030-01-01', '2030-01-07', 'Other project', ${b.owner}, 'infinity')`;
     await sql`UPDATE organizations SET slack_webhook_url = ${storedSlack} WHERE id = ${b.id}`;
 
     // Exercise existing whole-table and column privileges before the upgrade.
@@ -193,6 +194,39 @@ describe.runIf(hasPostgres18)("Phase 14 RLS upgrade", () => {
       "2100-01-01 12:30:00.124456+00",
       "2100-01-01 12:30:00.125456+00",
     ]);
+  });
+
+  it("repairs an infinite legacy revision so the app can list the draft and see its next revision", async () => {
+    const [stored] =
+      await sql`SELECT isfinite(updated_at) AS finite FROM status_digests WHERE id = ${unassignedDraft}`;
+    expect(stored).toEqual({ finite: true });
+
+    resetRuntime();
+    become(b.owner, b.id);
+    const rpc = statusDigestsRouter.createCaller({
+      ...owner,
+      role: "owner",
+      availableOrgs: [],
+    });
+    const list = () => rpc.listTeam({ digestId: unassignedDraft });
+    const [before] = (await list()).items;
+    expect(before).toMatchObject({
+      id: unassignedDraft,
+      summaryMarkdown: "Other project",
+    });
+
+    await asSession(
+      owner,
+      (
+        tx,
+      ) => tx`UPDATE status_digests SET summary_markdown = 'Updated legacy draft'
+        WHERE id = ${unassignedDraft}`,
+    );
+    const [after] = (await list()).items;
+    expect(after).toMatchObject({ summaryMarkdown: "Updated legacy draft" });
+    expect(Date.parse(after!.revision)).toBeGreaterThan(
+      Date.parse(before!.revision),
+    );
   });
 
   it("sets the initial draft revision using the database clock", async () => {

@@ -50,6 +50,14 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS phase14_advance_digest_revision ON public.status_digests;
+
+-- Repair revisions that the digest editor cannot round-trip.
+UPDATE public.status_digests
+SET updated_at = now()
+WHERE NOT isfinite(updated_at)
+   OR updated_at < timestamptz '0001-01-01 00:00:00+00'
+   OR updated_at > timestamptz '9999-12-31 23:59:59+00';
+
 CREATE TRIGGER phase14_advance_digest_revision BEFORE INSERT OR UPDATE ON public.status_digests
 FOR EACH ROW EXECUTE FUNCTION public.phase14_advance_digest_revision();
 

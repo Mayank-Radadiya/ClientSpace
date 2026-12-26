@@ -291,7 +291,10 @@ describe.runIf(hasPostgres18)(
         ]) {
           await connection.unsafe(
             readFileSync(
-              new URL(`../../supabase/migrations/${migration}`, import.meta.url),
+              new URL(
+                `../../supabase/migrations/${migration}`,
+                import.meta.url,
+              ),
               "utf8",
             ),
           );
