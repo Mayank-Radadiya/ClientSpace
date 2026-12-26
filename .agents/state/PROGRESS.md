@@ -1,6 +1,6 @@
 # ClientSpace v2.0.0 Progress
 
-Last updated: 2026-12-26 (23:22 IST)
+Last updated: 2026-12-26 (23:33 IST)
 Branch: `v2.0.0` (branched from `main` at `11549ab`; dirty `main` working tree left untouched)
 Orchestration run: `run_8ca585615943`
 Orca item: `item:4`
@@ -17,7 +17,7 @@ Orca item: `item:4`
 - **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
 - **Phase 4 (New features):** **COMPLETE (11 of 11 + `phase14` RLS polish merged!)** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1** (`P4-01`, `P4-02`, `P4-03`), **Wave 4.2** (`P4-04`, `P4-05`, `P4-06`), **`P4-07` (`46ca97c`)**, **`P4-08` (`ecc25a2`)**, **`P4-09` (`3961c8c`)**, **`P4-10` (`ef937ec`)**, **`P4-11` (`33aea3c`)**, and **`phase14` RLS security polish (`9f2437d`)** all merged & verified on `v2.0.0` (**1,167/1,167 Vitest**, **74/74 Playwright**, **`197` ESLint errors**)
 - **Phase 5 (Premium UI):** **In progress** — Task 1 (`4c83377`), shell fixes (`b0f9427`), and Task 2 (`1c01713`) all merged & verified!
-- **Phase 6 (Release quality):** **In progress** — Batches A–D and ESLint Batches A–C all merged (**`42` ESLint errors** down from `271`: `41` `boundaries/element-types` + `1` `react/display-name`!); launching final zero-lint composition-root task + dead-UI/unused-dep cleanup now
+- **Phase 6 (Release quality):** **In progress** — Batches A–D, ESLint Batches A–C, and dead-UI/unused-dep cleanup (`15207af`, `-3,146` lines) all merged; `phase6-zero-lint` (`931dabe`, **`0` ESLint errors / `130` warnings!**) is in final read-only review (`ctx_8b4035caae05`)
 
 ## Done
 
@@ -57,11 +57,12 @@ Orca item: `item:4`
 - Phase 6 **ESLint Batch C** merged into `v2.0.0` (`c0d8afb`; 33 errors + 9 warnings cleared across 17 files in `src/{db,emails,inngest,lib}` & `src/features/{billing,client-auth,dashboard,onboarding,reports}`, fail-closed `createDrizzleClient.ts` RLS session writes, preserved `DashboardRiskBanner` local dismissal; 30 architectural `boundaries/element-types` errors mapped cleanly into 4 composition groups: `23` `root.ts`, `3` `realtimeProvider.tsx`, `2` `notifications/server.tsx`, `2` `PageLayout`; `REQUIRE_ISOLATION_DB=1` pass, **1,208 Vitest across 128 files**, **94/94 Playwright**, **`159` ESLint errors** / `168` warnings)
 - Phase 6 **Batch D Docs & Cleanup** merged into `v2.0.0` (`5babc45`; `.env.example` adds `WEBHOOK_ENCRYPTION_KEY`/`STRIPE_CONNECT_WEBHOOK_SECRET`/proxy & digest vars, `README.md` aligned with Phase 4/11–14, conditional fail-open JWT blocklist, Node 24/Vite 8 & Upstash login limiter requirements, `invoice-data.ts` + test moved to `src/features/portal/server/`, `UpgradeProButton.tsx` dead `/#` link replaced with pricing link + scrollable sidebar; `REQUIRE_ISOLATION_DB=1` pass, **1,208 Vitest across 128 files**, **94/94 Playwright**, `159` ESLint errors / `168` warnings)
 - Phase 6 **ESLint Batch B** merged into `v2.0.0` (`fb897e6`; 53 errors + 13 warnings cleared across 30 files + safe generic error sanitization & regression tests for `invoices/server/actions.ts` & `settings/server/profileActions.ts`, `dispatchSignedContractProcessing.ts` extraction, `contacts` route layout composition; 11 `src/app/api/inngest/route.ts` boundary exceptions queued for composition-root task; `REQUIRE_ISOLATION_DB=1` pass, **1,219 Vitest across 130 files**, **94/94 Playwright**, `106` ESLint errors / `155` warnings)
-- Phase 6 **ESLint Batch A** merged into `v2.0.0` (`54466c8`; 64 errors + 25 warnings cleared across 46 files + F1 High proofing broadcasts converted to invalidation-hint refetches with strict scope checks, F2 Medium strict ISO date/bounds/length validation & crash-safe date rendering, R1 Medium nullable RLS-hidden author fallback verified on PG18 RLS in `proofing-annotations.test.ts`, F3 Low URL-derived guest preview, `MobileSidebar.tsx` merge preserving scroll + lint; `REQUIRE_ISOLATION_DB=1` pass, **1,241 Vitest across 133 files**, **94/94 Playwright**, **`42` ESLint errors** / `130` warnings)
+- Phase 6 **ESLint Batch A** merged into `v2.0.0` (`54466c8`; 64 errors + 25 warnings cleared across 46 files + F1 High proofing broadcasts converted to invalidation-hint refetches with strict scope checks, F2 Medium strict ISO date/bounds/length validation & crash-safe date rendering, R1 Medium nullable RLS-hidden author fallback verified on PG18 RLS in `proofing-annotations.test.ts`, F3 Low URL-derived guest preview, `MobileSidebar.tsx` merge preserving scroll + lint; `REQUIRE_ISOLATION_DB=1` pass, **1,241 Vitest across 133 files**, **94/94 Playwright**, `42` ESLint errors / `130` warnings)
+- Phase 6 **Unused Deps & Dead UI Cleanup** merged into `v2.0.0` (`15207af`; removed `goey-toast`, `@formkit/auto-animate`, `@radix-ui/react-tabs`, `@tiptap/extension-text-align`, `boneyard-js`, `@types/dompurify` + 24 unused UI files / `skiper-ui/` for `-3,146` lines; `@radix-ui/react-icons` flagged newly unreferenced for next wave; `REQUIRE_ISOLATION_DB=1` pass, **1,241 Vitest across 133 files**, **94/94 Playwright**, `42` ESLint errors / `129` warnings)
 
 ## Active / Paused
 
-- Launching in parallel on distinct Codex workspaces: `phase6-zero-lint` (clear final `42` ESLint errors -> `0`) and `phase6-deps-dead-ui` (remove `goey-toast` + 5 verified unused packages & 24 unused UI files).
+- `phase6-zero-lint` (`feat/phase6-zero-lint`, `931dabe`, review `ctx_8b4035caae05`): cleared all final `42` ESLint errors (`0` errors, `130` warnings, removed `14` obsolete suppressions, zero `any`).
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -94,6 +95,6 @@ Orca item: `item:4`
 - `src/lib/supabase/server.ts:16`: read-only expired-session auth check triggers Supabase SDK refresh log noise (2 expected `AuthApiError` traces per expired `GET`/`HEAD /switch-org/open`); clean up in Phase 6 so expired reads exit early before starting refresh.
 - **Deployment requirements (Phase 4):** set server-only `WEBHOOK_ENCRYPTION_KEY` (base64-encoded 32 random bytes for AES-256-GCM encryption of `webhook_subscriptions.signing_secret_ciphertext` & `slack_webhook_url` — P4-11) and `STATUS_DIGEST_DELIVERY_SECRET` (dedicated stable secret for HMAC delivery journal verification — P4-10); document in `.env.example` & `RELEASE.md` in Phase 6.
 - **Next:**
-  1. Complete `phase6-zero-lint` (`42 -> 0` ESLint errors!) and `phase6-deps-dead-ui` (`goey-toast` + 5 unused deps + 24 unused UI files).
-  2. **Phase 5 Task 3 polish:** remove `src/app/globals.css:276` `text-white` compat shims + migrate hardcoded TSX hex colors (skip email/PDF/brand defaults), adopt `LifecycleRail` on invoice/contract/file detail pages, capture settled `360px` dark webhook dialog shot.
+  1. Finish review & merge `phase6-zero-lint` (`931dabe`, `42 -> 0` ESLint errors -> tighten `.agents/lint-baseline` to **`0`**!).
+  2. **Phase 5 Task 3 polish:** remove `@radix-ui/react-icons` (newly unreferenced), remove `src/app/globals.css:276` `text-white` compat shims (17 TSX hits) + migrate key non-email/PDF/brand TSX hex colors (down to 421 total after dead-UI cleanup), adopt `LifecycleRail` on invoice/contract/file detail pages, capture settled `360px` dark webhook dialog shot.
   3. Bundle/page-speed sanity check, final blind read-only full-branch review of `v2.0.0`, update `FEATURES.md` & `PROGRESS.md`, write `RELEASE.md`, push `origin/v2.0.0`, stop (never merge to `main`).
