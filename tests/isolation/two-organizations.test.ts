@@ -89,6 +89,7 @@ const probes = {
   notifications: () => rpc.notifications.getSlackStatus(),
   organizations: () => rpc.organizations.getEmailDomainStatus(),
   portal: () => rpc.portal.orgBranding(),
+  portalHub: () => rpc.portalHub.attention(),
   project: () => rpc.project.getById({ id: a.project }),
   projectNotes: () => rpc.projectNotes.get({ projectId: a.project }),
   projectTemplates: () => rpc.projectTemplates.list({}),
