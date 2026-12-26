@@ -35,6 +35,8 @@ export function LibraryEditor({
   );
   const [originalBody] = useState(initial?.bodyHtml);
   const latestFields = useRef(fields);
+  const [insertingClause, setInsertingClause] = useState(false);
+  const clauseInsertionPending = useRef(false);
   const [error, setError] = useState("");
   const id = useId();
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -78,9 +80,22 @@ export function LibraryEditor({
     });
   }
 
+  async function insertClause(source: () => Promise<string>) {
+    if (saving || clauseInsertionPending.current) return;
+    // Guard events that arrive before React renders the disabled controls.
+    clauseInsertionPending.current = true;
+    setInsertingClause(true);
+    try {
+      await insert(source);
+    } finally {
+      clauseInsertionPending.current = false;
+      setInsertingClause(false);
+    }
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || insertingClause || clauseInsertionPending.current) return;
     if (bodyChanged && overBodyLimit) {
       setError(libraryHtmlLengthMessage);
       return;
@@ -169,7 +184,7 @@ export function LibraryEditor({
                 ))}
               </div>
             </div>
-            <InsertClause insert={insert} />
+            <InsertClause insert={insertClause} inserting={insertingClause} />
           </div>
         )}
         {error && (
@@ -178,7 +193,7 @@ export function LibraryEditor({
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button disabled={saving}>
+          <Button disabled={saving || insertingClause}>
             {saving ? "Saving…" : `Save ${kind}`}
           </Button>
           <Button
@@ -206,21 +221,21 @@ export function LibraryEditor({
 
 function InsertClause({
   insert,
+  inserting,
 }: {
   insert: (source: () => Promise<string>) => Promise<void>;
+  inserting: boolean;
 }) {
   const id = useId();
   const [selected, setSelected] = useState("");
   const [search, setSearch] = useState("");
   const [error, setError] = useState(false);
-  const [inserting, setInserting] = useState(false);
   const clauses = trpc.contractTemplates.listClauses.useQuery({
     search: useDebounce(search, 250),
   });
   const utils = trpc.useUtils();
 
   async function addClause() {
-    setInserting(true);
     setError(false);
     try {
       await insert(async () => {
@@ -232,8 +247,6 @@ function InsertClause({
       });
     } catch {
       setError(true);
-    } finally {
-      setInserting(false);
     }
   }
 

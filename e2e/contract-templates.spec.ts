@@ -140,8 +140,15 @@ if (fixturePath) {
         await title.fill("Updated agreement");
         await detail.fill("Updated description");
         await body.fill("<p>Updated body for {{client.company}}</p>");
+        const save = page.getByRole("button", { name: "Save template" });
+        await expect(save).toBeDisabled();
+        await save.evaluate((button) =>
+          button.closest("form")?.requestSubmit(),
+        );
+        await expect(save).toBeDisabled();
         release();
 
+        await expect(save).toBeEnabled();
         await expect(body).toHaveValue(
           "<p>Updated body for {{client.company}}</p>\n<p>Invoices are due within thirty days.</p>\n",
         );
@@ -162,6 +169,15 @@ if (fixturePath) {
           path: `${fixture.screenshots}/live-merge.png`,
           fullPage: true,
         });
+        await save.click();
+        await expect(
+          page.getByRole("heading", { name: "Updated agreement" }),
+        ).toBeVisible();
+        await expect(
+          page.getByText("Invoices are due within thirty days.", {
+            exact: true,
+          }),
+        ).toBeVisible();
       } finally {
         release();
       }
