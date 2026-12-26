@@ -15,7 +15,7 @@ Orca item: `item:4`
   - `IDEAS.md` — frozen out-of-scope items
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
 - **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
-- **Phase 4 (New features):** **In progress** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1 COMPLETE** (`P4-01`, `P4-02`, `P4-03`), **`P4-04` recurring invoices & reminders (`0baaf07`)**, and **`P4-05` public share links (`10bdae5`)** merged (**5 of 11 done**); `P4-06` final fix active on separate Team workspace; `P4-07` WIP saved (`a310b97`) awaiting quota reset (`2026-12-26T09:05:15Z` / `14:35 IST`)
+- **Phase 4 (New features):** **In progress** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1 COMPLETE** (`P4-01`, `P4-02`, `P4-03`), and **Wave 4.2 COMPLETE** (`P4-04`, `P4-05`, `P4-06`) merged (**6 of 11 done**); `P4-07` active (`ctx_b9dd8be59588`) on separate Team workspace; main Team/Plus workspaces awaiting quota reset (`2026-12-26T09:05:15Z` / `14:35 IST`)
 - **Phase 5 (Premium UI):** Pending
 - **Phase 6 (Release quality):** Pending
 
@@ -43,11 +43,12 @@ Orca item: `item:4`
 - Phase 4 **P4-01 Real Client Messaging & Agency Inbox** merged into `v2.0.0` (`f952085`; replaced mock `/portal/messages` + added `/messages` agency inbox, Phase 4 RLS, per-user unread cursors, plain-text XSS safety, fail-closed messaging rate limiter, Enter-key search guard, agency & archived-lifecycle client checks on `/switch-org/open`; `REQUIRE_ISOLATION_DB=1` pass, **754 Vitest across 81 files**, **52/52 Playwright**, `199` ESLint errors)
 - Phase 4 **P4-05 Public Share Links** merged into `v2.0.0` (`10bdae5`; SHA-256 hashed CSPRNG tokens with unique `hashed:<UUID>` placeholder, zero authenticated secret projections, fail-closed HMAC cookies & download receipts, scrypt password gate, token-hash + IP budgets + opt-in `SHARE_TRUSTED_PROXY_IP_HEADER`, atomic `maxViews` + `FOR SHARE` joined download auth, `attachment`/`nosniff`/`no-store`/`no-referrer`/`noindex`; `REQUIRE_ISOLATION_DB=1` pass, **778 Vitest across 84 files**, **57/57 Playwright**, `199` ESLint errors)
 - Phase 4 **P4-04 Recurring Invoices & Automated Payment Reminders** merged into `v2.0.0` (`0baaf07`; owner/admin schedule CRUD & pause/resume, anchored deterministic UTC month-end advancement across sequential & coalesced runs, `FOR UPDATE` + CAS atomic draft issuance reusing shared `invoiceNumber.ts`, active non-archived non-bounced auto-send, Resend-preflighted unique `invoice_reminder_logs` stages `-3/0/+7/+14`, fail-closed limiter; `REQUIRE_ISOLATION_DB=1` pass, **824 Vitest across 88 files**, **58/58 Playwright**, `199` ESLint errors)
+- Phase 4 **P4-06 CSAT Surveys & Pulse Analytics** merged into `v2.0.0` (`66fa10a`; single-use HMAC-SHA256 7-day links with fail-closed `INTERNAL_API_SECRET`, immutable insert matching `drizzle/0022` unique constraint, trusted proxy IP rate limiting, strict `activeOrgId` guard + explicit workspace recovery confirmation button on `/analytics/pulse`, composition helper `src/trpc/project-updates.ts`, `/csat/:path*` privacy headers + `noindex`, single `<main>` landmark, mocked Resend/signing failure test; `REQUIRE_ISOLATION_DB=1` pass, **863 Vitest across 92 files**, **60/60 Playwright**, `199` ESLint errors, `180` warnings)
 
 ## Running / Paused on Quota
 
-- `p4-06-csat-surveys` (`feat/p4-csat-surveys` `fb1b154`, `ctx_c7381e848dec`): running on separate Team workspace (`radadiyamayank671@gmail.com`) for final 1-file workspace recovery button on `/analytics/pulse`.
-- `p4-07-contract-templates` (`feat/p4-contract-templates-and-clauses`, WIP saved at `a310b97` — 19 files, 2,534 lines): paused cleanly after main Team/Plus workspace hit limit (`resetsAt: 2026-12-26T09:05:15Z` / `14:35 IST`).
+- `p4-07-contract-templates` (`feat/p4-contract-templates-and-clauses`, `ctx_b9dd8be59588`, resumed from WIP `a310b97` — 19 files, 2,534 lines): working on separate Team workspace.
+- Main Team and Personal Plus Codex workspaces paused on usage limit (`resetsAt: 2026-12-26T09:05:15Z` / `14:35 IST`).
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -80,6 +81,6 @@ Orca item: `item:4`
 - `src/lib/supabase/server.ts:16`: read-only expired-session auth check triggers Supabase SDK refresh log noise (2 expected `AuthApiError` traces per expired `GET`/`HEAD /switch-org/open`); clean up in Phase 6 so expired reads exit early before starting refresh.
 - **Deployment requirement (P4-11):** set server-only `WEBHOOK_ENCRYPTION_KEY` (base64-encoded 32 random bytes for AES-256-GCM encryption of `webhook_subscriptions.signing_secret_ciphertext`); document in `.env.example` & `RELEASE.md` in Phase 6.
 - **Next:**
-  1. Approve plans, review, verify & merge Wave 4.1 (`P4-01`, `P4-02`, `P4-03`).
-  2. Wave 4.2–4.4 (remaining 8 Phase 4 features: `P4-04` recurring invoices/reminders, `P4-05` public share links, `P4-06` CSAT surveys, `P4-07` contract templates/clauses, `P4-08` project templates/onboarding checklist, `P4-09` Needs Attention hub/timeline, `P4-10` AI weekly digest, `P4-11` Slack/signed webhooks).
-  3. Phase 5 UI polish (`globals.css` -> `src/components/ui/` -> areas) -> Phase 6 lint `200 -> 0`, docs, CI, final review, `RELEASE.md` (never merge to `main`).
+  1. Complete `P4-07` contract templates & clause library (`ctx_b9dd8be59588`, in progress) — review, fix if needed, merge, verify, push.
+  2. Wave 4.3–4.4 (remaining 4 Phase 4 features): `P4-08` project templates & onboarding checklist, `P4-09` Needs Attention hub & milestone timeline (after `P4-08` merges), `P4-10` AI weekly digest, `P4-11` Slack & signed webhooks, plus serialized SQL polish (`phase14`) adding `AND status <> 'draft'` to direct-table client `invoices` SELECT RLS.
+  3. Phase 5 UI polish (`globals.css` -> `src/components/ui/` -> areas, incl. pre-existing React `#418` login hydration error) -> Phase 6 lint `199 -> 0`, follow-ups, docs, CI, final review, `RELEASE.md` (never merge to `main`).
