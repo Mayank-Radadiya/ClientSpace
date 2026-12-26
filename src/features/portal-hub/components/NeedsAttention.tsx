@@ -78,9 +78,14 @@ function money(cents: number, currency: string) {
   }).format(cents / 100);
 }
 
-export function NeedsAttention({ data }: { data: AttentionData | null }) {
+type AttentionResult = AttentionData | { workspaceHref: string | null } | null;
+
+export function NeedsAttention({ data }: { data: AttentionResult }) {
+  const needsWorkspace = data && "workspaceHref" in data;
   const isEmpty =
-    data && Object.values(data).every((group) => group?.items.length === 0);
+    data &&
+    !needsWorkspace &&
+    Object.values(data).every((group) => group?.items.length === 0);
 
   return (
     <section
@@ -91,7 +96,19 @@ export function NeedsAttention({ data }: { data: AttentionData | null }) {
         Needs attention
       </h2>
       <div className="bg-card divide-border divide-y rounded-xl border">
-        {data ? (
+        {needsWorkspace ? (
+          <div className="flex flex-wrap items-center gap-3 p-4 text-sm sm:p-5">
+            <p role="alert">
+              Open your workspace to see what needs your attention.
+            </p>
+            <Link
+              href={data.workspaceHref ?? "/login?next=%2Fportal"}
+              className={linkClass}
+            >
+              {data.workspaceHref ? "Open workspace" : "Sign in"}
+            </Link>
+          </div>
+        ) : data ? (
           isEmpty ? (
             <div className="flex items-start gap-3 p-4 sm:p-5">
               <CheckCircle2
@@ -138,7 +155,7 @@ export function NeedsAttention({ data }: { data: AttentionData | null }) {
                       key={contract.id}
                       title={contract.title}
                       detail={
-                        contract.canSignByEmail
+                        contract.hasActiveSigningLink
                           ? "Use the signing link your team shared."
                           : "Ask your team for a signing link."
                       }
@@ -272,7 +289,7 @@ export function NeedsAttention({ data }: { data: AttentionData | null }) {
 export async function PortalAttention({
   data,
 }: {
-  data: Promise<AttentionData | null>;
+  data: Promise<AttentionResult>;
 }) {
   return <NeedsAttention data={await data} />;
 }

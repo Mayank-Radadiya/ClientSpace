@@ -78,7 +78,7 @@ function unsignedContracts(ctx: TRPCContext) {
           id: contracts.id,
           title: contracts.title,
           status: contracts.status,
-          canSignByEmail: sql<boolean>`(${contracts.signingToken} is not null
+          hasActiveSigningLink: sql<boolean>`(${contracts.signingToken} is not null
             and coalesce(${contracts.signingTokenExpiresAt} > statement_timestamp(), false))`,
         })
         .from(contracts)

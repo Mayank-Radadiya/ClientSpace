@@ -37,7 +37,7 @@ export default async function PortalTimelinePage({
       <header className="space-y-2">
         <Link
           href="/portal"
-          className="text-primary focus-visible:outline-ring rounded-sm text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="text-foreground focus-visible:outline-ring rounded-sm text-sm font-medium underline decoration-[color:var(--portal-accent,var(--primary))] underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           Back to portal
         </Link>

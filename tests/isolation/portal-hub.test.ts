@@ -113,6 +113,15 @@ async function seedPrivacyCases() {
   await sql`UPDATE projects SET budget = 987654 WHERE id = ${a.project}`;
   await sql`INSERT INTO message_read_states (org_id, thread_id, user_id, last_read_at)
     VALUES (${a.id}, ${fixtureId(0)}, ${a.clientUser}, '2030-01-01T10:00Z')`;
+  // Model a reply posted before this user switched from the team to the client role.
+  await sql.begin(async (tx) => {
+    await tx`UPDATE org_memberships SET role = 'member'
+      WHERE org_id = ${a.id} AND user_id = ${a.clientUser}`;
+    await tx`INSERT INTO messages (org_id, thread_id, sender_id, sender_role, body, created_at)
+      VALUES (${a.id}, ${fixtureId(0)}, ${a.clientUser}, 'team', ${hidden}, '2030-01-01T13:00Z')`;
+    await tx`UPDATE org_memberships SET role = 'client'
+      WHERE org_id = ${a.id} AND user_id = ${a.clientUser}`;
+  });
   await sql`INSERT INTO invoices (id, org_id, client_id, number, status, currency, amount_cents, notes) VALUES
     (${fixtureId(11)}, ${a.id}, ${a.client}, 2, 'overdue', 'EUR', 2000, ${hidden}),
     (${fixtureId(13)}, ${a.id}, ${a.client}, 3, 'draft', 'EUR', 5000, ${hidden}),
@@ -217,13 +226,13 @@ describe.skipIf(!hasPostgres18)("persisted portal hub", () => {
         id: fixtureId(20),
         title: "Viewed contract",
         status: "viewed",
-        canSignByEmail: false,
+        hasActiveSigningLink: false,
       },
       {
         id: fixtureId(6),
         title: "Contract 0",
         status: "sent",
-        canSignByEmail: true,
+        hasActiveSigningLink: true,
       },
     ]);
     const projectTimeline = await timeline();
@@ -244,7 +253,7 @@ describe.skipIf(!hasPostgres18)("persisted portal hub", () => {
     );
   });
 
-  it("counts team replies after the viewer's read time and excludes their own messages", async () => {
+  it("counts unread replies from others even when the viewer previously posted as team", async () => {
     become(a.clientUser, a.id);
     const result = (await attention()).messages;
     expect(result?.unreadCount).toBe(1);

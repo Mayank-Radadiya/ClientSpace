@@ -1,6 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { TRPCError } from "@trpc/server";
 import { redirect } from "next/navigation";
+import { workspacePortalPath } from "@/lib/auth/portal-destination";
+import { createTRPCContext } from "@/lib/trpc/init";
 import { getServerCaller } from "@/lib/trpc/server";
 import { ClientProjectCard } from "@/features/portal/components/ClientProjectCard";
 import { ClientInvoiceList } from "@/features/portal/components/ClientInvoiceList";
@@ -18,7 +21,21 @@ export default async function PortalHomePage() {
   const caller = await getServerCaller();
   if (!caller) redirect("/login");
 
-  const attention = caller.portalHub.attention().catch(() => null);
+  const attention = caller.portalHub
+    .attention()
+    .catch(async (error: unknown) => {
+      if (!(error instanceof TRPCError) || error.code !== "UNAUTHORIZED") {
+        return null;
+      }
+
+      const ctx = await createTRPCContext();
+      return {
+        workspaceHref:
+          ctx?.role === "client"
+            ? workspacePortalPath(ctx.orgId, "/portal")
+            : null,
+      };
+    });
 
   const [projects, openInvoices, allInvoices, recentActivity] =
     await Promise.all([
@@ -52,7 +69,7 @@ export default async function PortalHomePage() {
         </p>
         <Link
           href="/portal/timeline"
-          className="text-primary focus-visible:outline-ring mt-3 inline-block rounded-sm text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="text-foreground focus-visible:outline-ring mt-3 inline-block rounded-sm text-sm font-medium underline decoration-[color:var(--portal-accent,var(--primary))] underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           View milestone timeline
         </Link>

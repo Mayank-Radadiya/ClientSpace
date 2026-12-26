@@ -38,3 +38,12 @@ it("shows the failed category and a retry alongside loaded actions", () => {
   expect(html).toContain('href="/portal/messages?thread=conversation"');
   expect(html).not.toContain("All caught up");
 });
+
+it("offers a retry when one category fails and the rest are empty", () => {
+  const html = renderToStaticMarkup(
+    <NeedsAttention data={{ ...empty, files: null }} />,
+  );
+  expect(html).toContain("Couldn’t load file approvals");
+  expect(html).toContain("Try again");
+  expect(html).not.toContain("All caught up");
+});
