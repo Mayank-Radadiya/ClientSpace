@@ -525,14 +525,16 @@ export function testRouterReads(rpc: IsolationCaller) {
     await expect(rpc.organizations.getEmailDomainStatus()).resolves.toEqual({
       configured: false,
     });
+    become(a.owner, a.id);
     await expect(rpc.notifications.getSlackStatus()).resolves.toEqual({
       connected: false,
     });
 
-    become(b.member, b.id);
+    become(b.owner, b.id);
     await expect(rpc.notifications.getSlackStatus()).resolves.toEqual({
       connected: true,
     });
+    become(b.member, b.id);
     await expect(
       rpc.organizations.getEmailDomainStatus(),
     ).resolves.toMatchObject({

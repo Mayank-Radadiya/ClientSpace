@@ -25,35 +25,42 @@ function context({ orgId, subscriptionId }: SecretScope) {
   );
 }
 
-/** Generate a single-use display value and an authenticated, versioned storage envelope. */
-export function createSigningSecret(scope: SecretScope) {
+function encrypt(value: string, scope: SecretScope) {
   const key = encryptionKey();
-  const secret = prefix + randomBytes(32).toString("base64url");
   const nonce = randomBytes(12);
   const cipher = createCipheriv(algorithm, key, nonce);
   cipher.setAAD(context(scope));
   const encrypted = Buffer.concat([
-    cipher.update(secret, "utf8"),
+    cipher.update(value, "utf8"),
     cipher.final(),
   ]);
-  const ciphertext = [
-    version,
+  return [
     nonce.toString("base64url"),
     cipher.getAuthTag().toString("base64url"),
     encrypted.toString("base64url"),
   ].join(".");
-  return { secret, prefix, ciphertext };
 }
 
-/** Recover a secret only within its original organization and subscription. */
-export function decryptSigningSecret(envelope: string, scope: SecretScope) {
-  const parts = envelope.split(".");
-  if (parts.length !== 4 || parts[0] !== version)
+function decrypt(
+  payloadEnvelope: string,
+  scope: SecretScope,
+  expectedLength?: number,
+) {
+  const parts = payloadEnvelope.split(".");
+  if (
+    parts.length !== 3 ||
+    parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))
+  )
     throw new Error("Invalid webhook secret envelope");
-  const [nonce, tag, payload] = parts
-    .slice(1)
-    .map((part) => Buffer.from(part, "base64url"));
-  if (nonce?.length !== 12 || tag?.length !== 16 || payload?.length !== 49) {
+  const [nonce, tag, payload] = parts.map((part) =>
+    Buffer.from(part, "base64url"),
+  );
+  if (
+    nonce?.length !== 12 ||
+    tag?.length !== 16 ||
+    !payload?.length ||
+    (expectedLength !== undefined && payload.length !== expectedLength)
+  ) {
     throw new Error("Invalid webhook secret envelope");
   }
   const decipher = createDecipheriv(algorithm, encryptionKey(), nonce, {
@@ -64,6 +71,38 @@ export function decryptSigningSecret(envelope: string, scope: SecretScope) {
   return Buffer.concat([decipher.update(payload), decipher.final()]).toString(
     "utf8",
   );
+}
+
+/** Generate a single-use display value and an authenticated, versioned storage envelope. */
+export function createSigningSecret(scope: SecretScope) {
+  const secret = prefix + randomBytes(32).toString("base64url");
+  return { secret, prefix, ciphertext: `${version}.${encrypt(secret, scope)}` };
+}
+
+/** Recover a secret only within its original organization and subscription. */
+export function decryptSigningSecret(envelope: string, scope: SecretScope) {
+  const marker = `${version}.`;
+  if (!envelope.startsWith(marker))
+    throw new Error("Invalid webhook secret envelope");
+  return decrypt(envelope.slice(marker.length), scope, 49);
+}
+
+const slackPrefix = `enc:${version}:`;
+
+function slackScope(orgId: string): SecretScope {
+  return { orgId, subscriptionId: "slack_webhook" };
+}
+
+/** Seal a Slack destination using an organization-specific purpose. */
+export function encryptSlackDestination(url: string, orgId: string) {
+  return slackPrefix + encrypt(url, slackScope(orgId));
+}
+
+/** Open a Slack envelope or pass a legacy value to the destination validator. */
+export function readSlackDestination(stored: string, orgId: string) {
+  return stored.startsWith(slackPrefix)
+    ? decrypt(stored.slice(slackPrefix.length), slackScope(orgId))
+    : stored;
 }
 
 /** Sign the timestamp and the exact JSON bytes sent to the recipient. */

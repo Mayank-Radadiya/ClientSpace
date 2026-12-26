@@ -11,5 +11,5 @@ export default async function WebhooksPage() {
   if (ctx.role === "client") redirect("/portal");
   if (!canManageWebhooks(ctx)) redirect("/settings");
 
-  return <WebhookSettings key={ctx.orgId} />;
+  return <WebhookSettings key={ctx.orgId} workspaceOrgId={ctx.orgId} />;
 }

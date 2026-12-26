@@ -1,31 +1,16 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc/client";
-import {
-  webhookEventLabels,
-  webhookEventTypes,
-  type WebhookEventType,
-} from "../events";
+import { webhookEventLabels, webhookEventTypes } from "../events";
 import { DeliveryHistory } from "./DeliveryHistory";
-
-type DialogState =
-  | { kind: "create" }
-  | { kind: "rotate" | "delete"; id: string }
-  | { kind: "secret"; secret: string };
+import {
+  SubscriptionDialog,
+  type SubscriptionDialogIntent,
+} from "./SubscriptionDialog";
 
 function endpointLabel(destination: string) {
   try {
@@ -36,76 +21,30 @@ function endpointLabel(destination: string) {
   }
 }
 
-export function Subscriptions() {
+export function Subscriptions({ workspaceOrgId }: { workspaceOrgId: string }) {
   const list = trpc.webhooks.list.useInfiniteQuery(
-    {},
+    { workspaceOrgId },
     {
       getNextPageParam: (last) => last.nextCursor ?? undefined,
     },
   );
-  const create = trpc.webhooks.create.useMutation({ gcTime: 0 });
-  const rotate = trpc.webhooks.rotate.useMutation({ gcTime: 0 });
   const toggle = trpc.webhooks.toggle.useMutation();
-  const remove = trpc.webhooks.remove.useMutation();
-  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [dialog, setDialog] = useState<SubscriptionDialogIntent | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [endpoint, setEndpoint] = useState("");
-  const [events, setEvents] = useState<WebhookEventType[]>([]);
-  const [error, setError] = useState("");
   const submitting = useRef(false);
   const opener = useRef<HTMLButtonElement | null>(null);
-  const busy =
-    create.isPending ||
-    rotate.isPending ||
-    toggle.isPending ||
-    remove.isPending;
+  const busy = toggle.isPending || dialog !== null;
   const subscriptions = list.data?.pages.flatMap((page) => page.items) ?? [];
 
-  function openDialog(next: DialogState | null) {
-    if (submitting.current) return;
-    setError("");
-    setEndpoint("");
-    setEvents([]);
-    setDialog(next);
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (submitting.current || !dialog || dialog.kind === "secret") return;
-    submitting.current = true;
-    setError("");
-    try {
-      if (dialog.kind === "delete") {
-        await remove.mutateAsync({ id: dialog.id });
-        if (selected === dialog.id) setSelected(null);
-        setDialog(null);
-        toast.success("Webhook removed.");
-      } else {
-        const result =
-          dialog.kind === "create"
-            ? await create.mutateAsync({ url: endpoint, events })
-            : await rotate.mutateAsync({ id: dialog.id });
-        setDialog({ kind: "secret", secret: result.secret });
-      }
-      void list.refetch();
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "The webhook change could not be saved.",
-      );
-    } finally {
-      create.reset();
-      rotate.reset();
-      submitting.current = false;
-    }
+  function openDialog(next: SubscriptionDialogIntent) {
+    if (!submitting.current) setDialog(next);
   }
 
   async function toggleSubscription(id: string, active: boolean) {
     if (submitting.current) return;
     submitting.current = true;
     try {
-      await toggle.mutateAsync({ id, active });
+      await toggle.mutateAsync({ id, active, expectedOrgId: workspaceOrgId });
       await list.refetch();
       toast.success(active ? "Webhook activated." : "Webhook paused.");
     } catch (cause) {
@@ -118,24 +57,6 @@ export function Subscriptions() {
       submitting.current = false;
     }
   }
-
-  async function copySecret(secret: string) {
-    try {
-      await navigator.clipboard.writeText(secret);
-      toast.success("Signing secret copied.");
-    } catch {
-      setError("Select and copy the signing secret manually.");
-    }
-  }
-
-  const title =
-    dialog?.kind === "secret"
-      ? "Signing secret"
-      : dialog?.kind === "delete"
-        ? "Delete webhook"
-        : dialog?.kind === "rotate"
-          ? "Rotate signing secret"
-          : "Add outbound webhook";
 
   return (
     <section aria-labelledby="outbound-webhooks-heading" className="space-y-4">
@@ -247,6 +168,7 @@ export function Subscriptions() {
               {selected === row.id && (
                 <DeliveryHistory
                   key={row.id}
+                  workspaceOrgId={workspaceOrgId}
                   subscriptionId={row.id}
                   active={row.active}
                 />
@@ -266,147 +188,17 @@ export function Subscriptions() {
           {list.isFetchingNextPage ? "Loading…" : "Load more webhooks"}
         </Button>
       )}
-      <Dialog
-        open={dialog !== null}
-        onOpenChange={(open) => {
-          if (!open) openDialog(null);
+      <SubscriptionDialog
+        intent={dialog}
+        opener={opener}
+        workspaceOrgId={workspaceOrgId}
+        onClose={() => setDialog(null)}
+        onChanged={(removedId) => {
+          if (removedId)
+            setSelected((current) => (current === removedId ? null : current));
+          void list.refetch();
         }}
-      >
-        <DialogPopup
-          showCloseButton={!busy}
-          bottomStickOnMobile={false}
-          finalFocus={opener}
-        >
-          <DialogHeader className="shrink-0">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>
-              {dialog?.kind === "secret"
-                ? "Copy this secret now. You will not see it again after closing this window."
-                : dialog?.kind === "delete"
-                  ? "Deleting this webhook also removes its delivery history."
-                  : dialog?.kind === "rotate"
-                    ? "Future deliveries will be signed with a new secret. Update your receiver after rotating."
-                    : "ClientSpace will sign each event it sends to this endpoint."}
-            </DialogDescription>
-          </DialogHeader>
-          {dialog?.kind === "secret" ? (
-            <>
-              <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain px-6 pb-6">
-                <Label htmlFor="outbound-signing-secret">Secret</Label>
-                <Input
-                  id="outbound-signing-secret"
-                  className="font-mono"
-                  value={dialog.secret}
-                  autoComplete="off"
-                  readOnly
-                  onFocus={(event) => event.target.select()}
-                />
-                {error && (
-                  <p role="alert" className="text-destructive text-sm">
-                    {error}
-                  </p>
-                )}
-              </div>
-              <DialogFooter className="shrink-0">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => openDialog(null)}
-                >
-                  Done
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => void copySecret(dialog.secret)}
-                >
-                  Copy secret
-                </Button>
-              </DialogFooter>
-            </>
-          ) : (
-            <form
-              className="flex min-h-0 flex-col"
-              onSubmit={(event) => void submit(event)}
-            >
-              {(dialog?.kind === "create" || error) && (
-                <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-6 pb-6">
-                  {dialog?.kind === "create" && (
-                    <>
-                      <div className="space-y-2">
-                        <Label htmlFor="outbound-endpoint">Endpoint URL</Label>
-                        <Input
-                          id="outbound-endpoint"
-                          type="url"
-                          value={endpoint}
-                          placeholder="https://example.com/webhooks"
-                          autoComplete="off"
-                          maxLength={2048}
-                          required
-                          disabled={busy}
-                          onChange={(event) => setEndpoint(event.target.value)}
-                        />
-                      </div>
-                      <fieldset disabled={busy} className="space-y-2">
-                        <legend className="mb-2 text-sm font-medium">
-                          Events
-                        </legend>
-                        {webhookEventTypes.map((type) => (
-                          <label
-                            key={type}
-                            className="flex items-center gap-2 text-sm"
-                          >
-                            <input
-                              type="checkbox"
-                              className="accent-primary size-4"
-                              checked={events.includes(type)}
-                              onChange={(event) =>
-                                setEvents(
-                                  event.target.checked
-                                    ? [...events, type]
-                                    : events.filter((value) => value !== type),
-                                )
-                              }
-                            />
-                            {webhookEventLabels[type]}
-                          </label>
-                        ))}
-                      </fieldset>
-                    </>
-                  )}
-                  {error && (
-                    <p role="alert" className="text-destructive text-sm">
-                      {error}
-                    </p>
-                  )}
-                </div>
-              )}
-              <DialogFooter className="shrink-0">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => openDialog(null)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  variant={
-                    dialog?.kind === "delete" ? "destructive" : "default"
-                  }
-                  disabled={
-                    busy ||
-                    (dialog?.kind === "create" &&
-                      (!endpoint.trim() || !events.length))
-                  }
-                >
-                  {busy ? "Saving…" : title}
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
-        </DialogPopup>
-      </Dialog>
+      />
     </section>
   );
 }

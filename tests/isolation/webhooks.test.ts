@@ -41,6 +41,7 @@ async function createCallerFactory() {
 }
 
 const createInput = {
+  expectedOrgId: a.id,
   url: "https://example.com/hook",
   events: ["invoice.paid" as const],
 };
@@ -85,7 +86,9 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
     async (userId) => {
       const caller = await createCallerFactory();
       become(userId, a.id);
-      await expect(caller.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(caller.list({ workspaceOrgId: a.id })).rejects.toMatchObject(
+        { code: "FORBIDDEN" },
+      );
       await expect(caller.create(createInput)).rejects.toMatchObject({
         code: "FORBIDDEN",
       });
@@ -97,7 +100,9 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
     async (orgId) => {
       const caller = await createCallerFactory();
       become(a.owner, orgId);
-      await expect(caller.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(caller.list({ workspaceOrgId: a.id })).rejects.toMatchObject(
+        { code: "FORBIDDEN" },
+      );
     },
   );
 
@@ -106,7 +111,7 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
     become(a.owner, a.id);
     const created = await caller.create(createInput);
     expect(created.secret).toMatch(/^whsec_/);
-    const rows = await caller.list();
+    const rows = await caller.list({ workspaceOrgId: a.id });
     expect(rows.items).toContainEqual(
       expect.objectContaining({ id: created.subscription.id }),
     );
@@ -120,24 +125,35 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
     expect(stored?.secret_prefix).toBe("whsec_");
 
     become(b.admin, b.id);
-    expect((await caller.list()).items).not.toContainEqual(
+    expect(
+      (await caller.list({ workspaceOrgId: b.id })).items,
+    ).not.toContainEqual(
       expect.objectContaining({ id: created.subscription.id }),
     );
     await expect(
-      caller.rotate({ id: created.subscription.id }),
+      caller.rotate({ id: created.subscription.id, expectedOrgId: b.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(
-      caller.toggle({ id: created.subscription.id, active: false }),
+      caller.toggle({
+        id: created.subscription.id,
+        active: false,
+        expectedOrgId: b.id,
+      }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(
-      caller.remove({ id: created.subscription.id }),
+      caller.remove({ id: created.subscription.id, expectedOrgId: b.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
 
     become(a.admin, a.id);
-    const rotated = await caller.rotate({ id: created.subscription.id });
+    const rotated = await caller.rotate({
+      id: created.subscription.id,
+      expectedOrgId: a.id,
+    });
     expect(rotated.secret).not.toBe(created.secret);
-    expect(JSON.stringify(await caller.list())).not.toContain(rotated.secret);
-    await caller.remove({ id: created.subscription.id });
+    expect(
+      JSON.stringify(await caller.list({ workspaceOrgId: a.id })),
+    ).not.toContain(rotated.secret);
+    await caller.remove({ id: created.subscription.id, expectedOrgId: a.id });
   });
 
   it("keeps Slack setup and its test scoped to the current workspace", async () => {
@@ -145,18 +161,32 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
     become(a.admin, a.id);
     const destination = "https://hooks.slack.com/services/fake/test/value";
     integrations.fetch.mockResolvedValueOnce(new Response("ok"));
-    await caller.saveSlack({ url: destination });
-    await expect(caller.slackStatus()).resolves.toEqual({ connected: true });
-    await expect(caller.testSlack()).resolves.toEqual({ ok: true });
+    await expect(
+      caller.saveSlack({ url: destination, expectedOrgId: a.id }),
+    ).resolves.toEqual({ ok: true });
+    const [saved] =
+      await sql`SELECT slack_webhook_url FROM organizations WHERE id = ${a.id}`;
+    expect(saved?.slack_webhook_url).toMatch(/^enc:v1:/);
+    expect(saved?.slack_webhook_url).not.toContain(destination);
+    await expect(caller.slackStatus({ workspaceOrgId: a.id })).resolves.toEqual(
+      { connected: true },
+    );
+    await expect(caller.testSlack({ expectedOrgId: a.id })).resolves.toEqual({
+      ok: true,
+    });
     expect(integrations.fetch).toHaveBeenCalledOnce();
     become(b.admin, b.id);
-    await expect(caller.slackStatus()).resolves.toEqual({ connected: true });
+    await expect(caller.slackStatus({ workspaceOrgId: b.id })).resolves.toEqual(
+      { connected: true },
+    );
     const [otherOrg] =
       await sql`SELECT slack_webhook_url FROM organizations WHERE id = ${b.id}`;
     expect(otherOrg?.slack_webhook_url).not.toBe(destination);
     become(a.admin, a.id);
-    await caller.saveSlack({ url: "" });
-    await expect(caller.slackStatus()).resolves.toEqual({ connected: false });
+    await caller.saveSlack({ url: "", expectedOrgId: a.id });
+    await expect(caller.slackStatus({ workspaceOrgId: a.id })).resolves.toEqual(
+      { connected: false },
+    );
   });
 
   it("lets a portal client request changes without granting access to the activity log", async () => {
@@ -238,7 +268,10 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
       await import("@/features/webhooks/server/deliveries");
     const caller = await createCallerFactory();
     become(b.owner, b.id);
-    const { subscription } = await caller.create(createInput);
+    const { subscription } = await caller.create({
+      ...createInput,
+      expectedOrgId: b.id,
+    });
     const now = new Date(Date.now() + 100);
     const event = buildWebhookEvent({
       type: "invoice.paid",
@@ -253,21 +286,25 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
     await attemptDelivery(ref, now);
     expect(transport.post).not.toHaveBeenCalled();
     vi.stubEnv("WEBHOOK_ENCRYPTION_KEY", key);
-    await caller.retry({ id: ref.id });
+    await caller.retry({ id: ref.id, expectedOrgId: b.id });
     transport.post.mockResolvedValue({
       status: 503,
       error: "http_error",
       retryable: true,
     });
     await attemptDelivery(ref, now);
-    const [row] = (await caller.history({ subscriptionId: subscription.id }))
-      .items;
+    const [row] = (
+      await caller.history({
+        workspaceOrgId: b.id,
+        subscriptionId: subscription.id,
+      })
+    ).items;
     expect(row).toMatchObject({
       attemptCount: 1,
       status: "failed",
       nextRetryAt: null,
     });
-    await caller.remove({ id: subscription.id });
+    await caller.remove({ id: subscription.id, expectedOrgId: b.id });
   });
 
   it("deduplicates deliveries, records bounded backoff, and reuses the event ID for a manual retry", async () => {
@@ -301,8 +338,12 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
     });
     await Promise.all([attemptDelivery(ref, now), attemptDelivery(ref, now)]);
     expect(transport.post).toHaveBeenCalledOnce();
-    const [first] = (await caller.history({ subscriptionId: subscription.id }))
-      .items;
+    const [first] = (
+      await caller.history({
+        workspaceOrgId: a.id,
+        subscriptionId: subscription.id,
+      })
+    ).items;
     expect(first).toMatchObject({
       attemptCount: 1,
       status: "failed",
@@ -315,8 +356,12 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
     for (const minutes of [1, 3, 7, 15]) {
       await attemptDelivery(ref, new Date(now.getTime() + minutes * 60_000));
     }
-    const [last] = (await caller.history({ subscriptionId: subscription.id }))
-      .items;
+    const [last] = (
+      await caller.history({
+        workspaceOrgId: a.id,
+        subscriptionId: subscription.id,
+      })
+    ).items;
     expect(last).toMatchObject({
       attemptCount: 5,
       status: "failed",
@@ -327,14 +372,16 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
 
     become(b.owner, b.id);
     await expect(
-      caller.history({ subscriptionId: subscription.id }),
+      caller.history({ workspaceOrgId: b.id, subscriptionId: subscription.id }),
     ).resolves.toMatchObject({ items: [] });
-    await expect(caller.retry({ id })).rejects.toMatchObject({
+    await expect(
+      caller.retry({ id, expectedOrgId: b.id }),
+    ).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
     become(a.owner, a.id);
     transport.post.mockResolvedValueOnce({ status: 200 });
-    await caller.retry({ id });
+    await caller.retry({ id, expectedOrgId: a.id });
     await attemptDelivery(ref, new Date(Date.now() + 1_000));
     expect(transport.post).toHaveBeenLastCalledWith(
       createInput.url,
@@ -345,7 +392,10 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
       }),
     );
     const [delivered] = (
-      await caller.history({ subscriptionId: subscription.id })
+      await caller.history({
+        workspaceOrgId: a.id,
+        subscriptionId: subscription.id,
+      })
     ).items;
     expect(delivered).toMatchObject({
       attemptCount: 6,
@@ -353,6 +403,6 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
       lastError: null,
       deliveredAt: expect.any(Date),
     });
-    await caller.remove({ id: subscription.id });
+    await caller.remove({ id: subscription.id, expectedOrgId: a.id });
   });
 });

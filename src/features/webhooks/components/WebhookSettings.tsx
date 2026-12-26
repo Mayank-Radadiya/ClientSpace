@@ -1,7 +1,11 @@
 import { SlackSettings } from "./SlackSettings";
 import { Subscriptions } from "./Subscriptions";
 
-export function WebhookSettings() {
+export function WebhookSettings({
+  workspaceOrgId,
+}: {
+  workspaceOrgId: string;
+}) {
   return (
     <div className="space-y-8">
       <header className="space-y-1.5">
@@ -10,8 +14,8 @@ export function WebhookSettings() {
           Send workspace events to Slack and to your own HTTPS endpoints.
         </p>
       </header>
-      <SlackSettings />
-      <Subscriptions />
+      <SlackSettings workspaceOrgId={workspaceOrgId} />
+      <Subscriptions workspaceOrgId={workspaceOrgId} />
     </div>
   );
 }

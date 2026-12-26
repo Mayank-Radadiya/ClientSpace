@@ -3,22 +3,28 @@
 // which notification types. Supports in-app, email, and Slack.
 
 import { redirect } from "next/navigation";
-import { getServerCaller } from "@/lib/trpc/server";
+import { createTRPCContext } from "@/lib/trpc/init";
+import { appRouter } from "@/lib/trpc/root";
+import { canManageWebhooks } from "@/features/webhooks/server/router";
 import { NotificationPreferenceCentre } from "@/features/notifications/components/NotificationPreferenceCentre";
 
 export const metadata = { title: "Notification Preferences — Settings" };
 
 export default async function NotificationSettingsPage() {
-  const caller = await getServerCaller();
-  if (!caller) redirect("/login");
+  const ctx = await createTRPCContext();
+  if (!ctx) redirect("/login");
+  const caller = appRouter.createCaller(ctx);
+  const manageSlack = canManageWebhooks(ctx);
 
   const [{ preferences }, { connected: slackConnected }] = await Promise.all([
     caller.notifications.getPreferences(),
-    caller.notifications.getSlackStatus(),
+    manageSlack ? caller.notifications.getSlackStatus() : { connected: false },
   ]);
 
   return (
     <NotificationPreferenceCentre
+      key={ctx.orgId}
+      slackWorkspaceOrgId={manageSlack ? ctx.orgId : null}
       initialPreferences={preferences}
       slackConnected={slackConnected}
     />

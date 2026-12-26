@@ -13,14 +13,16 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
 });
 
 export function DeliveryHistory({
+  workspaceOrgId,
   subscriptionId,
   active,
 }: {
+  workspaceOrgId: string;
   subscriptionId: string;
   active: boolean;
 }) {
   const history = trpc.webhooks.history.useInfiniteQuery(
-    { subscriptionId },
+    { workspaceOrgId, subscriptionId },
     {
       getNextPageParam: (last) => last.nextCursor ?? undefined,
       refetchInterval: 5000,
@@ -34,7 +36,7 @@ export function DeliveryHistory({
     if (retrying.current) return;
     retrying.current = true;
     try {
-      await retry.mutateAsync({ id });
+      await retry.mutateAsync({ id, expectedOrgId: workspaceOrgId });
       await history.refetch();
       toast.success("Delivery queued for retry.");
     } catch (error) {

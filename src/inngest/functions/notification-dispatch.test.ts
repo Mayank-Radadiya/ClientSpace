@@ -37,7 +37,8 @@ vi.mock("@/inngest/client", () => ({
 vi.mock("@/lib/resend/server", () => ({
   getResend: () => ({ emails: { send: mocks.sendEmail } }),
 }));
-vi.mock("@/lib/security/slack-webhook", () => ({
+vi.mock("@/lib/security/slack-webhook", async (original) => ({
+  ...(await original<typeof import("@/lib/security/slack-webhook")>()),
   postSlackWebhook: mocks.sendSlack,
 }));
 vi.mock("@/db/createDrizzleClient", () => ({

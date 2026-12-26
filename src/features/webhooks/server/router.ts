@@ -97,34 +97,56 @@ export async function enforceWebhookMutationLimit(
     });
 }
 
-const administrator = protectedProcedure.use(async ({ ctx, next }) => {
-  if (!canManageWebhooks(ctx)) {
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message: "Select a workspace where you are an owner or admin.",
-    });
-  }
-  const result = await next();
-  if (!result.ok && result.error.code === "INTERNAL_SERVER_ERROR") {
-    throw new TRPCError({
-      code: "INTERNAL_SERVER_ERROR",
-      message: "Webhook settings could not complete this request.",
-    });
-  }
-  return result;
-});
+export const webhookAdministrator = protectedProcedure.use(
+  async ({ ctx, next }) => {
+    if (!canManageWebhooks(ctx)) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Select a workspace where you are an owner or admin.",
+      });
+    }
+    const result = await next();
+    if (!result.ok && result.error.code === "INTERNAL_SERVER_ERROR") {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Webhook settings could not complete this request.",
+      });
+    }
+    return result;
+  },
+);
 
-const mutation = administrator.use(async ({ ctx, next }) => {
-  await enforceWebhookMutationLimit(ctx);
-  return next();
-});
+/** Reject a stale settings view without using its input to select a tenant. */
+function requireWorkspaceMatch(ctx: TRPCContext, expectedOrgId: string) {
+  if (ctx.activeOrgId !== expectedOrgId) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Your workspace changed. Reload the page and try again.",
+    });
+  }
+}
+
+const webhookQuery = webhookAdministrator
+  .input(z.object({ workspaceOrgId: uuid }))
+  .use(({ ctx, input, next }) => {
+    requireWorkspaceMatch(ctx, input.workspaceOrgId);
+    return next();
+  });
+
+export const webhookMutation = webhookAdministrator
+  .input(z.object({ expectedOrgId: uuid }))
+  .use(async ({ ctx, input, next }) => {
+    requireWorkspaceMatch(ctx, input.expectedOrgId);
+    await enforceWebhookMutationLimit(ctx);
+    return next();
+  });
 
 export const webhooksRouter = createTRPCRouter({
-  access: administrator.query(() => ({ allowed: true })),
-  list: administrator
-    .input(z.object({ cursor: uuid.optional() }).optional())
-    .query(({ ctx, input }) => listSubscriptions(ctx, input?.cursor)),
-  create: mutation
+  access: webhookQuery.query(() => ({ allowed: true })),
+  list: webhookQuery
+    .input(z.object({ cursor: uuid.optional() }))
+    .query(({ ctx, input }) => listSubscriptions(ctx, input.cursor)),
+  create: webhookMutation
     .input(
       z.object({
         url: z
@@ -143,18 +165,18 @@ export const webhooksRouter = createTRPCRouter({
       }),
     )
     .mutation(({ ctx, input }) => createSubscription(ctx, input)),
-  rotate: mutation
+  rotate: webhookMutation
     .input(idInput)
     .mutation(({ ctx, input }) => rotateSubscription(ctx, input.id)),
-  toggle: mutation
+  toggle: webhookMutation
     .input(idInput.extend({ active: z.boolean() }))
     .mutation(({ ctx, input }) =>
       toggleSubscription(ctx, input.id, input.active),
     ),
-  remove: mutation
+  remove: webhookMutation
     .input(idInput)
     .mutation(({ ctx, input }) => removeSubscription(ctx, input.id)),
-  history: administrator
+  history: webhookQuery
     .input(
       z.object({
         subscriptionId: uuid,
@@ -164,12 +186,12 @@ export const webhooksRouter = createTRPCRouter({
     .query(({ ctx, input }) =>
       listDeliveries(ctx, input.subscriptionId, input.cursor),
     ),
-  retry: mutation
+  retry: webhookMutation
     .input(idInput)
     .mutation(({ ctx, input }) => queueManualRetry(ctx, input.id)),
-  slackStatus: administrator.query(({ ctx }) => getSlackStatus(ctx)),
-  saveSlack: mutation
+  slackStatus: webhookQuery.query(({ ctx }) => getSlackStatus(ctx)),
+  saveSlack: webhookMutation
     .input(z.object({ url: z.string().trim().max(2048) }))
     .mutation(({ ctx, input }) => saveSlackWebhook(ctx, input.url)),
-  testSlack: mutation.mutation(({ ctx }) => testSlackWebhook(ctx)),
+  testSlack: webhookMutation.mutation(({ ctx }) => testSlackWebhook(ctx)),
 });

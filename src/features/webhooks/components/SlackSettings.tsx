@@ -8,9 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc/client";
 
-export function SlackSettings() {
+export function SlackSettings({ workspaceOrgId }: { workspaceOrgId: string }) {
   const utils = trpc.useUtils();
-  const status = trpc.webhooks.slackStatus.useQuery();
+  const status = trpc.webhooks.slackStatus.useQuery({ workspaceOrgId });
   const save = trpc.webhooks.saveSlack.useMutation({ gcTime: 0 });
   const test = trpc.webhooks.testSlack.useMutation();
   const [url, setUrl] = useState("");
@@ -21,10 +21,16 @@ export function SlackSettings() {
     if (submitting.current) return;
     submitting.current = true;
     try {
-      await save.mutateAsync({ url: destination });
-      utils.webhooks.slackStatus.setData(undefined, {
-        connected: Boolean(destination),
+      await save.mutateAsync({
+        url: destination,
+        expectedOrgId: workspaceOrgId,
       });
+      utils.webhooks.slackStatus.setData(
+        { workspaceOrgId },
+        {
+          connected: Boolean(destination),
+        },
+      );
       setUrl("");
       toast.success(
         destination ? "Slack webhook saved." : "Slack webhook cleared.",
@@ -50,7 +56,7 @@ export function SlackSettings() {
     if (submitting.current) return;
     submitting.current = true;
     try {
-      await test.mutateAsync();
+      await test.mutateAsync({ expectedOrgId: workspaceOrgId });
       toast.success("Test message sent to Slack.");
     } catch (error) {
       toast.error(

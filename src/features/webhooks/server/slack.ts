@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
-import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
+import { withSystemRLS } from "@/db/createDrizzleClient";
 import type { SessionContext } from "@/db/rls";
 import { notificationPreferences, organizations } from "@/db/schema";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@/lib/security/slack-webhook";
 import type { WebhookEventType } from "../events";
 import type { WebhookEvent } from "./events";
+import { encryptSlackDestination, readSlackDestination } from "./secrets";
 import { requireWebhookAdmin } from "./subscriptions";
 
 const preferenceKeys = {
@@ -24,12 +25,14 @@ const preferenceKeys = {
 } satisfies Record<WebhookEventType, keyof typeof DEFAULT_PREFERENCES>;
 
 async function savedDestination(ctx: SessionContext) {
-  return withRLS(ctx, (tx) =>
-    tx.query.organizations.findFirst({
+  return withSystemRLS(async (tx) => {
+    await requireWebhookAdmin(tx, ctx);
+    // Phase 14 will deny direct column SELECT to members. All app reads are server-side.
+    return tx.query.organizations.findFirst({
       where: eq(organizations.id, ctx.orgId),
       columns: { slackWebhookUrl: true },
-    }),
-  );
+    });
+  });
 }
 
 /** Report whether the workspace has a Slack destination without disclosing the URL. */
@@ -48,16 +51,39 @@ export async function saveSlackWebhook(ctx: SessionContext, url: string) {
     });
   await withSystemRLS(async (tx) => {
     await requireWebhookAdmin(tx, ctx);
+    let stored: string | null = null;
+    if (destination) {
+      try {
+        stored = encryptSlackDestination(destination.href, ctx.orgId);
+      } catch {
+        throw new TRPCError({
+          code: "SERVICE_UNAVAILABLE",
+          message:
+            "Slack settings are temporarily unavailable. Try again later.",
+        });
+      }
+    }
     // The organization row's UPDATE policy is owner-only, so this scoped write is privileged.
     await tx
       .update(organizations)
       .set({
-        slackWebhookUrl: destination?.href ?? null,
+        slackWebhookUrl: stored,
         updatedAt: new Date(),
       })
       .where(eq(organizations.id, ctx.orgId));
   });
   return { ok: true };
+}
+
+/** Open and validate a stored Slack destination immediately before posting. */
+export async function postSavedSlackWebhook(
+  orgId: string,
+  stored: string,
+  payload: object,
+) {
+  const destination = parseSlackWebhookUrl(readSlackDestination(stored, orgId));
+  if (!destination) throw new Error("Invalid Slack webhook URL.");
+  await postSlackWebhook(destination.href, payload);
 }
 
 /** Send a test message to the saved Slack URL without returning the destination. */
@@ -69,7 +95,7 @@ export async function testSlackWebhook(ctx: SessionContext) {
       message: "Save a Slack webhook URL first.",
     });
   try {
-    await postSlackWebhook(org.slackWebhookUrl, {
+    await postSavedSlackWebhook(ctx.orgId, org.slackWebhookUrl, {
       text: "ClientSpace Slack test message",
     });
   } catch {
@@ -109,7 +135,9 @@ export async function sendSlackAlert(event: WebhookEvent) {
   });
   if (!destination) return "skipped";
   try {
-    await postSlackWebhook(destination, { text: event.summary });
+    await postSavedSlackWebhook(event.orgId, destination, {
+      text: event.summary,
+    });
     return "sent";
   } catch {
     return "failed";

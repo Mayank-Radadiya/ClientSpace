@@ -25,7 +25,7 @@ import {
   notificationActionUrl,
 } from "@/lib/notifications/links";
 import { getResend } from "@/lib/resend/server";
-import { postSlackWebhook } from "@/lib/security/slack-webhook";
+import { postSavedSlackWebhook } from "@/features/webhooks/server/slack";
 import { db } from "@/db";
 import {
   notifications,
@@ -340,7 +340,11 @@ export const processNotification = inngest.createFunction(
           (async () => {
             try {
               const result = await deliverIfCurrent(() =>
-                postSlackWebhook(slackWebhookUrl, buildSlackBlocks(outbound)),
+                postSavedSlackWebhook(
+                  orgId,
+                  slackWebhookUrl,
+                  buildSlackBlocks(outbound),
+                ),
               );
               if (result === null)
                 return { channel: "slack", ok: true, skipped: true };
