@@ -1,9 +1,82 @@
 import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
-import { and, eq, exists, inArray } from "drizzle-orm";
-import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
-import { projects, projectMembers, orgMemberships, users } from "@/db/schema";
+import { and, count, eq, exists, inArray, sql } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+import type { SessionContext, TransactionScope } from "@/db/rls";
+import {
+  findOrgClient,
+  findOrgProject,
+  getActiveOrgRole,
+} from "@/db/tenantReferences";
+import {
+  onboardingChecklistItems,
+  organizations,
+  orgMemberships,
+  planLimits,
+  projectMembers,
+  projects,
+  users,
+} from "@/db/schema";
 import { revalidateProjectCache } from "./cache";
 import { assertProjectCanBeDeleted } from "./project-delete-guards";
+
+export class ProjectQuotaExceeded extends TRPCError {
+  constructor() {
+    super({
+      code: "FORBIDDEN",
+      message: "This workspace has reached its project limit.",
+    });
+  }
+}
+
+export class ProjectChecklistReassignmentConflict extends TRPCError {
+  constructor() {
+    super({
+      code: "CONFLICT",
+      message:
+        "Handle this project's onboarding checklist before changing its client.",
+    });
+  }
+}
+
+/** Serialize project creation in this workspace and enforce its plan cap. */
+export async function assertProjectQuota(
+  tx: TransactionScope,
+  ctx: SessionContext,
+) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`project-creation:${ctx.orgId}`}, 0))`,
+  );
+  const [plan] = await tx
+    .select({ limit: planLimits.maxProjects })
+    .from(organizations)
+    .innerJoin(planLimits, eq(organizations.plan, planLimits.plan))
+    .where(eq(organizations.id, ctx.orgId));
+  if (!plan || plan.limit <= 0) return;
+
+  const role = await getActiveOrgRole(tx, ctx);
+  if (role !== "owner" && role !== "admin" && role !== "member") {
+    throw new TRPCError({ code: "FORBIDDEN" });
+  }
+  const countWorkspaceProjects = async (scope: TransactionScope) => {
+    const [usage] = await scope
+      .select({ total: count() })
+      .from(projects)
+      .where(eq(projects.orgId, ctx.orgId));
+    return usage?.total ?? 0;
+  };
+
+  // Member RLS hides unassigned projects; only the workspace aggregate needs elevated access.
+  const usage =
+    role === "member"
+      ? await tx.transaction(async (read) => {
+          await read.execute(sql`SET LOCAL ROLE service_role`);
+          const total = await countWorkspaceProjects(read);
+          await read.execute(sql`SET LOCAL ROLE authenticated`);
+          return total;
+        })
+      : await countWorkspaceProjects(tx);
+  if (usage >= plan.limit) throw new ProjectQuotaExceeded();
+}
 
 /**
  * Inserts a new project into the database with explicit column mapping.
@@ -33,6 +106,8 @@ export async function createProject(
     if (!(await findOrgClient(tx, orgId, input.clientId))) {
       throw new Error("Client not found in this organization.");
     }
+
+    await assertProjectQuota(tx, ctx);
 
     const toDateString = (date: Date): string => {
       return date.toISOString().split("T")[0]!;
@@ -112,17 +187,19 @@ export async function updateProject(
     const scope = and(eq(projects.id, projectId), eq(projects.orgId, orgId));
     let completed = false;
     if (
+      input.clientId !== undefined ||
       input.status === "completed" ||
       (ctx.role === "member" && input.status !== undefined)
     ) {
       const [current] = await db
-        .select({ status: projects.status })
+        .select({ status: projects.status, clientId: projects.clientId })
         .from(projects)
         .where(scope)
         .for("update");
       if (!current) throw new Error("Project not found or update failed.");
       if (
         ctx.role === "member" &&
+        input.status !== undefined &&
         current.status !== input.status &&
         (current.status === "archived" ||
           input.status === "completed" ||
@@ -131,6 +208,20 @@ export async function updateProject(
         throw new ProjectStatusForbidden();
       completed =
         input.status === "completed" && current.status !== "completed";
+
+      if (input.clientId !== undefined && input.clientId !== current.clientId) {
+        const [checklistItem] = await db
+          .select({ id: onboardingChecklistItems.id })
+          .from(onboardingChecklistItems)
+          .where(
+            and(
+              eq(onboardingChecklistItems.orgId, orgId),
+              eq(onboardingChecklistItems.projectId, projectId),
+            ),
+          )
+          .limit(1);
+        if (checklistItem) throw new ProjectChecklistReassignmentConflict();
+      }
     }
 
     if (input.clientId && !(await findOrgClient(db, orgId, input.clientId))) {

@@ -47,6 +47,10 @@ beforeEach(() => {
   });
   const tx = {
     query: { clients: { findFirst: mocks.findClient } },
+    execute: vi.fn().mockResolvedValue(undefined),
+    select: () => ({
+      from: () => ({ innerJoin: () => ({ where: async () => [] }) }),
+    }),
     insert: mocks.insert,
   };
   mocks.withRLS.mockImplementation((_ctx, run: (scope: typeof tx) => unknown) =>
