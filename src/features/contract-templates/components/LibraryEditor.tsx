@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useDebounce } from "@/lib/hooks/useDebounce";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import {
   libraryHtmlLengthMessage,
   maxLibraryHtmlLength,

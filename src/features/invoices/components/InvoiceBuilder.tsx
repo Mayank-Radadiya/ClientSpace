@@ -37,7 +37,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { invalidateInvoiceQueries } from "../lib/invalidate-invoice-queries";
 
 import {

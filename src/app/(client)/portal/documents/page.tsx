@@ -4,7 +4,7 @@ import { withRLS } from "@/db/createDrizzleClient";
 import { assets } from "@/db/schema";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { DocumentsPageClient } from "./DocumentsPageClient";
-import { getServerCaller } from "@/lib/trpc/server";
+import { getServerCaller } from "@/trpc/server";
 import { groupProjectDocuments } from "@/features/portal/lib/documents";
 
 export const metadata = { title: "Documents" };

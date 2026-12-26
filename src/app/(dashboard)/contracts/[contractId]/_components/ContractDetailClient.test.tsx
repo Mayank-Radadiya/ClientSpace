@@ -20,7 +20,7 @@ vi.mock("@tiptap/react", () => ({
     return { isActive: () => false, setEditable: mocks.setEditable };
   },
 }));
-vi.mock("@/lib/trpc/client", () => ({
+vi.mock("@/trpc/client", () => ({
   trpc: {
     useUtils: () => ({}),
     contracts: {

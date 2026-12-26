@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { webhookEventLabels, webhookEventTypes } from "../events";
 import { DeliveryHistory } from "./DeliveryHistory";
 import {

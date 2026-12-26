@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 import { toast } from "sonner";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 
 export function useFileDownload() {
   const { mutateAsync: getSignedUrl, isPending: isDownloading } =

@@ -7,7 +7,7 @@ import { TRPCClientError } from "@trpc/client";
 import { getQueryKey } from "@trpc/react-query";
 import { observable } from "@trpc/server/observable";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { trpc, type RouterOutputs } from "@/lib/trpc/client";
+import { trpc, type RouterOutputs } from "@/trpc/client";
 import type { ListedInvoice } from "../lib/invoice-list";
 import { InvoiceCollection } from "./InvoiceCollection";
 import { InvoiceDetailPageClient } from "./InvoiceDetailPageClient";

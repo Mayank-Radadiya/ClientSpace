@@ -28,11 +28,8 @@ export { MobileSidebar } from "./MobileSidebar";
 // Sidebar Building Blocks
 export { SidebarHeader } from "./SidebarHeader";
 export { SidebarNav } from "./SidebarNav";
-export { SidebarLink } from "./SidebarLink";
 export { SidebarFooter } from "./SidebarFooter";
 export { UpgradeProButton } from "./UpgradeProButton";
-export { SidebarUserContainer } from "./SidebarUserContainer";
-export type { LogoutAction } from "./SidebarUserContainer";
 
 // Constants
 export { NAV_ITEMS, NAV_SECONDARY_ITEMS } from "./Constants";

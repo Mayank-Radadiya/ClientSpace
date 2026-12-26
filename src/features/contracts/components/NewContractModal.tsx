@@ -5,8 +5,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { trpc } from "@/lib/trpc/client";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { trpc } from "@/trpc/client";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,17 +24,19 @@ interface NewContractModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
-export function NewContractModal({ open, onOpenChange }: NewContractModalProps) {
+export function NewContractModal({
+  open,
+  onOpenChange,
+}: NewContractModalProps) {
   const router = useRouter();
-  const [title, setTitle]         = useState("");
-  const [clientId, setClientId]   = useState("");
+  const [title, setTitle] = useState("");
+  const [clientId, setClientId] = useState("");
   const [projectId, setProjectId] = useState("");
 
   // Fetch clients for the dropdown
-  const { data: clientsData } = trpc.clients.getBootstrap.useQuery(
-    undefined,
-    { enabled: open },
-  );
+  const { data: clientsData } = trpc.clients.getBootstrap.useQuery(undefined, {
+    enabled: open,
+  });
 
   // Fetch all projects and filter by clientId client-side
   const { data: projectsData } = trpc.projects.list.useQuery(
@@ -37,9 +45,8 @@ export function NewContractModal({ open, onOpenChange }: NewContractModalProps) 
   );
 
   // Filter projects by selected client
-  const filteredProjects = projectsData?.items?.filter(
-    (p) => p.clientId === clientId,
-  ) ?? [];
+  const filteredProjects =
+    projectsData?.items?.filter((p) => p.clientId === clientId) ?? [];
 
   const createMutation = trpc.contracts.create.useMutation({
     onSuccess(data) {
@@ -88,12 +95,15 @@ export function NewContractModal({ open, onOpenChange }: NewContractModalProps) 
             <select
               id="contract-client"
               value={clientId}
-              onChange={(e) => { setClientId(e.target.value); setProjectId(""); }}
+              onChange={(e) => {
+                setClientId(e.target.value);
+                setProjectId("");
+              }}
               required
               className={cn(
-                "w-full h-9 rounded-md border border-neutral-200 dark:border-neutral-700",
-                "bg-white dark:bg-neutral-900 px-3 text-sm",
-                "focus:outline-none focus:ring-2 focus:ring-blue-500",
+                "h-9 w-full rounded-md border border-neutral-200 dark:border-neutral-700",
+                "bg-white px-3 text-sm dark:bg-neutral-900",
+                "focus:ring-2 focus:ring-blue-500 focus:outline-none",
               )}
             >
               <option value="">Select a client…</option>
@@ -108,27 +118,35 @@ export function NewContractModal({ open, onOpenChange }: NewContractModalProps) 
           {/* Project (optional) */}
           {clientId && (
             <div className="space-y-1.5">
-              <Label htmlFor="contract-project">Link to Project (optional)</Label>
+              <Label htmlFor="contract-project">
+                Link to Project (optional)
+              </Label>
               <select
                 id="contract-project"
                 value={projectId}
                 onChange={(e) => setProjectId(e.target.value)}
                 className={cn(
-                  "w-full h-9 rounded-md border border-neutral-200 dark:border-neutral-700",
-                  "bg-white dark:bg-neutral-900 px-3 text-sm",
-                  "focus:outline-none focus:ring-2 focus:ring-blue-500",
+                  "h-9 w-full rounded-md border border-neutral-200 dark:border-neutral-700",
+                  "bg-white px-3 text-sm dark:bg-neutral-900",
+                  "focus:ring-2 focus:ring-blue-500 focus:outline-none",
                 )}
               >
                 <option value="">No project (standalone)</option>
                 {filteredProjects.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
                 ))}
               </select>
             </div>
           )}
 
           <DialogFooter className="pt-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
               Cancel
             </Button>
             <Button

@@ -8,7 +8,7 @@ import { NotificationList } from "@/features/notifications/components/Notificati
 
 const { retry } = vi.hoisted(() => ({ retry: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("@/lib/trpc/client", () => {
+vi.mock("@/trpc/client", () => {
   const useQuery = () => ({
     isError: true,
     isLoading: false,

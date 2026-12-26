@@ -2,7 +2,7 @@ import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoices } from "@/db/schema";
-import type { NotificationPayload } from "@/lib/notifications/server";
+import type { NotificationPayload } from "@/inngest/notifications/server";
 
 type NotificationHandler = (args: {
   event: { data: NotificationPayload };

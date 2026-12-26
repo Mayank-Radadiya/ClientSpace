@@ -4,7 +4,7 @@
 // On mutation success: calls revalidateMilestones() Server Action (Fix 7).
 
 import { useCallback } from "react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { revalidateMilestones } from "@/features/projects/server/actions";
@@ -44,7 +44,8 @@ export function useMilestones(projectId: string) {
                 ...m,
                 status,
                 completed: status === "done",
-                completedAt: status === "done" ? new Date().toISOString() : null,
+                completedAt:
+                  status === "done" ? new Date().toISOString() : null,
               }
             : m,
         ),
@@ -79,7 +80,9 @@ export function useMilestones(projectId: string) {
     onMutate: async ({ id, subTasks }) => {
       await queryClient.cancelQueries({ queryKey });
       const prev = queryClient.getQueryData<Milestone[]>(queryKey);
-      setOptimistic((ms) => ms.map((m) => (m.id === id ? { ...m, subTasks } : m)));
+      setOptimistic((ms) =>
+        ms.map((m) => (m.id === id ? { ...m, subTasks } : m)),
+      );
       return { prev };
     },
     onError: (_err, _vars, ctx) => {
@@ -96,7 +99,13 @@ export function useMilestones(projectId: string) {
       setOptimistic((ms) =>
         ms.map((m) => {
           const item = items.find((i) => i.id === m.id);
-          return item ? { ...m, order: item.order, status: item.status as MilestoneStatus } : m;
+          return item
+            ? {
+                ...m,
+                order: item.order,
+                status: item.status as MilestoneStatus,
+              }
+            : m;
         }),
       );
       return { prev };
@@ -139,8 +148,9 @@ export function useMilestones(projectId: string) {
       updateMut.mutate(fields),
     updateSubTasks: (id: string, subTasks: SubTask[]) =>
       updateSubTasksMut.mutate({ id, subTasks }),
-    reorder: (items: Array<{ id: string; order: number; status: MilestoneStatus }>) =>
-      reorderMut.mutate({ projectId, items }),
+    reorder: (
+      items: Array<{ id: string; order: number; status: MilestoneStatus }>,
+    ) => reorderMut.mutate({ projectId, items }),
     create: createMut.mutateAsync,
     delete: (id: string) => deleteMut.mutate({ id }),
     // Pending states

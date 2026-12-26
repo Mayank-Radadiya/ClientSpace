@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { RouterOutputs } from "@/lib/trpc/client";
+import type { RouterOutputs } from "@/trpc/client";
 import {
   formatCsv,
   partitionInvoicesByCurrency,

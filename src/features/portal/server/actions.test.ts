@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import type { NotificationPayload } from "@/lib/notifications/server";
+import type { NotificationPayload } from "@/inngest/notifications/server";
 
 const { after, send, register, withRLS, withSystemRLS } = vi.hoisted(() => ({
   after: vi.fn(),
@@ -37,8 +37,8 @@ vi.mock("@/db", () => ({
     },
   },
 }));
-vi.mock("@/lib/notifications/server", async (original) => ({
-  ...(await original<typeof import("@/lib/notifications/server")>()),
+vi.mock("@/inngest/notifications/server", async (original) => ({
+  ...(await original<typeof import("@/inngest/notifications/server")>()),
   resolveNotificationRecipients: async () => [ownerId],
 }));
 

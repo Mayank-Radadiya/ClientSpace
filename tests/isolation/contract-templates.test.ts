@@ -12,7 +12,7 @@ import {
   vi,
 } from "vitest";
 import * as databaseClient from "@/db/createDrizzleClient";
-import { appRouter } from "@/lib/trpc/root";
+import { appRouter } from "@/trpc/root";
 import {
   hasPostgres18,
   isolationPool as sql,

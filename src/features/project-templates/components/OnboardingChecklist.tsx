@@ -5,7 +5,7 @@ import { useRef } from "react";
 import { ArrowUpRight, Check, Circle, Minus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { trpc, type RouterOutputs } from "@/lib/trpc/client";
+import { trpc, type RouterOutputs } from "@/trpc/client";
 import { actionUrl, type WorkspaceView } from "../schemas";
 
 type Item = RouterOutputs["projectTemplates"]["myChecklist"]["items"][number];

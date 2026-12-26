@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getServerCaller } from "@/lib/trpc/server";
+import { getServerCaller } from "@/trpc/server";
 import { ClientInvoiceList } from "@/features/portal/components/ClientInvoiceList";
 
 export const metadata = { title: "Invoices" };

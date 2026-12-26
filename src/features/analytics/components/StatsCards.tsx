@@ -1,7 +1,7 @@
 "use client";
 
 import { BriefcaseBusiness, ReceiptText, Users, Wallet } from "lucide-react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { StatCard, StatCardSkeleton } from "@/components/ui/stat-card";
 import {
   analyticsStatsSchema,

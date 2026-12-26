@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { notFound } from "next/navigation";
 import { Building2 } from "lucide-react";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
-import { getServerCaller } from "@/lib/trpc/server";
+import { getServerCaller } from "@/trpc/server";
 
 // Components
 import { FilesSidebarSkeleton } from "@/features/files/components/FilesSidebarSkeleton";

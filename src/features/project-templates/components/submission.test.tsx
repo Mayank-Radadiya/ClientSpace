@@ -18,7 +18,7 @@ const template = {
 const client = { id: "00000000-0000-4000-8000-000000000004", name: "Client" };
 const { complete } = vi.hoisted(() => ({ complete: vi.fn() }));
 
-vi.mock("@/lib/trpc/client", () => ({
+vi.mock("@/trpc/client", () => ({
   trpc: {
     useUtils: () => ({
       projectTemplates: { myChecklist: { invalidate: vi.fn() } },

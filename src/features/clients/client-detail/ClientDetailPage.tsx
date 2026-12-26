@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useQueryState } from "nuqs";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { motion } from "motion/react";
 import { ArrowLeft, Edit2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";

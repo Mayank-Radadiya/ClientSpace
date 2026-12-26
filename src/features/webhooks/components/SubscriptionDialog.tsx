@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import {
   webhookEventLabels,
   webhookEventTypes,

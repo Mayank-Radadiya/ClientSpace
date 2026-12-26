@@ -9,7 +9,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import {
   ContractEditor,
   type ContractEditorHandle,

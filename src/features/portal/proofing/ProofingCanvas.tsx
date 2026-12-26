@@ -10,7 +10,7 @@ import {
   Loader2,
   Info,
 } from "lucide-react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";

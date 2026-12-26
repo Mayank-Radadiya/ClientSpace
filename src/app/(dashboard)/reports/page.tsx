@@ -1,3 +1,4 @@
+import { PageLayout } from "@/app/(dashboard)/_components/PageLayout";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { withRLS } from "@/db/createDrizzleClient";
@@ -56,5 +57,9 @@ export default async function ReportsPage() {
     paidAt: inv.paidAt ? inv.paidAt.toISOString() : null,
   }));
 
-  return <ReportsPageClient clients={orgClients} invoices={formattedInvoices} />;
+  return (
+    <PageLayout bleed>
+      <ReportsPageClient clients={orgClients} invoices={formattedInvoices} />
+    </PageLayout>
+  );
 }

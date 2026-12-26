@@ -6,7 +6,7 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -46,7 +46,11 @@ export function TeamNotes({ projectId }: TeamNotesProps) {
 
   // Set initial content once loaded
   useEffect(() => {
-    if (editorRef.current && notesData?.content && !editorRef.current.textContent) {
+    if (
+      editorRef.current &&
+      notesData?.content &&
+      !editorRef.current.textContent
+    ) {
       editorRef.current.textContent = notesData.content;
     }
   }, [notesData]);
@@ -94,7 +98,7 @@ export function TeamNotes({ projectId }: TeamNotesProps) {
             contentEditable
             suppressContentEditableWarning
             onInput={handleInput}
-            className="team-notes-editor min-h-[80px] max-h-[200px] overflow-y-auto rounded-lg p-3 outline-none transition-colors focus:ring-1"
+            className="team-notes-editor max-h-[200px] min-h-[80px] overflow-y-auto rounded-lg p-3 transition-colors outline-none focus:ring-1"
             style={{
               background: "var(--pd-elevated)",
               border: "1px solid var(--pd-border)",

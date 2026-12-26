@@ -5,22 +5,29 @@
 import { motion } from "motion/react";
 import { Loader2, User } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { cn } from "@/lib/utils";
 import type { ActivityEventMetadata } from "@/db/schema";
 
 const CATEGORY_STYLES = {
-  project:   { dot: "bg-primary", ring: "ring-primary/20" },
+  project: { dot: "bg-primary", ring: "ring-primary/20" },
   milestone: { dot: "bg-green-500", ring: "ring-green-500/20" },
-  file:      { dot: "bg-purple-500", ring: "ring-purple-500/20" },
-  invoice:   { dot: "bg-amber-500", ring: "ring-amber-500/20" },
-  comment:   { dot: "bg-sky-500", ring: "ring-sky-500/20" },
+  file: { dot: "bg-purple-500", ring: "ring-purple-500/20" },
+  invoice: { dot: "bg-amber-500", ring: "ring-amber-500/20" },
+  comment: { dot: "bg-sky-500", ring: "ring-sky-500/20" },
 } as const;
 
-function categoryFromEventType(eventType: string): keyof typeof CATEGORY_STYLES {
+function categoryFromEventType(
+  eventType: string,
+): keyof typeof CATEGORY_STYLES {
   if (eventType.startsWith("project")) return "project";
-  if (eventType.startsWith("milestone") || eventType.startsWith("asset.approved")) return "milestone";
-  if (eventType.startsWith("asset") || eventType.startsWith("file")) return "file";
+  if (
+    eventType.startsWith("milestone") ||
+    eventType.startsWith("asset.approved")
+  )
+    return "milestone";
+  if (eventType.startsWith("asset") || eventType.startsWith("file"))
+    return "file";
   if (eventType.startsWith("invoice")) return "invoice";
   if (eventType.startsWith("comment")) return "comment";
   return "project";
@@ -67,7 +74,7 @@ export function ActivityTab({ projectId }: ActivityTabProps) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-24 text-muted-foreground">
+      <div className="text-muted-foreground flex items-center justify-center py-24">
         <Loader2 size={18} className="animate-spin" />
       </div>
     );
@@ -75,7 +82,7 @@ export function ActivityTab({ projectId }: ActivityTabProps) {
 
   if (entries.length === 0) {
     return (
-      <div className="py-16 text-center text-sm text-muted-foreground">
+      <div className="text-muted-foreground py-16 text-center text-sm">
         No activity yet.
       </div>
     );
@@ -83,7 +90,10 @@ export function ActivityTab({ projectId }: ActivityTabProps) {
 
   return (
     <div className="py-2">
-      <ol className="relative flex flex-col gap-0" aria-label="Project activity feed">
+      <ol
+        className="relative flex flex-col gap-0"
+        aria-label="Project activity feed"
+      >
         {entries.map((entry, i) => {
           const category = categoryFromEventType(entry.eventType);
           const { dot, ring } = CATEGORY_STYLES[category];
@@ -99,7 +109,7 @@ export function ActivityTab({ projectId }: ActivityTabProps) {
               {/* Timeline connector */}
               {i < entries.length - 1 && (
                 <div
-                  className="absolute left-[11px] top-6 h-[calc(100%-6px)] w-px bg-border"
+                  className="bg-border absolute top-6 left-[11px] h-[calc(100%-6px)] w-px"
                   aria-hidden
                 />
               )}
@@ -118,15 +128,21 @@ export function ActivityTab({ projectId }: ActivityTabProps) {
 
               {/* Content */}
               <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
-                <p className="text-sm text-foreground">
-                  <span className="font-medium">{entry.actor?.name ?? "System"}</span>{" "}
-                  {getActivityDescription(entry.metadata as ActivityEventMetadata)}
+                <p className="text-foreground text-sm">
+                  <span className="font-medium">
+                    {entry.actor?.name ?? "System"}
+                  </span>{" "}
+                  {getActivityDescription(
+                    entry.metadata as ActivityEventMetadata,
+                  )}
                 </p>
                 <time
                   dateTime={entry.createdAt.toISOString()}
-                  className="text-xs text-muted-foreground"
+                  className="text-muted-foreground text-xs"
                 >
-                  {formatDistanceToNow(new Date(entry.createdAt), { addSuffix: true })}
+                  {formatDistanceToNow(new Date(entry.createdAt), {
+                    addSuffix: true,
+                  })}
                 </time>
               </div>
             </motion.li>

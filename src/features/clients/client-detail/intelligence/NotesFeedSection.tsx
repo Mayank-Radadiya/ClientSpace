@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { motion, AnimatePresence } from "motion/react";
 import { Pin, PinOff, Edit2, Trash2, Check, X, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";

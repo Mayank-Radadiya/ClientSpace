@@ -16,7 +16,7 @@ import {
   NOTIFICATION_EVENTS,
 } from "@/features/notifications/events";
 import { updateProfileAction } from "@/features/settings/server/profileActions";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { cn } from "@/lib/utils";
 
 interface Profile {

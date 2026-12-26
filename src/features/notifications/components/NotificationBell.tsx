@@ -17,9 +17,13 @@
 
 import { useEffect, useRef } from "react";
 import { Bell } from "lucide-react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { Badge } from "@/components/ui/badge";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { createClient } from "@/lib/supabase/client";
 import { NotificationList } from "./NotificationList";
 
@@ -35,7 +39,9 @@ export function NotificationBell() {
   });
 
   // Realtime subscription — broadcasts fired by the Inngest worker
-  const channelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
+  const channelRef = useRef<ReturnType<
+    ReturnType<typeof createClient>["channel"]
+  > | null>(null);
 
   useEffect(() => {
     const supabase = createClient();
@@ -80,7 +86,7 @@ export function NotificationBell() {
       <PopoverTrigger
         id="notification-bell-trigger"
         aria-label={label}
-        className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+        className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800"
       >
         <Bell className="h-4 w-4" />
         {unread > 0 ? (

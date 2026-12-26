@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { webhookEventLabels, webhookEventType } from "../events";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {

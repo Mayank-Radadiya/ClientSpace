@@ -15,7 +15,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import Sidebar from "@/components/global/sidebar/Sidebar";
+import Sidebar from "@/app/_components/Sidebar";
 import { SidebarProvider } from "@/components/global/sidebar/components";
 import MainContentWrapper from "./MainContentWrapper";
 import { logoutAction } from "@/features/auth/server/actions";

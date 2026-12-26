@@ -15,7 +15,7 @@ import {
   Activity,
   Search,
 } from "lucide-react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 
 interface ProjectCommandPaletteProps {
   projectId: string;

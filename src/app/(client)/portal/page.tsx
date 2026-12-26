@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { redirect } from "next/navigation";
 import { workspacePortalPath } from "@/lib/auth/portal-destination";
 import { createTRPCContext } from "@/lib/trpc/init";
-import { getServerCaller } from "@/lib/trpc/server";
+import { getServerCaller } from "@/trpc/server";
 import { ClientProjectCard } from "@/features/portal/components/ClientProjectCard";
 import { ClientInvoiceList } from "@/features/portal/components/ClientInvoiceList";
 import { ActivityFeed } from "@/features/portal/components/ActivityFeed";

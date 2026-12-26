@@ -30,7 +30,7 @@ import {
   ArrowUpRight,
   Activity,
 } from "lucide-react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { cn } from "@/lib/utils";
 import { QueryError } from "@/components/global/QueryError";
 import {
@@ -47,7 +47,6 @@ import {
 } from "../lib/dashboard-metrics";
 import { ProjectHealthSection } from "./ProjectHealthSection";
 import Link from "next/link";
-import { PageLayout } from "@/app/(dashboard)/_components/PageLayout";
 
 // ─── Animation Variants ───────────────────────────────────────────────────────
 
@@ -333,7 +332,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <PageLayout bleed>
+    <>
       {/* ── Header ──────────────────────────────────────────────────────── */}
       <motion.div
         initial={{ opacity: 0, y: -8 }}
@@ -763,6 +762,6 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
           )}
         </div>
       </motion.div>
-    </PageLayout>
+    </>
   );
 }

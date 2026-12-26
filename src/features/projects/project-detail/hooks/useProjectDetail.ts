@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { hydrateMilestone } from "../../lib/milestone-record";
 import type { Milestone } from "../types";
 

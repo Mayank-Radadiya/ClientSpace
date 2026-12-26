@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { RouterOutputs } from "@/lib/trpc/client";
+import type { RouterOutputs } from "@/trpc/client";
 import { MAX_INVOICE_LINE_ITEMS } from "@/features/invoices/schemas";
 
 type EntryPage = RouterOutputs["timeTracking"]["listEntries"];

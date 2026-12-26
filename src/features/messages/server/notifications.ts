@@ -2,7 +2,7 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import { clients, orgMemberships } from "@/db/schema";
 import { workspacePortalPath } from "@/lib/auth/portal-destination";
-import { dispatchNotification } from "@/lib/notifications/server";
+import { dispatchNotification } from "@/inngest/notifications/server";
 import { NOTIFICATION_EVENTS } from "@/features/notifications/events";
 import { activeMessageClient, teamRoles, type Audience } from "./access";
 

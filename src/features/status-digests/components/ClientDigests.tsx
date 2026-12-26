@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { DigestContent, DigestDates } from "./DigestContent";
 
 export function ClientDigests({

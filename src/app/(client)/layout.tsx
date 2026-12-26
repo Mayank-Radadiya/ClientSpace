@@ -10,7 +10,7 @@ import { clients, organizations } from "@/db/schema";
 import { ClientHeader } from "@/features/portal/components/ClientHeader";
 import { PortalSidebar } from "@/features/portal/components/PortalSidebar";
 import { PortalThemeProvider } from "@/features/portal/components/PortalThemeProvider";
-import { GlobalRealtimeProvider } from "@/lib/realtimeProvider";
+import { GlobalRealtimeProvider } from "@/app/_components/GlobalRealtimeProvider";
 import "./portal.css";
 
 export const dynamic = "force-dynamic";

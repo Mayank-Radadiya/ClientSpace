@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { observable } from "@trpc/server/observable";
 import { expect, it, vi } from "vitest";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { getQueryClient } from "@/lib/trpc/query-client";
 import { WebhookSettings } from "./WebhookSettings";
 

@@ -5,7 +5,6 @@ import { format } from "date-fns";
 import { Download, Printer } from "lucide-react";
 import { toast } from "sonner";
 import type { z } from "zod";
-import { PageLayout } from "@/app/(dashboard)/_components/PageLayout";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -107,7 +106,7 @@ export function ReportsPageClient({
     : [];
 
   return (
-    <PageLayout bleed>
+    <>
       <style jsx global>{`
         @media print {
           body * {
@@ -295,6 +294,6 @@ export function ReportsPageClient({
           </div>
         )}
       </div>
-    </PageLayout>
+    </>
   );
 }

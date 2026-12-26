@@ -1,8 +1,8 @@
-// src/lib/notifications/server.tsx
+// src/inngest/notifications/server.tsx
 // Single entry point for all notification dispatches in ClientSpace.
 //
 // Usage:
-//   import { dispatchNotification } from "@/lib/notifications/server";
+//   import { dispatchNotification } from "@/inngest/notifications/server";
 //   await dispatchNotification({ orgId, recipientUserId, type, title, body, ... });
 //
 // This function is intentionally thin — it fires a single Inngest event and

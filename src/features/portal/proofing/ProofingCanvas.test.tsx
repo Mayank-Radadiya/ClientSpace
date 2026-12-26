@@ -40,7 +40,7 @@ vi.mock("react-pdf", () => ({
   pdfjs: { GlobalWorkerOptions: {} },
 }));
 
-vi.mock("@/lib/trpc/client", () => {
+vi.mock("@/trpc/client", () => {
   const client = {
     comments: { getAnnotationsForAsset: { query: transport.query } },
   };

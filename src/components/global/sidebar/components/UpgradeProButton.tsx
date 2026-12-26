@@ -21,7 +21,7 @@ import Link from "next/link";
 import { useSidebar } from "./SidebarContext";
 import { cn } from "@/lib/utils";
 
-export const UpgradeProButton = memo(() => {
+export const UpgradeProButton = memo(function UpgradeProButton() {
   /**
    * Sidebar context state
    * ---------------------

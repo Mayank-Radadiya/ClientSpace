@@ -3,7 +3,7 @@
 // src/features/files/components/FileVersionHistory.tsx
 // Displays file version history for an asset. Uses fileRouter.getVersionHistory.
 
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";

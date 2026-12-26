@@ -9,7 +9,7 @@ import {
   SheetTitle,
   SheetPanel,
 } from "@/components/ui/sheet";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 
 interface InvoicePreviewPanelProps {
   invoiceId: string | null;

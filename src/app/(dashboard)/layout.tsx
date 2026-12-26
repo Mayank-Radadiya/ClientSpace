@@ -4,7 +4,7 @@ import { DashboardClientExtras } from "./_components/DashboardClientExtras";
 import { getUser } from "@/lib/auth/getUser";
 import { requireOrg } from "@/lib/auth/requireOrg";
 import { createTRPCContext } from "@/lib/trpc/init";
-import { GlobalRealtimeProvider } from "@/lib/realtimeProvider";
+import { GlobalRealtimeProvider } from "@/app/_components/GlobalRealtimeProvider";
 import { CommandPalette } from "@/components/global/CommandPalette";
 
 export const dynamic = "force-dynamic";

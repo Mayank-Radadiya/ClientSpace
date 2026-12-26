@@ -3,7 +3,7 @@
 
 import { redirect } from "next/navigation";
 import { createTRPCContext } from "@/lib/trpc/init";
-import { getServerCaller } from "@/lib/trpc/server";
+import { getServerCaller } from "@/trpc/server";
 import { InvoiceDetailPageClient } from "@/features/invoices/components/InvoiceDetailPageClient";
 
 // PDF generation updates the invoice asynchronously.

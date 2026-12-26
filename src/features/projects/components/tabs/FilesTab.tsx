@@ -12,7 +12,7 @@ import {
   Clock,
   Loader2,
 } from "lucide-react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { cn } from "@/lib/utils";
 import type { OrgRole } from "../types";
 

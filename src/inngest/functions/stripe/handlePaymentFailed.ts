@@ -1,7 +1,7 @@
 import { outboundWebhookEvent } from "@/features/webhooks/server/events";
 import { inngest } from "@/inngest/client";
 import { withUnpaidInvoicePayment } from "@/lib/stripe/payment-intents";
-import type { NotificationPayload } from "@/lib/notifications/server";
+import type { NotificationPayload } from "@/inngest/notifications/server";
 import { paymentFailedEvent } from "@/lib/stripe/webhook-events";
 import {
   applyPaymentEvent,

@@ -15,19 +15,22 @@
 
 "use client";
 
+import { SidebarLink } from "./SidebarLink";
+import {
+  SidebarUserContainer,
+  type LogoutAction,
+} from "./SidebarUserContainer";
+
 import {
   SidebarBody,
   SidebarHeader,
   SidebarFooter,
-  SidebarLink,
   SidebarNav,
   UpgradeProButton,
   NAV_ITEMS,
   NAV_SECONDARY_ITEMS,
-  SidebarUserContainer,
-  type LogoutAction,
-} from "./components";
-import { OrgDropdown } from "../org-switcher/OrgDropdown";
+} from "@/components/global/sidebar/components";
+import { OrgDropdown } from "@/components/global/org-switcher/OrgDropdown";
 
 type Organization = {
   orgId: string;
@@ -74,7 +77,7 @@ function Sidebar({
       </SidebarNav>
 
       {/* Divider */}
-      <div className="mx-3 h-px bg-border/50" />
+      <div className="bg-border/50 mx-3 h-px" />
 
       {/* Secondary navigation: analytics, activity, settings */}
       <SidebarNav title="More">

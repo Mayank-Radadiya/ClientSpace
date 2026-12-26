@@ -5,7 +5,7 @@ import { ArrowLeft, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { reminderLabels, reminderStages } from "../schemas";
 import { billingDialogClass, ScheduleDialog } from "./ScheduleDialog";
 import { billingDateTime, ScheduleList, type Schedule } from "./ScheduleList";

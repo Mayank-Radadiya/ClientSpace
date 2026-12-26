@@ -18,7 +18,7 @@ import { getSessionContext } from "@/lib/auth/session";
 import {
   dispatchNotification,
   resolveProjectOwner,
-} from "@/lib/notifications/server";
+} from "@/inngest/notifications/server";
 import { NOTIFICATION_EVENTS } from "@/features/notifications/events";
 import {
   createCommentSchema,

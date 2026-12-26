@@ -20,8 +20,8 @@ import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { useSidebar } from "./SidebarContext";
-import { trpc } from "@/lib/trpc/client";
+import { useSidebar } from "@/components/global/sidebar/components/SidebarContext";
+import { trpc } from "@/trpc/client";
 
 interface SidebarLinkProps {
   href: string;

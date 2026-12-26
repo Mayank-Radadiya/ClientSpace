@@ -42,7 +42,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogPortal, DialogContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { trpc, type RouterOutputs } from "@/lib/trpc/client";
+import { trpc, type RouterOutputs } from "@/trpc/client";
 
 // ─── Zod Form Schema ──────────────────────────────────────────────────────────
 

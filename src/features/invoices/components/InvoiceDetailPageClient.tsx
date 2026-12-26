@@ -15,7 +15,7 @@ import {
   Send,
   Loader2,
 } from "lucide-react";
-import { trpc, type RouterOutputs } from "@/lib/trpc/client";
+import { trpc, type RouterOutputs } from "@/trpc/client";
 import { invalidateInvoiceQueries } from "../lib/invalidate-invoice-queries";
 import { updateInvoiceStatus } from "../server/actions";
 import { getInvoicePdfState } from "../lib/invoice-pdf-state";

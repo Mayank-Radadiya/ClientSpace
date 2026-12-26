@@ -8,7 +8,7 @@ import {
   useDeferredValue,
 } from "react";
 import { motion } from "motion/react";
-import { trpc, type RouterOutputs } from "@/lib/trpc/client";
+import { trpc, type RouterOutputs } from "@/trpc/client";
 import { ProjectCard } from "@/features/projects/components/project-card/ProjectCard";
 import {
   ProjectsHeader,

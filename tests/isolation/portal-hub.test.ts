@@ -11,7 +11,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { appRouter } from "@/lib/trpc/root";
+import { appRouter } from "@/trpc/root";
 import {
   hasPostgres18,
   installStorageLock,

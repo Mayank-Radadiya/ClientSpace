@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { a, b, dualMember } from "../../../../tests/isolation/fixtures";
 import { become, resetRuntime } from "../../../../tests/isolation/runtime";
-import { appRouter } from "@/lib/trpc/root";
+import { appRouter } from "@/trpc/root";
 
 const time = appRouter.createCaller({
   orgId: b.id,

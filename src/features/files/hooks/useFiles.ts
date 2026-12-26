@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { fileKeys } from "./queryKeys";
 import { revalidateTagAction } from "@/lib/actions";
 
@@ -8,14 +8,18 @@ const GC_TIME = 10 * 60 * 1000;
 /**
  * Hook to fetch project files list with staleTime: Infinity.
  */
-export function useFileList(orgId: string, projectId: string, folderId: string | null) {
+export function useFileList(
+  orgId: string,
+  projectId: string,
+  folderId: string | null,
+) {
   return trpc.files.list.useQuery(
     { projectId, folderId, limit: 50 },
     {
       staleTime: Infinity,
       gcTime: GC_TIME,
       enabled: !!projectId,
-    }
+    },
   );
 }
 
@@ -29,7 +33,7 @@ export function useFileVersionHistory(orgId: string, assetId: string) {
       staleTime: Infinity,
       gcTime: GC_TIME,
       enabled: !!assetId,
-    }
+    },
   );
 }
 
@@ -40,7 +44,7 @@ export function useCreateFileVersionMutation(
   orgId: string,
   projectId: string,
   folderId: string | null,
-  assetId?: string | null
+  assetId?: string | null,
 ) {
   const queryClient = useQueryClient();
 
@@ -76,7 +80,7 @@ export function useDeleteAssetMutation(
   orgId: string,
   projectId: string,
   folderId: string | null,
-  assetId: string
+  assetId: string,
 ) {
   const queryClient = useQueryClient();
 

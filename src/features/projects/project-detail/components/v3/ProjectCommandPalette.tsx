@@ -16,7 +16,7 @@ import {
   Search,
   FileDown,
 } from "lucide-react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import type { OrgRole, ActiveSection } from "../../types";
 
 interface ProjectCommandPaletteProps {

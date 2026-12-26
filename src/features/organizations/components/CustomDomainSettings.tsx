@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getAppOrigin } from "@/lib/app-url";
-import { trpc } from "@/lib/trpc/client";
-import type { RouterOutputs } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
+import type { RouterOutputs } from "@/trpc/client";
 import { EmailDomainSettings } from "./EmailDomainSettings";
 
 type PortalSettings = RouterOutputs["customDomain"]["getDomainSettings"];

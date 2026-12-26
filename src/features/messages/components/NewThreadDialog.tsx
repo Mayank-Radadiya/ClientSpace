@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { geistSans } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 import styles from "./messages.module.css";

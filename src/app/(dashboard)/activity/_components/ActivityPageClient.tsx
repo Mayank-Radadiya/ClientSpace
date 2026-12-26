@@ -3,7 +3,7 @@
 // src/app/(dashboard)/activity/_components/ActivityPageClient.tsx
 // Full-page activity log view with paginated feed and actor/project details.
 
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { ActivityTimeline } from "@/features/activity/components/ActivityTimeline";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

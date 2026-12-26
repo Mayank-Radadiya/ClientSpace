@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { MAX_DB_INTEGER } from "../schemas";
 import { showMinutes, showMoney, TimeLoadError } from "./TimeEntries";
 

@@ -14,17 +14,20 @@
 
 "use client";
 
+import { SidebarLink } from "./SidebarLink";
+import {
+  SidebarUserContainer,
+  type LogoutAction,
+} from "./SidebarUserContainer";
+
 import {
   SidebarBody,
   SidebarHeader,
   SidebarFooter,
-  SidebarLink,
   SidebarNav,
-  SidebarUserContainer,
-  type LogoutAction,
 } from "@/components/global/sidebar/components";
-import { CLIENT_NAV_ITEMS } from "./Constants";
-import { OrgDropdown } from "../org-switcher/OrgDropdown";
+import { CLIENT_NAV_ITEMS } from "@/components/global/client-sidebar/Constants";
+import { OrgDropdown } from "@/components/global/org-switcher/OrgDropdown";
 
 type Organization = {
   orgId: string;

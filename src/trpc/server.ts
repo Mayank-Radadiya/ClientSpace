@@ -11,7 +11,7 @@
  *   }
  */
 import { appRouter } from "./root";
-import { createTRPCContext } from "./init";
+import { createTRPCContext } from "@/lib/trpc/init";
 
 export async function getServerCaller() {
   const ctx = await createTRPCContext();

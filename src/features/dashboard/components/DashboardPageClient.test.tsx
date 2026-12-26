@@ -7,7 +7,7 @@ const { useStatsQuery, captureRetry } = vi.hoisted(() => ({
   captureRetry: vi.fn<(onRetry: () => void) => void>(),
 }));
 
-vi.mock("@/lib/trpc/client", () => ({
+vi.mock("@/trpc/client", () => ({
   trpc: {
     analytics: {
       getDashboardStats: { useQuery: useStatsQuery },

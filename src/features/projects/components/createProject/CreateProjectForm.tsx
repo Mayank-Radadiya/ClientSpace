@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/select";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { toast } from "sonner";
 import { projectSchema, type ProjectInput } from "../../schemas";
 import { ACTIVE_STATUS_OPTIONS, PRIORITY_OPTIONS } from "./project.constants";
