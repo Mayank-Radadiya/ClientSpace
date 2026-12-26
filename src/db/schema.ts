@@ -2,6 +2,7 @@
 // All Drizzle table schemas, enums, and indexes — single source of truth.
 // Architectural constraint: .enableRLS() on ALL tables for multi-tenant isolation.
 
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   pgEnum,
@@ -17,6 +18,10 @@ import {
   jsonb,
   index,
   primaryKey,
+  char,
+  check,
+  foreignKey,
+  unique,
 } from "drizzle-orm/pg-core";
 
 // ─── Discriminated Union for activity_logs.metadata (PRD §10.2) ───────────────
@@ -248,22 +253,26 @@ export const orgMemberships = pgTable(
 ).enableRLS();
 
 // Clients
-export const clients = pgTable("clients", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  orgId: uuid("org_id")
-    .references(() => organizations.id, { onDelete: "cascade" })
-    .notNull(),
-  userId: uuid("user_id").references(() => users.id), // Nullable: Admin creates client before signup
-  companyName: text("company_name"),
-  contactName: text("contact_name"), // Primary contact person for this client
-  email: text("email").notNull(), // Invite target email
-  invitedAt: timestamp("invited_at", { withTimezone: true }).defaultNow(),
-  status: clientStatusEnum("status").default("active").notNull(),
-  // Lifecycle state for the 5-state relationship selector (prospect → active → on_hold → churned → archived)
-  lifecycleStatus: clientLifecycleStatusEnum("lifecycle_status")
-    .default("active")
-    .notNull(),
-}).enableRLS();
+export const clients = pgTable(
+  "clients",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .references(() => organizations.id, { onDelete: "cascade" })
+      .notNull(),
+    userId: uuid("user_id").references(() => users.id), // Nullable: Admin creates client before signup
+    companyName: text("company_name"),
+    contactName: text("contact_name"), // Primary contact person for this client
+    email: text("email").notNull(), // Invite target email
+    invitedAt: timestamp("invited_at", { withTimezone: true }).defaultNow(),
+    status: clientStatusEnum("status").default("active").notNull(),
+    // Lifecycle state for the 5-state relationship selector (prospect → active → on_hold → churned → archived)
+    lifecycleStatus: clientLifecycleStatusEnum("lifecycle_status")
+      .default("active")
+      .notNull(),
+  },
+  (t) => [unique("clients_org_id_id_key").on(t.orgId, t.id)],
+).enableRLS();
 
 // Contacts (Contact Book)
 export const contacts = pgTable("contacts", {
@@ -305,6 +314,7 @@ export const projects = pgTable(
     startDate: date("start_date"),
     deadline: date("deadline").notNull(),
     budget: integer("budget"), // Display only, cents
+    budgetMinutes: integer("budget_minutes"),
     tags: text("tags").array().default([]),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -314,6 +324,9 @@ export const projects = pgTable(
       .notNull(),
   },
   (t) => [
+    unique("projects_org_id_id_key").on(t.orgId, t.id),
+    unique("projects_org_id_id_client_id_key").on(t.orgId, t.id, t.clientId),
+    check("projects_budget_minutes_nonnegative", sql`${t.budgetMinutes} >= 0`),
     index("projects_org_client_idx").on(t.orgId, t.clientId), // Dashboard list
     index("projects_org_created_idx").on(t.orgId, t.createdAt), // getAll sort hot path
     index("projects_org_status_priority_created_idx").on(
@@ -361,6 +374,7 @@ export const milestones = pgTable(
     order: integer("order").notNull(),
   },
   (t) => [
+    unique("milestones_org_project_id_key").on(t.orgId, t.projectId, t.id),
     index("milestones_org_project_idx").on(t.orgId, t.projectId), // Composite per PRD §11
     index("milestones_status_idx").on(t.projectId, t.status),
   ],
@@ -567,6 +581,7 @@ export const invoices = pgTable(
       .notNull(),
   },
   (t) => [
+    unique("invoices_org_id_id_key").on(t.orgId, t.id),
     index("invoices_org_client_idx").on(t.orgId, t.clientId), // Invoice list
     index("invoices_overdue_idx").on(t.orgId, t.status, t.dueDate), // Overdue cron hot path
     index("invoices_org_status_due_date_idx").on(t.orgId, t.status, t.dueDate),
@@ -698,8 +713,7 @@ export const notificationPreferences = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     userId: uuid("user_id")
       .references(() => users.id, { onDelete: "cascade" })
-      .notNull()
-      .unique(), // One row per user (across all orgs they belong to)
+      .notNull(),
     orgId: uuid("org_id")
       .references(() => organizations.id, { onDelete: "cascade" })
       .notNull(),
@@ -708,37 +722,56 @@ export const notificationPreferences = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (t) => [index("notif_prefs_user_org_idx").on(t.userId, t.orgId)],
+  (t) => [
+    unique("notification_preferences_user_org_key").on(t.userId, t.orgId),
+  ],
 ).enableRLS();
 
 // Invitations
-export const invitations = pgTable("invitations", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  orgId: uuid("org_id")
-    .references(() => organizations.id, { onDelete: "cascade" })
-    .notNull(),
-  clientId: uuid("client_id")
-    .references(() => clients.id, { onDelete: "cascade" })
-    .notNull(),
-  email: text("email").notNull(),
-  type: invitationTypeEnum("type").notNull(),
-  tokenHash: text("token_hash").notNull(), // SHA-256 of the raw token — raw token is NEVER stored
-  status: invitationStatusEnum("status").notNull().default("pending"),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-}).enableRLS();
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .references(() => organizations.id, { onDelete: "cascade" })
+      .notNull(),
+    clientId: uuid("client_id")
+      .references(() => clients.id, { onDelete: "cascade" })
+      .notNull(),
+    email: text("email").notNull(),
+    type: invitationTypeEnum("type").notNull(),
+    tokenHash: text("token_hash").notNull(), // SHA-256 of the raw token — raw token is NEVER stored
+    status: invitationStatusEnum("status").notNull().default("pending"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    reservedAt: timestamp("reserved_at", { withTimezone: true }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("invitations_in_use_reservation_idx")
+      .on(t.status, t.reservedAt)
+      .where(sql`${t.status} = 'in_use'`),
+  ],
+).enableRLS();
 
 // Share Links
 export const shareLinks = pgTable(
   "share_links",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id").references(() => organizations.id, {
+      onDelete: "cascade",
+    }),
     entityType: shareEntityTypeEnum("entity_type").notNull(),
     entityId: uuid("entity_id").notNull(),
     token: text("token").notNull().unique(),
+    tokenHash: text("token_hash").unique(),
+    scope: text("scope", { enum: ["read_only"] }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    viewCount: integer("view_count").default(0),
+    maxViews: integer("max_views"),
     passwordHash: text("password_hash"), // bcrypt hash — never store cleartext
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     createdBy: uuid("created_by")
@@ -748,7 +781,13 @@ export const shareLinks = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (t) => [index("share_entity_idx").on(t.entityId, t.entityType)],
+  (t) => [
+    index("share_entity_idx").on(t.entityId, t.entityType),
+    index("share_links_org_entity_idx").on(t.orgId, t.entityType, t.entityId),
+    check("share_links_scope_read_only", sql`${t.scope} = 'read_only'`),
+    check("share_links_view_count_nonnegative", sql`${t.viewCount} >= 0`),
+    check("share_links_max_views_positive", sql`${t.maxViews} > 0`),
+  ],
 ).enableRLS();
 
 // Plan Limits
@@ -863,6 +902,12 @@ export const contracts = pgTable(
     signerUserAgent: text("signer_user_agent"),
     // ── Timestamps ──────────────────────────────────────────────────────────────
     signedAt: timestamp("signed_at", { withTimezone: true }),
+    signedClientEmailSentAt: timestamp("signed_client_email_sent_at", {
+      withTimezone: true,
+    }),
+    signedAgencyEmailSentAt: timestamp("signed_agency_email_sent_at", {
+      withTimezone: true,
+    }),
     viewedAt: timestamp("viewed_at", { withTimezone: true }), // First time client opened the signing link
     declinedAt: timestamp("declined_at", { withTimezone: true }),
     declineReason: text("decline_reason"),
@@ -878,25 +923,64 @@ export const contracts = pgTable(
   (t) => [
     index("contracts_org_client_idx").on(t.orgId, t.clientId),
     index("contracts_org_project_idx").on(t.orgId, t.projectId),
+    index("contracts_signed_notifications_pending_idx").on(t.signedAt, t.id)
+      .where(sql`${t.status} = 'signed' AND ${t.signedAt} IS NOT NULL
+        AND (${t.signedClientEmailSentAt} IS NULL OR ${t.signedAgencyEmailSentAt} IS NULL)`),
     index("contracts_signing_token_idx").on(t.signingToken), // Hot path: public signing URL lookup (no RLS)
   ],
 ).enableRLS();
 
 // CSAT Responses (Phase 2)
-export const csatResponses = pgTable("csat_responses", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  projectId: uuid("project_id")
-    .references(() => projects.id, { onDelete: "cascade" })
-    .notNull(),
-  clientId: uuid("client_id")
-    .references(() => clients.id)
-    .notNull(),
-  score: integer("score").notNull(), // 1-5
-  feedback: text("feedback"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-}).enableRLS();
+export const csatResponses = pgTable(
+  "csat_responses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id").references(() => organizations.id, {
+      onDelete: "cascade",
+    }),
+    projectId: uuid("project_id")
+      .references(() => projects.id, { onDelete: "cascade" })
+      .notNull(),
+    clientId: uuid("client_id")
+      .references(() => clients.id)
+      .notNull(),
+    score: integer("score").notNull(), // 1-5
+    tokenHash: text("token_hash").unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    comment: text("comment"),
+    feedback: text("feedback"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "csat_responses_project_client_org_fk",
+      columns: [t.orgId, t.projectId, t.clientId],
+      foreignColumns: [projects.orgId, projects.id, projects.clientId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "csat_responses_client_org_fk",
+      columns: [t.orgId, t.clientId],
+      foreignColumns: [clients.orgId, clients.id],
+    }),
+    index("csat_responses_org_submitted_idx").on(
+      t.orgId,
+      t.submittedAt.desc(),
+      t.id,
+    ),
+    check(
+      "csat_responses_token_submission_check",
+      sql`
+    ${t.tokenHash} IS NULL OR (
+      ${t.orgId} IS NOT NULL AND ${t.score} BETWEEN 1 AND 5
+      AND ${t.expiresAt} IS NOT NULL AND ${t.submittedAt} IS NOT NULL
+      AND ${t.submittedAt} <= ${t.expiresAt}
+    )`,
+    ),
+  ],
+).enableRLS();
 
 // ─── Auth Events (append-only security audit log) ─────────────────────────────
 export const authEventEnum = pgEnum("auth_event", [
@@ -989,5 +1073,631 @@ export const bouncedEmails = pgTable(
   (t) => [
     index("bounced_emails_email_idx").on(t.email),
     index("bounced_emails_org_idx").on(t.orgId),
+  ],
+).enableRLS();
+
+// Phase 4 messaging
+
+export const messageThreads = pgTable(
+  "message_threads",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull(),
+    projectId: uuid("project_id"),
+    subject: text("subject").notNull(),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    unique("message_threads_org_id_id_key").on(t.orgId, t.id),
+    foreignKey({
+      name: "message_threads_client_org_fk",
+      columns: [t.orgId, t.clientId],
+      foreignColumns: [clients.orgId, clients.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "message_threads_project_client_org_fk",
+      columns: [t.orgId, t.projectId, t.clientId],
+      foreignColumns: [projects.orgId, projects.id, projects.clientId],
+    }).onDelete("cascade"),
+    index("message_threads_org_last_message_idx").on(
+      t.orgId,
+      t.lastMessageAt.desc(),
+      t.id,
+    ),
+    index("message_threads_org_client_last_message_idx").on(
+      t.orgId,
+      t.clientId,
+      t.lastMessageAt.desc(),
+      t.id,
+    ),
+    index("message_threads_org_project_idx").on(t.orgId, t.projectId),
+  ],
+).enableRLS();
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    threadId: uuid("thread_id").notNull(),
+    senderId: uuid("sender_id")
+      .notNull()
+      .references(() => users.id),
+    senderRole: text("sender_role", { enum: ["team", "client"] }).notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "messages_thread_org_fk",
+      columns: [t.orgId, t.threadId],
+      foreignColumns: [messageThreads.orgId, messageThreads.id],
+    }).onDelete("cascade"),
+    check(
+      "messages_sender_role_check",
+      sql`${t.senderRole} IN ('team', 'client')`,
+    ),
+    index("messages_org_thread_created_idx").on(
+      t.orgId,
+      t.threadId,
+      t.createdAt.desc(),
+      t.id,
+    ),
+  ],
+).enableRLS();
+
+export const messageReadStates = pgTable(
+  "message_read_states",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    threadId: uuid("thread_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    lastReadAt: timestamp("last_read_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "message_read_states_thread_org_fk",
+      columns: [t.orgId, t.threadId],
+      foreignColumns: [messageThreads.orgId, messageThreads.id],
+    }).onDelete("cascade"),
+    unique("message_read_states_thread_user_key").on(t.threadId, t.userId),
+    index("message_read_states_org_user_idx").on(t.orgId, t.userId),
+  ],
+).enableRLS();
+
+// Time tracking and recurring billing
+
+export const timeEntries = pgTable(
+  "time_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").notNull(),
+    milestoneId: uuid("milestone_id"),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    description: text("description").notNull(),
+    durationMinutes: integer("duration_minutes").notNull(),
+    hourlyRateCents: integer("hourly_rate_cents").notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    billable: boolean("billable").default(true).notNull(),
+    billedInvoiceId: uuid("billed_invoice_id"),
+    entryDate: date("entry_date").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "time_entries_project_org_fk",
+      columns: [t.orgId, t.projectId],
+      foreignColumns: [projects.orgId, projects.id],
+    }),
+    foreignKey({
+      name: "time_entries_milestone_project_org_fk",
+      columns: [t.orgId, t.projectId, t.milestoneId],
+      foreignColumns: [milestones.orgId, milestones.projectId, milestones.id],
+    }),
+    foreignKey({
+      name: "time_entries_billed_invoice_org_fk",
+      columns: [t.orgId, t.billedInvoiceId],
+      foreignColumns: [invoices.orgId, invoices.id],
+    }),
+    check("time_entries_duration_positive", sql`${t.durationMinutes} > 0`),
+    check("time_entries_rate_nonnegative", sql`${t.hourlyRateCents} >= 0`),
+    check("time_entries_currency_format", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check(
+      "time_entries_billed_requires_billable",
+      sql`${t.billedInvoiceId} IS NULL OR ${t.billable}`,
+    ),
+    index("time_entries_org_project_date_idx").on(
+      t.orgId,
+      t.projectId,
+      t.entryDate.desc(),
+      t.id,
+    ),
+    index("time_entries_org_project_milestone_idx").on(
+      t.orgId,
+      t.projectId,
+      t.milestoneId,
+    ),
+    index("time_entries_org_billed_invoice_idx").on(t.orgId, t.billedInvoiceId),
+    index("time_entries_billable_unbilled_idx")
+      .on(t.orgId, t.projectId, t.entryDate, t.id)
+      .where(sql`${t.billable} AND ${t.billedInvoiceId} IS NULL`),
+  ],
+).enableRLS();
+
+export const recurringInvoiceSchedules = pgTable(
+  "recurring_invoice_schedules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull(),
+    projectId: uuid("project_id"),
+    title: text("title").notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    cadence: text("cadence", {
+      enum: ["weekly", "biweekly", "monthly", "quarterly", "yearly"],
+    }).notNull(),
+    intervalCount: integer("interval_count").default(1).notNull(),
+    nextRunAt: timestamp("next_run_at", { withTimezone: true }).notNull(),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    dueDays: integer("due_days").default(30).notNull(),
+    taxRateBp: integer("tax_rate_bp").default(0).notNull(),
+    notes: text("notes"),
+    lineItemsJson: jsonb("line_items_json").notNull(),
+    active: boolean("active").default(true).notNull(),
+    autoSend: boolean("auto_send").default(false).notNull(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "recurring_invoice_schedules_client_org_fk",
+      columns: [t.orgId, t.clientId],
+      foreignColumns: [clients.orgId, clients.id],
+    }),
+    foreignKey({
+      name: "recurring_invoice_schedules_project_client_org_fk",
+      columns: [t.orgId, t.projectId, t.clientId],
+      foreignColumns: [projects.orgId, projects.id, projects.clientId],
+    }),
+    check(
+      "recurring_invoice_schedules_currency_format",
+      sql`${t.currency} ~ '^[A-Z]{3}$'`,
+    ),
+    check(
+      "recurring_invoice_schedules_cadence_check",
+      sql`
+      ${t.cadence} IN ('weekly', 'biweekly', 'monthly', 'quarterly', 'yearly')`,
+    ),
+    check(
+      "recurring_invoice_schedules_interval_positive",
+      sql`${t.intervalCount} > 0`,
+    ),
+    check(
+      "recurring_invoice_schedules_due_days_nonnegative",
+      sql`${t.dueDays} >= 0`,
+    ),
+    check(
+      "recurring_invoice_schedules_tax_rate_check",
+      sql`${t.taxRateBp} BETWEEN 0 AND 10000`,
+    ),
+    check(
+      "recurring_invoice_schedules_line_items_array",
+      sql`jsonb_typeof(${t.lineItemsJson}) = 'array'`,
+    ),
+    index("recurring_invoice_schedules_org_client_idx").on(t.orgId, t.clientId),
+    index("recurring_invoice_schedules_org_project_idx").on(
+      t.orgId,
+      t.projectId,
+    ),
+    index("recurring_invoice_schedules_active_due_idx")
+      .on(t.nextRunAt, t.id)
+      .where(sql`${t.active}`),
+  ],
+).enableRLS();
+
+export const invoiceReminderLogs = pgTable(
+  "invoice_reminder_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    invoiceId: uuid("invoice_id").notNull(),
+    reminderType: text("reminder_type").notNull(),
+    recipientEmail: text("recipient_email").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "invoice_reminder_logs_invoice_org_fk",
+      columns: [t.orgId, t.invoiceId],
+      foreignColumns: [invoices.orgId, invoices.id],
+    }).onDelete("cascade"),
+    unique("invoice_reminder_logs_invoice_type_key").on(
+      t.invoiceId,
+      t.reminderType,
+    ),
+    index("invoice_reminder_logs_org_sent_idx").on(
+      t.orgId,
+      t.sentAt.desc(),
+      t.id,
+    ),
+  ],
+).enableRLS();
+
+// Template library and onboarding
+
+export const contractTemplates = pgTable(
+  "contract_templates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    bodyHtml: text("body_html").notNull(),
+    variablesJson: jsonb("variables_json").default([]).notNull(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    check(
+      "contract_templates_variables_array",
+      sql`jsonb_typeof(${t.variablesJson}) = 'array'`,
+    ),
+    index("contract_templates_org_name_idx").on(t.orgId, t.name, t.id),
+  ],
+).enableRLS();
+
+export const contractClauses = pgTable(
+  "contract_clauses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    category: text("category").notNull(),
+    bodyHtml: text("body_html").notNull(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("contract_clauses_org_category_title_idx").on(
+      t.orgId,
+      t.category,
+      t.title,
+      t.id,
+    ),
+  ],
+).enableRLS();
+
+export const projectTemplates = pgTable(
+  "project_templates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    milestonesJson: jsonb("milestones_json").default([]).notNull(),
+    foldersJson: jsonb("folders_json").default([]).notNull(),
+    checklistJson: jsonb("checklist_json").default([]).notNull(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    check(
+      "project_templates_milestones_array",
+      sql`jsonb_typeof(${t.milestonesJson}) = 'array'`,
+    ),
+    check(
+      "project_templates_folders_array",
+      sql`jsonb_typeof(${t.foldersJson}) = 'array'`,
+    ),
+    check(
+      "project_templates_checklist_array",
+      sql`jsonb_typeof(${t.checklistJson}) = 'array'`,
+    ),
+    index("project_templates_org_name_idx").on(t.orgId, t.name, t.id),
+  ],
+).enableRLS();
+
+export const onboardingChecklistItems = pgTable(
+  "onboarding_checklist_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").notNull(),
+    clientId: uuid("client_id").notNull(),
+    itemKey: text("item_key").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    required: boolean("required").default(true).notNull(),
+    status: text("status", { enum: ["pending", "completed", "skipped"] })
+      .default("pending")
+      .notNull(),
+    actionUrl: text("action_url"),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    completedBy: uuid("completed_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "onboarding_checklist_items_client_org_fk",
+      columns: [t.orgId, t.clientId],
+      foreignColumns: [clients.orgId, clients.id],
+    }),
+    foreignKey({
+      name: "onboarding_checklist_items_project_client_org_fk",
+      columns: [t.orgId, t.projectId, t.clientId],
+      foreignColumns: [projects.orgId, projects.id, projects.clientId],
+    }).onDelete("cascade"),
+    unique("onboarding_checklist_items_project_key").on(
+      t.orgId,
+      t.projectId,
+      t.itemKey,
+    ),
+    check(
+      "onboarding_checklist_items_status_check",
+      sql`${t.status} IN ('pending', 'completed', 'skipped')`,
+    ),
+    check(
+      "onboarding_checklist_items_completion_check",
+      sql`
+      (${t.status} = 'completed') = (${t.completedAt} IS NOT NULL)
+      AND (${t.completedBy} IS NULL OR ${t.status} = 'completed')`,
+    ),
+    check(
+      "onboarding_checklist_items_sort_nonnegative",
+      sql`${t.sortOrder} >= 0`,
+    ),
+    index("onboarding_checklist_items_org_project_order_idx").on(
+      t.orgId,
+      t.projectId,
+      t.sortOrder,
+      t.id,
+    ),
+    index("onboarding_checklist_items_org_client_idx").on(t.orgId, t.clientId),
+  ],
+).enableRLS();
+
+export const statusDigests = pgTable(
+  "status_digests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").notNull(),
+    clientId: uuid("client_id").notNull(),
+    periodStart: date("period_start").notNull(),
+    periodEnd: date("period_end").notNull(),
+    summaryMarkdown: text("summary_markdown").notNull(),
+    changeOrdersJson: jsonb("change_orders_json").default([]).notNull(),
+    status: text("status", { enum: ["draft", "sent"] })
+      .default("draft")
+      .notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "status_digests_client_org_fk",
+      columns: [t.orgId, t.clientId],
+      foreignColumns: [clients.orgId, clients.id],
+    }),
+    foreignKey({
+      name: "status_digests_project_client_org_fk",
+      columns: [t.orgId, t.projectId, t.clientId],
+      foreignColumns: [projects.orgId, projects.id, projects.clientId],
+    }).onDelete("cascade"),
+    unique("status_digests_project_period_key").on(
+      t.orgId,
+      t.projectId,
+      t.periodStart,
+      t.periodEnd,
+    ),
+    check(
+      "status_digests_period_order",
+      sql`${t.periodEnd} >= ${t.periodStart}`,
+    ),
+    check("status_digests_status_check", sql`${t.status} IN ('draft', 'sent')`),
+    check(
+      "status_digests_sent_check",
+      sql`(${t.status} = 'sent') = (${t.sentAt} IS NOT NULL)`,
+    ),
+    check(
+      "status_digests_change_orders_array",
+      sql`jsonb_typeof(${t.changeOrdersJson}) = 'array'`,
+    ),
+    index("status_digests_org_client_period_idx").on(
+      t.orgId,
+      t.clientId,
+      t.periodStart.desc(),
+      t.id,
+    ),
+  ],
+).enableRLS();
+
+// Outbound webhooks
+
+export const webhookSubscriptions = pgTable(
+  "webhook_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    description: text("description"),
+    eventsJson: jsonb("events_json").$type<string[]>().notNull(),
+    signingSecretCiphertext: text("signing_secret_ciphertext").notNull(),
+    secretPrefix: text("secret_prefix").notNull(),
+    active: boolean("active").default(true).notNull(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    unique("webhook_subscriptions_org_id_id_key").on(t.orgId, t.id),
+    check(
+      "webhook_subscriptions_events_array",
+      sql`jsonb_typeof(${t.eventsJson}) = 'array'`,
+    ),
+    index("webhook_subscriptions_org_active_idx").on(t.orgId, t.active, t.id),
+  ],
+).enableRLS();
+
+export const webhookDeliveries = pgTable(
+  "webhook_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    subscriptionId: uuid("subscription_id").notNull(),
+    eventId: text("event_id").notNull(),
+    eventType: text("event_type").notNull(),
+    status: text("status", { enum: ["pending", "delivered", "failed"] })
+      .default("pending")
+      .notNull(),
+    attemptCount: integer("attempt_count").default(0).notNull(),
+    responseStatus: integer("response_status"),
+    lastError: text("last_error"),
+    nextRetryAt: timestamp("next_retry_at", { withTimezone: true }),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "webhook_deliveries_subscription_org_fk",
+      columns: [t.orgId, t.subscriptionId],
+      foreignColumns: [webhookSubscriptions.orgId, webhookSubscriptions.id],
+    }).onDelete("cascade"),
+    unique("webhook_deliveries_subscription_event_key").on(
+      t.subscriptionId,
+      t.eventId,
+    ),
+    check(
+      "webhook_deliveries_status_check",
+      sql`${t.status} IN ('pending', 'delivered', 'failed')`,
+    ),
+    check(
+      "webhook_deliveries_attempt_nonnegative",
+      sql`${t.attemptCount} >= 0`,
+    ),
+    check(
+      "webhook_deliveries_response_status_check",
+      sql`${t.responseStatus} BETWEEN 100 AND 599`,
+    ),
+    check(
+      "webhook_deliveries_delivered_check",
+      sql`(${t.status} = 'delivered') = (${t.deliveredAt} IS NOT NULL)`,
+    ),
+    index("webhook_deliveries_org_subscription_created_idx").on(
+      t.orgId,
+      t.subscriptionId,
+      t.createdAt.desc(),
+      t.id,
+    ),
+    index("webhook_deliveries_retry_idx")
+      .on(t.nextRetryAt, t.id)
+      .where(
+        sql`${t.nextRetryAt} IS NOT NULL AND ${t.status} IN ('pending', 'failed')`,
+      ),
   ],
 ).enableRLS();

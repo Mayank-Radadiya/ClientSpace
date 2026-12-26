@@ -26,3 +26,60 @@ references before running `bun run src/db/seed/setup-invoice-storage.ts`. The
 script creates or updates `invoices-pdf`, `contracts-pdf`, and `signatures` as
 private buckets. Existing public URLs stop serving files when their buckets
 become private.
+
+## Phase 4 deployment
+
+Apply the journal through `0022_phase4_features.sql`. Apply the previously
+deployed base policies and supplemental migrations in their original order on a
+fresh installation. After Phase 12 and Drizzle 0022 are installed, apply
+`supabase/migrations/phase13-p4-features-rls.sql` before deploying the Phase 4
+application workers. Phase 13 installs the policies, column grants and triggers
+together in a transaction. It also limits raw activity-log reads to the team.
+
+Migration 0022 adds `UNIQUE (user_id, org_id)` on `notification_preferences`
+before removing the user-only constraint and the now-redundant lookup index. The
+previous constraint guarantees that the new key has no duplicates on a database
+that followed the journal. Run this duplicate check if the live constraints
+have drifted.
+
+```sql
+SELECT user_id, org_id, count(*)
+FROM public.notification_preferences
+GROUP BY user_id, org_id
+HAVING count(*) > 1;
+```
+
+Resolve any duplicates through an approved data reconciliation before applying 0022. The migration preserves existing rows and the new unique constraint fails
+if duplicate workspace preferences exist.
+
+Phase 4 authenticated policies expect the organization context set by
+`withRLS` and verify membership in that organization. Operations using
+`withSystemRLS` bypass row policies, so each worker must authorize and scope its
+own queries. In particular:
+
+- **Share links.** P4-05 stores a hash in `share_links.token_hash` and populates
+  the required legacy `share_links.token` with a separate, unique, non-routable
+  random placeholder such as a newly generated UUID. Every insert uses a fresh
+  placeholder. The resolver looks up the public token by its hash using
+  `withSystemRLS` and validates the target, expiry, revocation, and view limit.
+  Authenticated management uses explicit metadata projections and `RETURNING`
+  columns. The grants exclude `token`, `token_hash`, and `password_hash`.
+  Phase 13 assigns organizations to legacy links only when their targets resolve.
+- **CSAT.** P4-06 issues a signed, expiring survey link and inserts a scored
+  response at submission. Store the token hash, expiry and submission time with
+  that response. The unique token hash rejects a second submission. An analytics
+  projection can read `score`, `feedback` or `comment`, and the two response
+  timestamps `created_at` and `submitted_at`. The service role can lock survey
+  rows while checking project deletion. A database trigger rejects updates to
+  existing responses.
+- **Outbound webhooks.** Provision `WEBHOOK_ENCRYPTION_KEY` for P4-11 as a
+  server-only, base64-encoded 32-byte key. P4-11 encrypts each signing secret in
+  the application with AES-256-GCM before writing its versioned ciphertext
+  envelope to `webhook_subscriptions.signing_secret_ciphertext`. The delivery
+  worker reads ciphertext through `withSystemRLS`. Authenticated management
+  uses explicit metadata projections and `RETURNING` columns that omit the
+  ciphertext. Secret rotation is a service write.
+- **Time and onboarding.** `projects.budget_minutes` is optional. Hourly rates
+  are stored in the team-only `time_entries` table. A client completing a
+  checklist item submits `status`, `completed_at`, and `completed_by`; the
+  database stamps the completion time and updates `updated_at`.
