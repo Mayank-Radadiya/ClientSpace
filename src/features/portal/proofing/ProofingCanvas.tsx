@@ -20,7 +20,12 @@ import {
   ThreadSidePanel,
   AnnotationsSidebar,
 } from "./AnnotationPopover";
-import type { Annotation } from "./types";
+import {
+  annotationSchema,
+  readProofingBroadcast,
+  replySchema,
+  type Annotation,
+} from "./types";
 
 // Standard react-pdf styles for annotations & text layer selection
 import "react-pdf/dist/Page/AnnotationLayer.css";
@@ -51,8 +56,6 @@ export function ProofingCanvas({
   initialAnnotations,
   canAddAnnotations,
   currentUserId,
-  currentUserName,
-  currentUserAvatar,
   currentUserRole,
 }: ProofingCanvasProps) {
   const [annotations, setAnnotations] =
@@ -98,9 +101,12 @@ export function ProofingCanvas({
     const channel = supabase.channel(`asset:${assetId}`);
 
     channel
-      .on("broadcast", { event: "annotation:created" }, (payload: any) => {
-        const comment = payload.payload?.comment || payload.comment;
-        if (!comment) return;
+      .on("broadcast", { event: "annotation:created" }, (payload: unknown) => {
+        const parsed = annotationSchema.safeParse(
+          readProofingBroadcast(payload)?.comment,
+        );
+        if (!parsed.success) return;
+        const comment = parsed.data;
         setAnnotations((prev) => {
           if (prev.some((a) => a.id === comment.id)) return prev;
           return [...prev, comment].sort(
@@ -109,9 +115,12 @@ export function ProofingCanvas({
           );
         });
       })
-      .on("broadcast", { event: "annotation:reply" }, (payload: any) => {
-        const comment = payload.payload?.comment || payload.comment;
-        if (!comment) return;
+      .on("broadcast", { event: "annotation:reply" }, (payload: unknown) => {
+        const parsed = replySchema.safeParse(
+          readProofingBroadcast(payload)?.comment,
+        );
+        if (!parsed.success) return;
+        const comment = parsed.data;
         setAnnotations((prev) =>
           prev.map((a) => {
             if (a.id === comment.parentId) {
@@ -129,9 +138,9 @@ export function ProofingCanvas({
           }),
         );
       })
-      .on("broadcast", { event: "annotation:resolved" }, (payload: any) => {
-        const commentId = payload.payload?.commentId || payload.commentId;
-        if (!commentId) return;
+      .on("broadcast", { event: "annotation:resolved" }, (payload: unknown) => {
+        const commentId = readProofingBroadcast(payload)?.commentId;
+        if (typeof commentId !== "string" || !commentId) return;
         setAnnotations((prev) => prev.filter((a) => a.id !== commentId));
       })
       .subscribe();
@@ -234,8 +243,12 @@ export function ProofingCanvas({
       setPendingPin(null);
       setSelectedPinId(comment.id); // Open comments thread
       toast.success("Feedback pin placed!");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to drop pin.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error && err.message
+          ? err.message
+          : "Failed to drop pin.",
+      );
     } finally {
       setIsSaving(false);
     }
@@ -269,8 +282,12 @@ export function ProofingCanvas({
       setAnnotations((prev) => prev.filter((a) => a.id !== selectedPinId));
       setSelectedPinId(null);
       toast.success("Feedback pin resolved!");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to resolve pin.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error && err.message
+          ? err.message
+          : "Failed to resolve pin.",
+      );
     }
   };
 
@@ -554,9 +571,9 @@ interface AnnotationPinProps {
 }
 
 function AnnotationPin({ annotation, onSelect, active }: AnnotationPinProps) {
+  const [hovered, setHovered] = useState(false);
   if (!annotation.metadata) return null;
   const { x, y } = annotation.metadata;
-  const [hovered, setHovered] = useState(false);
 
   return (
     <div

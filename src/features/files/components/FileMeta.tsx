@@ -11,6 +11,7 @@ import {
   CheckCircle,
   XCircle,
   Clock,
+  type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -52,10 +53,7 @@ const FILE_KIND_COLORS: Record<string, string> = {
   csv: "bg-green-500/10 text-green-600 dark:text-green-500 border-green-500/20",
 };
 
-const FILE_ICON_CONFIG: Record<
-  string,
-  { Icon: React.ComponentType<any>; color: string }
-> = {
+const FILE_ICON_CONFIG: Record<string, { Icon: LucideIcon; color: string }> = {
   pdf: { Icon: FileType, color: "text-rose-500" },
   image: { Icon: FileImage, color: "text-sky-500" },
   doc: { Icon: FileText, color: "text-emerald-500" },

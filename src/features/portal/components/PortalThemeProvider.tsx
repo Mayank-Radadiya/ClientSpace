@@ -18,9 +18,13 @@ export interface PortalTheme {
 /** Parse a hex color (#rrggbb or #rgb) to [r,g,b] in [0,1] range. */
 function hexToLinearRgb(hex: string): [number, number, number] | null {
   const h = hex.replace("#", "");
-  const full = h.length === 3
-    ? h.split("").map((c) => c + c).join("")
-    : h;
+  const full =
+    h.length === 3
+      ? h
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : h;
   if (full.length !== 6) return null;
   const r = parseInt(full.slice(0, 2), 16) / 255;
   const g = parseInt(full.slice(2, 4), 16) / 255;
@@ -33,9 +37,7 @@ function hexToLinearRgb(hex: string): [number, number, number] | null {
 
 /** Parse oklch(L C H) string to { l, c, h }. Returns null on failure. */
 function parseOklch(color: string): { l: number; c: number; h: number } | null {
-  const m = color.match(
-    /oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)\s*\)/i,
-  );
+  const m = color.match(/oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)\s*\)/i);
   if (!m) return null;
   const m1 = m[1] ?? "";
   const m2 = m[2] ?? "";
@@ -100,8 +102,6 @@ export function shiftOklchLightness(color: string, delta: number): string {
  */
 export function getContrastTextColor(color: string): string {
   try {
-    let lr: number, lg: number, lb: number;
-
     const oklch = parseOklch(color);
     if (oklch) {
       // Approximate: for oklch we use lightness directly as a proxy
@@ -111,7 +111,7 @@ export function getContrastTextColor(color: string): string {
 
     const linear = hexToLinearRgb(color);
     if (!linear) return "#1a1a1a";
-    [lr, lg, lb] = linear;
+    const [lr, lg, lb] = linear;
 
     // WCAG relative luminance
     const Y = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
@@ -152,7 +152,10 @@ export function PortalThemeProvider({
         );
       } catch (err) {
         // Graceful degradation — invalid color string; fall back to CSS defaults
-        console.warn("[PortalThemeProvider] Failed to inject accent color:", err);
+        console.warn(
+          "[PortalThemeProvider] Failed to inject accent color:",
+          err,
+        );
       }
     }
 
