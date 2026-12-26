@@ -35,6 +35,7 @@ const CLIENT_VISIBLE_EVENTS = [
   "file_uploaded",
   "file_approved",
   "changes_requested",
+  // Invoice creation is logged before the draft is issued to the client.
   "invoice_status_changed",
   "milestone_completed",
 ] as const;

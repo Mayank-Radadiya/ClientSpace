@@ -19,9 +19,13 @@ export function CustomDomainSettings({
 }) {
   return (
     <Tabs defaultValue="portal">
-      <TabsList>
-        <TabsTrigger value="portal">Portal domain</TabsTrigger>
-        <TabsTrigger value="email">Email domain</TabsTrigger>
+      <TabsList className="w-full sm:w-fit">
+        <TabsTrigger value="portal" className="text-sm">
+          Portal domain
+        </TabsTrigger>
+        <TabsTrigger value="email" className="text-sm">
+          Email domain
+        </TabsTrigger>
       </TabsList>
       <TabsContent value="portal" className="mt-4">
         <PortalDomainSettings initialSettings={initialSettings} />

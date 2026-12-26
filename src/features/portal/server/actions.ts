@@ -125,7 +125,7 @@ export async function updateAssetStatusAction(
       );
 
       if (recipients.length > 0) {
-        const actionUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/projects/${projectId}`;
+        const actionUrl = `/projects/${projectId}`;
 
         await Promise.all(
           recipients.map((recipientUserId) =>

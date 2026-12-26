@@ -292,6 +292,26 @@ describe.runIf(hasPostgres18)(
       }
     });
 
+    it("returns stored client notification links relative to the portal host", async () => {
+      const [row] = await sql<{ id: string }[]>`
+        INSERT INTO notifications (user_id, org_id, title, type, link)
+        VALUES (${a.clientUser}, ${a.id}, 'Your invoice', 'invoice.paid',
+          ${`https://clientspace.qzz.io/invoices/${a.invoice}`})
+        RETURNING id
+      `;
+      const id = row!.id;
+
+      try {
+        become(a.clientUser, a.id);
+        const { notifications } = await rpc.activity.getNotifications({});
+        expect(notifications).toContainEqual(
+          expect.objectContaining({ id, link: `/portal/invoices/${a.invoice}` }),
+        );
+      } finally {
+        await sql`DELETE FROM notifications WHERE id = ${id}`;
+      }
+    });
+
     testRouterReads(rpc);
     testRouterWrites(rpc);
     testActionAndPdfIsolation();

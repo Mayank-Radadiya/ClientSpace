@@ -11,14 +11,13 @@ import {
   Text,
 } from "@react-email/components";
 import type { CSSProperties } from "react";
+import { getAppOrigin } from "@/lib/app-url";
 
 type FirstClientAddedEmailProps = {
   clientCompanyName: string;
   clientContactName: string;
   clientEmail: string;
 };
-
-const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://clientspace.qzz.io";
 
 export function FirstClientAddedEmail({
   clientCompanyName,
@@ -74,7 +73,10 @@ export function FirstClientAddedEmail({
             </Text>
 
             <Section style={buttonContainer}>
-              <Button href={`${baseUrl}/dashboard`} style={button}>
+              <Button
+                href={new URL("/dashboard", getAppOrigin()).href}
+                style={button}
+              >
                 Go to Dashboard
               </Button>
             </Section>

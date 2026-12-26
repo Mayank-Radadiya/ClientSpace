@@ -15,6 +15,7 @@
  */
 
 import crypto from "crypto";
+import { getAppOrigin } from "@/lib/app-url";
 import { getResend } from "@/lib/resend/server";
 import { ClientInviteEmail } from "./ClientInviteEmail";
 import { FirstClientAddedEmail } from "./FirstClientAddedEmail";
@@ -193,7 +194,7 @@ export async function sendClientInviteEmail(opts: SendClientInviteOptions) {
       `If you didn't expect this email, you can safely ignore it.`,
       ``,
       `— The ClientSpace Team`,
-      `https://clientspace.qzz.io`,
+      getAppOrigin(),
       PHYSICAL_ADDRESS,
     ].join("\n"),
   });
@@ -241,7 +242,7 @@ export async function sendFirstClientAddedEmail(
       `  Email: ${opts.clientEmail}`,
       ``,
       `— The ClientSpace Team`,
-      `https://clientspace.qzz.io`,
+      getAppOrigin(),
       PHYSICAL_ADDRESS,
     ].join("\n"),
   });

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { notificationActionUrl } from "./links";
+import { DEFAULT_APP_ORIGIN } from "@/lib/app-url";
+import { notificationActionPath, notificationActionUrl } from "./links";
 
 const origin = "https://app.example.test";
 
@@ -34,6 +35,13 @@ it.each([
   "javascript:alert(1)",
   "//other.example/external",
   "https://user@app.example.test/invoices",
+  "https://app.example.test//other.example/external",
 ])("does not link outside the app (%s)", (input) =>
   expect(notificationActionUrl(input, "client")).toBeUndefined(),
 );
+
+it("maps stored links from the original app to the current portal host", () => {
+  const stored = `${DEFAULT_APP_ORIGIN}/invoices/inv`;
+  expect(notificationActionPath(stored, "client")).toBe("/portal/invoices/inv");
+  expect(notificationActionPath(stored, "owner")).toBe("/invoices/inv");
+});

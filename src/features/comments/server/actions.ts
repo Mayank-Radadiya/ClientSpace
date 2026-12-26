@@ -14,7 +14,6 @@ import {
   projects,
   users,
 } from "@/db/schema";
-import { notificationActionUrl } from "@/lib/notifications/links";
 import { getSessionContext } from "@/lib/auth/session";
 import {
   dispatchNotification,
@@ -76,7 +75,7 @@ async function dispatchMentionNotifications(args: {
   // among organization members who can access this project.
   const mentionedUsers = await withSystemRLS((tx) =>
     tx
-      .select({ id: users.id, role: orgMemberships.role })
+      .select({ id: users.id })
       .from(orgMemberships)
       .innerJoin(users, eq(users.id, orgMemberships.userId))
       .leftJoin(
@@ -121,7 +120,7 @@ async function dispatchMentionNotifications(args: {
         type: NOTIFICATION_EVENTS.COMMENT_ADDED,
         title: `${args.actorName} mentioned you`,
         body: `In a comment on ${args.asset.name}`,
-        actionUrl: notificationActionUrl(commentPath, mentioned.role),
+        actionUrl: commentPath,
         actionLabel: "View comment",
       });
     } catch (err) {
@@ -140,7 +139,6 @@ async function dispatchCommentNotification(args: {
 }) {
   try {
     let recipientUserId: string | null = null;
-    let recipientRole: "owner" | "client" = "owner";
 
     if (args.actorRole === "client") {
       const owner = await resolveProjectOwner(args.project.orgId);
@@ -157,7 +155,6 @@ async function dispatchCommentNotification(args: {
       });
       if (clientRow?.userId && clientRow.userId !== args.actorId) {
         recipientUserId = clientRow.userId;
-        recipientRole = "client";
       }
     }
 
@@ -171,7 +168,7 @@ async function dispatchCommentNotification(args: {
       type: NOTIFICATION_EVENTS.COMMENT_ADDED,
       title: `${args.actorName} commented on ${args.asset.name}`,
       body: `In project: ${args.project.name}`,
-      actionUrl: notificationActionUrl(commentPath, recipientRole),
+      actionUrl: commentPath,
       actionLabel: "View comment",
       metadata: { assetName: args.asset.name, projectName: args.project.name },
     });

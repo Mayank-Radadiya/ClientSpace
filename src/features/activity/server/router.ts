@@ -3,6 +3,7 @@ import { and, count, desc, eq, inArray, lt } from "drizzle-orm";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { withRLS, createDrizzleClient } from "@/db/createDrizzleClient";
 import { activityLogs, notifications, orgMemberships } from "@/db/schema";
+import { notificationActionPath } from "@/lib/notifications/links";
 import { getActivityLogsCached } from "./queries";
 
 export const activityRouter = createTRPCRouter({
@@ -115,7 +116,14 @@ export const activityRouter = createTRPCRouter({
           );
 
         return {
-          notifications: rows,
+          notifications: rows.map((row) => {
+            const link =
+              notificationActionPath(
+                row.actionUrl ?? row.link ?? undefined,
+                ctx.role,
+              ) ?? null;
+            return { ...row, actionUrl: link, link };
+          }),
           total: Number(totalRow?.value ?? 0),
           unreadCount: Number(unreadRow?.value ?? 0),
         };
