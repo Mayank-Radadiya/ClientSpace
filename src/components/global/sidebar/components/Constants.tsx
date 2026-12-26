@@ -11,6 +11,7 @@
 import {
   LayoutDashboard,
   FolderKanban,
+  Clock3,
   Users,
   Contact,
   ReceiptText,
@@ -37,6 +38,11 @@ export const NAV_ITEMS = [
     label: "Projects",
     href: "/projects",
     icon: <FolderKanban size={18} strokeWidth={1.7} />,
+  },
+  {
+    label: "Time",
+    href: "/time",
+    icon: <Clock3 size={18} strokeWidth={1.7} />,
   },
   {
     label: "Clients",
