@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   withRLS: vi.fn(),
   findClient: vi.fn(),
   findInvoice: vi.fn(),
+  findOrganization: vi.fn(),
 }));
 
 vi.mock("@/db/createDrizzleClient", () => ({ withRLS: mocks.withRLS }));
@@ -37,6 +38,11 @@ const invoices = [
   { id: "second-invoice", clientId: "second-client", orgId: session.orgId },
   { id: "other-invoice", clientId: "someone-else", orgId: session.orgId },
 ];
+const organization = {
+  name: "Second agency",
+  stripeAccountId: "acct_second",
+  stripeOnboardingComplete: true,
+};
 const dialect = new PgDialect();
 
 beforeEach(() => {
@@ -46,6 +52,7 @@ beforeEach(() => {
       query: {
         clients: { findFirst: mocks.findClient },
         invoices: { findFirst: mocks.findInvoice },
+        organizations: { findFirst: mocks.findOrganization },
       },
     }),
   );
@@ -61,11 +68,12 @@ beforeEach(() => {
       [id, clientId, orgId].every((value) => params.includes(value)),
     );
   });
+  mocks.findOrganization.mockResolvedValue(organization);
 });
 
 it("loads the invoice for the client's active organization", async () => {
   await expect(getPortalInvoice(session, "second-invoice")).resolves.toEqual({
-    invoice: invoices[1],
+    invoice: { ...invoices[1], organization },
   });
   expect(mocks.withRLS).toHaveBeenCalledWith(session, expect.any(Function));
   expect(
@@ -79,6 +87,16 @@ it("loads the invoice for the client's active organization", async () => {
   ).toMatchObject({
     sql: '("invoices"."id" = $1 and "invoices"."org_id" = $2 and "invoices"."client_id" = $3 and "invoices"."status" <> $4)',
     params: ["second-invoice", session.orgId, "second-client", "draft"],
+  });
+  const [organizationLookup] = mocks.findOrganization.mock.calls[0]!;
+  expect(organizationLookup.columns).toEqual({
+    name: true,
+    stripeAccountId: true,
+    stripeOnboardingComplete: true,
+  });
+  expect(dialect.sqlToQuery(organizationLookup.where)).toMatchObject({
+    sql: '"organizations"."id" = $1',
+    params: [session.orgId],
   });
 });
 

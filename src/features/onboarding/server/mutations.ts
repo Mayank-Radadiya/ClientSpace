@@ -1,4 +1,4 @@
-import { count, eq } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import { withRLS } from "@/db/createDrizzleClient";
 import {
   clients,
@@ -87,17 +87,12 @@ export async function createOrganizationInDb(
 
   try {
     const result = await withRLS({ userId, orgId: "SYSTEM" }, async (tx) => {
-      // 1. Create Organization
-      const [org] = await tx
-        .insert(organizations)
-        .values({
-          name,
-          slug,
-          ownerId: userId,
-          plan: "starter",
-          nextInvoiceNumber: 1001,
-        })
-        .returning({ id: organizations.id });
+      // The ORM includes every column on INSERT, including the restricted Slack destination.
+      const [org] = await tx.execute<{ id: string }>(sql`
+        INSERT INTO ${organizations} (name, slug, owner_id, plan, next_invoice_number)
+        VALUES (${name}, ${slug}, ${userId}, 'starter', 1001)
+        RETURNING id
+      `);
 
       if (!org) throw new Error("Organization insert returned no row");
 

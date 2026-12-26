@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   withSystemRLS: vi.fn(),
   client: vi.fn(),
   project: vi.fn(),
+  organization: vi.fn(),
   insert: vi.fn(),
   values: vi.fn(),
 }));
@@ -37,6 +38,7 @@ vi.mock("@/db/createDrizzleClient", () => ({
       contracts: { findFirst: mocks.findFirst },
       clients: { findFirst: mocks.client },
       projects: { findFirst: mocks.project },
+      organizations: { findFirst: mocks.organization },
     },
   }),
   withSystemRLS: mocks.withSystemRLS,
@@ -82,6 +84,7 @@ beforeEach(() => {
   mocks.findFirst.mockResolvedValue(contract);
   mocks.client.mockResolvedValue({ id: contract.id });
   mocks.project.mockResolvedValue({ id: contract.id });
+  mocks.organization.mockResolvedValue({ id: "org", ...contract.organization });
   mocks.withSystemRLS.mockImplementation(async (callback) =>
     callback({
       query: { contracts: { findFirst: mocks.lookup } },
@@ -105,6 +108,12 @@ afterEach(() => vi.unstubAllEnvs());
 
 it("emails the same raw token the public page resolves to the stored SHA-256 digest", async () => {
   const issued = await caller.sendToClient({ contractId: contract.id });
+  const [organizationLookup] = mocks.organization.mock.calls[0]!;
+  expect(organizationLookup.columns).toEqual({ name: true, logoUrl: true });
+  expect(new PgDialect().sqlToQuery(organizationLookup.where)).toMatchObject({
+    sql: '"organizations"."id" = $1',
+    params: ["org"],
+  });
   const rawToken = new URL(issued.signingUrl).pathname.split("/").at(-1)!;
   const written = mocks.set.mock.calls[0]![0];
   const digest = createHash("sha256").update(rawToken).digest("hex");

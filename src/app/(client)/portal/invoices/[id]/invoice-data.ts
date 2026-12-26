@@ -1,6 +1,6 @@
 import { and, eq, ne } from "drizzle-orm";
 import { withRLS } from "@/db/createDrizzleClient";
-import { clients, invoices } from "@/db/schema";
+import { clients, invoices, organizations } from "@/db/schema";
 
 /** Loads invoice details for the active client in the session's organization. */
 export function getPortalInvoice(
@@ -25,18 +25,19 @@ export function getPortalInvoice(
         eq(invoices.clientId, client.id),
         ne(invoices.status, "draft"),
       ),
-      with: {
-        lineItems: true,
-        organization: {
-          columns: {
-            name: true,
-            stripeAccountId: true,
-            stripeOnboardingComplete: true,
-          },
-        },
+      with: { lineItems: true },
+    });
+    if (!invoice) return { invoice };
+
+    const organization = await tx.query.organizations.findFirst({
+      where: eq(organizations.id, invoice.orgId),
+      columns: {
+        name: true,
+        stripeAccountId: true,
+        stripeOnboardingComplete: true,
       },
     });
 
-    return { invoice };
+    return { invoice: { ...invoice, organization: organization ?? null } };
   });
 }
