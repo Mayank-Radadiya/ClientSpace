@@ -46,7 +46,7 @@ const PRIORITIES = [
   { value: "low", label: "Low", color: "var(--pd-priority-low)" },
   { value: "medium", label: "Medium", color: "var(--pd-priority-medium)" },
   { value: "high", label: "High", color: "var(--pd-priority-high)" },
-  { value: "urgent", label: "Urgent", color: "#EF4444" },
+  { value: "urgent", label: "Urgent", color: "var(--destructive)" },
 ] as const;
 
 /* ── Main Component ───────────────────────────────────────── */
@@ -309,10 +309,10 @@ export function MilestoneCommandPanel({
                         fontFamily: "var(--font-data)",
                         fontSize: 12,
                         background: isActive
-                          ? `${p.color}15`
+                          ? `color-mix(in srgb, ${p.color} 8.24%, transparent)`
                           : "var(--pd-elevated)",
                         border: isActive
-                          ? `1px solid ${p.color}40`
+                          ? `1px solid color-mix(in srgb, ${p.color} 25.10%, transparent)`
                           : "1px solid var(--pd-border)",
                         color: isActive ? p.color : "var(--pd-text-secondary)",
                         fontWeight: isActive ? 500 : 400,
@@ -429,7 +429,7 @@ export function MilestoneCommandPanel({
                     className="flex h-6 w-6 items-center justify-center rounded-full"
                     style={{
                       background: "var(--pd-accent)",
-                      color: "#fff",
+                      color: "var(--primary-foreground)",
                       fontFamily: "var(--font-data)",
                       fontSize: 10,
                       fontWeight: 600,
@@ -508,7 +508,11 @@ export function MilestoneCommandPanel({
                       }
                     >
                       {st.completed && (
-                        <Check size={10} color="#fff" strokeWidth={3} />
+                        <Check
+                          size={10}
+                          color="var(--primary-foreground)"
+                          strokeWidth={3}
+                        />
                       )}
                     </button>
                     <span
@@ -561,7 +565,7 @@ export function MilestoneCommandPanel({
                     className="flex h-6 w-6 items-center justify-center rounded"
                     style={{
                       background: "var(--pd-accent)",
-                      color: "#fff",
+                      color: "var(--primary-foreground)",
                     }}
                     aria-label="Add subtask"
                   >
@@ -602,7 +606,7 @@ export function MilestoneCommandPanel({
                 className="rounded-full px-4 py-1.5 transition-all active:scale-[0.98]"
                 style={{
                   background: "var(--pd-accent)",
-                  color: "#fff",
+                  color: "var(--primary-foreground)",
                   fontFamily: "var(--font-data)",
                   fontSize: 13,
                   fontWeight: 500,

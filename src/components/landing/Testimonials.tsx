@@ -75,25 +75,25 @@ export function Testimonials() {
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: i * 0.1 }}
-              className="scroll-snap-align-start relative w-[380px] flex-shrink-0 overflow-hidden border border-cs-line-strong"
+              className="scroll-snap-align-start border-cs-line-strong relative w-[380px] flex-shrink-0 overflow-hidden border"
             >
               <div
                 className={`absolute inset-0 bg-gradient-to-br ${t.gradient} opacity-60`}
               />
               <div className="absolute top-4 left-4 z-10">
-                <span className="font-data text-[10px] text-cs-ink">
+                <span className="font-data text-cs-ink text-[10px]">
                   ● № {t.num}
                 </span>
               </div>
-              <div className="pointer-events-none absolute right-0 bottom-0 left-0 h-3/5 bg-gradient-to-t from-cs-bg via-cs-bg/80 to-transparent" />
+              <div className="from-cs-bg via-cs-bg/80 pointer-events-none absolute right-0 bottom-0 left-0 h-3/5 bg-gradient-to-t to-transparent" />
               <div className="absolute right-0 bottom-0 left-0 z-10 p-6">
-                <div className="mb-2 text-[20px] leading-none text-cs-ink-muted">
+                <div className="text-cs-ink-muted mb-2 text-[20px] leading-none">
                   ❝
                 </div>
-                <p className="mb-4 text-[14px] leading-[1.6] text-cs-ink italic">
+                <p className="text-cs-ink mb-4 text-[14px] leading-[1.6] italic">
                   {t.quote}
                 </p>
-                <div className="font-data text-[10px] leading-relaxed text-cs-ink-muted">
+                <div className="font-data text-cs-ink-muted text-[10px] leading-relaxed">
                   {t.name} · {t.role} · {t.company} · FILED · {t.date} · FRAME{" "}
                   {t.num}/{testimonials.length.toString().padStart(2, "0")}
                 </div>
@@ -113,7 +113,7 @@ export function Testimonials() {
                     behavior: "smooth",
                   })
                 }
-                className="h-[2px] w-8 bg-[#333] transition-colors hover:bg-cs-line-strong"
+                className="bg-muted-foreground hover:bg-cs-line-strong h-[2px] w-8 transition-colors"
                 aria-label={`Go to testimonial ${i + 1}`}
               />
             ))}
@@ -121,14 +121,14 @@ export function Testimonials() {
           <div className="flex gap-3">
             <button
               onClick={() => scroll("left")}
-              className="flex h-8 w-8 items-center justify-center border border-cs-line-strong font-data text-[12px] text-cs-ink-muted transition-all duration-200 hover:border-cs-faint hover:text-cs-accent-ink"
+              className="border-cs-line-strong font-data text-cs-ink-muted hover:border-cs-faint hover:text-cs-accent-ink flex h-8 w-8 items-center justify-center border text-[12px] transition-all duration-200"
               aria-label="Previous"
             >
               ←
             </button>
             <button
               onClick={() => scroll("right")}
-              className="flex h-8 w-8 items-center justify-center border border-cs-line-strong font-data text-[12px] text-cs-ink-muted transition-all duration-200 hover:border-cs-faint hover:text-cs-accent-ink"
+              className="border-cs-line-strong font-data text-cs-ink-muted hover:border-cs-faint hover:text-cs-accent-ink flex h-8 w-8 items-center justify-center border text-[12px] transition-all duration-200"
               aria-label="Next"
             >
               →

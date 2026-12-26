@@ -3,12 +3,7 @@
 import { motion, AnimatePresence } from "motion/react";
 import type { ActiveSection } from "../../types";
 import { useState } from "react";
-import {
-  Flag,
-  FolderOpen,
-  ReceiptText,
-  Activity,
-} from "lucide-react";
+import { Flag, FolderOpen, ReceiptText, Activity } from "lucide-react";
 
 interface Tab {
   id: ActiveSection;
@@ -50,7 +45,7 @@ export function ProjectTabNav({
       icon: Flag,
       count: counts.milestones,
       hasUnread: unreadTabs?.has("milestones"),
-      accent: "#6C63FF",
+      accent: "var(--primary)",
     },
     {
       id: "files",
@@ -58,7 +53,7 @@ export function ProjectTabNav({
       icon: FolderOpen,
       count: counts.files,
       hasUnread: unreadTabs?.has("files"),
-      accent: "#00F5D4",
+      accent: "var(--success)",
     },
     {
       id: "invoices",
@@ -66,7 +61,7 @@ export function ProjectTabNav({
       icon: ReceiptText,
       count: counts.invoices,
       hasUnread: unreadTabs?.has("invoices"),
-      accent: "#F59E0B",
+      accent: "var(--warning)",
     },
     {
       id: "activity",
@@ -74,7 +69,7 @@ export function ProjectTabNav({
       icon: Activity,
       count: counts.activity,
       hasUnread: unreadTabs?.has("activity"),
-      accent: "#34D399",
+      accent: "var(--success)",
     },
   ];
 
@@ -84,11 +79,11 @@ export function ProjectTabNav({
 
   return (
     <div className="w-full">
-      <div className="relative mx-auto flex max-w-fit items-center rounded-2xl bg-white shadow-sm border border-black/5 p-1.5 dark:bg-[#0C0D14] dark:border-white/10">
+      <div className="bg-card relative mx-auto flex max-w-fit items-center rounded-2xl border border-black/5 p-1.5 shadow-sm dark:border-white/10">
         {tabs.map((tab) => {
           const isActive = tab.id === activeTab;
           const Icon = tab.icon;
-          const accent = tab.accent ?? "#6C63FF";
+          const accent = tab.accent ?? "var(--primary)";
 
           return (
             <button
@@ -99,8 +94,8 @@ export function ProjectTabNav({
               className={cn(
                 "relative z-10 flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all duration-300",
                 isActive
-                  ? "text-gray-900 dark:text-[#F4F4FF]"
-                  : "text-gray-500 hover:text-gray-700 dark:text-[#F4F4FF]/50 dark:hover:text-[#F4F4FF]/80"
+                  ? "text-foreground"
+                  : "text-muted-foreground dark:hover:text-muted-foreground hover:text-gray-700",
               )}
             >
               {/* Active indicator */}
@@ -124,10 +119,13 @@ export function ProjectTabNav({
                 <span
                   className={cn(
                     "relative z-10 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold",
-                    !isActive && "bg-black/5 text-gray-500 dark:bg-white/10 dark:text-white/40"
+                    !isActive &&
+                      "text-muted-foreground bg-black/5 dark:bg-white/10",
                   )}
                   style={{
-                    background: isActive ? `${accent}25` : undefined,
+                    background: isActive
+                      ? `color-mix(in srgb, ${accent} 14.51%, transparent)`
+                      : undefined,
                     color: isActive ? accent : undefined,
                   }}
                 >

@@ -13,13 +13,17 @@ import { cn } from "@/lib/utils";
 function ProgressRing({ value, accent }: { value: number; accent: string }) {
   const radius = 22;
   const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (Math.max(0, Math.min(100, value)) / 100) * circumference;
+  const strokeDashoffset =
+    circumference - (Math.max(0, Math.min(100, value)) / 100) * circumference;
 
   return (
-    <div className="relative flex items-center justify-center" style={{ width: 56, height: 56 }}>
+    <div
+      className="relative flex items-center justify-center"
+      style={{ width: 56, height: 56 }}
+    >
       <svg className="h-full w-full -rotate-90 transform" viewBox="0 0 56 56">
         <circle
-          className="text-gray-100 dark:text-white/5"
+          className="text-border"
           strokeWidth="4"
           stroke="currentColor"
           fill="transparent"
@@ -40,8 +44,8 @@ function ProgressRing({ value, accent }: { value: number; accent: string }) {
           cy="28"
         />
       </svg>
-      <div 
-        className="absolute flex items-center justify-center text-[13px] font-bold text-gray-900 dark:text-white"
+      <div
+        className="text-foreground absolute flex items-center justify-center text-[13px] font-bold"
         style={{ fontFamily: "var(--font-data, monospace)" }}
       >
         {Math.round(value)}
@@ -95,17 +99,18 @@ export function HeroStatsBand({
   }, [daysRemaining]);
 
   const urgencyColor = {
-    overdue: "#FF4D6D",
-    warning: "#F59E0B",
-    neutral: "#F4F4FF",
+    overdue: "var(--destructive)",
+    warning: "var(--warning)",
+    neutral: "var(--foreground)",
   }[timelineUrgency];
 
   /* Budget */
   const budgetCents = project.budget ?? null;
   const isOverBudget = budgetCents !== null && invoicesTotal > budgetCents;
-  const budgetUsedPct = budgetCents && budgetCents > 0
-    ? Math.min(Math.round((invoicesTotal / budgetCents) * 100), 100)
-    : 0;
+  const budgetUsedPct =
+    budgetCents && budgetCents > 0
+      ? Math.min(Math.round((invoicesTotal / budgetCents) * 100), 100)
+      : 0;
 
   const healthScore = health !== undefined ? Number(health) : percentage;
 
@@ -115,7 +120,12 @@ export function HeroStatsBand({
       label: "Health & Progress",
       value: healthScore,
       isProgress: true,
-      accent: healthScore >= 80 ? "#34D399" : healthScore >= 50 ? "#F59E0B" : "#FF4D6D",
+      accent:
+        healthScore >= 80
+          ? "var(--success)"
+          : healthScore >= 50
+            ? "var(--warning)"
+            : "var(--destructive)",
       sub: `${completed} of ${total} milestones`,
       isOverdue: false,
     },
@@ -125,13 +135,14 @@ export function HeroStatsBand({
       value: deadlineLabel,
       isProgress: false,
       accent: urgencyColor,
-      sub: daysRemaining === null
-        ? "No deadline set"
-        : daysRemaining < 0
-          ? `${Math.abs(daysRemaining)} days overdue`
-          : daysRemaining === 0
-            ? "Due today"
-            : `${daysRemaining} days remaining`,
+      sub:
+        daysRemaining === null
+          ? "No deadline set"
+          : daysRemaining < 0
+            ? `${Math.abs(daysRemaining)} days overdue`
+            : daysRemaining === 0
+              ? "Due today"
+              : `${daysRemaining} days remaining`,
       isOverdue: daysRemaining !== null && daysRemaining < 0,
     },
     {
@@ -139,14 +150,15 @@ export function HeroStatsBand({
       label: "Financials",
       value: formatCurrency(invoicesTotal),
       isProgress: false,
-      accent: isOverBudget ? "#FF4D6D" : "#6C63FF",
+      accent: isOverBudget ? "var(--destructive)" : "var(--primary)",
       sub: budgetCents
         ? isOverBudget
           ? `Over by ${formatCurrency(invoicesTotal - budgetCents)}`
           : `Budget: ${formatCurrency(budgetCents)}`
         : "No budget set",
       isOverdue: isOverBudget,
-      progressFraction: budgetCents && budgetCents > 0 ? invoicesTotal / budgetCents : 0,
+      progressFraction:
+        budgetCents && budgetCents > 0 ? invoicesTotal / budgetCents : 0,
     },
   ];
 
@@ -158,12 +170,12 @@ export function HeroStatsBand({
           return (
             <div
               key={stat.label}
-              className="group relative flex flex-1 flex-col justify-between p-5 rounded-2xl border border-black/5 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-white/10 dark:bg-[#0C0D14]"
+              className="group bg-card relative flex flex-1 flex-col justify-between rounded-2xl border border-black/5 p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-white/10"
             >
               {/* Top row: Label + Icon */}
               <div className="mb-4 flex items-center justify-between">
                 <span
-                  className="text-[11px] font-semibold tracking-[0.06em] uppercase text-gray-500 dark:text-gray-400"
+                  className="text-muted-foreground text-[11px] font-semibold tracking-[0.06em] uppercase"
                   style={{ fontFamily: "var(--font-data, monospace)" }}
                 >
                   {stat.label}
@@ -174,12 +186,15 @@ export function HeroStatsBand({
               </div>
 
               {/* Middle row: Value or Progress Ring */}
-              <div className="flex items-center gap-4 mb-4">
+              <div className="mb-4 flex items-center gap-4">
                 {stat.isProgress ? (
-                  <ProgressRing value={stat.value as number} accent={stat.accent} />
+                  <ProgressRing
+                    value={stat.value as number}
+                    accent={stat.accent}
+                  />
                 ) : (
                   <div
-                    className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white"
+                    className="text-foreground text-2xl font-bold tracking-tight"
                     style={{ fontFamily: "var(--font-data, monospace)" }}
                   >
                     {stat.value}
@@ -188,23 +203,25 @@ export function HeroStatsBand({
               </div>
 
               {/* Financial Progress Bar */}
-              {!stat.isProgress && stat.label === "Financials" && stat.progressFraction !== undefined && (
-                <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
-                  <div
-                    className="h-full rounded-full transition-all duration-1000"
-                    style={{
-                      width: `${Math.min(100, Math.max(0, stat.progressFraction * 100))}%`,
-                      background: stat.accent,
-                    }}
-                  />
-                </div>
-              )}
+              {!stat.isProgress &&
+                stat.label === "Financials" &&
+                stat.progressFraction !== undefined && (
+                  <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
+                    <div
+                      className="h-full rounded-full transition-all duration-1000"
+                      style={{
+                        width: `${Math.min(100, Math.max(0, stat.progressFraction * 100))}%`,
+                        background: stat.accent,
+                      }}
+                    />
+                  </div>
+                )}
 
               {/* Sub text */}
               <p
                 className={cn(
                   "flex items-center gap-1.5 text-[12px] font-medium",
-                  stat.isOverdue ? "text-[#FF4D6D]" : "text-gray-500 dark:text-gray-400"
+                  stat.isOverdue ? "text-destructive" : "text-muted-foreground",
                 )}
               >
                 {stat.isOverdue && <AlertTriangle className="h-3 w-3" />}

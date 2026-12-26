@@ -49,12 +49,12 @@ function formatBudgetShort(raw: string | null | undefined): string {
 
 function getClientGradient(name: string): string {
   const colors = [
-    ["#6C63FF", "#9B59B6"],
-    ["#00F5D4", "#00B4D8"],
-    ["#F59E0B", "#EF4444"],
-    ["#34D399", "#06B6D4"],
-    ["#FF4D6D", "#C0392B"],
-    ["#6366F1", "#8B5CF6"],
+    ["var(--primary)", "var(--primary)"],
+    ["var(--success)", "var(--success)"],
+    ["var(--warning)", "var(--destructive)"],
+    ["var(--success)", "var(--success)"],
+    ["var(--destructive)", "var(--destructive)"],
+    ["var(--primary)", "var(--primary)"],
   ];
   const idx = name.charCodeAt(0) % colors.length;
   return `linear-gradient(135deg, ${colors[idx]![0]}, ${colors[idx]![1]})`;
@@ -63,18 +63,18 @@ function getClientGradient(name: string): string {
 /* ─── Status accent color ───────────────────────────────────────────── */
 
 function getStatusAccent(status: string, isOverdue: boolean): string {
-  if (isOverdue) return "#FF4D6D";
+  if (isOverdue) return "var(--destructive)";
   switch (status) {
     case "completed":
-      return "#34D399";
+      return "var(--success)";
     case "in_progress":
-      return "#6C63FF";
+      return "var(--primary)";
     case "review":
-      return "#00F5D4";
+      return "var(--warning)";
     case "on_hold":
-      return "#F59E0B";
+      return "var(--warning)";
     default:
-      return "rgba(255,255,255,0.2)";
+      return "var(--muted-foreground)";
   }
 }
 
@@ -147,8 +147,8 @@ function GridProjectCard({
       onMouseLeave={() => setHovered(false)}
       className={cn(
         "group block h-full rounded-2xl bg-white outline-hidden dark:bg-transparent",
-        "focus-visible:ring-2 focus-visible:ring-[#6C63FF] focus-visible:ring-offset-2",
-        "focus-visible:ring-offset-[#08090D]",
+        "focus-visible:ring-primary focus-visible:ring-2 focus-visible:ring-offset-2",
+        "focus-visible:ring-offset-card",
       )}
     >
       <div
@@ -161,9 +161,11 @@ function GridProjectCard({
             "border border-black/5 shadow-sm dark:border-white/[0.07] dark:shadow-none",
         )}
         style={{
-          border: hovered ? `1px solid ${accentColor}40` : undefined,
+          border: hovered
+            ? `1px solid color-mix(in srgb, ${accentColor} 25.10%, transparent)`
+            : undefined,
           boxShadow: hovered
-            ? `0 0 0 1px ${accentColor}15, 0 20px 60px rgba(0,0,0,0.5), 0 8px 24px ${accentColor}15`
+            ? `0 0 0 1px color-mix(in srgb, ${accentColor} 8.24%, transparent), 0 20px 60px rgba(0,0,0,0.5), 0 8px 24px color-mix(in srgb, ${accentColor} 8.24%, transparent)`
             : undefined,
           transform: hovered ? "translateY(-6px)" : "translateY(0)",
         }}
@@ -192,13 +194,13 @@ function GridProjectCard({
             <div className="flex min-w-0 items-center gap-2.5">
               {/* Client avatar — gradient initials */}
               <div
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white shadow-md"
+                className="text-primary-foreground flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold shadow-md"
                 style={{ background: getClientGradient(vm.clientName) }}
               >
                 {vm.clientInitials}
               </div>
               <span
-                className="truncate text-[10px] tracking-[0.08em] text-gray-500 uppercase dark:text-[#F4F4FF]/45"
+                className="text-muted-foreground truncate text-[10px] tracking-[0.08em] uppercase"
                 style={{
                   fontFamily: "var(--font-data, monospace)",
                 }}
@@ -215,7 +217,7 @@ function GridProjectCard({
 
           {/* ── ROW 2: Project Name + Status Pill ────────────────── */}
           <div className="mb-4 flex items-start justify-between gap-3">
-            <h3 className="min-w-0 flex-1 text-lg leading-tight font-semibold text-gray-900 dark:text-[#F4F4FF]">
+            <h3 className="text-foreground min-w-0 flex-1 text-lg leading-tight font-semibold">
               <Link
                 href={`/projects/${vm.project.id}`}
                 className="focus-visible:outline-ring after:absolute after:inset-0 after:z-10 focus-visible:outline-2"
@@ -235,7 +237,7 @@ function GridProjectCard({
             <div className="mb-4">
               <div className="mb-1.5 flex items-center justify-between">
                 <span
-                  className="text-[10px] tracking-[0.08em] text-gray-500 uppercase dark:text-white/35"
+                  className="text-muted-foreground text-[10px] tracking-[0.08em] uppercase"
                   style={{
                     fontFamily: "var(--font-data, monospace)",
                   }}
@@ -259,8 +261,10 @@ function GridProjectCard({
                   className="h-full rounded-full transition-[width] duration-700 ease-out"
                   style={{
                     width: `${progress}%`,
-                    background: `linear-gradient(90deg, ${accentColor}80, ${accentColor})`,
-                    boxShadow: hovered ? `0 0 6px ${accentColor}80` : "none",
+                    background: `linear-gradient(90deg, color-mix(in srgb, ${accentColor} 50.20%, transparent), ${accentColor})`,
+                    boxShadow: hovered
+                      ? `0 0 6px color-mix(in srgb, ${accentColor} 50.20%, transparent)`
+                      : "none",
                     transition: "width 700ms ease-out, box-shadow 300ms ease",
                   }}
                 />
@@ -284,7 +288,7 @@ function GridProjectCard({
                   style={{ backgroundColor: priorityCfg.hex ?? accentColor }}
                 />
                 <span
-                  className="truncate text-[10px] tracking-[0.08em] text-gray-500 uppercase dark:text-white/40"
+                  className="text-muted-foreground truncate text-[10px] tracking-[0.08em] uppercase"
                   style={{
                     fontFamily: "var(--font-data, monospace)",
                   }}
@@ -298,17 +302,13 @@ function GridProjectCard({
                 <Calendar
                   className={cn(
                     "h-3 w-3 shrink-0",
-                    isOverdue
-                      ? "text-[#FF4D6D]"
-                      : "text-gray-400 dark:text-white/30",
+                    isOverdue ? "text-destructive" : "text-muted-foreground",
                   )}
                 />
                 <span
                   className={cn(
                     "truncate text-[10px] tracking-[0.08em] uppercase",
-                    isOverdue
-                      ? "text-[#FF4D6D]"
-                      : "text-gray-500 dark:text-white/40",
+                    isOverdue ? "text-destructive" : "text-muted-foreground",
                   )}
                   style={{
                     fontFamily: "var(--font-data, monospace)",
@@ -322,7 +322,7 @@ function GridProjectCard({
               <div className="flex min-w-0 items-center justify-end">
                 {vm.budgetFormatted ? (
                   <span
-                    className="text-[13px] font-bold text-gray-900 tabular-nums dark:text-[#F4F4FF]"
+                    className="text-foreground text-[13px] font-bold tabular-nums"
                     style={{
                       fontFamily:
                         "var(--font-metrics, 'Barlow Condensed', sans-serif)",
@@ -331,9 +331,7 @@ function GridProjectCard({
                     {formatBudgetShort(vm.budgetFormatted)}
                   </span>
                 ) : (
-                  <span className="text-[10px] text-gray-400 dark:text-white/20">
-                    —
-                  </span>
+                  <span className="text-muted-foreground text-[10px]">—</span>
                 )}
               </div>
             </div>
@@ -371,8 +369,8 @@ function ListProjectCard({
       onMouseLeave={() => setHovered(false)}
       className={cn(
         "group block rounded-xl bg-white outline-hidden dark:bg-transparent",
-        "focus-visible:ring-2 focus-visible:ring-[#6C63FF] focus-visible:ring-offset-2",
-        "focus-visible:ring-offset-[#08090D]",
+        "focus-visible:ring-primary focus-visible:ring-2 focus-visible:ring-offset-2",
+        "focus-visible:ring-offset-card",
       )}
     >
       <div
@@ -385,9 +383,11 @@ function ListProjectCard({
             "border border-black/5 shadow-sm dark:border-white/[0.07] dark:shadow-none",
         )}
         style={{
-          border: hovered ? `1px solid ${accentColor}35` : undefined,
+          border: hovered
+            ? `1px solid color-mix(in srgb, ${accentColor} 20.78%, transparent)`
+            : undefined,
           boxShadow: hovered
-            ? `0 4px 24px rgba(0,0,0,0.4), 0 0 0 1px ${accentColor}10`
+            ? `0 4px 24px rgba(0,0,0,0.4), 0 0 0 1px color-mix(in srgb, ${accentColor} 6.27%, transparent)`
             : undefined,
           transform: hovered ? "translateY(-2px)" : "translateY(0)",
         }}
@@ -411,7 +411,9 @@ function ListProjectCard({
         <div className="min-w-0 flex-1">
           <h3
             className="truncate text-[15px] font-medium transition-colors duration-200"
-            style={{ color: hovered ? "#F4F4FF" : "rgba(244,244,255,0.85)" }}
+            style={{
+              color: "var(--foreground)",
+            }}
           >
             <Link
               href={`/projects/${vm.project.id}`}
@@ -425,13 +427,13 @@ function ListProjectCard({
         {/* Client */}
         <div className="hidden min-w-[120px] items-center gap-2 lg:flex">
           <div
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[8px] font-bold text-white"
+            className="text-primary-foreground flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[8px] font-bold"
             style={{ background: getClientGradient(vm.clientName) }}
           >
             {vm.clientInitials}
           </div>
           <span
-            className="truncate text-[10px] tracking-[0.08em] text-gray-500 uppercase dark:text-white/40"
+            className="text-muted-foreground truncate text-[10px] tracking-[0.08em] uppercase"
             style={{
               fontFamily: "var(--font-data, monospace)",
             }}
@@ -452,7 +454,7 @@ function ListProjectCard({
             style={{ backgroundColor: priorityCfg.hex ?? accentColor }}
           />
           <span
-            className="text-[10px] tracking-[0.08em] text-gray-500 uppercase dark:text-white/40"
+            className="text-muted-foreground text-[10px] tracking-[0.08em] uppercase"
             style={{
               fontFamily: "var(--font-data, monospace)",
             }}
@@ -466,7 +468,7 @@ function ListProjectCard({
           <span
             className={cn(
               "text-[10px] tracking-[0.08em] uppercase",
-              isOverdue ? "text-[#FF4D6D]" : "text-gray-500 dark:text-white/40",
+              isOverdue ? "text-destructive" : "text-muted-foreground",
             )}
             style={{
               fontFamily: "var(--font-data, monospace)",
@@ -476,7 +478,7 @@ function ListProjectCard({
           </span>
           {isOverdue && (
             <span
-              className="block text-[9px] tracking-[0.08em] text-[#FF4D6D] uppercase"
+              className="text-destructive block text-[9px] tracking-[0.08em] uppercase"
               style={{ fontFamily: "var(--font-data, monospace)" }}
             >
               overdue
@@ -488,7 +490,7 @@ function ListProjectCard({
         {vm.budgetFormatted && (
           <div className="hidden min-w-[80px] shrink-0 text-right xl:block">
             <span
-              className="text-[14px] font-bold text-gray-900 tabular-nums dark:text-[#F4F4FF]"
+              className="text-foreground text-[14px] font-bold tabular-nums"
               style={{
                 fontFamily:
                   "var(--font-metrics, 'Barlow Condensed', sans-serif)",
@@ -507,12 +509,12 @@ function ListProjectCard({
                 className="h-full rounded-full"
                 style={{
                   width: `${progress}%`,
-                  background: `linear-gradient(90deg, ${accentColor}60, ${accentColor})`,
+                  background: `linear-gradient(90deg, color-mix(in srgb, ${accentColor} 37.65%, transparent), ${accentColor})`,
                 }}
               />
             </div>
             <span
-              className="text-[10px] text-gray-500 tabular-nums dark:text-white/40"
+              className="text-muted-foreground text-[10px] tabular-nums"
               style={{
                 fontFamily: "var(--font-data, monospace)",
               }}

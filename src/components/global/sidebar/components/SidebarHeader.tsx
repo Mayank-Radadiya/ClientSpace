@@ -81,7 +81,7 @@ export const SidebarHeader = memo(function SidebarHeader() {
             >
               <span className="text-xl font-bold tracking-tight">
                 Client
-                <span className="ml-0.5 font-mono text-2xl font-bold text-[#ef5226]">
+                <span className="text-primary ml-0.5 font-mono text-2xl font-bold">
                   Space
                 </span>
               </span>

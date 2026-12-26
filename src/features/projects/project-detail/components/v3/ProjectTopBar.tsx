@@ -33,15 +33,15 @@ import type { UpdateProjectInput } from "@/features/projects/schemas";
 function statusAccent(s: string): string {
   switch (s) {
     case "in_progress":
-      return "#6C63FF";
+      return "var(--primary)";
     case "review":
-      return "#00F5D4";
+      return "var(--warning)";
     case "completed":
-      return "#34D399";
+      return "var(--success)";
     case "on_hold":
-      return "#F59E0B";
+      return "var(--warning)";
     default:
-      return "rgba(244,244,255,0.3)";
+      return "var(--muted-foreground)";
   }
 }
 
@@ -121,11 +121,11 @@ function MoreMenu({
       ref={ref}
       className="absolute top-full right-0 z-50 mt-2 w-52 overflow-hidden py-1.5"
       style={{
-        background: "rgba(12,13,20,0.96)",
-        border: "1px solid rgba(255,255,255,0.09)",
+        background: "color-mix(in srgb, var(--card) 96%, transparent)",
+        border: "1px solid color-mix(in srgb, var(--card) 9%, transparent)",
         borderRadius: 14,
         boxShadow:
-          "0 24px 64px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.04)",
+          "0 24px 64px rgba(0,0,0,0.7), 0 0 0 1px color-mix(in srgb, var(--card) 4%, transparent)",
         backdropFilter: "blur(20px)",
       }}
     >
@@ -139,7 +139,9 @@ function MoreMenu({
               onClick={item.onClick}
               className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left font-mono text-[13px] transition-colors duration-150 hover:bg-white/5"
               style={{
-                color: item.danger ? "#FF4D6D" : "rgba(244,244,255,0.6)",
+                color: item.danger
+                  ? "var(--destructive)"
+                  : "var(--muted-foreground)",
               }}
             >
               <Icon size={14} />
@@ -215,13 +217,13 @@ export function ProjectTopBar({
       <div className="mb-3 flex items-center gap-1.5">
         <Link
           href="/projects"
-          className="flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[11px] tracking-[0.06em] text-gray-500 uppercase transition-all duration-200 hover:bg-black/5 hover:text-gray-900 dark:text-white/35 dark:hover:bg-white/5 dark:hover:text-white"
+          className="text-muted-foreground hover:text-foreground flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[11px] tracking-[0.06em] uppercase transition-all duration-200 hover:bg-black/5 dark:hover:bg-white/5"
         >
           <ChevronLeft className="h-3 w-3" />
           Projects
         </Link>
-        <span className="text-[10px] text-gray-400 dark:text-white/15">›</span>
-        <span className="font-mono text-[11px] tracking-[0.06em] text-gray-600 uppercase dark:text-white/50">
+        <span className="text-muted-foreground text-[10px]">›</span>
+        <span className="text-muted-foreground font-mono text-[11px] tracking-[0.06em] uppercase">
           {project.name}
         </span>
       </div>
@@ -333,7 +335,7 @@ export function ProjectTopBar({
             </form>
           ) : (
             <>
-              <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">
+              <h1 className="text-foreground text-2xl font-semibold tracking-tight">
                 {project.name}
               </h1>
 
@@ -356,10 +358,10 @@ export function ProjectTopBar({
                       background:
                         project.priority === "urgent" ||
                         project.priority === "high"
-                          ? "#FF4D6D"
+                          ? "var(--destructive)"
                           : project.priority === "medium"
-                            ? "#F59E0B"
-                            : "#34D399",
+                            ? "var(--warning)"
+                            : "var(--success)",
                     }}
                   />
                   {project.priority.charAt(0).toUpperCase() +
@@ -373,7 +375,7 @@ export function ProjectTopBar({
 
                 {/* Overdue badge */}
                 {daysOverdue && (
-                  <span className="flex items-center gap-1 rounded-full border border-[#FF4D6D]/20 bg-[#FF4D6D]/10 px-2.5 py-1 text-[11px] font-semibold text-[#FF4D6D]">
+                  <span className="border-destructive/20 bg-destructive/10 text-destructive flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold">
                     <Clock size={12} />
                     {daysOverdue}d overdue
                   </span>
@@ -394,7 +396,7 @@ export function ProjectTopBar({
           {onEdit && !isEditing && (
             <button
               onClick={onEdit}
-              className="flex items-center gap-1.5 rounded-lg border border-black/10 px-3 py-2 text-[12px] font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5"
+              className="text-muted-foreground flex items-center gap-1.5 rounded-lg border border-black/10 px-3 py-2 text-[12px] font-medium transition-colors hover:bg-gray-100 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5"
             >
               <Pencil size={13} />
               Edit
@@ -405,7 +407,7 @@ export function ProjectTopBar({
           {onAddMilestone && (
             <button
               onClick={onAddMilestone}
-              className="flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-2 text-[12px] font-medium text-white transition-colors hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+              className="bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12px] font-medium transition-colors"
             >
               <Plus size={14} />
               Add milestone
@@ -417,7 +419,7 @@ export function ProjectTopBar({
             <button
               aria-label="Project actions"
               onClick={() => setMenuOpen(!menuOpen)}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-black/10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:border-white/10 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white"
+              className="text-muted-foreground hover:text-foreground flex h-8 w-8 items-center justify-center rounded-lg border border-black/10 transition-colors hover:bg-gray-100 dark:border-white/10 dark:hover:bg-white/10"
             >
               <MoreHorizontal size={16} />
             </button>

@@ -11,7 +11,13 @@ export interface PresenceUser {
   name: string;
   avatarUrl: string | null;
   /** Which tab the user is currently viewing */
-  activeTab: 'overview' | 'milestones' | 'files' | 'invoices' | 'activity' | string;
+  activeTab:
+    | "overview"
+    | "milestones"
+    | "files"
+    | "invoices"
+    | "activity"
+    | string;
   /** Unix ms timestamp — used for stable join-order sorting */
   joinedAt: number;
   /** true = client portal user; false = agency team member */
@@ -23,12 +29,12 @@ export interface PresenceUser {
  * string mismatch between tabs and presence tracking.
  */
 export const PROJECT_TABS = {
-  OVERVIEW: 'overview',
-  MILESTONES: 'milestones',
-  FILES: 'files',
-  INVOICES: 'invoices',
-  ACTIVITY: 'activity',
-  CONTRACTS: 'contracts',
+  OVERVIEW: "overview",
+  MILESTONES: "milestones",
+  FILES: "files",
+  INVOICES: "invoices",
+  ACTIVITY: "activity",
+  CONTRACTS: "contracts",
 } as const;
 
 export type ProjectTab = (typeof PROJECT_TABS)[keyof typeof PROJECT_TABS];
@@ -36,16 +42,16 @@ export type ProjectTab = (typeof PROJECT_TABS)[keyof typeof PROJECT_TABS];
 /**
  * Deterministic avatar background colors.
  * Derived via userId hash → index % 6.
- * These are oklch-compatible color tokens — they look good on both
- * light and dark themes.
+ * Pair these semantic fills with primary-foreground ink, which switches
+ * contrast together with the palette in light and dark themes.
  */
 export const PRESENCE_AVATAR_COLORS = [
-  '#6366f1', // indigo
-  '#8b5cf6', // violet
-  '#ec4899', // pink
-  '#f59e0b', // amber
-  '#10b981', // emerald
-  '#3b82f6', // blue
+  "var(--primary)", // action
+  "var(--primary)", // action
+  "var(--destructive)", // danger
+  "var(--warning)", // warning
+  "var(--success)", // success
+  "var(--primary)", // action
 ] as const;
 
 /**
@@ -61,7 +67,9 @@ export function hashUserIdToColorIndex(userId: string): number {
 }
 
 export function getAvatarColor(userId: string): string {
-  return PRESENCE_AVATAR_COLORS[hashUserIdToColorIndex(userId)] ?? '#6366f1';
+  return (
+    PRESENCE_AVATAR_COLORS[hashUserIdToColorIndex(userId)] ?? "var(--primary)"
+  );
 }
 
 /**
@@ -71,10 +79,9 @@ export function getAvatarColor(userId: string): string {
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
   const first = parts[0];
-  if (!first) return '?';
+  if (!first) return "?";
   if (parts.length === 1) return first.charAt(0).toUpperCase();
   const last = parts[parts.length - 1];
   if (!last) return first.charAt(0).toUpperCase();
   return (first.charAt(0) + last.charAt(0)).toUpperCase();
 }
-

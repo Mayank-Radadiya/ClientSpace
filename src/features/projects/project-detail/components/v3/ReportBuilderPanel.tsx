@@ -270,7 +270,7 @@ export function ReportBuilderPanel({
               className="flex w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
               style={{
                 background: "var(--pd-accent)",
-                color: "#fff",
+                color: "var(--primary-foreground)",
                 fontFamily: "var(--font-data)",
                 fontSize: 13,
                 fontWeight: 500,

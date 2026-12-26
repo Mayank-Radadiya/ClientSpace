@@ -73,40 +73,40 @@ const STAT_CARDS: StatCardDef[] = [
     key: "total",
     label: "Total Projects",
     icon: BarChart3,
-    accentColor: "#6C63FF",
-    glowColor: "rgba(108,99,255,0.25)",
+    accentColor: "var(--primary)",
+    glowColor: "color-mix(in srgb, var(--primary) 25%, transparent)",
     subText: (s) => `${s.total} in portfolio`,
   },
   {
     key: "inProgress",
     label: "In Progress",
     icon: TrendingUp,
-    accentColor: "#00F5D4",
-    glowColor: "rgba(0,245,212,0.2)",
+    accentColor: "var(--success)",
+    glowColor: "color-mix(in srgb, var(--success) 20%, transparent)",
     subText: (s) => `${s.inProgress} active now`,
   },
   {
     key: "completed",
     label: "Completed",
     icon: CheckCircle2,
-    accentColor: "#34D399",
-    glowColor: "rgba(52,211,153,0.2)",
+    accentColor: "var(--success)",
+    glowColor: "color-mix(in srgb, var(--success) 20%, transparent)",
     subText: (s) => `${s.completed} delivered`,
   },
   {
     key: "overdue",
     label: "Overdue",
     icon: AlertCircle,
-    accentColor: "#FF4D6D",
-    glowColor: "rgba(255,77,109,0.25)",
+    accentColor: "var(--destructive)",
+    glowColor: "color-mix(in srgb, var(--destructive) 25%, transparent)",
     subText: (s) => `${s.overdue} need attention`,
   },
   {
     key: "completion",
     label: "Completion Rate",
     icon: Clock,
-    accentColor: "#F59E0B",
-    glowColor: "rgba(245,158,11,0.2)",
+    accentColor: "var(--warning)",
+    glowColor: "color-mix(in srgb, var(--warning) 20%, transparent)",
     subText: () => "",
     isCompletion: true,
   },
@@ -193,9 +193,11 @@ function StatCard({
         card.isCompletion && "col-span-2 lg:col-span-1",
       )}
       style={{
-        borderColor: hovered ? card.accentColor + "40" : undefined,
+        borderColor: hovered
+          ? `color-mix(in srgb, ${card.accentColor} 25.10%, transparent)`
+          : undefined,
         boxShadow: hovered
-          ? `0 0 0 1px ${card.accentColor}20, 0 8px 32px ${card.glowColor}, 0 2px 8px rgba(0,0,0,0.4)`
+          ? `0 0 0 1px color-mix(in srgb, ${card.accentColor} 12.55%, transparent), 0 8px 32px ${card.glowColor}, 0 2px 8px rgba(0,0,0,0.4)`
           : undefined,
         transform: hovered ? "translateY(-4px)" : "translateY(0)",
       }}
@@ -223,7 +225,7 @@ function StatCard({
         {/* Header row */}
         <div className="mb-4 flex items-center justify-between">
           <p
-            className="text-[10px] tracking-[0.1em] text-gray-500 uppercase dark:text-[#F4F4FF]/45"
+            className="text-muted-foreground text-[10px] tracking-[0.1em] uppercase"
             style={{ fontFamily: "var(--font-data, monospace)" }}
           >
             {card.label}
@@ -234,13 +236,15 @@ function StatCard({
               hovered ? "" : "bg-black/5 dark:bg-white/5",
             )}
             style={{
-              background: hovered ? card.accentColor + "20" : undefined,
+              background: hovered
+                ? `color-mix(in srgb, ${card.accentColor} 12.55%, transparent)`
+                : undefined,
             }}
           >
             <Icon
               className={cn(
                 "h-3.5 w-3.5 transition-colors duration-300",
-                !hovered && "text-gray-400 dark:text-[#F4F4FF]/35",
+                !hovered && "text-muted-foreground",
               )}
               style={{ color: hovered ? card.accentColor : undefined }}
             />
@@ -251,7 +255,7 @@ function StatCard({
         <span
           className={cn(
             "block leading-none font-bold tabular-nums transition-colors duration-300",
-            !hovered && "text-gray-900 dark:text-[#F4F4FF]",
+            !hovered && "text-foreground",
           )}
           style={{
             fontSize: 44,
@@ -265,7 +269,7 @@ function StatCard({
 
         {/* Sub text */}
         <p
-          className="mt-1.5 text-[11px] text-gray-500 dark:text-[#F4F4FF]/35"
+          className="text-muted-foreground mt-1.5 text-[11px]"
           style={{
             fontFamily: "var(--font-data, monospace)",
           }}
@@ -283,7 +287,7 @@ function StatCard({
                 className="h-full rounded-full transition-all duration-1000 ease-out"
                 style={{
                   width: `${barWidth}%`,
-                  background: `linear-gradient(90deg, ${card.accentColor}80, ${card.accentColor})`,
+                  background: `linear-gradient(90deg, color-mix(in srgb, ${card.accentColor} 50.20%, transparent), ${card.accentColor})`,
                 }}
               />
             </div>

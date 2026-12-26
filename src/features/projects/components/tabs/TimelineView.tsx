@@ -10,9 +10,9 @@ import type { MilestoneStatus } from "../types";
 import { Loader2 } from "lucide-react";
 
 const STATUS_COLOR: Record<MilestoneStatus, string> = {
-  todo: "#94a3b8", // slate-400
-  in_progress: "#3b82f6", // blue-500
-  done: "#22c55e", // green-500
+  todo: "var(--muted-foreground)", // slate-400
+  in_progress: "var(--primary)", // blue-500
+  done: "var(--success)", // green-500
 };
 
 const BAR_HEIGHT = 28;
@@ -110,7 +110,7 @@ export function TimelineView({
             x2={svgWidth - 20}
             y1={32 + i * (BAR_HEIGHT + ROW_GAP) + BAR_HEIGHT / 2}
             y2={32 + i * (BAR_HEIGHT + ROW_GAP) + BAR_HEIGHT / 2}
-            stroke="#e5e7eb"
+            stroke="var(--border)"
             strokeWidth="1"
             strokeDasharray="4 4"
           />
@@ -124,7 +124,7 @@ export function TimelineView({
               x2={today}
               y1={24}
               y2={svgHeight - 4}
-              stroke="#ef4444"
+              stroke="var(--destructive)"
               strokeWidth="1.5"
               strokeDasharray="4 4"
               opacity={0.7}
@@ -132,7 +132,7 @@ export function TimelineView({
             <text
               x={today + 4}
               y={20}
-              fill="#ef4444"
+              fill="var(--destructive)"
               fontSize="9"
               fontFamily="system-ui"
             >
@@ -143,7 +143,9 @@ export function TimelineView({
 
         {rows.map((row, i) => {
           const y = 32 + i * (BAR_HEIGHT + ROW_GAP);
-          const color = row.isOverdue ? "#ef4444" : STATUS_COLOR[row.status];
+          const color = row.isOverdue
+            ? "var(--destructive)"
+            : STATUS_COLOR[row.status];
 
           return (
             <g key={row.id} role="listitem" aria-label={row.title}>
@@ -168,7 +170,7 @@ export function TimelineView({
                 width={600}
                 height={BAR_HEIGHT - 8}
                 rx="3"
-                fill="#f1f5f9"
+                fill="var(--muted)"
               />
 
               {/* Bar */}

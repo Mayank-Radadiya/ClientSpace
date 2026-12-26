@@ -23,9 +23,9 @@ function scoreGradientId(score: number): string {
 }
 
 const GRADIENT_STOPS: Record<string, [string, string]> = {
-  "health-green": ["#34D399", "#059669"],
-  "health-amber": ["#F59E0B", "#D97706"],
-  "health-red": ["#FF4D6D", "#C0392B"],
+  "health-green": ["var(--success)", "var(--success)"],
+  "health-amber": ["var(--warning)", "var(--warning)"],
+  "health-red": ["var(--destructive)", "var(--destructive)"],
 };
 
 interface HealthScoreRingProps {
@@ -51,7 +51,7 @@ export function HealthScoreRing({ health, size = 80 }: HealthScoreRingProps) {
     >
       {/* Glow halo */}
       <div
-        className="absolute inset-0 rounded-full blur-2xl transition-opacity duration-500 pointer-events-none"
+        className="pointer-events-none absolute inset-0 rounded-full blur-2xl transition-opacity duration-500"
         style={{
           background: health.color,
           opacity: hovered ? 0.2 : 0.08,
@@ -68,7 +68,14 @@ export function HealthScoreRing({ health, size = 80 }: HealthScoreRingProps) {
           className="-rotate-90"
         >
           <defs>
-            <linearGradient id={gradId} x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id={gradId}
+              x1="0"
+              y1="0"
+              x2="80"
+              y2="80"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop stopColor={startColor} stopOpacity="0.7" />
               <stop offset="1" stopColor={endColor} />
             </linearGradient>
@@ -76,15 +83,19 @@ export function HealthScoreRing({ health, size = 80 }: HealthScoreRingProps) {
 
           {/* Outer track */}
           <circle
-            cx="40" cy="40" r={OUTER_R}
-            stroke="rgba(255,255,255,0.06)"
+            cx="40"
+            cy="40"
+            r={OUTER_R}
+            stroke="color-mix(in srgb, var(--card) 6%, transparent)"
             strokeWidth={STROKE}
             fill="none"
           />
 
           {/* Outer arc */}
           <motion.circle
-            cx="40" cy="40" r={OUTER_R}
+            cx="40"
+            cy="40"
+            r={OUTER_R}
             stroke={`url(#${gradId})`}
             strokeWidth={STROKE}
             fill="none"
@@ -97,15 +108,19 @@ export function HealthScoreRing({ health, size = 80 }: HealthScoreRingProps) {
 
           {/* Inner track */}
           <circle
-            cx="40" cy="40" r={INNER_R}
-            stroke="rgba(255,255,255,0.04)"
+            cx="40"
+            cy="40"
+            r={INNER_R}
+            stroke="color-mix(in srgb, var(--card) 4%, transparent)"
             strokeWidth={3}
             fill="none"
           />
 
           {/* Inner arc (secondary ring, 70% fill) */}
           <motion.circle
-            cx="40" cy="40" r={INNER_R}
+            cx="40"
+            cy="40"
+            r={INNER_R}
             stroke={health.color}
             strokeWidth={2.5}
             fill="none"
@@ -138,7 +153,7 @@ export function HealthScoreRing({ health, size = 80 }: HealthScoreRingProps) {
             style={{
               fontFamily: "var(--font-data, monospace)",
               fontSize: 7,
-              color: "rgba(244,244,255,0.3)",
+              color: "var(--muted-foreground)",
               letterSpacing: "0.05em",
             }}
           >
@@ -161,17 +176,23 @@ export function HealthScoreRing({ health, size = 80 }: HealthScoreRingProps) {
       {/* Tooltip breakdown */}
       <div
         className="pointer-events-none absolute -bottom-[130px] left-1/2 z-50 -translate-x-1/2 transition-all duration-200"
-        style={{ opacity: hovered ? 1 : 0, transform: `translateX(-50%) translateY(${hovered ? 0 : 4}px)` }}
+        style={{
+          opacity: hovered ? 1 : 0,
+          transform: `translateX(-50%) translateY(${hovered ? 0 : 4}px)`,
+        }}
       >
         <div
-          className="flex flex-col gap-2 rounded-xl px-3.5 py-3 bg-white dark:bg-[#0E0F16] border border-black/10 dark:border-white/[0.08] shadow-xl"
+          className="bg-card flex flex-col gap-2 rounded-xl border border-black/10 px-3.5 py-3 shadow-xl dark:border-white/[0.08]"
           style={{
             backdropFilter: "blur(16px)",
             minWidth: 168,
           }}
         >
           <span
-            style={{ color: "rgba(244,244,255,0.35)", fontFamily: "var(--font-data, monospace)" }}
+            style={{
+              color: "var(--muted-foreground)",
+              fontFamily: "var(--font-data, monospace)",
+            }}
           >
             Score Breakdown
           </span>
@@ -185,31 +206,45 @@ export function HealthScoreRing({ health, size = 80 }: HealthScoreRingProps) {
 }
 
 function BreakdownRow({ label, value }: { label: string; value: number }) {
-  const color = value >= 70 ? "#34D399" : value >= 40 ? "#F59E0B" : "#FF4D6D";
+  const color =
+    value >= 70
+      ? "var(--success)"
+      : value >= 40
+        ? "var(--warning)"
+        : "var(--destructive)";
 
   return (
     <div className="flex items-center gap-2">
       <span
         className="w-14 text-[11px]"
-        style={{ color: "rgba(244,244,255,0.5)", fontFamily: "var(--font-data, monospace)" }}
+        style={{
+          color: "var(--muted-foreground)",
+          fontFamily: "var(--font-data, monospace)",
+        }}
       >
         {label}
       </span>
       <div
         className="flex-1 overflow-hidden rounded-full"
-        style={{ height: 3, background: "rgba(255,255,255,0.07)" }}
+        style={{
+          height: 3,
+          background: "color-mix(in srgb, var(--card) 7%, transparent)",
+        }}
       >
         <div
           className="h-full rounded-full"
           style={{
             width: `${value}%`,
-            background: `linear-gradient(90deg, ${color}60, ${color})`,
+            background: `linear-gradient(90deg, color-mix(in srgb, ${color} 37.65%, transparent), ${color})`,
           }}
         />
       </div>
       <span
-        className="w-5 text-right tabular-nums text-[10px]"
-        style={{ color: "rgba(244,244,255,0.35)", fontFamily: "var(--font-data, monospace)" }}
+        className="w-5 text-right text-[10px] tabular-nums"
+        style={{
+          color: "var(--muted-foreground)",
+          fontFamily: "var(--font-data, monospace)",
+        }}
       >
         {value}
       </span>
