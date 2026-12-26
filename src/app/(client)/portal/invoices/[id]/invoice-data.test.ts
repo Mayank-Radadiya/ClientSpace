@@ -77,8 +77,8 @@ it("loads the invoice for the client's active organization", async () => {
   expect(
     dialect.sqlToQuery(mocks.findInvoice.mock.calls[0]![0].where),
   ).toMatchObject({
-    sql: '("invoices"."id" = $1 and "invoices"."org_id" = $2 and "invoices"."client_id" = $3)',
-    params: ["second-invoice", session.orgId, "second-client"],
+    sql: '("invoices"."id" = $1 and "invoices"."org_id" = $2 and "invoices"."client_id" = $3 and "invoices"."status" <> $4)',
+    params: ["second-invoice", session.orgId, "second-client", "draft"],
   });
 });
 

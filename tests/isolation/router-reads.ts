@@ -145,14 +145,17 @@ export function testRouterReads(rpc: IsolationCaller) {
   });
 
   it("keys invoice detail by the requesting user even when both users can read the invoice", async () => {
-    for (const userId of [b.owner, b.clientUser]) {
+    for (const [userId, role] of [
+      [b.owner, "owner"],
+      [b.clientUser, "client"],
+    ] as const) {
       become(userId, b.id);
       await expect(rpc.invoices.byId({ id: b.invoice })).resolves.toMatchObject(
         { id: b.invoice },
       );
       expect(
         integrations.cache.has(
-          JSON.stringify(["invoice-detail", b.id, userId, b.invoice]),
+          JSON.stringify(["invoice-detail", b.id, userId, role, b.invoice]),
         ),
       ).toBe(true);
     }

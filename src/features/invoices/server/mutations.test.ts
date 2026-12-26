@@ -41,6 +41,7 @@ beforeEach(() => {
   resolveRequestContext.mockResolvedValue({
     orgId: invoice.orgId,
     userId: "user-fixture",
+    role: "owner",
   });
   select.mockResolvedValue([invoice]);
   update.mockResolvedValue([invoice]);
@@ -177,6 +178,7 @@ describe("invoice deletion and outstanding Stripe payments", () => {
       const snapshot = structuredClone({ currentInvoices, lineItems });
       try {
         return await operation({
+          query: { timeEntries: { findFirst: async () => undefined } },
           select: () => ({
             from: () => ({
               where: () => ({ orderBy: () => ({ for: select }) }),

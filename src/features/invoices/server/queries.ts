@@ -1,9 +1,10 @@
-import { hasActiveOrgAccess } from "@/db/tenantReferences";
+import { getActiveOrgRole } from "@/db/tenantReferences";
 import { clientAccessCacheTag } from "@/lib/client-access-cache";
 import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { unstable_cache } from "next/cache";
-import { and, eq, desc, sql } from "drizzle-orm";
+import { and, eq, desc, ne, sql } from "drizzle-orm";
 import { invoices } from "@/db/schema";
+import type { InvoiceStatus } from "../schemas";
 
 /**
  * Queries a list of invoices for an organization.
@@ -14,12 +15,13 @@ import { invoices } from "@/db/schema";
 export async function getInvoiceList(
   orgId: string,
   userId: string,
-  status?: string,
+  status?: InvoiceStatus,
   clientId?: string,
   projectId?: string,
 ) {
   const ctx = { orgId, userId };
-  if (!(await withRLS(ctx, (tx) => hasActiveOrgAccess(tx, ctx)))) return [];
+  const role = await withRLS(ctx, (tx) => getActiveOrgRole(tx, ctx));
+  if (!role || (role === "client" && status === "draft")) return [];
   return unstable_cache(
     async () => {
       try {
@@ -27,7 +29,8 @@ export async function getInvoiceList(
         return await db.query.invoices.findMany({
           where: and(
             eq(invoices.orgId, orgId),
-            status ? eq(invoices.status, status as any) : undefined,
+            status ? eq(invoices.status, status) : undefined,
+            role === "client" ? ne(invoices.status, "draft") : undefined,
             clientId ? eq(invoices.clientId, clientId) : undefined,
             projectId ? eq(invoices.projectId, projectId) : undefined
           ),
@@ -70,6 +73,7 @@ export async function getInvoiceList(
       "invoices-list",
       orgId,
       userId,
+      role,
       status ?? "all",
       clientId ?? "all",
       projectId ?? "all",
@@ -92,11 +96,16 @@ export async function getInvoiceDetail(
   userId: string,
   invoiceId: string,
 ) {
-  const invoice = await withRLS({ orgId, userId }, (tx) =>
-    tx.query.invoices.findFirst({
-      where: and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)),
-      columns: { id: true },
-    }),
+  const ctx = { orgId, userId };
+  const role = await withRLS(ctx, (tx) => getActiveOrgRole(tx, ctx));
+  if (!role) return null;
+  const where = and(
+    eq(invoices.id, invoiceId),
+    eq(invoices.orgId, orgId),
+    role === "client" ? ne(invoices.status, "draft") : undefined,
+  );
+  const invoice = await withRLS(ctx, (tx) =>
+    tx.query.invoices.findFirst({ where, columns: { id: true } }),
   );
   if (!invoice) return null;
   return unstable_cache(
@@ -104,10 +113,7 @@ export async function getInvoiceDetail(
       try {
         const db = await createDrizzleClient({ orgId, userId });
         const invoice = await db.query.invoices.findFirst({
-          where: and(
-            eq(invoices.id, invoiceId),
-            eq(invoices.orgId, orgId)
-          ),
+          where,
           columns: {
             id: true,
             orgId: true,
@@ -151,7 +157,7 @@ export async function getInvoiceDetail(
         throw new Error("Failed to fetch invoice details.");
       }
     },
-    ["invoice-detail", orgId, userId, invoiceId],
+    ["invoice-detail", orgId, userId, role, invoiceId],
     {
       tags: [`org-${orgId}-invoice-${invoiceId}`, clientAccessCacheTag(orgId)],
       revalidate: false,
@@ -171,7 +177,8 @@ export async function getProjectFinancialsCached(
   projectId: string,
 ) {
   const ctx = { orgId, userId };
-  if (!(await withRLS(ctx, (tx) => hasActiveOrgAccess(tx, ctx)))) {
+  const role = await withRLS(ctx, (tx) => getActiveOrgRole(tx, ctx));
+  if (!role) {
     return {
       totalBilled: 0,
       totalPaid: 0,
@@ -196,7 +203,8 @@ export async function getProjectFinancialsCached(
           .where(
             and(
               eq(invoices.orgId, orgId),
-              eq(invoices.projectId, projectId)
+              eq(invoices.projectId, projectId),
+              role === "client" ? ne(invoices.status, "draft") : undefined,
             )
           );
 
@@ -212,7 +220,7 @@ export async function getProjectFinancialsCached(
         throw new Error("Failed to fetch project financials.");
       }
     },
-    ["project-financials", orgId, userId, projectId],
+    ["project-financials", orgId, userId, role, projectId],
     {
       tags: [`org-${orgId}-invoices`, clientAccessCacheTag(orgId)],
       revalidate: false,

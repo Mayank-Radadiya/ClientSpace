@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -84,7 +85,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
+import { Clock3, Loader2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -526,6 +527,16 @@ export function ProjectDetailPage({
             />
           </div>
         </div>
+
+        {!isClient && (
+          <div className="px-4 pb-2 sm:px-6">
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/time?projectId=${encodeURIComponent(projectId)}`}>
+                <Clock3 /> Track time
+              </Link>
+            </Button>
+          </div>
+        )}
 
         {/* ═══ Zone 2 — Client Approval Centre ════════════════ */}
         {isClient && (

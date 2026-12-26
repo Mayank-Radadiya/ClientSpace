@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import Stripe from "stripe";
 import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import { invoices, organizations } from "@/db/schema";
@@ -37,7 +37,11 @@ export async function createInvoicePaymentIntent({
 }) {
   const visibleInvoice = await withRLS({ userId, orgId: client.orgId }, (tx) =>
     tx.query.invoices.findFirst({
-      where: and(eq(invoices.id, invoiceId), eq(invoices.orgId, client.orgId)),
+      where: and(
+        eq(invoices.id, invoiceId),
+        eq(invoices.orgId, client.orgId),
+        ne(invoices.status, "draft"),
+      ),
       columns: { clientId: true },
     }),
   ).catch(() => {
@@ -62,6 +66,7 @@ export async function createInvoicePaymentIntent({
     eq(invoices.id, invoiceId),
     eq(invoices.orgId, client.orgId),
     eq(invoices.clientId, client.id),
+    ne(invoices.status, "draft"),
   );
   return withSystemRLS(async (tx) => {
     const [invoice] = await tx
