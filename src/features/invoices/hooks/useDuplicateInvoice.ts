@@ -21,21 +21,24 @@ export function useDuplicateInvoice() {
     inFlight.current.add(invoiceId);
     setPendingIds(new Set(inFlight.current));
 
+    let copy: { id: string };
     try {
-      const { id } = await mutateAsync({ id: invoiceId });
-      void invalidateInvoiceQueries(utils);
-      toast.success("Draft invoice created.");
-      router.push(`/invoices/${id}/edit`);
+      copy = await mutateAsync({ id: invoiceId });
     } catch (error) {
+      inFlight.current.delete(invoiceId);
+      setPendingIds(new Set(inFlight.current));
       toast.error(
         error instanceof Error && error.message
           ? error.message
           : "Could not duplicate the invoice. Please try again.",
       );
-    } finally {
-      inFlight.current.delete(invoiceId);
-      setPendingIds(new Set(inFlight.current));
+      return;
     }
+
+    // Keep the source locked while the copied draft editor loads.
+    void invalidateInvoiceQueries(utils);
+    toast.success("Draft invoice created.");
+    router.push(`/invoices/${copy.id}/edit`);
   }
 
   return { duplicate, pendingIds };

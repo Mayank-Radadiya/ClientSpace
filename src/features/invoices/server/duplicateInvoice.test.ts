@@ -24,7 +24,7 @@ import {
   seedIsolationFixtures,
 } from "../../../../tests/isolation/fixtures";
 import { invoicesRouter } from "./invoicesRouter";
-import { createInvoiceInDb } from "./mutations";
+import { createInvoiceInDb, deleteInvoicesInDb } from "./mutations";
 
 vi.mock("@/db/requestContext", () => ({
   resolveRequestContext: async () => ({
@@ -104,7 +104,7 @@ describe.runIf(hasPostgres18)("duplicateInvoice under PostgreSQL RLS", () => {
         status: "draft",
         currency: "EUR",
         tax_rate_basis_points: 750,
-        amount_cents: 305,
+        amount_cents: 304,
         notes: "Original terms",
         paid_at: null,
         stripe_payment_intent_id: null,
@@ -233,17 +233,79 @@ describe.runIf(hasPostgres18)("duplicateInvoice under PostgreSQL RLS", () => {
       await sql`UPDATE invoices SET project_id = NULL, due_date = ${sourceDue} WHERE id = ${a.invoice}`;
       const { id } = await duplicate();
       const [copy] =
-        await sql`SELECT project_id, due_date FROM invoices WHERE id = ${id}`;
+        await sql`SELECT project_id, due_date, due_date - timezone('UTC', created_at)::date AS due_days
+          FROM invoices WHERE id = ${id}`;
       expect(copy?.project_id).toBeNull();
-      if (sourceDue) {
-        expect(Date.parse(copy?.due_date)).toBeGreaterThan(
-          Date.parse(new Date().toISOString().slice(0, 10)),
-        );
-      } else {
-        expect(copy?.due_date).toBeNull();
-      }
+      expect(copy?.due_days).toBe(sourceDue ? 14 : null);
+      if (!sourceDue) expect(copy?.due_date).toBeNull();
     },
   );
+
+  it("rejects totals above the integer-cent storage limit without claiming a number", async () => {
+    await sql`UPDATE invoice_line_items SET unit_price_cents = 2147483647 WHERE invoice_id = ${a.invoice}`;
+    await expect(duplicate()).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Adjust the source invoice line items before duplicating it.",
+    });
+    await expect(
+      sql`SELECT next_invoice_number FROM organizations WHERE id = ${a.id}`,
+    ).resolves.toEqual([{ next_invoice_number: 1001 }]);
+    await expect(
+      sql`SELECT number FROM invoices WHERE org_id = ${a.id}`,
+    ).resolves.toEqual([{ number: 4100 }]);
+  });
+
+  it("never reuses a deleted draft number for duplication or ordinary creation", async () => {
+    become(a.admin);
+    const first = await duplicate();
+    await deleteInvoicesInDb(a.id, [first.id]);
+    const second = await duplicate();
+    await expect(
+      sql`SELECT number FROM invoices WHERE id = ${second.id}`,
+    ).resolves.toEqual([{ number: 4102 }]);
+    await deleteInvoicesInDb(a.id, [second.id]);
+
+    const created = await createInvoiceInDb(a.id, {
+      clientId: a.client,
+      currency: "USD",
+      items: [{ description: "New work", quantity: 1, unitPriceCents: 100 }],
+    });
+    expect(created.number).toBe(4103);
+  });
+
+  it("advances the org counter as service_role and writes the draft as the authenticated admin", async () => {
+    become(a.admin);
+    await sql.unsafe(`
+      CREATE FUNCTION check_duplicate_write_role() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF current_user::text <> TG_ARGV[0] OR auth.uid()::text IS DISTINCT FROM TG_ARGV[1]
+          OR current_setting('app.current_org_id') IS DISTINCT FROM TG_ARGV[2] THEN
+          RAISE EXCEPTION 'Unexpected duplicate write role or tenant on %', TG_TABLE_NAME;
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+      CREATE TRIGGER assert_counter_role BEFORE UPDATE OF next_invoice_number ON organizations
+        FOR EACH ROW EXECUTE FUNCTION check_duplicate_write_role('service_role', '${a.admin}', '${a.id}');
+      CREATE TRIGGER assert_invoice_role BEFORE INSERT ON invoices
+        FOR EACH ROW EXECUTE FUNCTION check_duplicate_write_role('authenticated', '${a.admin}', '${a.id}');
+      CREATE TRIGGER assert_line_item_role BEFORE INSERT ON invoice_line_items
+        FOR EACH ROW EXECUTE FUNCTION check_duplicate_write_role('authenticated', '${a.admin}', '${a.id}');
+      CREATE TRIGGER assert_activity_role BEFORE INSERT ON activity_logs
+        FOR EACH ROW EXECUTE FUNCTION check_duplicate_write_role('authenticated', '${a.admin}', '${a.id}');
+    `);
+    try {
+      await duplicate();
+      await expect(
+        sql`SELECT id, next_invoice_number FROM organizations ORDER BY id`,
+      ).resolves.toEqual([
+        { id: a.id, next_invoice_number: 4102 },
+        { id: b.id, next_invoice_number: 1001 },
+      ]);
+    } finally {
+      await sql.unsafe("DROP FUNCTION check_duplicate_write_role() CASCADE");
+    }
+  });
 
   it("serializes concurrent owner creation and admin duplication with the existing org lock", async () => {
     become(a.admin);

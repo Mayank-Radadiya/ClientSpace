@@ -93,11 +93,6 @@ export interface InvoiceTotals {
   total: number; // integer cents
 }
 
-/** Round the amount of a line item with a quantity stored to two decimal places. */
-export function calculateLineTotal(quantity: number, unitPriceCents: number) {
-  return Math.round((Math.round(quantity * 100) * unitPriceCents) / 100);
-}
-
 /**
  * Deterministic invoice totals calculation.
  * Single source of truth — called identically on client (preview) and server (storage).
@@ -111,10 +106,10 @@ export function calculateTotals(
   items: LineItemInput[],
   taxRateBasisPoints: number,
 ): InvoiceTotals {
-  const subtotal = items.reduce(
-    (acc, item) => acc + calculateLineTotal(item.quantity, item.unitPriceCents),
-    0,
-  );
+  const subtotal = items.reduce((acc, item) => {
+    const lineTotal = Math.round(item.quantity * item.unitPriceCents);
+    return acc + lineTotal;
+  }, 0);
 
   const tax = Math.round((subtotal * taxRateBasisPoints) / 10000);
   const total = subtotal + tax;

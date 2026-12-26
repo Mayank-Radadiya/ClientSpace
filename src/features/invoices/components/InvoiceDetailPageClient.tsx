@@ -21,7 +21,6 @@ import { updateInvoiceStatus } from "../server/actions";
 import { getInvoicePdfState } from "../lib/invoice-pdf-state";
 import {
   formatCents,
-  calculateLineTotal,
   calculateTotals,
   type Currency,
 } from "@/features/invoices/schemas";
@@ -231,9 +230,8 @@ export function InvoiceDetailPageClient({
               </thead>
               <tbody>
                 {lineItems.map((item) => {
-                  const lineTotal = calculateLineTotal(
-                    Number(item.quantity),
-                    item.unitPriceCents,
+                  const lineTotal = Math.round(
+                    Number(item.quantity) * item.unitPriceCents,
                   );
                   return (
                     <tr

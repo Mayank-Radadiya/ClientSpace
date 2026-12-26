@@ -36,7 +36,6 @@ import { invalidateInvoiceQueries } from "../lib/invalidate-invoice-queries";
 import {
   CURRENCIES,
   type Currency,
-  calculateLineTotal,
   calculateTotals,
   createInvoiceSchema,
   type CreateInvoiceInput,
@@ -614,7 +613,7 @@ export function InvoiceBuilder({
                   const qty = Number(watchedItems?.[idx]?.quantity) || 0;
                   const price =
                     Number(watchedItems?.[idx]?.unitPriceCents) || 0;
-                  const lineTotal = calculateLineTotal(qty, price);
+                  const lineTotal = Math.round(qty * price);
 
                   return (
                     <div

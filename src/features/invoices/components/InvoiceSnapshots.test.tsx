@@ -205,6 +205,48 @@ it("reports a failed copy and lets the user retry", async () => {
   expect(push).toHaveBeenCalledOnce();
 });
 
+it("keeps duplicate locked after success while the source remains mounted", async () => {
+  copyRequest.mockResolvedValue({ id: copyId });
+  await act(() => renderCopySurface("detail"));
+  const button = findButton("Duplicate invoice")!;
+  await act(() => button.click());
+  expect(push).toHaveBeenCalledExactlyOnceWith(`/invoices/${copyId}/edit`);
+
+  await act(() => button.click());
+  expect(button.disabled).toBe(true);
+  expect(copyRequest).toHaveBeenCalledTimes(1);
+});
+
+it("shows historical fractional line amounts consistently with the saved total", async () => {
+  await act(() =>
+    render(
+      <InvoiceDetailPageClient
+        invoiceId={sent.id}
+        invoice={{
+          ...sent,
+          amountCents: 56,
+          lineItems: [
+            {
+              id: draft.id,
+              description: "Consulting",
+              quantity: "1.13",
+              unitPriceCents: 50,
+            },
+          ],
+          notes: null,
+        }}
+        canManage
+      />,
+    ),
+  );
+  expect(container.querySelector("tbody tr td:last-child")?.textContent).toBe(
+    "$0.56",
+  );
+  expect(
+    container.querySelector("tfoot tr:last-child td:last-child")?.textContent,
+  ).toBe("$0.56");
+});
+
 it.each(["list", "detail"] as const)(
   "hides duplication from members on the %s surface",
   async (surface) => {

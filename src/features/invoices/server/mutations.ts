@@ -9,7 +9,6 @@ import {
   activityLogs,
   invoices,
   invoiceLineItems,
-  organizations,
   orgMemberships,
 } from "@/db/schema";
 import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
@@ -21,7 +20,7 @@ import {
 } from "@/lib/stripe/payment-intents";
 
 import { calculateTotals, canTransition, type InvoiceStatus } from "../schemas";
-import { claimInvoiceNumber } from "./invoiceNumber";
+import { claimInvoiceNumber, lockInvoiceNumbering } from "./invoiceNumber";
 
 export class InvoiceMutationConflict extends Error {}
 
@@ -68,7 +67,7 @@ export async function createInvoiceInDb(
       quantity: number;
       unitPriceCents: number;
     }>;
-  }
+  },
 ) {
   const ctx = await resolveRequestContext();
   if (
@@ -107,13 +106,8 @@ export async function createInvoiceInDb(
         );
       }
 
-      const claimedNumber = await claimInvoiceNumber(tx, orgId);
-
-      // 3. Increment the next invoice number atomically
-      await tx
-        .update(organizations)
-        .set({ nextInvoiceNumber: claimedNumber + 1 })
-        .where(eq(organizations.id, orgId));
+      await lockInvoiceNumbering(tx, orgId);
+      const claimedNumber = await claimInvoiceNumber(tx, orgId, "service_role");
 
       // 4. Calculate total cents basis
       const { total: grandTotalCents } = calculateTotals(
@@ -166,7 +160,7 @@ export async function createInvoiceInDb(
           description: item.description,
           quantity: item.quantity.toString(),
           unitPriceCents: item.unitPriceCents,
-        }))
+        })),
       );
 
       await tx.insert(activityLogs).values({
@@ -187,7 +181,9 @@ export async function createInvoiceInDb(
     try {
       revalidateTag(`org-${orgId}-activity`, "max");
     } catch {
-      console.error("Could not invalidate the activity cache after invoice creation");
+      console.error(
+        "Could not invalidate the activity cache after invoice creation",
+      );
     }
     return created;
   } catch (error) {
@@ -257,7 +253,8 @@ export async function updateInvoiceStatusInDb(
     if (
       error instanceof InvoiceMutationConflict ||
       error instanceof InvoicePaymentConflict
-    ) throw error;
+    )
+      throw error;
     console.error("[updateInvoiceStatusInDb] Invoice status update failed");
     throw new Error("Failed to update invoice status.");
   }
@@ -268,7 +265,10 @@ export async function deleteInvoicesInDb(orgId: string, invoiceIds: string[]) {
   if (!invoiceIds.length) return [];
 
   const ids = [...new Set(invoiceIds)];
-  const invoiceScope = and(inArray(invoices.id, ids), eq(invoices.orgId, orgId));
+  const invoiceScope = and(
+    inArray(invoices.id, ids),
+    eq(invoices.orgId, orgId),
+  );
   try {
     const ctx = await resolveRequestContext();
     if (!ctx || ctx.orgId !== orgId) {
@@ -278,33 +278,45 @@ export async function deleteInvoicesInDb(orgId: string, invoiceIds: string[]) {
     return await withRLS(ctx, async (tx) => {
       // Lock in a consistent order so overlapping bulk deletes cannot deadlock.
       const locked = await tx
-        .select({ status: invoices.status, stripePaymentIntentId: invoices.stripePaymentIntentId })
+        .select({
+          status: invoices.status,
+          stripePaymentIntentId: invoices.stripePaymentIntentId,
+        })
         .from(invoices)
         .where(invoiceScope)
         .orderBy(asc(invoices.id))
         .for("update");
 
       if (locked.length !== ids.length) {
-        throw new InvoiceMutationConflict("Invoices not found or unauthorized.");
+        throw new InvoiceMutationConflict(
+          "Invoices not found or unauthorized.",
+        );
       }
       if (locked.some((invoice) => invoice.status === "paid")) {
         throw new InvoiceMutationConflict("Paid invoices cannot be deleted.");
       }
 
       await cancelInvoicePaymentIntents(
-        locked.map((invoice) => invoice.stripePaymentIntentId).filter((id) => id !== null),
+        locked
+          .map((invoice) => invoice.stripePaymentIntentId)
+          .filter((id) => id !== null),
       );
 
       // The invoice foreign key cascades line item deletion in the same transaction.
-      const deleted = await tx.delete(invoices).where(invoiceScope).returning({ id: invoices.id });
-      if (deleted.length !== locked.length) throw new Error("Invoice delete did not affect every locked row.");
+      const deleted = await tx
+        .delete(invoices)
+        .where(invoiceScope)
+        .returning({ id: invoices.id });
+      if (deleted.length !== locked.length)
+        throw new Error("Invoice delete did not affect every locked row.");
       return deleted;
     });
   } catch (error) {
     if (
       error instanceof InvoiceMutationConflict ||
       error instanceof InvoicePaymentConflict
-    ) throw error;
+    )
+      throw error;
     console.error("[deleteInvoicesInDb] Invoice delete failed");
     throw new Error("Failed to delete invoices.");
   }

@@ -11,12 +11,7 @@ import {
   StyleSheet,
   Font,
 } from "@react-pdf/renderer";
-import {
-  calculateLineTotal,
-  type Currency,
-  formatCents,
-  type InvoiceTotals,
-} from "../schemas";
+import { type Currency, formatCents, type InvoiceTotals } from "../schemas";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -313,7 +308,7 @@ export function InvoicePDF({
 
           {/* Table Rows */}
           {items.map((item, idx) => {
-            const lineTotal = calculateLineTotal(item.quantity, item.unitPriceCents);
+            const lineTotal = Math.round(item.quantity * item.unitPriceCents);
             return (
               <View
                 key={idx}

@@ -1,7 +1,20 @@
-import { createTRPCRouter, protectedProcedure, rateLimitedProcedure } from "@/lib/trpc/init";
+import {
+  createTRPCRouter,
+  protectedProcedure,
+  rateLimitedProcedure,
+} from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
-import { getInvoiceList, getInvoiceDetail, getProjectFinancialsCached } from "./queries";
-import { createInvoiceInDb, updateInvoiceStatusInDb, deleteInvoicesInDb, InvoiceMutationConflict } from "./mutations";
+import {
+  getInvoiceList,
+  getInvoiceDetail,
+  getProjectFinancialsCached,
+} from "./queries";
+import {
+  createInvoiceInDb,
+  updateInvoiceStatusInDb,
+  deleteInvoicesInDb,
+  InvoiceMutationConflict,
+} from "./mutations";
 import {
   createInvoiceSchema,
   listInvoicesSchema,
@@ -29,7 +42,7 @@ export const invoicesRouter = createTRPCRouter({
           const clientRecord = await db.query.clients.findFirst({
             where: and(
               eq(clients.userId, ctx.userId),
-              eq(clients.orgId, ctx.orgId)
+              eq(clients.orgId, ctx.orgId),
             ),
             columns: { id: true },
           });
@@ -39,7 +52,13 @@ export const invoicesRouter = createTRPCRouter({
           clientId = clientRecord.id;
         }
 
-        const items = await getInvoiceList(ctx.orgId, ctx.userId, input.status, clientId, input.projectId);
+        const items = await getInvoiceList(
+          ctx.orgId,
+          ctx.userId,
+          input.status,
+          clientId,
+          input.projectId,
+        );
         return {
           items,
         };
@@ -68,7 +87,7 @@ export const invoicesRouter = createTRPCRouter({
           const clientRecord = await db.query.clients.findFirst({
             where: and(
               eq(clients.userId, ctx.userId),
-              eq(clients.orgId, ctx.orgId)
+              eq(clients.orgId, ctx.orgId),
             ),
             columns: { id: true },
           });
@@ -151,7 +170,10 @@ export const invoicesRouter = createTRPCRouter({
         // pdfUrl is now managed exclusively by the Inngest worker
         return await updateInvoiceStatusInDb(ctx.orgId, input.id, input.status);
       } catch (error) {
-        if (error instanceof InvoiceMutationConflict || error instanceof InvoicePaymentConflict) {
+        if (
+          error instanceof InvoiceMutationConflict ||
+          error instanceof InvoicePaymentConflict
+        ) {
           throw new TRPCError({ code: "CONFLICT", message: error.message });
         }
         throw new TRPCError({
@@ -173,7 +195,10 @@ export const invoicesRouter = createTRPCRouter({
       try {
         return await deleteInvoicesInDb(ctx.orgId, input.invoiceIds);
       } catch (error) {
-        if (error instanceof InvoiceMutationConflict || error instanceof InvoicePaymentConflict) {
+        if (
+          error instanceof InvoiceMutationConflict ||
+          error instanceof InvoicePaymentConflict
+        ) {
           throw new TRPCError({ code: "CONFLICT", message: error.message });
         }
         throw new TRPCError({
@@ -187,7 +212,11 @@ export const invoicesRouter = createTRPCRouter({
     .input(projectFinancialsSchema)
     .query(async ({ ctx, input }) => {
       try {
-        return await getProjectFinancialsCached(ctx.orgId, ctx.userId, input.projectId);
+        return await getProjectFinancialsCached(
+          ctx.orgId,
+          ctx.userId,
+          input.projectId,
+        );
       } catch (error) {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
@@ -215,10 +244,7 @@ export const invoicesRouter = createTRPCRouter({
 
       // Fetch current invoice to check pdfGeneratedAt for rate-limiting
       const invoice = await db.query.invoices.findFirst({
-        where: and(
-          eq(invoices.id, input.id),
-          eq(invoices.orgId, ctx.orgId),
-        ),
+        where: and(eq(invoices.id, input.id), eq(invoices.orgId, ctx.orgId)),
         columns: {
           id: true,
           orgId: true,

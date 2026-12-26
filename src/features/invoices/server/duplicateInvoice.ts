@@ -11,7 +11,7 @@ import {
 } from "@/db/schema";
 import { getActiveOrgRole } from "@/db/tenantReferences";
 import { calculateTotals } from "../schemas";
-import { claimInvoiceNumber } from "./invoiceNumber";
+import { claimInvoiceNumber, lockInvoiceNumbering } from "./invoiceNumber";
 
 const DAY_MS = 86_400_000;
 
@@ -42,6 +42,7 @@ export async function duplicateInvoice(
 
   const { orgId, userId } = ctx;
   const result = await withRLS(ctx, async (tx) => {
+    await lockInvoiceNumbering(tx, orgId);
     const role = await getActiveOrgRole(tx, ctx);
     if (role !== "owner" && role !== "admin") throw forbidden();
 
@@ -123,7 +124,7 @@ export async function duplicateInvoice(
       });
     }
 
-    const number = await claimInvoiceNumber(tx, orgId);
+    const number = await claimInvoiceNumber(tx, orgId, "authenticated");
     const issuedAt = new Date();
     const [copy] = await tx
       .insert(invoices)
