@@ -16,6 +16,7 @@ import { customDomainRouter } from "@/features/organizations/server/router";
 import { organizationsRouter } from "@/features/settings/server/organizationsRouter";
 import { notificationsRouter } from "@/features/notifications/server/router";
 import { contactsRouter } from "@/features/contacts/server/router";
+import { shareLinksRouter } from "@/features/share-links/server/router";
 
 // Pluralized cached routers
 import { projectsRouter } from "@/features/projects/server/projectsRouter";
@@ -55,6 +56,7 @@ export const appRouter = createTRPCRouter({
   customDomain: customDomainRouter,
   notifications: notificationsRouter,
   contacts: contactsRouter,
+  shareLinks: shareLinksRouter,
 });
 
 export type AppRouter = typeof appRouter;
