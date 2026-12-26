@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+// The portable authenticated flow belongs in the Phase 6 CI/E2E fixture harness.
 for (const path of ["/projects/templates", "/portal/onboarding"]) {
   test(`signed-out visit to ${path} redirects to sign in`, async ({ page }) => {
     const pageErrors: string[] = [];

@@ -1,18 +1,17 @@
-import { and, count, eq, gt, ne, sql } from "drizzle-orm";
+import { and, eq, gt, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { withRLS } from "@/db/createDrizzleClient";
-import type { SessionContext, TransactionScope } from "@/db/rls";
+import type { SessionContext } from "@/db/rls";
 import {
   clients,
   folders,
   milestones,
   onboardingChecklistItems,
-  organizations,
-  planLimits,
   projects,
   projectTemplates,
 } from "@/db/schema";
+import { assertProjectQuota } from "@/features/projects/server/mutations";
 import { getActiveOrgRole } from "@/db/tenantReferences";
 import {
   blueprintSchema,
@@ -139,29 +138,6 @@ export async function removeTemplate(ctx: SessionContext, id: string) {
   });
 }
 
-async function checkProjectQuota(tx: TransactionScope, orgId: string) {
-  // Serialize quota checks across template instantiations in this workspace.
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`project-templates:${orgId}`}, 0))`,
-  );
-  const [plan] = await tx
-    .select({ limit: planLimits.maxProjects })
-    .from(organizations)
-    .innerJoin(planLimits, eq(organizations.plan, planLimits.plan))
-    .where(eq(organizations.id, orgId));
-  if (!plan || plan.limit <= 0) return;
-  const [usage] = await tx
-    .select({ count: count() })
-    .from(projects)
-    .where(eq(projects.orgId, orgId));
-  if (usage && usage.count >= plan.limit) {
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message: "This workspace has reached its project limit.",
-    });
-  }
-}
-
 /** Materialize a project and its blueprint in one RLS transaction. */
 export async function instantiateProjectFromTemplate(
   ctx: SessionContext,
@@ -209,7 +185,7 @@ export async function instantiateProjectFromTemplate(
         message: "Choose an active client in this workspace.",
       });
 
-    await checkProjectQuota(tx, orgId);
+    await assertProjectQuota(tx, ctx);
     const [project] = await tx
       .insert(projects)
       .values({

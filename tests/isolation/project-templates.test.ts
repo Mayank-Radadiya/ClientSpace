@@ -9,7 +9,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { become, resetRuntime } from "./runtime";
+import { become, integrations, resetRuntime } from "./runtime";
 import { appRouter } from "@/lib/trpc/root";
 import {
   hasPostgres18,
@@ -23,9 +23,12 @@ import {
   b,
   dualMember,
   outsider,
+  secondaryClient,
   secondaryProject,
   seedIsolationFixtures,
 } from "./fixtures";
+
+import { projectInput } from "./inputs";
 
 const rpc = appRouter.createCaller({
   orgId: b.id,
@@ -34,6 +37,7 @@ const rpc = appRouter.createCaller({
   availableOrgs: [],
 });
 const template = {
+  expectedOrgId: a.id,
   name: "Website launch",
   description: "A reusable blueprint",
   milestonesJson: [{ title: "Kickoff" }],
@@ -118,6 +122,50 @@ describe.runIf(hasPostgres18)(
       ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     });
 
+    it("rejects template writes after an admin switches workspaces in another tab", async () => {
+      await sql`INSERT INTO org_memberships (org_id, user_id, role) VALUES (${b.id}, ${a.owner}, 'admin')`;
+      integrations.useDatabaseMemberships = true;
+      try {
+        become(a.owner, b.id);
+        await expect(rpc.projectTemplates.list({})).resolves.toMatchObject({
+          items: [{ id: foreignTemplateId }],
+        });
+
+        become(a.owner, a.id);
+        const stale = { expectedOrgId: b.id };
+        const name = "Stale workspace form";
+        await expect(
+          rpc.projectTemplates.create({ ...template, ...stale, name }),
+        ).rejects.toMatchObject({ code: "CONFLICT" });
+        await expect(
+          rpc.projectTemplates.update({
+            ...template,
+            ...stale,
+            name,
+            id: templateId,
+          }),
+        ).rejects.toMatchObject({ code: "CONFLICT" });
+        await expect(
+          rpc.projectTemplates.instantiateProjectFromTemplate({
+            ...stale,
+            templateId,
+            clientId: a.client,
+            name,
+            deadline,
+          }),
+        ).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(
+          await sql`SELECT id FROM project_templates WHERE name = ${name}`,
+        ).toEqual([]);
+        expect(await sql`SELECT id FROM projects WHERE name = ${name}`).toEqual(
+          [],
+        );
+      } finally {
+        integrations.useDatabaseMemberships = false;
+        await sql`DELETE FROM org_memberships WHERE org_id = ${b.id} AND user_id = ${a.owner}`;
+      }
+    });
+
     it.each(["javascript:alert(1)", "//evil.com"])(
       "rejects unsafe action URL %j at the write boundary",
       async (actionUrl) => {
@@ -150,6 +198,7 @@ describe.runIf(hasPostgres18)(
       expect(stored).toBeDefined();
       await expect(
         rpc.projectTemplates.instantiateProjectFromTemplate({
+          expectedOrgId: a.id,
           templateId: stored!.id,
           clientId: a.client,
           deadline,
@@ -178,6 +227,7 @@ describe.runIf(hasPostgres18)(
           () => methods.remove({ id: templateId }),
           () =>
             methods.instantiateProjectFromTemplate({
+              expectedOrgId: a.id,
               templateId,
               clientId: a.client,
               deadline,
@@ -221,6 +271,7 @@ describe.runIf(hasPostgres18)(
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
       await expect(
         methods.instantiateProjectFromTemplate({
+          expectedOrgId: a.id,
           templateId: foreignTemplateId,
           clientId: a.client,
           deadline,
@@ -228,6 +279,7 @@ describe.runIf(hasPostgres18)(
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
       await expect(
         methods.instantiateProjectFromTemplate({
+          expectedOrgId: a.id,
           templateId,
           clientId: b.client,
           deadline,
@@ -244,6 +296,7 @@ describe.runIf(hasPostgres18)(
       try {
         await expect(
           rpc.projectTemplates.instantiateProjectFromTemplate({
+            expectedOrgId: a.id,
             templateId,
             clientId: a.client,
             deadline,
@@ -262,6 +315,7 @@ describe.runIf(hasPostgres18)(
         try {
           await expect(
             rpc.projectTemplates.instantiateProjectFromTemplate({
+              expectedOrgId: a.id,
               templateId,
               clientId: a.client,
               deadline,
@@ -276,6 +330,7 @@ describe.runIf(hasPostgres18)(
     it("creates the project, milestones, folders and custom checklist together", async () => {
       become(a.admin);
       const { id } = await rpc.projectTemplates.instantiateProjectFromTemplate({
+        expectedOrgId: a.id,
         templateId,
         clientId: a.client,
         deadline,
@@ -297,6 +352,7 @@ describe.runIf(hasPostgres18)(
     it("uses the four default steps when the blueprint has no checklist", async () => {
       become(b.owner, b.id);
       const { id } = await rpc.projectTemplates.instantiateProjectFromTemplate({
+        expectedOrgId: b.id,
         templateId: foreignTemplateId,
         clientId: b.client,
         deadline,
@@ -318,6 +374,7 @@ describe.runIf(hasPostgres18)(
       try {
         await expect(
           rpc.projectTemplates.instantiateProjectFromTemplate({
+            expectedOrgId: a.id,
             templateId,
             clientId: a.client,
             deadline,
@@ -326,6 +383,149 @@ describe.runIf(hasPostgres18)(
       } finally {
         await sql`DELETE FROM plan_limits WHERE plan = 'starter'`;
       }
+    });
+
+    it("serializes mixed project creation paths when one workspace slot remains", async () => {
+      become(a.owner);
+      const fromTemplate = "Mixed race template project";
+      const regular = "Mixed race regular project";
+      const [usage] = await sql<{ count: number }[]>`
+        SELECT count(*)::int AS count FROM projects WHERE org_id = ${a.id}`;
+      await sql`
+        INSERT INTO plan_limits (plan, max_projects, max_clients, max_storage_gb, max_members)
+        VALUES ('starter', ${usage!.count + 1}, 1, 1, 1)`;
+      const gate = await sql.reserve();
+      const gateKey = 480805;
+      try {
+        // Stop instantiation at its insert, after it has checked the last slot.
+        await sql.unsafe(`
+          CREATE FUNCTION hold_template_race() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN
+            PERFORM pg_advisory_xact_lock(480805::bigint);
+            RETURN NEW;
+          END;
+          $$;
+          CREATE TRIGGER hold_template_race BEFORE INSERT ON projects FOR EACH ROW
+          WHEN (NEW.name = 'Mixed race template project') EXECUTE FUNCTION hold_template_race()
+        `);
+        await gate`SELECT pg_advisory_lock(${gateKey}::bigint)`;
+        const instantiated = Promise.allSettled([
+          rpc.projectTemplates.instantiateProjectFromTemplate({
+            expectedOrgId: a.id,
+            templateId,
+            clientId: a.client,
+            name: fromTemplate,
+            deadline,
+          }),
+        ]);
+        let regularDone = false;
+        let created: Promise<PromiseSettledResult<unknown>[]> | undefined;
+        try {
+          await vi.waitFor(async () => {
+            const [row] =
+              await sql`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = ${gateKey} AND NOT granted`;
+            expect(row).toBeDefined();
+          });
+          created = Promise.allSettled([
+            rpc.projects.create({
+              ...projectInput,
+              name: regular,
+              clientId: a.client,
+            }),
+          ]).finally(() => {
+            regularDone = true;
+          });
+          await vi.waitFor(async () => {
+            const [row] = await sql`
+              SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid <> ${gateKey} AND NOT granted`;
+            expect(Boolean(row) || regularDone).toBe(true);
+          });
+        } finally {
+          await gate`SELECT pg_advisory_unlock(${gateKey}::bigint)`;
+          await Promise.all([instantiated, created]);
+        }
+        expect(await instantiated).toEqual([
+          { status: "fulfilled", value: { id: expect.any(String) } },
+        ]);
+        expect(await created).toEqual([
+          {
+            status: "rejected",
+            reason: expect.objectContaining({
+              code: "FORBIDDEN",
+              message: "This workspace has reached its project limit.",
+            }),
+          },
+        ]);
+        expect(
+          await sql`SELECT name FROM projects WHERE org_id = ${a.id} AND name IN (${fromTemplate}, ${regular})`,
+        ).toEqual([{ name: fromTemplate }]);
+      } finally {
+        gate.release();
+        await sql.unsafe(
+          "DROP TRIGGER IF EXISTS hold_template_race ON projects; DROP FUNCTION IF EXISTS hold_template_race()",
+        );
+        await sql`DELETE FROM plan_limits WHERE plan = 'starter'`;
+      }
+    });
+
+    it("counts unassigned projects when a member creates a regular project", async () => {
+      become(a.member);
+      await sql`INSERT INTO plan_limits (plan, max_projects, max_clients, max_storage_gb, max_members) VALUES ('starter', 2, 1, 1, 1)`;
+      try {
+        await expect(
+          rpc.projects.create({ ...projectInput, clientId: a.client }),
+        ).rejects.toMatchObject({
+          code: "FORBIDDEN",
+          message: "This workspace has reached its project limit.",
+        });
+      } finally {
+        await sql`DELETE FROM plan_limits WHERE plan = 'starter'`;
+      }
+    });
+
+    it("rejects project client reassignment until its checklist is handled", async () => {
+      become(b.owner, b.id);
+      const item = await rpc.projectTemplates.createChecklistItem({
+        projectId: b.project,
+        itemKey: "reassignment",
+        title: "Keep this step",
+      });
+      try {
+        await expect(
+          rpc.projects.update({ id: b.project, data: { clientId: b.client } }),
+        ).resolves.toMatchObject({ clientId: b.client });
+        await expect(
+          rpc.projects.update({
+            id: b.project,
+            data: { clientId: secondaryClient },
+          }),
+        ).rejects.toMatchObject({
+          code: "CONFLICT",
+          message:
+            "Handle this project's onboarding checklist before changing its client.",
+        });
+        expect(
+          await sql`SELECT client_id FROM onboarding_checklist_items WHERE id = ${item.id}`,
+        ).toEqual([{ client_id: b.client }]);
+        expect(
+          await sql`SELECT client_id FROM projects WHERE id = ${b.project}`,
+        ).toEqual([{ client_id: b.client }]);
+      } finally {
+        await rpc.projectTemplates.removeChecklistItem({
+          projectId: b.project,
+          id: item.id,
+        });
+      }
+      await expect(
+        rpc.projects.update({
+          id: b.project,
+          data: { clientId: secondaryClient },
+        }),
+      ).resolves.toMatchObject({ clientId: secondaryClient });
+      await rpc.projects.update({
+        id: b.project,
+        data: { clientId: b.client },
+      });
     });
 
     it("rolls back project and child rows when the final checklist insert fails", async () => {
@@ -345,6 +545,7 @@ describe.runIf(hasPostgres18)(
       const before = await counts();
       await expect(
         rpc.projectTemplates.instantiateProjectFromTemplate({
+          expectedOrgId: a.id,
           templateId: row.id,
           clientId: a.client,
           deadline,

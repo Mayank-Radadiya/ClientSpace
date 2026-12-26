@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc/client";
@@ -23,13 +23,14 @@ export function InstantiateTemplate({
     clientId: string;
     name: string;
     deadline: string;
-  }) => void;
+  }) => Promise<unknown>;
   onCancel: () => void;
 }) {
   const [clientSearch, setClientSearch] = useState("");
   const [clientId, setClientId] = useState("");
   const [projectName, setProjectName] = useState(template.name);
   const [deadline, setDeadline] = useState("");
+  const dispatching = useRef(false);
   const [invalid, setInvalid] = useState<string>();
   const search = useDeferredValue(clientSearch.trim());
   const clients = trpc.projectTemplates.listClients.useInfiniteQuery(
@@ -49,9 +50,9 @@ export function InstantiateTemplate({
   return (
     <form
       className="space-y-4"
-      onSubmit={(event) => {
+      onSubmit={async (event) => {
         event.preventDefault();
-        if (busy) return;
+        if (busy || dispatching.current) return;
         const input = {
           templateId: template.id,
           clientId: selected,
@@ -64,7 +65,14 @@ export function InstantiateTemplate({
           return;
         }
         setInvalid(undefined);
-        onCreate(input);
+        dispatching.current = true;
+        try {
+          await onCreate(input);
+        } catch {
+          // The mutation renders the error next to the form controls.
+        } finally {
+          dispatching.current = false;
+        }
       }}
     >
       <label className="grid gap-1.5 text-sm font-medium">

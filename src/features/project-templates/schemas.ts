@@ -34,13 +34,17 @@ export const actionUrl = z
 
 const folderName = z
   .string()
+  .min(1)
   .max(100)
+  .refine(
+    (value) =>
+      value === value.trim() && !value.startsWith(".") && !value.endsWith("."),
+    "Folder names cannot start or end with whitespace or a dot.",
+  )
   .refine(
     (value) => !/[/\\\p{Cc}]/u.test(value) && !value.includes(".."),
     "Use a folder name without slashes, double dots, or control characters.",
-  )
-  .transform((value) => value.trim())
-  .refine((value) => Boolean(value) && value !== ".", "Enter a folder name.");
+  );
 
 export const checklistItemSchema = z.strictObject({
   itemKey: z
@@ -87,7 +91,11 @@ export const templateInput = z.strictObject({
   description,
   ...blueprintShape,
 });
-export const templateUpdate = templateInput.extend(idSchema.shape);
+export const expectedWorkspace = { expectedOrgId: z.uuid() };
+export const templateUpdate = templateInput.extend({
+  ...idSchema.shape,
+  ...expectedWorkspace,
+});
 export const instantiateInput = z.strictObject({
   templateId: z.uuid(),
   clientId: z.uuid(),

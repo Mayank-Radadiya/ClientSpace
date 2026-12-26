@@ -15,6 +15,8 @@ import {
   deleteProject,
   addProjectMember,
   ProjectStatusForbidden,
+  ProjectQuotaExceeded,
+  ProjectChecklistReassignmentConflict,
 } from "./mutations";
 import { projectSchema, updateProjectSchema } from "../schemas";
 import { withRLS } from "@/db/createDrizzleClient";
@@ -80,6 +82,7 @@ export const projectsRouter = createTRPCRouter({
       try {
         return await createProject(ctx, input);
       } catch (error) {
+        if (error instanceof ProjectQuotaExceeded) throw error;
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to create project.",
@@ -109,6 +112,7 @@ export const projectsRouter = createTRPCRouter({
         );
         return updatedProject;
       } catch (error) {
+        if (error instanceof ProjectChecklistReassignmentConflict) throw error;
         if (error instanceof ProjectStatusForbidden) {
           throw new TRPCError({ code: "FORBIDDEN", message: error.message });
         }

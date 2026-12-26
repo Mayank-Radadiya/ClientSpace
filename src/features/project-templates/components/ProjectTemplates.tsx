@@ -308,7 +308,12 @@ export function ProjectTemplates({
                   view={view}
                   saving={saving}
                   requestError={instantiate.error?.message}
-                  onCreate={(input) => instantiate.mutate(input)}
+                  onCreate={(input) =>
+                    instantiate.mutateAsync({
+                      ...input,
+                      expectedOrgId: view.orgId,
+                    })
+                  }
                   onCancel={() => open()}
                 />
               ) : (
@@ -329,11 +334,12 @@ export function ProjectTemplates({
                     requestError={
                       create.error?.message ?? update.error?.message
                     }
-                    onSave={(input) =>
-                      edited
-                        ? update.mutate({ ...input, id: edited.id })
-                        : create.mutate(input)
-                    }
+                    onSave={(input) => {
+                      const fields = { ...input, expectedOrgId: view.orgId };
+                      return edited
+                        ? update.mutateAsync({ ...fields, id: edited.id })
+                        : create.mutateAsync(fields);
+                    }}
                     onCancel={() => open()}
                   />
                 </>

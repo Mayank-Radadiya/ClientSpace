@@ -5,6 +5,7 @@ import {
   checklistItemId,
   checklistPage,
   createChecklistInput,
+  expectedWorkspace,
   idSchema,
   instantiateInput,
   pageSchema,
@@ -30,6 +31,7 @@ import {
 } from "./templates";
 import {
   adminMutation,
+  checkExpectedWorkspace,
   checkWorkspaceView,
   portalMutation,
   portalQuery,
@@ -51,20 +53,25 @@ export const projectTemplatesRouter = createTRPCRouter({
       return listTemplateClients(ctx, input.search, input.cursor);
     }),
   create: adminMutation
-    .input(templateInput)
-    .mutation(({ ctx, input }) => createTemplate(ctx, input)),
+    .input(templateInput.extend(expectedWorkspace))
+    .mutation(({ ctx, input: { expectedOrgId, ...fields } }) => {
+      checkExpectedWorkspace(ctx, expectedOrgId);
+      return createTemplate(ctx, fields);
+    }),
   update: adminMutation
     .input(templateUpdate)
-    .mutation(({ ctx, input: { id, ...fields } }) =>
-      updateTemplate(ctx, id, fields),
-    ),
+    .mutation(({ ctx, input: { expectedOrgId, id, ...fields } }) => {
+      checkExpectedWorkspace(ctx, expectedOrgId);
+      return updateTemplate(ctx, id, fields);
+    }),
   remove: adminMutation
     .input(idSchema)
     .mutation(({ ctx, input }) => removeTemplate(ctx, input.id)),
   instantiateProjectFromTemplate: adminMutation
-    .input(instantiateInput)
-    .mutation(async ({ ctx, input }) => {
-      const project = await instantiateProjectFromTemplate(ctx, input);
+    .input(instantiateInput.extend(expectedWorkspace))
+    .mutation(async ({ ctx, input: { expectedOrgId, ...fields } }) => {
+      checkExpectedWorkspace(ctx, expectedOrgId);
+      const project = await instantiateProjectFromTemplate(ctx, fields);
       revalidateProjectCache(ctx.orgId, project.id);
       return project;
     }),

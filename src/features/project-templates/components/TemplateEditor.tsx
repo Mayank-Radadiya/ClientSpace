@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -102,10 +102,11 @@ export function TemplateEditor({
   initial: Draft;
   saving: boolean;
   requestError?: string;
-  onSave: (input: TemplateInput) => void;
+  onSave: (input: TemplateInput) => Promise<unknown>;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(initial);
+  const dispatching = useRef(false);
   const [invalid, setInvalid] = useState<string>();
   function patch(fields: Partial<Draft>) {
     setDraft((current) => ({ ...current, ...fields }));
@@ -115,8 +116,9 @@ export function TemplateEditor({
   return (
     <form
       className="space-y-4"
-      onSubmit={(event) => {
+      onSubmit={async (event) => {
         event.preventDefault();
+        if (saving || dispatching.current) return;
         const parsed = templateInput.safeParse(draft);
         if (!parsed.success) {
           const issue = parsed.error.issues[0];
@@ -137,7 +139,14 @@ export function TemplateEditor({
           return;
         }
         setInvalid(undefined);
-        onSave(parsed.data);
+        dispatching.current = true;
+        try {
+          await onSave(parsed.data);
+        } catch {
+          // The mutation renders the error next to the form controls.
+        } finally {
+          dispatching.current = false;
+        }
       }}
     >
       <Field label="Template name">

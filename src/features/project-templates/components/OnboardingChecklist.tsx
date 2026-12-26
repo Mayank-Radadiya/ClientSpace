@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRef } from "react";
 import { ArrowUpRight, Check, Circle, Minus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ const statuses = {
 };
 
 export function OnboardingChecklist({ view }: { view: WorkspaceView }) {
+  const completing = useRef(new Set<string>());
   const utils = trpc.useUtils();
   const query = trpc.projectTemplates.myChecklist.useInfiniteQuery(
     { view },
@@ -33,6 +35,19 @@ export function OnboardingChecklist({ view }: { view: WorkspaceView }) {
       void utils.projectTemplates.myChecklist.invalidate();
     },
   });
+
+  async function markComplete(id: string) {
+    const pending = completing.current;
+    if (pending.has(id)) return;
+    pending.add(id);
+    try {
+      await complete.mutateAsync({ id });
+    } catch {
+      // The mutation renders the error alongside the current step.
+    } finally {
+      pending.delete(id);
+    }
+  }
 
   const projects = new Map<string, { name: string; items: Item[] }>();
   const accessLost =
@@ -230,7 +245,7 @@ export function OnboardingChecklist({ view }: { view: WorkspaceView }) {
                               className="portal-accent-ring col-start-2 justify-self-start sm:col-start-3"
                               disabled={complete.isPending}
                               aria-label={`Mark complete: ${item.title}`}
-                              onClick={() => complete.mutate({ id: item.id })}
+                              onClick={() => void markComplete(item.id)}
                             >
                               {saving ? "Marking complete…" : "Mark complete"}
                             </Button>

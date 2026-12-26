@@ -70,3 +70,21 @@ it("rejects extra fields in nested blueprint input", () => {
 it("accepts the forward pagination marker sent by the browser", () => {
   expect(pageSchema.safeParse({ direction: "forward" }).success).toBe(true);
 });
+
+it.each([
+  ".hidden",
+  "Deliverables.",
+  " Deliverables",
+  "Deliverables ",
+  "\u00a0Deliverables",
+])("rejects folder edge dots and whitespace in %j", (name) => {
+  expect(blueprintSchema.safeParse({ foldersJson: [name] }).success).toBe(
+    false,
+  );
+});
+
+it("accepts internal spaces and a single internal dot for folders", () => {
+  expect(
+    blueprintSchema.parse({ foldersJson: ["Phase 1. Drafts"] }).foldersJson,
+  ).toEqual(["Phase 1. Drafts"]);
+});

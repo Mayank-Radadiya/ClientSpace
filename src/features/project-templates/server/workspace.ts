@@ -8,6 +8,8 @@ const orgId = z.uuid();
 
 /** Check that context selected an explicit, verified organization membership. */
 export function hasSelectedWorkspace(ctx: TRPCContext) {
+  // A verified custom portal host binds its own client membership even without
+  // the cookie. A cookie for another workspace cannot override the host.
   return (
     ctx.activeOrgId === ctx.orgId &&
     orgId.safeParse(ctx.activeOrgId).success &&
@@ -23,6 +25,19 @@ export function checkWorkspaceView(ctx: TRPCContext, view?: WorkspaceView) {
     throw new TRPCError({
       code: "UNAUTHORIZED",
       message: "Your workspace changed. Reload this page.",
+    });
+  }
+}
+
+/** Reject stale forms before they write into the newly selected workspace. */
+export function checkExpectedWorkspace(
+  ctx: TRPCContext,
+  expectedOrgId: string,
+) {
+  if (ctx.activeOrgId !== expectedOrgId) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Your workspace changed. Reload this page before saving.",
     });
   }
 }
