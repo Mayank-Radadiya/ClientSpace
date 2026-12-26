@@ -15,7 +15,7 @@ Orca item: `item:4`
   - `IDEAS.md` — frozen out-of-scope items
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
 - **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
-- **Phase 4 (New features):** **In progress** — DB foundation **COMPLETE** (`P4-DB-BATCH` merged at `20900a8`); **Wave 4.1 starting** (`P4-01` messaging, `P4-02` duplicate invoice, `P4-03` time tracking & 1-click invoicing)
+- **Phase 4 (New features):** **In progress** — `P4-DB-BATCH` (`20900a8`) & **`P4-02` duplicate invoice (`651bc54`, 1 of 11)** merged; `P4-01`, `P4-03`, and `P4-05` active
 - **Phase 5 (Premium UI):** Pending
 - **Phase 6 (Release quality):** Pending
 
@@ -38,12 +38,13 @@ Orca item: `item:4`
 - Phase 3 **P3-PROJECTS-FILES** merged into `v2.0.0` (`370067b`; tenant-scoped project filters/pagination/CSV, milestone persistence & org-scoped progress, unified uploads & immediate committed Files approval refresh, report fresh tenant-scoped recipient join & recipient-only invoices, default-free patch schema & repeated-Edit guard, transaction-locked delete guarding cross-org legacy children & linked invoices/contracts, remount list refresh, confirmed `/invoices/create?projectId=` wiring; `REQUIRE_ISOLATION_DB=1` pass, 497 Vitest across 60 files, 30/30 Playwright, lint baseline lowered `210 -> 205`)
 - Phase 4 **P4-DB-BATCH** merged into `v2.0.0` (`20900a8`; Drizzle `0022_phase4_features.sql`, Phase 13 RLS for 13 new tables + `share_links`/`csat_responses`, team-only `activity_logs` SELECT, `invitations.reserved_at`, `notification_preferences` `(user_id, org_id)` uniqueness, `contracts` per-recipient email timestamps, column-excluded secrets on `share_links` and `webhook_subscriptions`, composite same-org FKs, narrow `service_role` CSAT `UPDATE (id)` row-lock with unconditional immutability trigger; `REQUIRE_ISOLATION_DB=1` pass, 560 Vitest across 61 files incl. 50 Phase 4 checks, 30/30 Playwright, 205 ESLint errors)
 - Phase 3 **P3-SETTINGS-DOMAIN** merged into `v2.0.0` (`f02513c`; active-org custom vs email domain separation, fail-closed Upstash quota + verified Vercel `409`, cookie-free `GET`/`HEAD /switch-org/open` with same-origin CSRF `POST` & `getActiveOrgRole` check, local-only `signOut` on rejected custom-host login, first-party Forgot password & fragment/semicolon-safe continuation, contract save-flush/abort, SHA-256 `/sign/[token]/success`, real org owner agency email, `public/og-image.png`, `/loader` removed, invoice/signing activity logs with team-only read boundary & dashboard RSC guard, comment commit before mention dispatch, role-aware `/switch-org/open` notification links, error+retry states; `REQUIRE_ISOLATION_DB=1` pass, **648 Vitest across 74 files**, **45/45 Playwright**, lint baseline lowered **`205 -> 200`**)
+- Phase 4 **P4-02 Duplicate Invoice** merged into `v2.0.0` (`651bc54`; replaced `"coming soon"` across desktop/tablet/mobile/detail with owner/admin-only `withRLS` draft duplication, shared per-org advisory lock + durable `next_invoice_number` high-water claim restoring `authenticated` for both duplicate & ordinary `createInvoice`, preserved historical cent rounding matching Stripe `amountCents`, full payment/PDF reset, navigation-locked pending guard; `REQUIRE_ISOLATION_DB=1` pass, **676 Vitest across 75 files**, **47/47 Playwright**, `200` ESLint errors)
 
-## Running (Wave 4.1 — 3 of 3 worker slots, rotated across 3 distinct Team Codex accounts)
+## Running (3 of 3 worker slots, rotated across distinct Team Codex accounts)
 
-- `p4-01-messaging` (`feat/p4-client-messaging`): real client messaging replacing mock `/portal/messages` + agency `/messages` inbox.
-- `p4-02-duplicate-invoice` (`feat/p4-duplicate-invoice`): replacing `"coming soon"` Duplicate button with real draft-copy flow.
-- `p4-03-time-tracking` (`feat/p4-time-tracking`): time tracking, budget burn bar & atomic 1-click billable invoice conversion.
+- `p4-01-messaging` (`feat/p4-client-messaging`, `ctx_509051013a4c`): real client messaging replacing mock `/portal/messages` + agency `/messages` inbox.
+- `p4-03-time-tracking` (`feat/p4-time-tracking`, `ctx_21aa91a3aad3`): merging `651bc54` & fixing 6 review items (portal draft hiding + client-facing labels, draft-delete unlinking `time_entries`, <=50 lines & positive amounts, member burn label, stale selection reconcile).
+- `p4-05-public-share-links` (`feat/p4-public-share-links`): starting next from `v2.0.0` (read-only hashed share links, scrypt password gate, rate limit, atomic `maxViews`, short-lived signed asset URLs).
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -70,6 +71,7 @@ Orca item: `item:4`
 
 ## Next
 
+- `supabase/migrations/phase12-lock-project-files-uploads.sql`: tighten direct-table `invoices` client SELECT RLS to add `AND status <> 'draft'` (queued for a tiny serialized SQL follow-up migration before Phase 6 release, matching `P4-03`'s portal app-layer draft exclusion).
 - `src/lib/supabase/server.ts:16`: read-only expired-session auth check triggers Supabase SDK refresh log noise (2 expected `AuthApiError` traces per expired `GET`/`HEAD /switch-org/open`); clean up in Phase 6 so expired reads exit early before starting refresh.
 - **Deployment requirement (P4-11):** set server-only `WEBHOOK_ENCRYPTION_KEY` (base64-encoded 32 random bytes for AES-256-GCM encryption of `webhook_subscriptions.signing_secret_ciphertext`); document in `.env.example` & `RELEASE.md` in Phase 6.
 - **Next:**
