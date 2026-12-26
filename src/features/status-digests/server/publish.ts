@@ -96,7 +96,12 @@ type DeliveryOutcome =
   | "published_email_unknown";
 
 function deliveryOutcome(
-  result: "email_sent" | "email_suppressed" | "email_failed" | "email_unknown",
+  result:
+    | "email_sent"
+    | "email_suppressed"
+    | "email_failed"
+    | "email_unknown"
+    | "email_attempt",
 ): DeliveryOutcome {
   if (result === "email_sent") return "sent";
   if (result === "email_suppressed") return "suppressed";
@@ -310,8 +315,14 @@ async function deliverDigest(
       // A rejection of the retry cannot establish whether the previous request was accepted.
       if (result === "email_failed" && prepared.previouslyUncertain)
         result = "email_unknown";
-      await recordDigestDelivery(tx, prepared.target, secret, result, prepared);
-      return deliveryOutcome(result);
+      const recorded = await recordDigestDelivery(
+        tx,
+        prepared.target,
+        secret,
+        result,
+        prepared,
+      );
+      return deliveryOutcome(recorded);
     });
     return { id, outcome };
   } catch (error) {
@@ -332,13 +343,14 @@ async function deliverDigest(
         latest?.windowStartedAt === prepared.windowStartedAt &&
         latest.recipientHash === prepared.recipientHash
       ) {
-        await recordDigestDelivery(
+        const recorded = await recordDigestDelivery(
           tx,
           prepared.target,
           secret,
           "email_unknown",
           prepared,
         );
+        return deliveryOutcome(recorded);
       }
       return "published_email_unknown" as const;
     }).catch(() => "published_email_unknown" as const);

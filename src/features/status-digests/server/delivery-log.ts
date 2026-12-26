@@ -1,6 +1,6 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { TransactionScope } from "@/db/rls";
 import { activityLogs } from "@/db/schema";
 import { z } from "zod";
@@ -13,6 +13,9 @@ const outcomes = [
   "email_unknown",
 ] as const;
 const metadataSchema = z.object({
+  id: z.uuid(),
+  createdAt: z.iso.datetime({ precision: 6 }),
+  sequence: z.number().int().positive(),
   outcome: z.enum(outcomes),
   definitiveRejection: z.literal(true).optional(),
   recipientHash: z.string().regex(/^[0-9a-f]{64}$/),
@@ -21,7 +24,7 @@ const metadataSchema = z.object({
 });
 
 type Target = { orgId: string; projectId: string; id: string };
-export type DigestAttempt = Pick<
+type DigestAttempt = Pick<
   z.infer<typeof metadataSchema>,
   "recipientHash" | "windowStartedAt"
 >;
@@ -51,23 +54,37 @@ function sign(secret: string, values: (string | number)[]) {
     .digest("hex");
 }
 
-function signEntry(
-  secret: string,
-  { orgId, projectId, id }: Target,
-  outcome: Outcome,
-  attempt: DigestAttempt,
-  definitiveRejection?: true,
-) {
+type Delivery = DigestAttempt & { outcome: Outcome };
+type Entry = Omit<z.infer<typeof metadataSchema>, "signature">;
+
+function signEntry(secret: string, target: Target, entry: Entry) {
   return sign(secret, [
-    "status-digest-entry",
-    orgId,
-    projectId,
-    id,
-    outcome,
-    attempt.recipientHash,
-    attempt.windowStartedAt,
-    ...(definitiveRejection ? ["definitive-rejection"] : []),
+    "status-digest-entry-v2",
+    target.orgId,
+    target.projectId,
+    target.id,
+    entry.id,
+    entry.createdAt,
+    entry.sequence,
+    entry.outcome,
+    entry.recipientHash,
+    entry.windowStartedAt,
+    ...(entry.definitiveRejection ? ["definitive-rejection"] : []),
   ]);
+}
+
+function attemptKey({ recipientHash, windowStartedAt }: DigestAttempt) {
+  return `${recipientHash}:${windowStartedAt}`;
+}
+
+function resolveOutcome(previous: Outcome | undefined, next: Outcome): Outcome {
+  if (previous === "email_sent") return previous;
+  if (
+    previous === "email_unknown" &&
+    (next === "email_failed" || next === "email_attempt")
+  )
+    return previous;
+  return next;
 }
 
 /** Derive a keyed recipient identifier so the journal stores no address or guessable email hash. */
@@ -79,14 +96,15 @@ export function digestRecipientHash(
   return sign(secret, ["status-digest-recipient", orgId, email]);
 }
 
-/** Read authenticated delivery entries, preferring any completed successful delivery. */
-export async function readDigestDelivery(
+async function readDigestJournal(
   tx: TransactionScope,
   target: Target,
   secret: string,
 ) {
-  const entries = await tx
+  const rows = await tx
     .select({
+      id: activityLogs.id,
+      createdAt: sql<string>`to_char(${activityLogs.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       event: activityLogs.eventType,
       metadata: activityLogs.metadata,
       projectId: activityLogs.projectId,
@@ -98,74 +116,110 @@ export async function readDigestDelivery(
         sql`${activityLogs.metadata}->>'entity_type' = 'status_digest'`,
         sql`${activityLogs.metadata}->>'entity_id' = ${target.id}`,
       ),
-    )
-    .orderBy(desc(activityLogs.createdAt), desc(activityLogs.id));
-  let latest: (DigestAttempt & { outcome: Outcome }) | undefined;
-  let sent: typeof latest;
-  for (const { event, metadata, projectId } of entries) {
-    const parsed = metadataSchema.safeParse(metadata);
-    if (
-      !parsed.success ||
-      parsed.data.outcome !== event ||
-      projectId !== target.projectId
-    )
-      throw unreadableDelivery();
-    const { signature, outcome, definitiveRejection, ...attempt } = parsed.data;
-    // The activity log permits authenticated inserts. Every entry must verify before sending.
-    const expected = signEntry(
-      secret,
-      target,
-      outcome,
-      attempt,
-      definitiveRejection,
     );
-    if (
-      !timingSafeEqual(
-        Buffer.from(signature, "hex"),
-        Buffer.from(expected, "hex"),
-      )
-    )
-      throw unreadableDelivery();
-    // Older failure records also covered ambiguous provider outcomes.
-    const delivery = {
-      ...attempt,
-      outcome:
-        outcome === "email_failed" && !definitiveRejection
-          ? ("email_unknown" as const)
-          : outcome,
+
+  const entries = rows
+    .map((row) => {
+      const parsed = metadataSchema.safeParse(row.metadata);
+      // The general activity table permits authenticated inserts. Trust only signed row bindings.
+      if (
+        !parsed.success ||
+        parsed.data.id !== row.id ||
+        parsed.data.createdAt !== row.createdAt ||
+        parsed.data.outcome !== row.event ||
+        row.projectId !== target.projectId
+      ) {
+        throw unreadableDelivery();
+      }
+      const { signature, ...entry } = parsed.data;
+      if (
+        !timingSafeEqual(
+          Buffer.from(signature, "hex"),
+          Buffer.from(signEntry(secret, target, entry), "hex"),
+        )
+      ) {
+        throw unreadableDelivery();
+      }
+      return entry;
+    })
+    .sort((a, b) => a.sequence - b.sequence);
+  const outcomesByAttempt = new Map<string, Outcome>();
+  let latest: Delivery | undefined;
+  let sent: Delivery | undefined;
+  for (const [index, entry] of entries.entries()) {
+    if (entry.sequence !== index + 1) throw unreadableDelivery();
+    const key = attemptKey(entry);
+    const outcome =
+      entry.outcome === "email_failed" && !entry.definitiveRejection
+        ? "email_unknown"
+        : entry.outcome;
+    const resolved = resolveOutcome(outcomesByAttempt.get(key), outcome);
+    outcomesByAttempt.set(key, resolved);
+    latest = {
+      recipientHash: entry.recipientHash,
+      windowStartedAt: entry.windowStartedAt,
+      outcome: resolved,
     };
-    if (outcome === "email_sent") sent ??= delivery;
-    latest ??= delivery;
+    if (resolved === "email_sent") sent = latest;
   }
-  return sent ?? latest;
+  return {
+    latest: sent ?? latest,
+    outcomesByAttempt,
+    maxSequence: entries.at(-1)?.sequence ?? 0,
+  };
 }
 
-/** Append a signed delivery result or an attempt reserved for idempotent retries. */
+/** Read authenticated delivery entries in sequence order, preferring any successful delivery. */
+export async function readDigestDelivery(
+  tx: TransactionScope,
+  target: Target,
+  secret: string,
+) {
+  return (await readDigestJournal(tx, target, secret)).latest;
+}
+
+/** Append a signed transition while the caller holds the digest row lock. */
 export async function recordDigestDelivery(
   tx: TransactionScope,
   target: Target & { userId: string },
   secret: string,
-  outcome: Outcome,
+  proposedOutcome: Outcome,
   attempt: DigestAttempt,
 ) {
-  const definitiveRejection = outcome === "email_failed" ? true : undefined;
+  const journal = await readDigestJournal(tx, target, secret);
+  const outcome = resolveOutcome(
+    journal.outcomesByAttempt.get(attemptKey(attempt)),
+    proposedOutcome,
+  );
+  if (outcome === "email_sent" && proposedOutcome !== "email_sent")
+    return outcome;
+
+  const createdAt = new Date();
+  const entry: Entry = {
+    recipientHash: attempt.recipientHash,
+    windowStartedAt: attempt.windowStartedAt,
+    id: randomUUID(),
+    createdAt: createdAt.toISOString().replace("Z", "000Z"),
+    sequence: journal.maxSequence + 1,
+    outcome,
+    definitiveRejection: outcome === "email_failed" ? true : undefined,
+  };
   const metadata = {
     entity_type: "status_digest",
     entity_id: target.id,
-    outcome,
-    recipientHash: attempt.recipientHash,
-    windowStartedAt: attempt.windowStartedAt,
-    definitiveRejection,
-    signature: signEntry(secret, target, outcome, attempt, definitiveRejection),
+    ...entry,
+    signature: signEntry(secret, target, entry),
   };
   await tx.insert(activityLogs).values({
+    id: entry.id,
     orgId: target.orgId,
     projectId: target.projectId,
     actorId: target.userId,
     eventType: outcome,
-    createdAt: sql`clock_timestamp()`,
+    createdAt,
     metadata: sql`${JSON.stringify(metadata)}::jsonb`,
   });
+  return outcome;
 }
 
 /** Reuse a matching key for 24 hours, starting a new window after expiry or a recipient change. */
