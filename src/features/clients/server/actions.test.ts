@@ -8,6 +8,7 @@ import {
 } from "./actions";
 
 const mocks = vi.hoisted(() => ({
+  limit: vi.fn(),
   pool: vi.fn(),
   withRLS: vi.fn(),
   getSessionContext: vi.fn(),
@@ -40,9 +41,11 @@ vi.mock("@/lib/resend/server", () => ({
   getResend: () => ({ emails: { send: mocks.sendEmail } }),
 }));
 vi.mock("@/lib/auth/orgSwitcher", () => ({ setActiveOrg: mocks.setActiveOrg }));
-vi.mock("@/lib/rateLimit", () => ({
-  inviteRateLimitRedis: async () => true,
-  tokenValidationRateLimitRedis: async () => true,
+vi.mock("@upstash/ratelimit", () => ({
+  Ratelimit: class {
+    static slidingWindow = vi.fn();
+    limit = mocks.limit;
+  },
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -89,9 +92,50 @@ const user = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("NODE_ENV", "test");
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+  mocks.limit.mockResolvedValue({ success: true });
   mocks.redirect.mockImplementation(() => {
     throw new Error("NEXT_REDIRECT");
   });
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe.each([
+  ["signup", acceptInviteSignUpAction],
+  ["signin", acceptInviteSignInAction],
+] as const)("invitation %s quota outages", (_flow, accept) => {
+  it.each(["timeout", "exception", "missing production Redis"])(
+    "returns recoverable form state without side effects for %s",
+    async (failure) => {
+      if (failure === "missing production Redis") {
+        vi.stubEnv("NODE_ENV", "production");
+      } else {
+        vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.invalid");
+        vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
+        if (failure === "timeout") {
+          mocks.limit.mockResolvedValue({ success: true, reason: "timeout" });
+        } else {
+          mocks.limit.mockRejectedValue(new Error("Internal Redis detail"));
+        }
+      }
+
+      await expect(accept({}, inviteForm())).resolves.toEqual({
+        error: "Service temporarily unavailable. Please try again shortly.",
+      });
+      expect(mocks.pool).not.toHaveBeenCalled();
+      expect(mocks.withRLS).not.toHaveBeenCalled();
+      expect(mocks.withSystemRLS).not.toHaveBeenCalled();
+      expect(mocks.signUp).not.toHaveBeenCalled();
+      expect(mocks.signInWithPassword).not.toHaveBeenCalled();
+      expect(mocks.createUser).not.toHaveBeenCalled();
+      expect(mocks.updateUserById).not.toHaveBeenCalled();
+      expect(mocks.setActiveOrg).not.toHaveBeenCalled();
+      expect(mocks.redirect).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("client invitation delivery", () => {
@@ -128,8 +172,6 @@ describe("client invitation delivery", () => {
       }),
     );
   });
-
-  afterEach(() => vi.unstubAllEnvs());
 
   it("warns when a permanently bounced invitation is suppressed before sending", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_test");

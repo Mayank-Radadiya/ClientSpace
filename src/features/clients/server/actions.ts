@@ -10,6 +10,7 @@ import { getSessionContext } from "@/lib/auth/session";
 import { sendClientInviteEmail } from "@/emails/send";
 import { setActiveOrg } from "@/lib/auth/orgSwitcher";
 import { inviteRateLimitRedis, RATE_LIMIT_ERROR } from "@/lib/rateLimit";
+import { RATE_LIMIT_UNAVAILABLE } from "@/lib/rate-limit-availability";
 import {
   inviteClientSchema,
   acceptInviteSignUpSchema,
@@ -426,9 +427,12 @@ export async function acceptInviteSignUpAction(
   const { token, email, name, password } = parsed.data;
 
   // 0. Rate limit check by email
-  const rateLimitAllowed = await inviteRateLimitRedis(email);
-  if (!rateLimitAllowed) {
-    return { error: RATE_LIMIT_ERROR };
+  try {
+    if (!(await inviteRateLimitRedis(email))) {
+      return { error: RATE_LIMIT_ERROR };
+    }
+  } catch {
+    return { error: RATE_LIMIT_UNAVAILABLE };
   }
 
   // 1. Validate invitation
@@ -542,9 +546,12 @@ export async function acceptInviteSignInAction(
   const { token, email, password } = parsed.data;
 
   // 0. Rate limit check by email
-  const rateLimitAllowed = await inviteRateLimitRedis(email);
-  if (!rateLimitAllowed) {
-    return { error: RATE_LIMIT_ERROR };
+  try {
+    if (!(await inviteRateLimitRedis(email))) {
+      return { error: RATE_LIMIT_ERROR };
+    }
+  } catch {
+    return { error: RATE_LIMIT_UNAVAILABLE };
   }
 
   // 1. Validate invitation
