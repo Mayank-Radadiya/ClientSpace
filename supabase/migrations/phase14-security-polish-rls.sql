@@ -55,7 +55,7 @@ DROP TRIGGER IF EXISTS phase14_advance_digest_revision ON public.status_digests;
 UPDATE public.status_digests
 SET updated_at = now()
 WHERE NOT isfinite(updated_at)
-   OR updated_at < timestamptz '0001-01-01 00:00:00+00'
+   OR updated_at < timestamptz '1970-01-01 00:00:00+00'
    OR updated_at > timestamptz '9999-12-31 23:59:59+00';
 
 CREATE TRIGGER phase14_advance_digest_revision BEFORE INSERT OR UPDATE ON public.status_digests

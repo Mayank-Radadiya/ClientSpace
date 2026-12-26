@@ -64,6 +64,8 @@ const member = { userId: b.member, orgId: b.id };
 const owner = { userId: b.owner, orgId: b.id };
 const assignedDraft = randomUUID();
 const unassignedDraft = randomUUID();
+const yearOneDraft = randomUUID();
+const yearTwentyDraft = randomUUID();
 const storedSlack = "fixture-encrypted-slack-envelope";
 const oldRevision = "2100-01-01 12:30:00.123456+00";
 
@@ -96,7 +98,9 @@ describe.runIf(hasPostgres18)("Phase 14 RLS upgrade", () => {
     await sql`INSERT INTO status_digests
       (id, org_id, project_id, client_id, period_start, period_end, summary_markdown, created_by, updated_at)
       VALUES (${assignedDraft}, ${b.id}, ${b.project}, ${b.client}, '2030-01-01', '2030-01-07', 'Original draft', ${b.owner}, ${oldRevision}),
-        (${unassignedDraft}, ${b.id}, ${secondaryProject}, ${secondaryClient}, '2030-01-01', '2030-01-07', 'Other project', ${b.owner}, 'infinity')`;
+        (${unassignedDraft}, ${b.id}, ${secondaryProject}, ${secondaryClient}, '2030-01-01', '2030-01-07', 'Other project', ${b.owner}, 'infinity'),
+        (${yearOneDraft}, ${a.id}, ${a.project}, ${a.client}, '2030-01-01', '2030-01-07', 'Year 0001', ${a.owner}, '0001-01-01 00:00:00+00'),
+        (${yearTwentyDraft}, ${a.id}, ${a.project}, ${a.client}, '2030-01-08', '2030-01-14', 'Year 0020', ${a.owner}, '0020-01-01 00:00:00+00')`;
     await sql`UPDATE organizations SET slack_webhook_url = ${storedSlack} WHERE id = ${b.id}`;
 
     // Exercise existing whole-table and column privileges before the upgrade.
@@ -196,38 +200,52 @@ describe.runIf(hasPostgres18)("Phase 14 RLS upgrade", () => {
     ]);
   });
 
-  it("repairs an infinite legacy revision so the app can list the draft and see its next revision", async () => {
-    const [stored] =
-      await sql`SELECT isfinite(updated_at) AS finite FROM status_digests WHERE id = ${unassignedDraft}`;
-    expect(stored).toEqual({ finite: true });
-
-    resetRuntime();
-    become(b.owner, b.id);
-    const rpc = statusDigestsRouter.createCaller({
-      ...owner,
-      role: "owner",
-      availableOrgs: [],
-    });
-    const list = () => rpc.listTeam({ digestId: unassignedDraft });
-    const [before] = (await list()).items;
-    expect(before).toMatchObject({
+  it.each([
+    {
       id: unassignedDraft,
-      summaryMarkdown: "Other project",
-    });
+      org: b,
+      summary: "Other project",
+      legacy: "infinity",
+    },
+    { id: yearOneDraft, org: a, summary: "Year 0001", legacy: "year 0001" },
+    { id: yearTwentyDraft, org: a, summary: "Year 0020", legacy: "year 0020" },
+  ])(
+    "repairs the $legacy revision so the app can list and edit the draft",
+    async ({ id, org, summary }) => {
+      const [stored] = await sql`SELECT
+      updated_at BETWEEN now() - interval '1 hour' AND now() AS repaired
+      FROM status_digests WHERE id = ${id}`;
+      expect(stored).toEqual({ repaired: true });
 
-    await asSession(
-      owner,
-      (
-        tx,
-      ) => tx`UPDATE status_digests SET summary_markdown = 'Updated legacy draft'
-        WHERE id = ${unassignedDraft}`,
-    );
-    const [after] = (await list()).items;
-    expect(after).toMatchObject({ summaryMarkdown: "Updated legacy draft" });
-    expect(Date.parse(after!.revision)).toBeGreaterThan(
-      Date.parse(before!.revision),
-    );
-  });
+      resetRuntime();
+      become(org.owner, org.id);
+      const rpc = statusDigestsRouter.createCaller({
+        userId: org.owner,
+        orgId: org.id,
+        role: "owner",
+        availableOrgs: [],
+      });
+      const list = () => rpc.listTeam({ digestId: id });
+      const [before] = (await list()).items;
+      expect(before).toMatchObject({ id, summaryMarkdown: summary });
+
+      const edited = await rpc.edit({
+        id,
+        revision: before!.revision,
+        summaryMarkdown: "Updated legacy draft",
+        changeOrders: [],
+      });
+      expect(Date.parse(edited.revision)).toBeGreaterThan(
+        Date.parse(before!.revision),
+      );
+      const [after] = (await list()).items;
+      expect(after).toMatchObject({
+        id,
+        revision: edited.revision,
+        summaryMarkdown: "Updated legacy draft",
+      });
+    },
+  );
 
   it("sets the initial draft revision using the database clock", async () => {
     await expect(
