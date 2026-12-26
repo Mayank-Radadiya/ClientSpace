@@ -1,6 +1,6 @@
 # ClientSpace v2.0.0 Progress
 
-Last updated: 2026-12-26 (12:01 IST — paused for lunch checkpoint)
+Last updated: 2026-12-26 (15:45 IST)
 Branch: `v2.0.0` (branched from `main` at `11549ab`; dirty `main` working tree left untouched)
 Orchestration run: `run_8ca585615943`
 Orca item: `item:4`
@@ -15,7 +15,7 @@ Orca item: `item:4`
   - `IDEAS.md` — frozen out-of-scope items
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
 - **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
-- **Phase 4 (New features):** **Paused for lunch (6 of 11 merged, 1 ready for review)** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1 COMPLETE** (`P4-01`, `P4-02`, `P4-03`), and **Wave 4.2 COMPLETE** (`P4-04`, `P4-05`, `P4-06`) merged on `v2.0.0`; `P4-07` (`feat/p4-contract-templates-and-clauses`) checkpoint committed & gate-passed at `415bab3` (awaiting review + 3 remaining browser viewports/themes + merge); main Team/Plus workspaces reset at `2026-12-26T09:05:15Z` / `14:35 IST`
+- **Phase 4 (New features):** **In progress (7 of 11 merged)** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1 COMPLETE** (`P4-01`, `P4-02`, `P4-03`), **Wave 4.2 COMPLETE** (`P4-04`, `P4-05`, `P4-06`), and **`P4-07` contract templates & clause library (`46ca97c`)** merged on `v2.0.0`; `P4-08` fixes, `P4-10` review, and `P4-11` implementation running on 3 separate Codex workspaces (`P4-09` queued after `P4-08` merges)
 - **Phase 5 (Premium UI):** Pending
 - **Phase 6 (Release quality):** Pending
 
@@ -44,12 +44,13 @@ Orca item: `item:4`
 - Phase 4 **P4-05 Public Share Links** merged into `v2.0.0` (`10bdae5`; SHA-256 hashed CSPRNG tokens with unique `hashed:<UUID>` placeholder, zero authenticated secret projections, fail-closed HMAC cookies & download receipts, scrypt password gate, token-hash + IP budgets + opt-in `SHARE_TRUSTED_PROXY_IP_HEADER`, atomic `maxViews` + `FOR SHARE` joined download auth, `attachment`/`nosniff`/`no-store`/`no-referrer`/`noindex`; `REQUIRE_ISOLATION_DB=1` pass, **778 Vitest across 84 files**, **57/57 Playwright**, `199` ESLint errors)
 - Phase 4 **P4-04 Recurring Invoices & Automated Payment Reminders** merged into `v2.0.0` (`0baaf07`; owner/admin schedule CRUD & pause/resume, anchored deterministic UTC month-end advancement across sequential & coalesced runs, `FOR UPDATE` + CAS atomic draft issuance reusing shared `invoiceNumber.ts`, active non-archived non-bounced auto-send, Resend-preflighted unique `invoice_reminder_logs` stages `-3/0/+7/+14`, fail-closed limiter; `REQUIRE_ISOLATION_DB=1` pass, **824 Vitest across 88 files**, **58/58 Playwright**, `199` ESLint errors)
 - Phase 4 **P4-06 CSAT Surveys & Pulse Analytics** merged into `v2.0.0` (`66fa10a`; single-use HMAC-SHA256 7-day links with fail-closed `INTERNAL_API_SECRET`, immutable insert matching `drizzle/0022` unique constraint, trusted proxy IP rate limiting, strict `activeOrgId` guard + explicit workspace recovery confirmation button on `/analytics/pulse`, composition helper `src/trpc/project-updates.ts`, `/csat/:path*` privacy headers + `noindex`, single `<main>` landmark, mocked Resend/signing failure test; `REQUIRE_ISOLATION_DB=1` pass, **863 Vitest across 92 files**, **60/60 Playwright**, `199` ESLint errors, `180` warnings)
+- Phase 4 **P4-07 Contract Templates & Clause Library** merged into `v2.0.0` (`46ca97c`; 8-variable allowlist with canonical HTML sanitizer & escaped text-only interpolation, inline-split placeholder warning, normalized HTML length cap at write time with graceful oversized-row editing/preview, client-denied team reads & owner/admin writes, locked transaction draft creation, fail-closed limiter, latest-state clause insert + synchronous pending Save guard, matched-preview draft submit guard; `REQUIRE_ISOLATION_DB=1` pass, **888 Vitest across 95 files**, **61/61 Playwright**, **197 ESLint errors** / `180` warnings; separate PG18 Chromium fixture passed 7/7 covering 360/1440 light/dark, clause insert, merge, and draft navigation)
 
-## Paused / Checkpoint (After Lunch)
+## Active (3 Separate Codex Workspaces)
 
-- **`p4-07-contract-templates`** (`feat/p4-contract-templates-and-clauses`, clean worktree at **`415bab3`**): `REQUIRE_ISOLATION_DB=1` gate passed — **800/800 Vitest** across 87 files, **58/58 Playwright**, production build passed, **197 ESLint errors** (baseline `199`). Report: `/tmp/clientspace-p4-07-report.md`. Remaining after lunch: independent read-only review + complete the 3 remaining viewport/theme browser checks (`360px` dark, `1440px` light/dark) and browser draft submission (script stopped on local Upstash + mock Supabase CORS console errors after `360px` light screenshots), then merge `--no-ff`, verify, and push.
-- **Unstarted Phase 4 specs (ready in coordinator scratch dir):** `P4-08` project templates & onboarding checklist, `P4-09` Needs Attention hub & milestone timeline (run after `P4-08` merges), `P4-10` AI weekly digest, `P4-11` Slack & signed webhooks, plus tiny `phase14` direct-table client `invoices` SELECT `AND status <> 'draft'` RLS migration.
-- **Quota status:** Main Team and Personal Plus Codex workspaces paused on usage limit (`resetsAt: 2026-12-26T09:05:15Z` / `14:35 IST`). Zero workers running.
+- `p4-08-project-templates` (`feat/p4-project-templates-and-checklist`, `ctx_1c3a0645a0f7`, separate Team workspace): fixing 2 High + 4 Medium + 1 Low doc from independent review.
+- `p4-10-ai-weekly-digest` (`feat/p4-ai-weekly-digest`, `ctx_98f032513e3a`, Personal Plus workspace): independent read-only review of `c974593..aed7443`.
+- `p4-11-slack-webhooks` (`feat/p4-slack-and-outbound-webhooks`, `ctx_4d93d3ab5e87`, main Team workspace): approved plan, implementing Slack alerts & signed outbound webhooks from `46ca97c`.
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -81,7 +82,7 @@ Orca item: `item:4`
 - `tests/isolation/share-links.test.ts:350-361`: `pg_stat_activity` snapshot poll inside writer transaction can miss cold-pool connection; tighten in Phase 6 if flaky (Low).
 - `src/lib/supabase/server.ts:16`: read-only expired-session auth check triggers Supabase SDK refresh log noise (2 expected `AuthApiError` traces per expired `GET`/`HEAD /switch-org/open`); clean up in Phase 6 so expired reads exit early before starting refresh.
 - **Deployment requirement (P4-11):** set server-only `WEBHOOK_ENCRYPTION_KEY` (base64-encoded 32 random bytes for AES-256-GCM encryption of `webhook_subscriptions.signing_secret_ciphertext`); document in `.env.example` & `RELEASE.md` in Phase 6.
-- **Next (resume after lunch):**
-  1. Dispatch independent read-only review for `P4-07` (`415bab3`) + finish the 3 remaining viewport/theme browser checks & draft submission check -> fix if needed -> merge `--no-ff`, verify, push.
-  2. Wave 4.3–4.4 (remaining 4 Phase 4 features): `P4-08` project templates & onboarding checklist, `P4-09` Needs Attention hub & milestone timeline (after `P4-08` merges), `P4-10` AI weekly digest, `P4-11` Slack & signed webhooks, plus serialized SQL polish (`phase14`) adding `AND status <> 'draft'` to direct-table client `invoices` SELECT RLS.
-  3. Phase 5 UI polish (`globals.css` -> `src/components/ui/` -> areas, incl. pre-existing React `#418` login hydration error) -> Phase 6 lint `199 -> 0`, follow-ups, docs, CI, final review, `RELEASE.md` (never merge to `main`).
+- **Next:**
+  1. Complete reviews, fixes, and merges for `P4-08`, `P4-10`, and `P4-11`; launch **`P4-09`** Needs Attention hub & client-facing milestone timeline as soon as `P4-08` merges.
+  2. Tiny serialized SQL polish (`phase14`) adding `AND status <> 'draft'` to direct-table client `invoices` SELECT RLS.
+  3. Phase 5 UI polish (`globals.css` -> `src/components/ui/` -> areas, incl. pre-existing React `#418` login hydration error and inherited `PortalSidebar.tsx`/`ClientHeader.tsx` 360px menu-button brand overlap) -> Phase 6 lint `197 -> 0`, portable authenticated Playwright fixture runner, follow-ups, docs, CI, final review, `RELEASE.md` (never merge to `main`).
