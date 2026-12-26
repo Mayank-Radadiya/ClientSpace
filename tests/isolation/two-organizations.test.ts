@@ -89,6 +89,7 @@ const probes = {
   project: () => rpc.project.getById({ id: a.project }),
   projectNotes: () => rpc.projectNotes.get({ projectId: a.project }),
   projects: () => rpc.projects.byId({ id: a.project }),
+  timeTracking: () => rpc.timeTracking.listEntries({}),
 };
 
 it("keeps the router isolation inventory in step with the mounted root", () => {
