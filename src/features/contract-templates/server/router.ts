@@ -12,6 +12,10 @@ import { getActiveOrgId } from "@/lib/auth/orgSwitcher";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { prepareLibraryHtml, renderTemplate } from "../lib/merge-variables";
 import {
+  libraryHtmlLengthMessage,
+  maxLibraryHtmlLength,
+} from "../lib/variables";
+import {
   activeClientWhere,
   createDraft,
   getMergeRecords,
@@ -28,6 +32,8 @@ import {
   recordInput,
   supportedCurrencies,
   templateInput,
+  updateClauseInput,
+  updateTemplateInput,
 } from "./inputs";
 import { limitLibraryMutation } from "./rate-limit";
 
@@ -89,6 +95,12 @@ function missing(entity: "Template" | "Clause") {
 
 function validateSource(source: string) {
   const prepared = prepareLibraryHtml(source);
+  if (prepared.html.length > maxLibraryHtmlLength) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: libraryHtmlLengthMessage,
+    });
+  }
   if (!prepared.html.trim()) {
     throw new TRPCError({
       code: "BAD_REQUEST",
@@ -284,17 +296,20 @@ export const contractTemplatesRouter = createTRPCRouter({
     ),
 
   updateTemplate: managerProcedure
-    .input(templateInput.extend(recordInput.shape))
+    .input(updateTemplateInput)
     .mutation(({ ctx, input }) =>
       withRLS(ctx, async (tx) => {
-        const prepared = validateSource(input.bodyHtml);
+        const prepared =
+          input.bodyHtml === undefined
+            ? undefined
+            : validateSource(input.bodyHtml);
         const [row] = await tx
           .update(contractTemplates)
           .set({
             name: input.name,
             description: input.description || null,
-            bodyHtml: prepared.html,
-            variablesJson: prepared.variables,
+            bodyHtml: prepared?.html,
+            variablesJson: prepared?.variables,
             updatedAt: new Date(),
           })
           .where(
@@ -344,7 +359,7 @@ export const contractTemplatesRouter = createTRPCRouter({
   ),
 
   updateClause: managerProcedure
-    .input(clauseInput.extend(recordInput.shape))
+    .input(updateClauseInput)
     .mutation(({ ctx, input }) =>
       withRLS(ctx, async (tx) => {
         const { id, ...changes } = input;
@@ -352,7 +367,10 @@ export const contractTemplatesRouter = createTRPCRouter({
           .update(contractClauses)
           .set({
             ...changes,
-            bodyHtml: validateSource(changes.bodyHtml).html,
+            bodyHtml:
+              changes.bodyHtml === undefined
+                ? undefined
+                : validateSource(changes.bodyHtml).html,
             updatedAt: new Date(),
           })
           .where(

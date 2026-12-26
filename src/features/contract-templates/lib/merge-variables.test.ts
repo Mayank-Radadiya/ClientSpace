@@ -65,6 +65,17 @@ it("never interpolates URL attributes and warns about unsupported placement", ()
   ]);
 });
 
+it("warns when formatting splits a placeholder within a line of text", () => {
+  const result = render(
+    "<p>{{client.<em>company</em>}}</p><p>{{project.</p><p>name}}</p>",
+    { "client.company": "<img src=x onerror=bad()>" },
+  );
+  expect(result.warnings).toEqual([{ key: "client.company", reason: "split" }]);
+  expect(result.html).toBe(
+    "<p>{{client.<em>company</em>}}</p><p>{{project.</p><p>name}}</p>",
+  );
+});
+
 it("keeps literal braces from being interpreted again by signing", () => {
   const result = render("<p>{{client.company}} / {{agency_name}}</p>", {
     "client.company": "{{agency_name}} {{project.name}}",

@@ -12,3 +12,5 @@ export const variableKeys = [
 export type VariableKey = (typeof variableKeys)[number];
 
 export const maxLibraryHtmlLength = 32_000;
+export const libraryHtmlLengthMessage =
+  "Shorten the body to 32,000 characters or fewer after HTML formatting.";

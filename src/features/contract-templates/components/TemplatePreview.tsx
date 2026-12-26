@@ -17,6 +17,13 @@ type MergeInput =
   RouterInputs["contractTemplates"]["createContractFromTemplate"];
 type Source = { templateId: string; canCreate: boolean } | { bodyHtml: string };
 
+const warningMessage = {
+  missing: "needs a value.",
+  unknown: "is unknown.",
+  attribute: "must be placed in document text. The attribute was removed.",
+  split: "is split by HTML formatting. Keep the variable together.",
+};
+
 export function TemplatePreview(source: Source) {
   const router = useRouter();
   const utils = trpc.useUtils();
@@ -46,10 +53,11 @@ export function TemplatePreview(source: Source) {
   const liveBody = useDebounce(bodyHtml, 250);
   const liveTotal = useDebounce(totalCents, 250);
   const selection = { clientId, projectId, totalCents: liveTotal, currency };
-  const savedPreview = trpc.contractTemplates.preview.useQuery(
-    { templateId: templateId ?? "", ...selection },
-    { enabled: !!templateId && validTotal, retry: false },
-  );
+  const savedSelection = { templateId: templateId ?? "", ...selection };
+  const savedPreview = trpc.contractTemplates.preview.useQuery(savedSelection, {
+    enabled: !!templateId && validTotal,
+    retry: false,
+  });
   const editingPreview = useQuery({
     queryKey: ["contract-template-source", id, liveBody, selection],
     enabled:
@@ -72,24 +80,21 @@ export function TemplatePreview(source: Source) {
   const create =
     trpc.contractTemplates.createContractFromTemplate.useMutation();
   const [navigating, setNavigating] = useState(false);
+  const draftSelection =
+    "canCreate" in source &&
+    source.canCreate &&
+    clientId &&
+    validTotal &&
+    totalCents === liveTotal &&
+    savedPreview.isSuccess &&
+    !savedPreview.isPlaceholderData
+      ? { ...savedSelection, clientId }
+      : null;
 
   async function createDraft() {
-    if (
-      !templateId ||
-      !clientId ||
-      !validTotal ||
-      create.isPending ||
-      navigating
-    )
-      return;
+    if (!draftSelection || create.isPending || navigating) return;
     try {
-      const draft = await create.mutateAsync({
-        templateId,
-        clientId,
-        projectId,
-        totalCents,
-        currency,
-      });
+      const draft = await create.mutateAsync(draftSelection);
       setNavigating(true);
       void utils.contracts.list.invalidate();
       toast.success("Draft contract created");
@@ -222,11 +227,7 @@ export function TemplatePreview(source: Source) {
                 {preview.data.warnings.map(({ key, reason }) => (
                   <li key={`${reason}:${key}`}>
                     <code className="text-xs">{`{{${key}}}`}</code>{" "}
-                    {reason === "missing"
-                      ? "needs a value."
-                      : reason === "unknown"
-                        ? "is unknown."
-                        : "must be placed in document text. The attribute was removed."}
+                    {warningMessage[reason]}
                   </li>
                 ))}
               </ul>
@@ -238,14 +239,7 @@ export function TemplatePreview(source: Source) {
       {"canCreate" in source && source.canCreate && (
         <div className="flex flex-wrap items-center gap-3 border-t p-4 sm:px-5">
           <Button
-            disabled={
-              !clientId ||
-              !validTotal ||
-              preview.isPending ||
-              preview.isError ||
-              create.isPending ||
-              navigating
-            }
+            disabled={!draftSelection || create.isPending || navigating}
             onClick={() => void createDraft()}
           >
             {create.isPending || navigating

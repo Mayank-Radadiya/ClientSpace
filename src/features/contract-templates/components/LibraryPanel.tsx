@@ -83,7 +83,7 @@ export function LibraryPanel({ kind }: { kind: Kind }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
-  async function save(values: LibraryFields) {
+  async function save(values: LibraryFields, bodyChanged: boolean) {
     setIsSaving(true);
     try {
       let saved;
@@ -96,7 +96,11 @@ export function LibraryPanel({ kind }: { kind: Kind }) {
         saved =
           mode === "create"
             ? await createTemplate.mutateAsync(data)
-            : await updateTemplate.mutateAsync({ id, ...data });
+            : await updateTemplate.mutateAsync({
+                id,
+                ...data,
+                bodyHtml: bodyChanged ? data.bodyHtml : undefined,
+              });
         await Promise.all([
           utils.contractTemplates.listTemplates.invalidate(),
           utils.contractTemplates.getTemplate.invalidate({ id: saved.id }),
@@ -111,7 +115,11 @@ export function LibraryPanel({ kind }: { kind: Kind }) {
         saved =
           mode === "create"
             ? await createClause.mutateAsync(data)
-            : await updateClause.mutateAsync({ id, ...data });
+            : await updateClause.mutateAsync({
+                id,
+                ...data,
+                bodyHtml: bodyChanged ? data.bodyHtml : undefined,
+              });
         await Promise.all([
           utils.contractTemplates.listClauses.invalidate(),
           utils.contractTemplates.getClause.invalidate({ id: saved.id }),
@@ -289,6 +297,7 @@ export function LibraryPanel({ kind }: { kind: Kind }) {
             key={id}
             kind={kind}
             initial={fields}
+            storedTemplateId={isTemplate ? id : undefined}
             saving={isSaving}
             onSave={save}
             onCancel={() => setSelection({ id, mode: "view" })}

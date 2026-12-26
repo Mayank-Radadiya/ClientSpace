@@ -6,7 +6,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useDebounce } from "@/lib/hooks/useDebounce";
 import { trpc } from "@/lib/trpc/client";
-import { maxLibraryHtmlLength, variableKeys } from "../lib/variables";
+import {
+  libraryHtmlLengthMessage,
+  maxLibraryHtmlLength,
+  variableKeys,
+} from "../lib/variables";
 import { Retry, TemplatePreview } from "./TemplatePreview";
 
 export type LibraryFields = { title: string; detail: string; bodyHtml: string };
@@ -14,49 +18,76 @@ export type LibraryFields = { title: string; detail: string; bodyHtml: string };
 export function LibraryEditor({
   kind,
   initial,
+  storedTemplateId,
   saving,
   onSave,
   onCancel,
 }: {
   kind: "template" | "clause";
   initial?: LibraryFields;
+  storedTemplateId?: string;
   saving: boolean;
-  onSave: (fields: LibraryFields) => Promise<void>;
+  onSave: (fields: LibraryFields, bodyChanged: boolean) => Promise<void>;
   onCancel: () => void;
 }) {
   const [fields, setFields] = useState(
     initial ?? { title: "", detail: "", bodyHtml: "" },
   );
+  const [originalBody] = useState(initial?.bodyHtml);
+  const latestFields = useRef(fields);
   const [error, setError] = useState("");
   const id = useId();
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const isTemplate = kind === "template";
+  const bodyChanged = fields.bodyHtml !== originalBody;
+  const overBodyLimit = fields.bodyHtml.length > maxLibraryHtmlLength;
 
-  function insert(source: string) {
+  function updateFields(changes: Partial<LibraryFields>) {
+    latestFields.current = { ...latestFields.current, ...changes };
+    setFields(latestFields.current);
+  }
+
+  async function insert(source: string | (() => Promise<string>)) {
     const body = bodyRef.current;
     if (!body) return;
-    const start = body.selectionStart;
-    const end = body.selectionEnd;
-    const bodyHtml =
-      fields.bodyHtml.slice(0, start) + source + fields.bodyHtml.slice(end);
-    if (bodyHtml.length > maxLibraryHtmlLength) {
+    const focused = document.activeElement;
+    const original = latestFields.current.bodyHtml;
+    const { selectionStart, selectionEnd } = body;
+    const text = typeof source === "string" ? source : await source();
+    if (bodyRef.current !== body) return;
+    const current = latestFields.current.bodyHtml;
+    // A changed document invalidates the saved range. Append to keep all edits.
+    const start = current === original ? selectionStart : current.length;
+    const end = current === original ? selectionEnd : current.length;
+    const next = current.slice(0, start) + text + current.slice(end);
+    if (next.length > maxLibraryHtmlLength) {
       setError("Shorten the body before inserting more text.");
       return;
     }
-    setFields({ ...fields, bodyHtml });
+    updateFields({ bodyHtml: next });
     setError("");
     requestAnimationFrame(() => {
-      body.focus();
-      body.setSelectionRange(start + source.length, start + source.length);
+      if (bodyRef.current !== body || body.value !== next) return;
+      if (
+        document.activeElement === focused ||
+        document.activeElement === document.body
+      ) {
+        body.focus();
+      }
+      body.setSelectionRange(start + text.length, start + text.length);
     });
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
+    if (bodyChanged && overBodyLimit) {
+      setError(libraryHtmlLengthMessage);
+      return;
+    }
     setError("");
     try {
-      await onSave(fields);
+      await onSave(fields, bodyChanged);
     } catch (error) {
       setError(
         error instanceof Error ? error.message : "Couldn’t save. Try again.",
@@ -83,9 +114,7 @@ export function LibraryEditor({
               required
               maxLength={255}
               value={fields.title}
-              onChange={(event) =>
-                setFields({ ...fields, title: event.target.value })
-              }
+              onChange={(event) => updateFields({ title: event.target.value })}
             />
           </div>
           <div className="grid gap-1.5">
@@ -97,9 +126,7 @@ export function LibraryEditor({
               required={!isTemplate}
               maxLength={isTemplate ? 1000 : 255}
               value={fields.detail}
-              onChange={(event) =>
-                setFields({ ...fields, detail: event.target.value })
-              }
+              onChange={(event) => updateFields({ detail: event.target.value })}
             />
           </div>
         </div>
@@ -115,10 +142,13 @@ export function LibraryEditor({
             maxLength={maxLibraryHtmlLength}
             value={fields.bodyHtml}
             className="min-h-40 font-mono text-sm"
-            onChange={(event) =>
-              setFields({ ...fields, bodyHtml: event.target.value })
-            }
+            onChange={(event) => updateFields({ bodyHtml: event.target.value })}
           />
+          {overBodyLimit && (
+            <p className="text-muted-foreground text-sm">
+              Shorten the body to 32,000 characters before saving body changes.
+            </p>
+          )}
         </div>
         {isTemplate && (
           <div className="grid gap-3">
@@ -132,7 +162,7 @@ export function LibraryEditor({
                     variant="outline"
                     size="xs"
                     className="font-mono"
-                    onClick={() => insert(`{{${key}}}`)}
+                    onClick={() => void insert(`{{${key}}}`)}
                   >
                     {key}
                   </Button>
@@ -163,14 +193,22 @@ export function LibraryEditor({
       </form>
       {isTemplate && (
         <div className="border-t">
-          <TemplatePreview bodyHtml={fields.bodyHtml} />
+          {storedTemplateId && overBodyLimit && !bodyChanged ? (
+            <TemplatePreview templateId={storedTemplateId} canCreate={false} />
+          ) : (
+            <TemplatePreview bodyHtml={fields.bodyHtml} />
+          )}
         </div>
       )}
     </div>
   );
 }
 
-function InsertClause({ insert }: { insert: (source: string) => void }) {
+function InsertClause({
+  insert,
+}: {
+  insert: (source: () => Promise<string>) => Promise<void>;
+}) {
   const id = useId();
   const [selected, setSelected] = useState("");
   const [search, setSearch] = useState("");
@@ -185,11 +223,13 @@ function InsertClause({ insert }: { insert: (source: string) => void }) {
     setInserting(true);
     setError(false);
     try {
-      const clause = await utils.contractTemplates.getClause.fetch(
-        { id: selected },
-        { staleTime: 0 },
-      );
-      insert(`\n${clause.bodyHtml}\n`);
+      await insert(async () => {
+        const clause = await utils.contractTemplates.getClause.fetch(
+          { id: selected },
+          { staleTime: 0 },
+        );
+        return `\n${clause.bodyHtml}\n`;
+      });
     } catch {
       setError(true);
     } finally {

@@ -243,6 +243,63 @@ describe.runIf(hasPostgres18)(
       ).toEqual([{ body_html: "<p>Revised</p>" }]);
     });
 
+    it("rejects expanded HTML over the limit for both create and update", async () => {
+      become(a.owner, a.id);
+      const savedTemplate = await rpc.createTemplate(template);
+      const savedClause = await rpc.createClause(clause);
+      const bodyHtml = "<p>" + "&".repeat(8_000) + "</p>";
+      for (const call of [
+        () => rpc.createTemplate({ ...template, bodyHtml }),
+        () =>
+          rpc.updateTemplate({ ...template, id: savedTemplate.id, bodyHtml }),
+        () => rpc.createClause({ ...clause, bodyHtml }),
+        () => rpc.updateClause({ ...clause, id: savedClause.id, bodyHtml }),
+      ]) {
+        await expect(call()).rejects.toMatchObject({
+          code: "BAD_REQUEST",
+          message: expect.stringMatching(/32,000 characters/),
+        });
+      }
+      await expect(rpc.getTemplate(savedTemplate)).resolves.toMatchObject({
+        bodyHtml: template.bodyHtml,
+      });
+      await expect(rpc.getClause(savedClause)).resolves.toMatchObject({
+        bodyHtml: clause.bodyHtml,
+      });
+    });
+
+    it("updates metadata and previews existing documents over the body limit", async () => {
+      become(a.owner, a.id);
+      const savedTemplate = await rpc.createTemplate(template);
+      const savedClause = await rpc.createClause(clause);
+      const bodyHtml =
+        "<p>{{client.company}} " + "&amp;".repeat(8_000) + "</p>";
+      await sql`UPDATE contract_templates SET body_html = ${bodyHtml} WHERE id = ${savedTemplate.id}`;
+      await sql`UPDATE contract_clauses SET body_html = ${bodyHtml} WHERE id = ${savedClause.id}`;
+
+      await rpc.updateTemplate({ ...savedTemplate, name: "Updated agreement" });
+      await rpc.updateClause({
+        ...savedClause,
+        title: "Updated terms",
+        category: "Updated fees",
+      });
+      await expect(rpc.getTemplate(savedTemplate)).resolves.toMatchObject({
+        name: "Updated agreement",
+        bodyHtml,
+      });
+      await expect(rpc.getClause(savedClause)).resolves.toMatchObject({
+        title: "Updated terms",
+        category: "Updated fees",
+        bodyHtml,
+      });
+      await expect(
+        rpc.preview({ templateId: savedTemplate.id, clientId: a.client }),
+      ).resolves.toMatchObject({
+        html: "<p>Org A " + "&amp;".repeat(8_000) + "</p>",
+        warnings: [],
+      });
+    });
+
     it("writes a real unsigned draft with safely merged values and routes to its existing details", async () => {
       const company = "<img src=x onerror=bad()> & Company";
       const project = "<script>bad()</script>";

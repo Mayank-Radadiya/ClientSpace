@@ -8,7 +8,10 @@ const legacyTokens =
   /\{(?=\{(?:client_name|project_name|start_date|agency_name)\}\})/g;
 
 export type MergeValues = Partial<Record<VariableKey, string | null>>;
-type Warning = { key: string; reason: "missing" | "unknown" | "attribute" };
+type Warning = {
+  key: string;
+  reason: "missing" | "unknown" | "attribute" | "split";
+};
 
 function isVariableKey(key: string): key is VariableKey {
   return keys.has(key);
@@ -27,6 +30,46 @@ function textNodes(body: HTMLElement) {
   const nodes: Text[] = [];
   while (walker.nextNode()) nodes.push(walker.currentNode as Text);
   return nodes;
+}
+
+function splitTokenKeys(body: HTMLElement) {
+  const breaks =
+    "p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, pre, br, hr";
+  const walker = body.ownerDocument.createTreeWalker(body, 5); // SHOW_ELEMENT | SHOW_TEXT
+  const split = new Set<string>();
+  let parts: string[] = [];
+  let block: Element | null | undefined;
+
+  function scanRun() {
+    if (parts.length > 1) {
+      let partIndex = 0;
+      let partEnd = parts[partIndex]?.length ?? 0;
+      for (const match of parts.join("").matchAll(tokens)) {
+        while (match.index >= partEnd) {
+          partIndex++;
+          partEnd += parts[partIndex]?.length ?? 0;
+        }
+        if (match.index + match[0].length > partEnd) {
+          split.add(match[1]?.trim() ?? "");
+        }
+      }
+    }
+    parts = [];
+  }
+
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node.nodeType === 1) {
+      if ((node as Element).matches(breaks)) scanRun();
+    } else {
+      const parentBlock = node.parentElement?.closest(breaks);
+      if (block !== parentBlock) scanRun();
+      block = parentBlock;
+      parts.push((node as Text).data);
+    }
+  }
+  scanRun();
+  return split;
 }
 
 /** Sanitize library source while retaining unresolved text for future uses. */
@@ -62,6 +105,8 @@ export function renderTemplate(source: string, values: MergeValues) {
   function warn(key: string, reason: Warning["reason"]) {
     warnings.set(`${reason}:${key}`, { key, reason });
   }
+
+  for (const key of splitTokenKeys(body)) warn(key, "split");
 
   for (const element of body.querySelectorAll("[href], [start]")) {
     for (const { name, value } of [...element.attributes]) {

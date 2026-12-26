@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { currencyEnum } from "@/db/schema";
-import { maxLibraryHtmlLength } from "../lib/variables";
+import {
+  libraryHtmlLengthMessage,
+  maxLibraryHtmlLength,
+} from "../lib/variables";
 
 const name = z.string().trim().min(1).max(255);
-const bodyHtml = z.string().max(maxLibraryHtmlLength);
+const bodyHtml = z.string().max(maxLibraryHtmlLength, libraryHtmlLengthMessage);
 const id = z.string().uuid();
 
 export const recordInput = z.object({ id });
@@ -17,6 +20,12 @@ export const templateInput = z.object({
   bodyHtml,
 });
 export const clauseInput = z.object({ title: name, category: name, bodyHtml });
+export const updateTemplateInput = templateInput
+  .partial({ bodyHtml: true })
+  .extend(recordInput.shape);
+export const updateClauseInput = clauseInput
+  .partial({ bodyHtml: true })
+  .extend(recordInput.shape);
 
 const mergeDetails = {
   totalCents: z.number().int().min(0).max(2_147_483_647).optional(),
