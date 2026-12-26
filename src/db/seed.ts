@@ -1,5 +1,3 @@
-import { db } from "./index";
-
 // Seed script for local development.
 // Run with: bun run db:seed
 // Generates test data: org, users, clients, projects, assets, invoices,
