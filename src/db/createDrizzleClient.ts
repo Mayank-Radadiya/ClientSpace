@@ -49,6 +49,12 @@ export async function withSystemRLS<T>(
   });
 }
 
+function bindQuerySession(target: object, tx: TransactionScope): void {
+  if (!Reflect.set(target, "session", tx._.session)) {
+    throw new Error("Could not bind query to RLS transaction");
+  }
+}
+
 function wrapQueryBuilder<T extends object>(
   builder: T,
   ctx: SessionContext,
@@ -59,7 +65,7 @@ function wrapQueryBuilder<T extends object>(
         const then: Promise<unknown>["then"] = (onfulfilled, onrejected) => {
           return withRLS(ctx, async (tx) => {
             // Await the builder while the transaction-local RLS settings apply.
-            Reflect.set(target, "session", tx._.session);
+            bindQuerySession(target, tx);
             return target;
           }).then(onfulfilled, onrejected);
         };
@@ -71,7 +77,7 @@ function wrapQueryBuilder<T extends object>(
         if (prop === "execute") {
           return () =>
             withRLS(ctx, async (tx): Promise<unknown> => {
-              Reflect.set(target, "session", tx._.session);
+              bindQuerySession(target, tx);
               return Reflect.apply(value, target, []);
             });
         }

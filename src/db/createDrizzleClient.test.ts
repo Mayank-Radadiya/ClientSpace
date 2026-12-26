@@ -2,12 +2,13 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createDrizzleClient, db, withSystemRLS } from "./createDrizzleClient";
 import { resolveRequestContext } from "./requestContext";
+import { projects } from "./schema";
 
-vi.mock("./index", () => ({ db: { transaction: vi.fn() } }));
+vi.mock("./index", () => ({ db: { transaction: vi.fn(), select: vi.fn() } }));
 vi.mock("./requestContext", () => ({ resolveRequestContext: vi.fn() }));
 
 const execute = vi.fn();
-const tx = { execute };
+const tx = { execute, _: { session: {} } };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -52,4 +53,37 @@ describe("database transaction context", () => {
     await expect(createDrizzleClient()).rejects.toThrow("Unauthorized");
     expect(resolveRequestContext).toHaveBeenCalledOnce();
   });
+
+  it.each(["await", "execute"] as const)(
+    "rejects %s before running a query if its session cannot be replaced",
+    async (method) => {
+      const rows = [{ id: "project-1" }];
+      const runQuery = vi.fn(async () => rows);
+      const query = Object.defineProperty(
+        {
+          then: (resolve: (result: typeof rows) => void) =>
+            runQuery().then(resolve),
+          execute: runQuery,
+        },
+        "session",
+        { value: {}, writable: false },
+      );
+      vi.mocked(db.select).mockReturnValue({
+        from: () => query,
+      } as unknown as ReturnType<typeof db.select>);
+
+      const client = await createDrizzleClient({
+        userId: "user",
+        orgId: "org",
+      });
+      const builder = client.select().from(projects);
+      const result =
+        method === "await" ? Promise.resolve(builder) : builder.execute();
+
+      await expect(result).rejects.toThrow(
+        "Could not bind query to RLS transaction",
+      );
+      expect(runQuery).not.toHaveBeenCalled();
+    },
+  );
 });

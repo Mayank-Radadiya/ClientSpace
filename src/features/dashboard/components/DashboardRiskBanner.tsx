@@ -69,13 +69,8 @@ function isDismissed(id: string): boolean {
   }
 }
 
-function subscribeToStorage(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  return () => window.removeEventListener("storage", onChange);
-}
-
-function getServerDismissed() {
-  return true;
+function subscribeToNothing() {
+  return () => {};
 }
 
 function dismiss(id: string) {
@@ -121,7 +116,17 @@ const riskConfig = {
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export function DashboardRiskBanner({
+export function DashboardRiskBanner(props: DashboardRiskBannerProps) {
+  // Match the server's hidden banner until the browser can read saved dismissals.
+  const hydrated = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
+  return hydrated ? <RiskBanner key={props.id} {...props} /> : null;
+}
+
+function RiskBanner({
   id,
   projectId,
   riskScore,
@@ -135,12 +140,7 @@ export function DashboardRiskBanner({
   onRefresh,
   isRefreshing,
 }: DashboardRiskBannerProps) {
-  const [dismissedId, setDismissedId] = useState<string>();
-  const dismissed = useSyncExternalStore(
-    subscribeToStorage,
-    () => isDismissed(id),
-    getServerDismissed,
-  );
+  const [dismissed, setDismissed] = useState(() => isDismissed(id));
 
   useEffect(() => {
     const key = getDismissKey(id);
@@ -152,14 +152,14 @@ export function DashboardRiskBanner({
     }
   }, [id]);
 
-  if (dismissed || dismissedId === id) return null;
+  if (dismissed) return null;
 
   const config = riskConfig[riskScore];
   const Icon = config.icon;
 
   const handleDismiss = () => {
     dismiss(id);
-    setDismissedId(id);
+    setDismissed(true);
   };
 
   return (
