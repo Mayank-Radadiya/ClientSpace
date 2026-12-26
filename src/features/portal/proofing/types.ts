@@ -1,18 +1,31 @@
 import { z } from "zod";
 
+export const PROOFING_CHANGE_EVENT = "annotation:changed";
+export const MAX_PROOFING_BODY_LENGTH = 16_384;
+
+export const proofingScopeSchema = z.strictObject({
+  assetId: z.uuid(),
+  orgId: z.uuid(),
+});
+
 const authorSchema = z.object({
-  id: z.string(),
-  name: z.string().nullable(),
-  email: z.string(),
-  avatarUrl: z.string().nullable(),
-  role: z.string().nullable(),
+  id: z.string().max(64),
+  name: z.string().max(255).nullable(),
+  email: z.string().max(320),
+  avatarUrl: z.string().max(4096).nullable(),
+  role: z.string().max(64).nullable(),
 });
 
 export const replySchema = z.object({
-  id: z.string(),
-  body: z.string(),
-  parentId: z.string().nullable(),
-  createdAt: z.union([z.string(), z.date()]),
+  id: z.string().max(64),
+  body: z.string().max(MAX_PROOFING_BODY_LENGTH),
+  parentId: z.string().max(64).nullable(),
+  createdAt: z.union([
+    z.iso
+      .datetime({ offset: true })
+      .refine((value) => !Number.isNaN(Date.parse(value))),
+    z.date(),
+  ]),
   resolved: z.boolean(),
   author: authorSchema,
 });
@@ -20,11 +33,11 @@ export const replySchema = z.object({
 export const annotationSchema = replySchema.extend({
   metadata: z
     .object({
-      x: z.number(),
-      y: z.number(),
-      page: z.number().nullable(),
+      x: z.number().finite().min(0).max(100),
+      y: z.number().finite().min(0).max(100),
+      page: z.number().int().positive().nullable(),
       resolved: z.boolean(),
-      pinNumber: z.number(),
+      pinNumber: z.number().int().positive(),
     })
     .nullable(),
   replies: z.array(replySchema),
@@ -33,21 +46,20 @@ export const annotationSchema = replySchema.extend({
 export type Reply = z.infer<typeof replySchema>;
 export type Annotation = z.infer<typeof annotationSchema>;
 
-const broadcastFields = z.object({
-  comment: z.unknown().optional(),
-  commentId: z.unknown().optional(),
+const proofingBroadcastSchema = z.strictObject({
+  type: z.literal("broadcast"),
+  event: z.literal(PROOFING_CHANGE_EVENT),
+  payload: proofingScopeSchema,
 });
 
-const broadcastSchema = broadcastFields.extend({
-  payload: broadcastFields.nullish(),
-});
-
-export function readProofingBroadcast(input: unknown) {
-  const parsed = broadcastSchema.safeParse(input);
-  if (!parsed.success) return null;
-  const { payload, comment, commentId } = parsed.data;
-  return {
-    comment: payload?.comment || comment,
-    commentId: payload?.commentId || commentId,
-  };
+export function isProofingChangeFor(
+  input: unknown,
+  scope: z.infer<typeof proofingScopeSchema>,
+): boolean {
+  const hint = proofingBroadcastSchema.safeParse(input);
+  return (
+    hint.success &&
+    hint.data.payload.assetId === scope.assetId &&
+    hint.data.payload.orgId === scope.orgId
+  );
 }

@@ -36,6 +36,7 @@ type AssetStatus = "pending_review" | "approved" | "changes_requested";
 export interface PortalAssetListProps {
   assets: Array<{
     id: string;
+    orgId: string;
     name: string;
     type: string;
     approvalStatus: string;
@@ -467,11 +468,13 @@ export function PortalAssetList({
               {/* Proofing canvas frame */}
               <div className="relative flex-1 overflow-hidden">
                 <ProofingCanvas
+                  key={`${activeProofingAsset.orgId}:${activeProofingAsset.id}`}
                   assetUrl={activeProofingAsset.signedUrl ?? ""}
                   assetType={
                     activeProofingAsset.type.includes("pdf") ? "pdf" : "image"
                   }
                   assetId={activeProofingAsset.id}
+                  orgId={activeProofingAsset.orgId}
                   initialAnnotations={
                     activeProofingAsset.initialAnnotations ?? []
                   }

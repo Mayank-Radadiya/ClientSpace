@@ -7,6 +7,27 @@ import { TRPCError } from "@trpc/server";
 import { createClient } from "@/lib/supabase/server";
 import type { CommentMetadata } from "@/features/comments/types";
 
+import {
+  MAX_PROOFING_BODY_LENGTH,
+  PROOFING_CHANGE_EVENT,
+} from "@/features/portal/proofing/types";
+
+async function broadcastProofingChange(orgId: string, assetId: string | null) {
+  if (!assetId) return;
+  try {
+    const supabase = await createClient();
+    const channel = supabase.channel(`asset:${assetId}`);
+    const result = await channel.httpSend(PROOFING_CHANGE_EVENT, {
+      orgId,
+      assetId,
+    });
+    if (!result.success)
+      console.error("Supabase proofing broadcast failed:", result.status);
+  } catch {
+    console.error("Supabase proofing broadcast failed.");
+  }
+}
+
 export const commentsRouter = createTRPCRouter({
   byAssetId: protectedProcedure
     .input(z.object({ assetId: z.string().uuid() }))
@@ -41,7 +62,9 @@ export const commentsRouter = createTRPCRouter({
                 columns: { userId: true, role: true },
               })
             : [];
-        const roleByUserId = new Map(memberships.map((m) => [m.userId, m.role]));
+        const roleByUserId = new Map(
+          memberships.map((m) => [m.userId, m.role]),
+        );
 
         return rows.map((r) => ({
           ...r,
@@ -59,14 +82,17 @@ export const commentsRouter = createTRPCRouter({
     .input(
       z.object({
         assetId: z.string().uuid(),
-        body: z.string().min(1, "Comment body is required"),
+        body: z
+          .string()
+          .min(1, "Comment body is required")
+          .max(MAX_PROOFING_BODY_LENGTH),
         x: z.number().min(0).max(100),
         y: z.number().min(0).max(100),
         page: z.number().int().positive().nullable().optional(),
-      })
+      }),
     )
     .mutation(async ({ ctx, input }) => {
-      return withRLS(ctx, async (tx) => {
+      const annotation = await withRLS(ctx, async (tx) => {
         const asset = await tx.query.assets.findFirst({
           where: and(
             eq(assets.id, input.assetId),
@@ -91,8 +117,8 @@ export const commentsRouter = createTRPCRouter({
               eq(comments.assetId, input.assetId),
               eq(comments.orgId, ctx.orgId),
               isNull(comments.parentId),
-              eq(comments.resolved, false)
-            )
+              eq(comments.resolved, false),
+            ),
           );
 
         const pinNumber = (countRes[0]?.count ?? 0) + 1;
@@ -148,32 +174,25 @@ export const commentsRouter = createTRPCRouter({
           replies: [],
         };
 
-        try {
-          const supabase = await createClient();
-          const channel = supabase.channel(`asset:${input.assetId}`);
-          await channel.subscribe();
-          await channel.send({
-            type: "broadcast",
-            event: "annotation:created",
-            payload: { comment: commentWithAuthor },
-          });
-        } catch (e) {
-          console.error("Supabase realtime broadcast failed:", e);
-        }
-
         return commentWithAuthor;
       });
+
+      await broadcastProofingChange(ctx.orgId, annotation.assetId);
+      return annotation;
     }),
 
   createReply: protectedProcedure
     .input(
       z.object({
         parentId: z.string().uuid(),
-        body: z.string().min(1, "Comment body is required"),
-      })
+        body: z
+          .string()
+          .min(1, "Comment body is required")
+          .max(MAX_PROOFING_BODY_LENGTH),
+      }),
     )
     .mutation(async ({ ctx, input }) => {
-      return withRLS(ctx, async (tx) => {
+      const reply = await withRLS(ctx, async (tx) => {
         const parent = await tx.query.comments.findFirst({
           where: and(
             eq(comments.id, input.parentId),
@@ -236,21 +255,11 @@ export const commentsRouter = createTRPCRouter({
           },
         };
 
-        try {
-          const supabase = await createClient();
-          const channel = supabase.channel(`asset:${parent.assetId}`);
-          await channel.subscribe();
-          await channel.send({
-            type: "broadcast",
-            event: "annotation:reply",
-            payload: { comment: replyWithAuthor },
-          });
-        } catch (e) {
-          console.error("Supabase realtime broadcast failed:", e);
-        }
-
         return replyWithAuthor;
       });
+
+      await broadcastProofingChange(ctx.orgId, reply.assetId);
+      return reply;
     }),
 
   resolveAnnotation: protectedProcedure
@@ -263,7 +272,7 @@ export const commentsRouter = createTRPCRouter({
         });
       }
 
-      return withRLS(ctx, async (tx) => {
+      const assetId = await withRLS(ctx, async (tx) => {
         const comment = await tx.query.comments.findFirst({
           where: and(
             eq(comments.id, input.commentId),
@@ -297,21 +306,11 @@ export const commentsRouter = createTRPCRouter({
             ),
           );
 
-        try {
-          const supabase = await createClient();
-          const channel = supabase.channel(`asset:${comment.assetId}`);
-          await channel.subscribe();
-          await channel.send({
-            type: "broadcast",
-            event: "annotation:resolved",
-            payload: { commentId: input.commentId },
-          });
-        } catch (e) {
-          console.error("Supabase realtime broadcast failed:", e);
-        }
-
-        return { success: true };
+        return comment.assetId;
       });
+
+      await broadcastProofingChange(ctx.orgId, assetId);
+      return { success: true };
     }),
 
   getAnnotationsForAsset: protectedProcedure
@@ -323,7 +322,7 @@ export const commentsRouter = createTRPCRouter({
             eq(comments.assetId, input.assetId),
             eq(comments.orgId, ctx.orgId),
             isNull(comments.parentId),
-            eq(comments.resolved, false)
+            eq(comments.resolved, false),
           ),
           with: {
             author: {
@@ -373,10 +372,21 @@ export const commentsRouter = createTRPCRouter({
                 columns: { userId: true, role: true },
               })
             : [];
-        const roleByUserId = new Map(memberships.map((m) => [m.userId, m.role]));
+        const roleByUserId = new Map(
+          memberships.map((m) => [m.userId, m.role]),
+        );
 
-        const formatUser = (u: { id: string; name: string | null; avatarUrl: string | null; email: string | null }, id: string) => ({
+        const formatUser = (
+          u: {
+            id: string;
+            name: string | null;
+            avatarUrl: string | null;
+            email: string | null;
+          },
+          id: string,
+        ) => ({
           ...u,
+          email: u.email ?? "",
           role: roleByUserId.get(id) ?? null,
         });
 
