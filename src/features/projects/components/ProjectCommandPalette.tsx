@@ -6,7 +6,15 @@
 import { useState, useEffect, useCallback } from "react";
 import { Command } from "cmdk";
 import { motion, AnimatePresence } from "motion/react";
-import { Plus, Flag, LayoutGrid, FileText, DollarSign, Activity, Search } from "lucide-react";
+import {
+  Plus,
+  Flag,
+  LayoutGrid,
+  FileText,
+  DollarSign,
+  Activity,
+  Search,
+} from "lucide-react";
 import { trpc } from "@/lib/trpc/client";
 
 interface ProjectCommandPaletteProps {
@@ -74,13 +82,13 @@ export function ProjectCommandPalette({
       <button
         id="project-command-palette-trigger"
         onClick={() => setOpen(true)}
-        className="flex items-center gap-2 rounded-md border border-border bg-muted/60 px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="border-border bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
         aria-label="Open command palette (⌘K)"
         aria-keyshortcuts="Meta+K"
       >
         <Search size={12} />
         <span>Search or create…</span>
-        <kbd className="ml-auto rounded border border-border bg-background px-1 text-[10px]">
+        <kbd className="border-border bg-background ml-auto rounded border px-1 text-[10px]">
           ⌘K
         </kbd>
       </button>
@@ -106,29 +114,31 @@ export function ProjectCommandPalette({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: -8 }}
                 transition={{ duration: 0.15, ease: "easeOut" }}
-                className="w-full max-w-md overflow-hidden rounded-xl border border-border bg-popover shadow-xl"
+                className="border-border bg-popover w-full max-w-md overflow-hidden rounded-xl border shadow-xl"
                 role="dialog"
                 aria-modal
                 aria-label="Command palette"
               >
                 <Command shouldFilter={false}>
-                  <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+                  <div className="border-border flex items-center gap-2 border-b px-3 py-2">
                     <Search size={14} className="text-muted-foreground" />
                     <Command.Input
                       value={query}
                       onValueChange={setQuery}
                       placeholder="Add milestone or navigate…"
-                      className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+                      className="text-foreground placeholder:text-muted-foreground flex-1 bg-transparent text-sm focus:outline-none"
                       autoFocus
                     />
-                    <kbd className="rounded border border-border bg-muted px-1.5 text-[10px] text-muted-foreground">
+                    <kbd className="border-border bg-muted text-muted-foreground rounded border px-1.5 text-[10px]">
                       ESC
                     </kbd>
                   </div>
 
                   <Command.List className="max-h-64 overflow-y-auto p-1">
-                    <Command.Empty className="py-8 text-center text-sm text-muted-foreground">
-                      {query ? "Press Enter to create this milestone" : "Type to search…"}
+                    <Command.Empty className="text-muted-foreground py-8 text-center text-sm">
+                      {query
+                        ? "Press Enter to create this milestone"
+                        : "Type to search…"}
                     </Command.Empty>
 
                     {/* Quick create */}
@@ -137,13 +147,18 @@ export function ProjectCommandPalette({
                         <Command.Item
                           value={`create-${query}`}
                           onSelect={handleCreateMilestone}
-                          className="flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-sm text-foreground aria-selected:bg-accent aria-selected:text-accent-foreground"
+                          className="text-foreground aria-selected:bg-accent aria-selected:text-accent-foreground flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-sm"
                           disabled={creating}
                         >
                           <Plus size={14} className="text-green-600" />
                           <span>
-                            {creating ? "Creating…" : (
-                              <>Add milestone <strong>"{query}"</strong></>
+                            {creating ? (
+                              "Creating…"
+                            ) : (
+                              <>
+                                Add milestone{" "}
+                                <strong>&quot;{query}&quot;</strong>
+                              </>
                             )}
                           </span>
                         </Command.Item>
@@ -156,7 +171,9 @@ export function ProjectCommandPalette({
                         .filter(
                           (item) =>
                             !query ||
-                            item.label.toLowerCase().includes(query.toLowerCase()),
+                            item.label
+                              .toLowerCase()
+                              .includes(query.toLowerCase()),
                         )
                         .map((item) => (
                           <Command.Item
@@ -167,9 +184,11 @@ export function ProjectCommandPalette({
                               setOpen(false);
                               setQuery("");
                             }}
-                            className="flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-sm text-foreground aria-selected:bg-accent aria-selected:text-accent-foreground"
+                            className="text-foreground aria-selected:bg-accent aria-selected:text-accent-foreground flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-sm"
                           >
-                            <span className="text-muted-foreground">{item.icon}</span>
+                            <span className="text-muted-foreground">
+                              {item.icon}
+                            </span>
                             {item.label}
                           </Command.Item>
                         ))}

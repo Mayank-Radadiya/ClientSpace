@@ -1,8 +1,8 @@
 // src/features/projects/project-detail/hooks/useTabUnreadState.ts
 // localStorage-based per-tab visited tracking for unread dot indicators.
-// SSR-safe — all reads happen inside useEffect.
+// The server snapshot renders tabs without unread dots.
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useSyncExternalStore, useCallback } from "react";
 
 function storageKey(projectId: string, tabName: string): string {
   return `cs_tab_${projectId}_${tabName}`;
@@ -21,43 +21,42 @@ export function useTabUnreadState(
   tabName: string,
   latestTimestamp: string | null,
 ): [boolean, () => void] {
-  const [hasUnread, setHasUnread] = useState(false);
-
-  useEffect(() => {
-    if (!latestTimestamp) {
-      setHasUnread(false);
-      return;
-    }
-
-    try {
-      const key = storageKey(projectId, tabName);
-      const lastVisit = localStorage.getItem(key);
-
-      if (!lastVisit) {
-        // Never visited — show dot
-        setHasUnread(true);
-        return;
+  const key = storageKey(projectId, tabName);
+  const [lastRead, setLastRead] = useState<{
+    key: string;
+    timestamp: string | null;
+  } | null>(null);
+  const hasUnread = useSyncExternalStore(
+    subscribe,
+    () => {
+      if (!latestTimestamp) return false;
+      try {
+        const lastVisit = localStorage.getItem(key);
+        return (
+          !lastVisit || Date.parse(latestTimestamp) > Date.parse(lastVisit)
+        );
+      } catch {
+        return false;
       }
-
-      const lastVisitTime = new Date(lastVisit).getTime();
-      const latestTime = new Date(latestTimestamp).getTime();
-
-      setHasUnread(latestTime > lastVisitTime);
-    } catch {
-      // localStorage unavailable — default to no unread
-      setHasUnread(false);
-    }
-  }, [projectId, tabName, latestTimestamp]);
+    },
+    () => false,
+  );
 
   const markAsRead = useCallback(() => {
     try {
-      const key = storageKey(projectId, tabName);
       localStorage.setItem(key, new Date().toISOString());
-      setHasUnread(false);
+      setLastRead({ key, timestamp: latestTimestamp });
     } catch {
-      // ignore
+      // Ignore unavailable storage.
     }
-  }, [projectId, tabName]);
+  }, [key, latestTimestamp]);
 
-  return [hasUnread, markAsRead];
+  const markedAsRead =
+    lastRead?.key === key && lastRead.timestamp === latestTimestamp;
+  return [hasUnread && !markedAsRead, markAsRead];
+}
+
+function subscribe(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
 }

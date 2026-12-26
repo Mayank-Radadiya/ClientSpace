@@ -4,7 +4,8 @@
 // Contextual deadline risk banner — high/medium severity.
 // Renders nothing when risk is low or dismissed.
 
-import { useState, useEffect, useMemo } from "react";
+import { useMemo } from "react";
+import { useRiskDismissal } from "../../../hooks/useRiskDismissal";
 import { motion, AnimatePresence } from "motion/react";
 import { AlertTriangle, Zap, X } from "lucide-react";
 import type { Milestone } from "../../types";
@@ -94,33 +95,14 @@ export function RiskBanner({
   deadline,
   projectId,
 }: RiskBannerProps) {
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, handleDismiss] = useRiskDismissal(
+    `cs_risk_dismissed_${projectId}`,
+  );
 
   const risk = useMemo(
     () => computeRisk(milestones, deadline),
     [milestones, deadline],
   );
-
-  // Check sessionStorage for previous dismissal
-  useEffect(() => {
-    try {
-      const key = `cs_risk_dismissed_${projectId}`;
-      if (sessionStorage.getItem(key) === "1") {
-        setDismissed(true);
-      }
-    } catch {
-      // SSR or storage unavailable — ignore
-    }
-  }, [projectId]);
-
-  const handleDismiss = () => {
-    setDismissed(true);
-    try {
-      sessionStorage.setItem(`cs_risk_dismissed_${projectId}`, "1");
-    } catch {
-      // ignore
-    }
-  };
 
   if (risk.level === "low" || dismissed) return null;
 

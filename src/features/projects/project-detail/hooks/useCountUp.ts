@@ -10,11 +10,6 @@ export function useCountUp(target: number, duration = 800): number {
   const rafId = useRef<number>(0);
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      setValue(target);
-      return;
-    }
-
     startTime.current = null;
 
     const animate = (timestamp: number) => {

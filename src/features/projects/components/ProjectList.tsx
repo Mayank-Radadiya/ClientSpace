@@ -1,7 +1,12 @@
 "use client";
 
 import { projectListRefetchOptions } from "../lib/project-list-query";
-import { useState, useMemo, useEffect, useDeferredValue } from "react";
+import {
+  useState,
+  useMemo,
+  useSyncExternalStore,
+  useDeferredValue,
+} from "react";
 import { motion } from "motion/react";
 import { trpc, type RouterOutputs } from "@/lib/trpc/client";
 import { ProjectCard } from "@/features/projects/components/project-card/ProjectCard";
@@ -39,22 +44,37 @@ const emptyFilters: FilterState = {
   overdue: false,
 };
 
+function subscribeToViewMode(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+
+function readViewMode(): ViewMode {
+  try {
+    return localStorage.getItem("projects-view-mode") === "list"
+      ? "list"
+      : "grid";
+  } catch {
+    return "grid";
+  }
+}
+
 // ─── Main Component ───────────────────────────────────────────────────
 
 export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
   const [filters, setFilters] = useState<FilterState>(emptyFilters);
-  const [viewMode, setViewMode] = useState<ViewMode>("grid");
-
-  // Hydrate from localStorage after mount to avoid SSR/client mismatch
-  useEffect(() => {
-    const stored = localStorage.getItem(
-      "projects-view-mode",
-    ) as ViewMode | null;
-    if (stored === "list" || stored === "grid") setViewMode(stored);
-  }, []);
+  const [selectedViewMode, setSelectedViewMode] = useState<ViewMode | null>(
+    null,
+  );
+  const storedViewMode = useSyncExternalStore(
+    subscribeToViewMode,
+    readViewMode,
+    () => "grid" as const,
+  );
+  const viewMode = selectedViewMode ?? storedViewMode;
 
   const handleViewModeChange = (mode: ViewMode) => {
-    setViewMode(mode);
+    setSelectedViewMode(mode);
     try {
       localStorage.setItem("projects-view-mode", mode);
     } catch {

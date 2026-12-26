@@ -10,7 +10,6 @@ import { motion, AnimatePresence } from "motion/react";
 import {
   Plus,
   Flag,
-  LayoutGrid,
   FileText,
   DollarSign,
   Activity,
@@ -74,16 +73,31 @@ export function ProjectCommandPalette({
   }, [query, projectId, createMilestone, role]);
 
   const navItems = [
-    { tab: "milestones" as ActiveSection, label: "Milestones", icon: <Flag size={14} /> },
-    { tab: "files" as ActiveSection, label: "Files & Assets", icon: <FileText size={14} /> },
-    { tab: "invoices" as ActiveSection, label: "Invoices", icon: <DollarSign size={14} /> },
-    { tab: "activity" as ActiveSection, label: "Activity Log", icon: <Activity size={14} /> },
+    {
+      tab: "milestones" as ActiveSection,
+      label: "Milestones",
+      icon: <Flag size={14} />,
+    },
+    {
+      tab: "files" as ActiveSection,
+      label: "Files & Assets",
+      icon: <FileText size={14} />,
+    },
+    {
+      tab: "invoices" as ActiveSection,
+      label: "Invoices",
+      icon: <DollarSign size={14} />,
+    },
+    {
+      tab: "activity" as ActiveSection,
+      label: "Activity Log",
+      icon: <Activity size={14} />,
+    },
   ];
 
   // Filter invoices for clients only if needed — keep all tabs visible
-  const visibleNavItems = role === "client"
-    ? navItems.filter((i) => i.tab !== "invoices")
-    : navItems;
+  const visibleNavItems =
+    role === "client" ? navItems.filter((i) => i.tab !== "invoices") : navItems;
 
   return (
     <>
@@ -243,7 +257,8 @@ export function ProjectCommandPalette({
                               "Creating…"
                             ) : (
                               <>
-                                Add milestone <strong>"{query}"</strong>
+                                Add milestone{" "}
+                                <strong>&quot;{query}&quot;</strong>
                               </>
                             )}
                           </span>

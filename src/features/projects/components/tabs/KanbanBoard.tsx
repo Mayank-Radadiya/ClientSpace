@@ -24,6 +24,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { motion, AnimatePresence } from "motion/react";
 import { GripVertical, Loader2 } from "lucide-react";
+import { useMilestoneClock } from "../../hooks/useMilestoneClock";
 import { useMilestones } from "../hooks/useMilestones";
 import { MilestoneCommandPanel } from "../MilestoneCommandPanel";
 import type { Milestone, MilestoneStatus } from "../types";
@@ -59,11 +60,12 @@ const COLUMNS: {
 // ── Card component ─────────────────────────────────────────────────────────────
 interface KanbanCardProps {
   milestone: Milestone;
+  now: number | null;
   onClick: () => void;
   overlay?: boolean;
 }
 
-function KanbanCard({ milestone, onClick, overlay }: KanbanCardProps) {
+function KanbanCard({ milestone, now, onClick, overlay }: KanbanCardProps) {
   const {
     attributes,
     listeners,
@@ -140,8 +142,9 @@ function KanbanCard({ milestone, onClick, overlay }: KanbanCardProps) {
         <span
           className={cn(
             "text-muted-foreground text-[10px]",
-            !milestone.completed &&
-              new Date(milestone.dueDate).getTime() < Date.now() &&
+            now !== null &&
+              !milestone.completed &&
+              new Date(milestone.dueDate).getTime() < now &&
               "text-red-600",
           )}
         >
@@ -160,10 +163,16 @@ function KanbanCard({ milestone, onClick, overlay }: KanbanCardProps) {
 interface KanbanColumnProps {
   column: (typeof COLUMNS)[number];
   milestones: Milestone[];
+  now: number | null;
   onCardClick: (m: Milestone) => void;
 }
 
-function KanbanColumn({ column, milestones, onCardClick }: KanbanColumnProps) {
+function KanbanColumn({
+  column,
+  milestones,
+  now,
+  onCardClick,
+}: KanbanColumnProps) {
   const ids = milestones.map((m) => m.id);
 
   return (
@@ -199,7 +208,11 @@ function KanbanColumn({ column, milestones, onCardClick }: KanbanColumnProps) {
                 transition={{ delay: i * 0.04 }}
                 role="listitem"
               >
-                <KanbanCard milestone={m} onClick={() => onCardClick(m)} />
+                <KanbanCard
+                  milestone={m}
+                  now={now}
+                  onClick={() => onCardClick(m)}
+                />
               </motion.div>
             ))}
           </AnimatePresence>
@@ -222,8 +235,8 @@ interface KanbanBoardProps {
 }
 
 export function KanbanBoard({ projectId, members }: KanbanBoardProps) {
-  const { milestones, isLoading, reorder, isReordering } =
-    useMilestones(projectId);
+  const now = useMilestoneClock();
+  const { milestones, isLoading, reorder } = useMilestones(projectId);
   const [activeMilestone, setActiveMilestone] = useState<Milestone | null>(
     null,
   );
@@ -294,7 +307,7 @@ export function KanbanBoard({ projectId, members }: KanbanBoardProps) {
   }
 
   async function handleDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
+    const { over } = event;
     setActiveMilestone(null);
 
     if (!over) {
@@ -337,6 +350,7 @@ export function KanbanBoard({ projectId, members }: KanbanBoardProps) {
             key={col.id}
             column={col}
             milestones={byColumn[col.id]}
+            now={now}
             onCardClick={(m) => setPanelMilestone(m)}
           />
         ))}
@@ -345,6 +359,7 @@ export function KanbanBoard({ projectId, members }: KanbanBoardProps) {
           {activeMilestone && (
             <KanbanCard
               milestone={activeMilestone}
+              now={now}
               onClick={() => {}}
               overlay
             />

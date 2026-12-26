@@ -74,8 +74,12 @@ export function MilestoneCommandPanel({
   const [subTasksDirty, setSubTasksDirty] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
 
-  // Populate from milestone data
-  useEffect(() => {
+  // Reset the draft before showing a different milestone.
+  const [previousMilestone, setPreviousMilestone] = useState<Milestone | null>(
+    null,
+  );
+  if (milestone !== previousMilestone) {
+    setPreviousMilestone(milestone);
     if (milestone) {
       setTitle(milestone.title);
       setDescription(milestone.description || "");
@@ -85,7 +89,7 @@ export function MilestoneCommandPanel({
       setNewSubTask("");
       setSubTasksDirty(false);
     }
-  }, [milestone]);
+  }
 
   // Focus title on open
   useEffect(() => {
@@ -156,7 +160,6 @@ export function MilestoneCommandPanel({
           role="complementary"
           aria-label={`Milestone details: ${milestone.title}`}
           tabIndex={-1}
-          // eslint-disable-next-line jsx-a11y/no-autofocus
           autoFocus
           onKeyDown={(e) => {
             if (
