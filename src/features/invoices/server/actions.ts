@@ -5,6 +5,7 @@ import { and, count, eq, gte } from "drizzle-orm";
 import { invoices, organizations, clients, projects } from "@/db/schema";
 import { withRLS } from "@/db/createDrizzleClient";
 import { getSessionContext } from "@/lib/auth/session";
+import { InvoicePaymentConflict } from "@/lib/stripe/payment-intents";
 import { inngest } from "@/inngest/client";
 import {
   canTransition,
@@ -13,6 +14,7 @@ import {
   deleteInvoicesSchema,
   editInvoiceSchema,
   type EditInvoiceInput,
+  INVOICE_STATUSES,
   type InvoiceStatus,
   updateInvoiceStatusSchema,
   type UpdateInvoiceStatusInput,
@@ -22,6 +24,7 @@ import {
   updateInvoiceInDb,
   updateInvoiceStatusInDb,
   deleteInvoicesInDb,
+  InvoiceMutationConflict,
 } from "./mutations";
 
 export type ActionState<T = undefined> = {
@@ -37,6 +40,48 @@ export type CreateInvoiceResult = {
   formattedNumber: string;
   totalCents: number;
 };
+
+// Conflict classes can carry arbitrary text. Only known user-facing messages may leave the server.
+const publicMutationConflicts = new Set([
+  "Client not found in this organization.",
+  "Project not found in this organization.",
+  "Invoices not found or unauthorized.",
+  "Paid invoices cannot be deleted.",
+  "Issued invoices linked to billed time cannot be deleted.",
+]);
+
+const publicPaymentConflicts = new Set([
+  "This invoice has a payment in progress or already completed.",
+  "The invoice payment could not be canceled.",
+  "Could not verify or cancel the invoice payment. Please try again.",
+]);
+
+function publicInvoiceError(
+  error: unknown,
+  fallback: string,
+  targetStatus?: InvoiceStatus,
+): string {
+  if (
+    error instanceof InvoicePaymentConflict &&
+    publicPaymentConflicts.has(error.message)
+  ) {
+    return error.message;
+  }
+  if (error instanceof InvoiceMutationConflict) {
+    if (publicMutationConflicts.has(error.message)) return error.message;
+    if (
+      targetStatus &&
+      INVOICE_STATUSES.some(
+        (status) =>
+          error.message ===
+          `Cannot transition invoice from "${status}" to "${targetStatus}".`,
+      )
+    ) {
+      return error.message;
+    }
+  }
+  return fallback;
+}
 
 /**
  * Server Action to atomically create a new invoice and trigger tag invalidation.
@@ -139,12 +184,19 @@ export async function createInvoice(
         totalCents: newInvoice.amountCents,
       },
     };
-  } catch (err) {
-    console.error("[createInvoice] Action error:", err);
+  } catch (error) {
+    console.error("[createInvoice] Action failed");
+    if (
+      error instanceof Error &&
+      error.message === "Only owners and admins can create invoices."
+    ) {
+      return { error: "Only owners and admins can create invoices." };
+    }
     return {
-      error:
-        (err instanceof Error && err.message) ||
+      error: publicInvoiceError(
+        error,
         "Failed to save invoice. Please try again.",
+      ),
     };
   }
 }
@@ -243,12 +295,13 @@ export async function updateInvoice(
         totalCents: updated.amountCents,
       },
     };
-  } catch (err) {
-    console.error("[updateInvoice] Action error:", err);
+  } catch (error) {
+    console.error("[updateInvoice] Action failed");
     return {
-      error:
-        (err instanceof Error && err.message) ||
+      error: publicInvoiceError(
+        error,
         "Failed to update invoice. Please try again.",
+      ),
     };
   }
 }
@@ -308,11 +361,13 @@ export async function updateInvoiceStatus(
 
     return { success: true };
   } catch (error) {
-    console.error("[updateInvoiceStatus] Mutation failed:", error);
+    console.error("[updateInvoiceStatus] Mutation failed");
     return {
-      error:
-        (error instanceof Error && error.message) ||
+      error: publicInvoiceError(
+        error,
         "Failed to update invoice status.",
+        newStatus,
+      ),
     };
   }
 }
@@ -329,7 +384,7 @@ export async function bulkUpdateInvoiceStatus(input: {
     const res = await updateInvoiceStatus({ invoiceId: id, status });
     if (!res.success) {
       allSuccess = false;
-      console.error(`Failed to update invoice ${id}:`, res.error);
+      console.error("[bulkUpdateInvoiceStatus] Invoice update failed");
     }
   }
 
@@ -368,11 +423,7 @@ export async function deleteInvoices(
 
     return { success: true };
   } catch (error) {
-    console.error("[deleteInvoices] Action error:", error);
-    return {
-      error:
-        (error instanceof Error && error.message) ||
-        "Failed to delete invoices.",
-    };
+    console.error("[deleteInvoices] Action failed");
+    return { error: publicInvoiceError(error, "Failed to delete invoices.") };
   }
 }
