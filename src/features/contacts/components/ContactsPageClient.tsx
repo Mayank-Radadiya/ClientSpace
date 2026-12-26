@@ -311,11 +311,12 @@ export function ContactsPageClient({
         <div>
           <Button
             onClick={openCreateModal}
-            className="group from-primary shadow-primary/25 hover:shadow-primary/40 relative overflow-hidden rounded-xl bg-linear-to-br to-indigo-600 px-6 font-bold tracking-wide text-white shadow-lg transition-[transform,shadow] duration-300 hover:scale-[1.02] hover:shadow-xl active:scale-95"
+            className="group shadow-primary/25 hover:shadow-primary/40 text-primary-foreground relative overflow-hidden rounded-xl px-6 font-bold tracking-wide shadow-lg transition-[transform,shadow] duration-300 hover:scale-[1.02] hover:shadow-xl active:scale-95"
           >
-            <div className="absolute inset-0 bg-white/20 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-            <Plus className="mr-2 h-4 w-4 text-white" />
-            <span className="relative z-10 text-white">Add Contact</span>
+            <Plus className="text-primary-foreground mr-2 h-4 w-4" />
+            <span className="text-primary-foreground relative z-10">
+              Add Contact
+            </span>
           </Button>
         </div>
       </div>
@@ -370,7 +371,7 @@ export function ContactsPageClient({
               className={cn(
                 "rounded-md p-1.5 transition-colors",
                 viewMode === "grid"
-                  ? "bg-[var(--inv-accent-primary)] text-white shadow-sm"
+                  ? "text-primary-foreground bg-[var(--inv-accent-primary)] shadow-sm"
                   : "text-[var(--inv-text-muted)] hover:text-[var(--inv-text-primary)]",
               )}
               title="Grid View"
@@ -382,7 +383,7 @@ export function ContactsPageClient({
               className={cn(
                 "rounded-md p-1.5 transition-colors",
                 viewMode === "list"
-                  ? "bg-[var(--inv-accent-primary)] text-white shadow-sm"
+                  ? "text-primary-foreground bg-[var(--inv-accent-primary)] shadow-sm"
                   : "text-[var(--inv-text-muted)] hover:text-[var(--inv-text-primary)]",
               )}
               title="List View"
@@ -402,7 +403,7 @@ export function ContactsPageClient({
             className={cn(
               "shrink-0 rounded-full border px-4 py-2 text-xs font-semibold tracking-wide uppercase transition-all duration-200",
               selectedCategory === cat.key
-                ? "border-[var(--inv-accent-primary)] bg-[var(--inv-accent-primary)] text-white shadow-md"
+                ? "text-primary-foreground border-[var(--inv-accent-primary)] bg-[var(--inv-accent-primary)] shadow-md"
                 : "border-[var(--inv-divider)] bg-[var(--inv-surface)] text-[var(--inv-text-muted)] hover:border-[var(--inv-text-primary)] hover:text-[var(--inv-text-primary)]",
             )}
           >
@@ -432,7 +433,7 @@ export function ContactsPageClient({
             </p>
             <Button
               onClick={openCreateModal}
-              className="mt-6 h-9 rounded-full bg-[var(--inv-accent-primary)] px-5 text-xs font-medium text-white transition-all hover:bg-[var(--inv-accent-hover)]"
+              className="text-primary-foreground mt-6 h-9 rounded-full bg-[var(--inv-accent-primary)] px-5 text-xs font-medium transition-all hover:bg-[var(--inv-accent-hover)]"
             >
               Add first contact
             </Button>
@@ -873,7 +874,7 @@ export function ContactsPageClient({
                     disabled={
                       createMutation.isPending || updateMutation.isPending
                     }
-                    className="h-10 rounded-xl bg-[var(--inv-accent-primary)] px-6 text-sm font-bold text-white hover:bg-[var(--inv-accent-hover)]"
+                    className="text-primary-foreground h-10 rounded-xl bg-[var(--inv-accent-primary)] px-6 text-sm font-bold hover:bg-[var(--inv-accent-hover)]"
                   >
                     {createMutation.isPending || updateMutation.isPending
                       ? "Saving..."

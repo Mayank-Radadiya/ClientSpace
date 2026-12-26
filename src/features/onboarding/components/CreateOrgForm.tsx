@@ -167,7 +167,7 @@ export function CreateOrganizationForm() {
                     size="lg"
                     whileHover={{ scale: 1.01 }}
                     whileTap={{ scale: 0.98 }}
-                    className="group shadow-primary/20 hover:shadow-primary/30 h-12 w-full rounded-xl text-base text-white shadow-lg transition-all duration-200 ease-out"
+                    className="group shadow-primary/20 hover:shadow-primary/30 text-primary-foreground h-12 w-full rounded-xl text-base shadow-lg transition-all duration-200 ease-out"
                     onClick={goToNextStep}
                   >
                     Get Started
@@ -247,7 +247,7 @@ export function CreateOrganizationForm() {
                     size="lg"
                     whileHover={{ scale: 1.01 }}
                     whileTap={{ scale: 0.98 }}
-                    className="shadow-primary/20 hover:shadow-primary/30 h-12 w-full rounded-xl text-base text-white shadow-lg transition-all duration-200 ease-out disabled:shadow-none"
+                    className="shadow-primary/20 hover:shadow-primary/30 text-primary-foreground h-12 w-full rounded-xl text-base shadow-lg transition-all duration-200 ease-out disabled:shadow-none"
                     onClick={goToNextStep}
                     disabled={orgName.trim().length < 2}
                   >

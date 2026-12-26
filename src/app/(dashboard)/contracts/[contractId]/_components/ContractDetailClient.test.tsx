@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ContractDetailClient } from "./ContractDetailClient";
 
 const mocks = vi.hoisted(() => ({
+  status: "draft",
   updateContract: vi.fn(),
   sendContract: vi.fn(),
   registerUpdate: vi.fn(),
@@ -29,7 +30,7 @@ vi.mock("@/trpc/client", () => ({
           data: {
             title: "Terms",
             bodyHtml: "<p>Original draft</p>",
-            status: "draft",
+            status: mocks.status,
           },
         }),
       },
@@ -62,6 +63,7 @@ function clickSend() {
 
 beforeEach(async () => {
   vi.resetAllMocks();
+  mocks.status = "draft";
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
@@ -70,6 +72,25 @@ beforeEach(async () => {
   await act(() =>
     root.render(<ContractDetailClient contractId="contract-draft" />),
   );
+});
+
+it.each([
+  ["draft", "Draft"],
+  ["sent", "Sent"],
+  ["viewed", "Viewed"],
+  ["signed", "Signed"],
+  ["declined", "Declined"],
+  ["expired", "Expired"],
+])("shows the contract lifecycle at %s", async (status, label) => {
+  mocks.status = status;
+  await act(() =>
+    root.render(<ContractDetailClient contractId="contract-draft" />),
+  );
+  expect(
+    container.querySelector(
+      '[aria-label="Contract lifecycle"] [aria-current="step"]',
+    )?.textContent,
+  ).toContain(label);
 });
 
 afterEach(async () => {

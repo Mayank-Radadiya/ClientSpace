@@ -47,7 +47,7 @@ export function InvoiceBulkActionBar({
 
           <div className="relative flex flex-wrap items-center justify-center gap-1 md:flex-nowrap">
             <div className="flex items-center gap-3 px-3 py-1">
-              <span className="font-data inline-flex h-7 items-center rounded-full bg-[var(--inv-accent-primary)] px-3 text-xs font-semibold tracking-wide text-white">
+              <span className="font-data text-primary-foreground inline-flex h-7 items-center rounded-full bg-[var(--inv-accent-primary)] px-3 text-xs font-semibold tracking-wide">
                 {selectedCount} selected
               </span>
               {canSelectAll && (

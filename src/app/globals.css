@@ -273,16 +273,6 @@ body {
   outline-offset: 2px;
 }
 
-/* Phase 5 Task 3 can remove these rules after migrating hardcoded white ink. */
-.bg-primary.text-white,
-.bg-destructive.text-white,
-.bg-\[var\(--inv-accent-primary\)\].text-white,
-.data-checked\:bg-primary.text-white[data-checked],
-.hover\:bg-\[var\(--inv-accent-primary\)\].hover\:text-white:hover,
-.hover\:bg-destructive.hover\:text-white:hover {
-  color: var(--primary-foreground);
-}
-
 /* The dark destructive button's translucent fill cannot support dark ink. */
 .dark .bg-destructive.dark\:bg-destructive\/60 {
   background-color: var(--destructive);

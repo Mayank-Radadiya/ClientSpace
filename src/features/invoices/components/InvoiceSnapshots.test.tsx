@@ -139,6 +139,44 @@ function renderCopySurface(surface: "list" | "detail", canManage = true) {
   );
 }
 
+it.each([
+  ["draft", "Draft"],
+  ["sent", "Sent"],
+  ["paid", "Paid"],
+  ["overdue", "Overdue"],
+] as const)("shows the invoice lifecycle at %s", async (status, label) => {
+  await act(() =>
+    render(
+      <InvoiceDetailPageClient
+        invoiceId={draft.id}
+        invoice={{ ...draft, status, lineItems: [], notes: null }}
+        canManage={false}
+      />,
+    ),
+  );
+  expect(
+    container.querySelector(
+      '[aria-label="Invoice lifecycle"] [aria-current="step"]',
+    )?.textContent,
+  ).toContain(label);
+});
+
+it("shows retry without a lifecycle when the invoice is unavailable", async () => {
+  await act(() =>
+    render(
+      <InvoiceDetailPageClient
+        invoiceId={draft.id}
+        invoice={null}
+        canManage={false}
+      />,
+    ),
+  );
+  expect(findButton("Retry")).toBeDefined();
+  expect(
+    container.querySelector('[aria-label="Invoice lifecycle"]'),
+  ).toBeNull();
+});
+
 it.each([0, 1])(
   "opens the copied editor from row layout %s",
   async (layout) => {

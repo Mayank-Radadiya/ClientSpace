@@ -21,7 +21,7 @@ function SubmitButton() {
       className="group relative w-full overflow-hidden"
       disabled={pending}
     >
-      <span className="relative z-10 flex items-center justify-center gap-2 font-medium text-white">
+      <span className="text-primary-foreground relative z-10 flex items-center justify-center gap-2 font-medium">
         {pending ? "Signing in..." : "Sign In & Accept"}
       </span>
       <div className="group-hover:animate-shimmer absolute inset-0 -translate-x-full bg-linear-to-r from-transparent via-white/20 to-transparent" />

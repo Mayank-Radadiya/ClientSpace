@@ -8,7 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { motion } from "motion/react";
-import { ArrowLeft, KeyRound, Loader, Mail, AlertCircle, CheckCircle2 } from "lucide-react";
+import {
+  ArrowLeft,
+  KeyRound,
+  Loader,
+  Mail,
+  AlertCircle,
+  CheckCircle2,
+} from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 
 type ResetPasswordActionState = {
@@ -30,7 +37,7 @@ function SubmitButton() {
       disabled={pending}
       whileHover={{ scale: 1.01 }}
       whileTap={{ scale: 0.98 }}
-      className="group mt-2 h-11 w-full rounded-xl font-medium text-white shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all duration-200 ease-out"
+      className="group text-primary-foreground shadow-primary/20 hover:shadow-primary/30 mt-2 h-11 w-full rounded-xl font-medium shadow-lg transition-all duration-200 ease-out"
     >
       {pending ? (
         <>
@@ -70,7 +77,7 @@ export function ForgotPasswordForm() {
           },
         },
       }}
-      className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/80 p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-all duration-300 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-black/40"
+      className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/80 p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-all duration-300 sm:p-8 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-black/40"
     >
       {/* Decorative top gradient line */}
       <div className="via-primary/50 absolute top-0 left-0 h-1 w-full bg-linear-to-r from-transparent to-transparent opacity-80" />
@@ -138,7 +145,7 @@ export function ForgotPasswordForm() {
                   type="email"
                   placeholder="name@company.com"
                   required
-                  className="bg-zinc-50/50 dark:bg-zinc-900/50 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/50 focus-visible:bg-background focus-visible:ring-[3px] focus-visible:ring-primary/20 focus-visible:border-primary/40 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-11 items-center rounded-xl border border-zinc-200/50 dark:border-zinc-800/50 pr-3 pl-10 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-200 ease-out disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-zinc-300 dark:placeholder:text-zinc-500"
+                  className="focus-visible:bg-background focus-visible:ring-primary/20 focus-visible:border-primary/40 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-11 items-center rounded-xl border border-zinc-200/50 bg-zinc-50/50 pr-3 pl-10 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-200 ease-out placeholder:text-zinc-300 hover:bg-zinc-100/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-800/50 dark:bg-zinc-900/50 dark:placeholder:text-zinc-500 dark:hover:bg-zinc-800/50"
                   aria-invalid={!!state?.fieldErrors?.email}
                 />
               </div>
@@ -196,7 +203,7 @@ export function ForgotPasswordForm() {
           <div className="mt-8 flex w-full flex-col items-center">
             <Link
               href="/login"
-              className="text-muted-foreground hover:text-foreground group flex items-center justify-center gap-2 text-sm font-medium transition-colors hover:underline underline-offset-4"
+              className="text-muted-foreground hover:text-foreground group flex items-center justify-center gap-2 text-sm font-medium underline-offset-4 transition-colors hover:underline"
             >
               <ArrowLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-1" />
               <span>Back to login</span>

@@ -130,7 +130,7 @@ export function InvoiceToolbar({
             className={cn(
               "focus-visible:ring-ring flex items-center gap-2 rounded-md px-3 py-1.5 text-sm focus-visible:ring-2 focus-visible:outline-none",
               status === key
-                ? "bg-[var(--inv-accent-primary)] text-white dark:text-[var(--inv-surface)]"
+                ? "text-primary-foreground bg-[var(--inv-accent-primary)]"
                 : "text-(--inv-text-secondary) hover:bg-[var(--inv-surface-elevated)]",
             )}
           >

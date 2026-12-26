@@ -125,7 +125,7 @@ function EmptyTabState({
       </p>
       {(!hasActiveFilters || status === "draft") && onCreateClick && (
         <Button
-          className="mt-8 h-10 rounded-full bg-[var(--inv-accent-primary)] px-6 font-medium tracking-wide text-white transition-all hover:scale-105 hover:bg-[var(--inv-accent-hover)] active:scale-95"
+          className="text-primary-foreground mt-8 h-10 rounded-full bg-[var(--inv-accent-primary)] px-6 font-medium tracking-wide transition-all hover:scale-105 hover:bg-[var(--inv-accent-hover)] active:scale-95"
           onClick={onCreateClick}
         >
           Create Invoice
@@ -349,7 +349,7 @@ export function InvoiceList({
                       indeterminate={indeterminate}
                       onCheckedChange={handleSelectAllChange}
                       aria-label="Select all invoices"
-                      className="border-(--inv-border) text-white data-[state=checked]:border-[var(--inv-accent-primary)] data-[state=checked]:bg-[var(--inv-accent-primary)]"
+                      className="text-primary-foreground border-(--inv-border) data-checked:border-[var(--inv-accent-primary)] data-checked:bg-[var(--inv-accent-primary)]"
                     />
                   )}
                 </TableHead>
@@ -435,7 +435,7 @@ export function InvoiceList({
                       indeterminate={indeterminate}
                       onCheckedChange={handleSelectAllChange}
                       aria-label="Select all invoices"
-                      className="border-(--inv-border) text-white data-[state=checked]:border-[var(--inv-accent-primary)] data-[state=checked]:bg-[var(--inv-accent-primary)]"
+                      className="text-primary-foreground border-(--inv-border) data-checked:border-[var(--inv-accent-primary)] data-checked:bg-[var(--inv-accent-primary)]"
                     />
                   )}
                 </TableHead>
