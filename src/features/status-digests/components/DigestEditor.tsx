@@ -55,7 +55,11 @@ export function DigestEditor({
     },
   });
   function showDelivery(
-    outcome: "sent" | "suppressed" | "published_email_failed",
+    outcome:
+      | "sent"
+      | "suppressed"
+      | "published_email_failed"
+      | "published_email_unknown",
     retry = false,
   ) {
     if (outcome === "suppressed")
@@ -63,6 +67,10 @@ export function DigestEditor({
         retry
           ? "Email is suppressed for this recipient. The digest is available in the portal."
           : "Published to the portal. Email was suppressed for this recipient.",
+      );
+    else if (outcome === "published_email_unknown")
+      toast.warning(
+        "Delivery uncertain. Check the client's inbox before resending.",
       );
     else if (outcome === "published_email_failed")
       toast.error(
@@ -271,6 +279,68 @@ export function DigestEditor({
             {retryEmail.isPending ? "Sending…" : "Retry email"}
           </Button>
         )}
+      {!draft && canPublish && digest.emailOutcome === "email_unknown" && (
+        <div className="space-y-2">
+          <p role="status" className="text-muted-foreground text-sm">
+            Delivery uncertain. Check the client’s inbox before resending.
+          </p>
+          <AlertDialog
+            open={confirming}
+            onOpenChange={(open) => {
+              if (!retryEmail.isPending) setConfirming(open);
+            }}
+          >
+            <AlertDialogTrigger
+              render={<Button type="button" variant="outline" />}
+              disabled={busy}
+            >
+              Review resend
+            </AlertDialogTrigger>
+            <AlertDialogPopup>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Resend digest email?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  The earlier email may have reached the client. Check the
+                  client’s inbox before confirming. Resending can deliver a
+                  second copy.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogClose
+                  render={<Button type="button" variant="outline" />}
+                  disabled={retryEmail.isPending}
+                >
+                  Cancel
+                </AlertDialogClose>
+                <Button
+                  type="button"
+                  disabled={retryEmail.isPending}
+                  onClick={() =>
+                    void submit(async () => {
+                      try {
+                        await retryEmail.mutateAsync({
+                          scope,
+                          id: digest.id,
+                          confirmResendAfterUnknown: true,
+                        });
+                      } finally {
+                        setConfirming(false);
+                      }
+                    })
+                  }
+                >
+                  {retryEmail.isPending ? "Sending…" : "Confirm resend"}
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogPopup>
+          </AlertDialog>
+        </div>
+      )}
+      {!draft && canPublish && digest.emailOutcome === "email_unavailable" && (
+        <p role="status" className="text-muted-foreground text-sm">
+          Delivery history could not be verified. Contact an administrator.
+        </p>
+      )}
       {(edit.error || publish.error || retryEmail.error) && (
         <p role="alert" className="text-destructive text-sm">
           {(edit.error ?? publish.error ?? retryEmail.error)?.message}

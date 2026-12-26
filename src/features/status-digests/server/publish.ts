@@ -64,9 +64,17 @@ async function notifyRecipient({
         );
       }),
     ]);
-    return error === null;
+    if (error === null) return "email_sent";
+    const status = error?.statusCode;
+    // A timeout, idempotency conflict, rate limit, or server error can leave acceptance unknown.
+    return typeof status === "number" &&
+      status >= 400 &&
+      status < 500 &&
+      ![408, 409, 429].includes(status)
+      ? "email_failed"
+      : "email_unknown";
   } catch {
-    return false;
+    return "email_unknown";
   } finally {
     clearTimeout(timer);
   }
@@ -81,7 +89,21 @@ function publishDenied() {
 
 type EmailInput = z.infer<typeof retryEmailInput>;
 type PublishInput = z.infer<typeof publishInput>;
-type DeliveryOutcome = "sent" | "suppressed" | "published_email_failed";
+type DeliveryOutcome =
+  | "sent"
+  | "suppressed"
+  | "published_email_failed"
+  | "published_email_unknown";
+
+function deliveryOutcome(
+  result: "email_sent" | "email_suppressed" | "email_failed" | "email_unknown",
+): DeliveryOutcome {
+  if (result === "email_sent") return "sent";
+  if (result === "email_suppressed") return "suppressed";
+  return result === "email_failed"
+    ? "published_email_failed"
+    : "published_email_unknown";
+}
 
 async function lockDigest(tx: TransactionScope, ctx: TRPCContext, id: string) {
   const [membership] = await tx
@@ -193,6 +215,26 @@ async function deliverDigest(
         code: "PRECONDITION_FAILED",
         message: "Configure digest email delivery before sending.",
       });
+    const attempt = digestAttempt(
+      digestRecipientHash(secret, orgId, recipient.email),
+      previous,
+    );
+    const uncertain =
+      previous?.outcome === "email_unknown" ||
+      previous?.outcome === "email_attempt";
+    const newWindow = attempt.windowStartedAt !== previous?.windowStartedAt;
+    if (
+      !recipient.suppressed &&
+      uncertain &&
+      newWindow &&
+      !input.confirmResendAfterUnknown
+    )
+      throw new TRPCError({
+        code: "CONFLICT",
+        message:
+          "Delivery is uncertain. Check the client's inbox and confirm before resending.",
+      });
+
     if (review)
       await tx
         .update(digests)
@@ -203,68 +245,105 @@ async function deliverDigest(
         })
         .where(and(eq(digests.id, id), eq(digests.orgId, orgId)));
 
-    const attempt = digestAttempt(
-      digestRecipientHash(secret, orgId, recipient.email),
-      previous,
-    );
-    if (
-      recipient.suppressed ||
-      attempt.windowStartedAt !== previous?.windowStartedAt
-    ) {
-      await recordDigestDelivery(
-        tx,
-        target,
-        secret,
-        recipient.suppressed ? "email_suppressed" : "email_attempt",
-        attempt,
-      );
-    }
-    return { ...attempt, suppressed: recipient.suppressed };
-  });
-  if (prepared.suppressed) return { id, outcome: "suppressed" as const };
-
-  const outcome: DeliveryOutcome = await withSystemRLS(async (tx) => {
-    // Serialize delivery after publication, so another caller sees a successful outcome before sending.
-    const digest = await lockDigest(tx, ctx, id);
-    if (digest.status !== "sent") throw digestChanged();
-    const target = { orgId, projectId: digest.projectId, id, userId };
-    const latest = await readDigestDelivery(tx, target, secret);
-    if (
-      latest?.outcome === "email_sent" ||
-      latest?.outcome === "email_suppressed"
-    ) {
-      if (!review) throw deliveryConflict();
-      return latest.outcome === "email_sent" ? "sent" : "suppressed";
-    }
-    const { email, suppressed } = await readRecipient(
-      tx,
-      orgId,
-      digest.clientId,
-    );
-    if (
-      latest?.windowStartedAt !== prepared.windowStartedAt ||
-      prepared.recipientHash !== digestRecipientHash(secret, orgId, email)
-    ) {
-      return "published_email_failed";
-    }
-    const sent =
-      !suppressed &&
-      (await notifyRecipient({
-        orgId,
-        id,
-        email,
-        idempotencyKey: `status-digest:${id}:${prepared.recipientHash}:${prepared.windowStartedAt}`,
-      }));
+    // A durable attempt also protects against a lost connection during the result commit.
     await recordDigestDelivery(
       tx,
       target,
       secret,
-      suppressed ? "email_suppressed" : sent ? "email_sent" : "email_failed",
-      prepared,
+      recipient.suppressed ? "email_suppressed" : "email_attempt",
+      attempt,
     );
-    return suppressed ? "suppressed" : sent ? "sent" : "published_email_failed";
+    return {
+      ...attempt,
+      target,
+      suppressed: recipient.suppressed,
+      previouslyUncertain: uncertain && !newWindow,
+    };
   });
-  return { id, outcome };
+  if (prepared.suppressed) return { id, outcome: "suppressed" as const };
+
+  let requestedEmail = false;
+  try {
+    const outcome = await withSystemRLS(async (tx) => {
+      // Serialize email requests after publication and recheck permission before sending.
+      const digest = await lockDigest(tx, ctx, id);
+      if (digest.status !== "sent") throw digestChanged();
+      const latest = await readDigestDelivery(tx, prepared.target, secret);
+      if (
+        latest?.outcome === "email_sent" ||
+        latest?.outcome === "email_suppressed"
+      ) {
+        if (!review) throw deliveryConflict();
+        return deliveryOutcome(latest.outcome);
+      }
+      const { email, suppressed } = await readRecipient(
+        tx,
+        orgId,
+        digest.clientId,
+      );
+      const attempt = digestAttempt(
+        digestRecipientHash(secret, orgId, email),
+        latest,
+      );
+      if (
+        latest?.windowStartedAt !== prepared.windowStartedAt ||
+        attempt.windowStartedAt !== prepared.windowStartedAt ||
+        attempt.recipientHash !== prepared.recipientHash
+      ) {
+        return "published_email_unknown";
+      }
+
+      let result:
+        | "email_sent"
+        | "email_suppressed"
+        | "email_failed"
+        | "email_unknown" = "email_suppressed";
+      if (!suppressed) {
+        requestedEmail = true;
+        result = await notifyRecipient({
+          orgId,
+          id,
+          email,
+          idempotencyKey: `status-digest:${id}:${prepared.recipientHash}:${prepared.windowStartedAt}`,
+        });
+      }
+      // A rejection of the retry cannot establish whether the previous request was accepted.
+      if (result === "email_failed" && prepared.previouslyUncertain)
+        result = "email_unknown";
+      await recordDigestDelivery(tx, prepared.target, secret, result, prepared);
+      return deliveryOutcome(result);
+    });
+    return { id, outcome };
+  } catch (error) {
+    if (!requestedEmail) throw error;
+
+    // The provider was contacted. Record uncertainty in a separate transaction after rollback.
+    // If recovery also fails, the committed attempt still requires safe retry handling.
+    const outcome = await withSystemRLS(async (tx) => {
+      await lockDigest(tx, ctx, id);
+      const latest = await readDigestDelivery(tx, prepared.target, secret);
+      if (
+        latest?.outcome === "email_sent" ||
+        latest?.outcome === "email_suppressed"
+      ) {
+        return deliveryOutcome(latest.outcome);
+      }
+      if (
+        latest?.windowStartedAt === prepared.windowStartedAt &&
+        latest.recipientHash === prepared.recipientHash
+      ) {
+        await recordDigestDelivery(
+          tx,
+          prepared.target,
+          secret,
+          "email_unknown",
+          prepared,
+        );
+      }
+      return "published_email_unknown" as const;
+    }).catch(() => "published_email_unknown" as const);
+    return { id, outcome };
+  }
 }
 
 async function deliverWithSafeErrors(

@@ -175,19 +175,24 @@ export async function listDigests(
                 })
               : null;
           let emailOutcome: DigestEmailOutcome | null = null;
-          if (
-            !options.portal &&
-            options.digestId &&
-            row.status === "sent" &&
-            secret
-          ) {
-            const delivery = await readDigestDelivery(
-              tx,
-              { orgId, projectId, id: row.id },
-              secret,
-            );
-            if (delivery && delivery.outcome !== "email_attempt")
-              emailOutcome = delivery.outcome;
+          if (!options.portal && options.digestId && row.status === "sent") {
+            emailOutcome = "email_unavailable";
+            if (secret) {
+              try {
+                const delivery = await readDigestDelivery(
+                  tx,
+                  { orgId, projectId, id: row.id },
+                  secret,
+                );
+                emailOutcome =
+                  delivery?.outcome === "email_attempt"
+                    ? "email_unknown"
+                    : (delivery?.outcome ?? null);
+              } catch (error) {
+                if (!(error instanceof TRPCError) || error.code !== "CONFLICT")
+                  throw error;
+              }
+            }
           }
           return {
             ...row,

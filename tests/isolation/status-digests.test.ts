@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   afterAll,
@@ -82,7 +83,7 @@ describe.runIf(hasPostgres18)(
 
     beforeEach(async () => {
       resetRuntime();
-      vi.stubEnv("STATUS_DIGEST_DELIVERY_SECRET", "");
+      vi.stubEnv("STATUS_DIGEST_DELIVERY_SECRET", "isolation-journal-key");
       vi.stubEnv("GEMINI_API_KEY", "");
       vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.invalid");
       vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "isolation");
@@ -371,7 +372,7 @@ describe.runIf(hasPostgres18)(
     it("keeps the portal live after email failure and retries with the digest key", async () => {
       const draft = await generate(b.project);
       integrations.send.mockResolvedValueOnce({
-        error: { message: "failure" },
+        error: { message: "failure", statusCode: 422 },
       });
       await expect(rpc.publish(await review(draft))).resolves.toMatchObject({
         outcome: "published_email_failed",
@@ -422,30 +423,216 @@ describe.runIf(hasPostgres18)(
       expect(integrations.send).toHaveBeenCalledOnce();
     });
 
-    it("does not treat an unsigned activity entry as a successful delivery", async () => {
+    it("requires a dedicated journal key before publishing", async () => {
       const draft = await generate(b.project);
-      integrations.send.mockResolvedValueOnce({
-        error: { message: "fixture failure" },
+      vi.stubEnv("STATUS_DIGEST_DELIVERY_SECRET", "");
+      await expect(rpc.publish(await review(draft))).rejects.toMatchObject({
+        code: "PRECONDITION_FAILED",
       });
-      await expect(rpc.publish(await review(draft))).resolves.toMatchObject({
-        outcome: "published_email_failed",
-      });
-      await sql`INSERT INTO activity_logs (org_id, project_id, actor_id, event_type, metadata)
-        VALUES (${b.id}, ${b.project}, ${b.owner}, 'email_sent', ${JSON.stringify(
-          {
-            entity_type: "status_digest",
-            entity_id: draft.id,
-            recipientHash: "a".repeat(64),
-            windowStartedAt: Date.now(),
-            signature: "b".repeat(64),
-          },
-        )}::jsonb)`;
-      const [row] = (await rpc.listTeam({ digestId: draft.id })).items;
-      expect(row?.emailOutcome).toBe("email_failed");
-      await expect(rpc.retryEmail({ id: draft.id })).resolves.toMatchObject({
-        outcome: "sent",
-      });
+      expect(integrations.send).not.toHaveBeenCalled();
     });
+
+    it("fails closed when the dedicated key becomes unavailable before retry", async () => {
+      const draft = await generate(b.project);
+      integrations.send.mockResolvedValueOnce({ error: { statusCode: 422 } });
+      await rpc.publish(await review(draft));
+      vi.stubEnv("STATUS_DIGEST_DELIVERY_SECRET", "");
+      await expect(rpc.retryEmail({ id: draft.id })).rejects.toMatchObject({
+        code: "PRECONDITION_FAILED",
+      });
+      expect(integrations.send).toHaveBeenCalledOnce();
+    });
+
+    it.each(["malformed entry", "rotated key"])(
+      "blocks retry even with confirmation when the journal has a %s",
+      async (scenario) => {
+        const draft = await generate(b.project);
+        integrations.send.mockResolvedValueOnce({
+          error: { message: "fixture failure", statusCode: 422 },
+        });
+        await expect(rpc.publish(await review(draft))).resolves.toMatchObject({
+          outcome: "published_email_failed",
+        });
+        if (scenario === "rotated key") {
+          vi.stubEnv("STATUS_DIGEST_DELIVERY_SECRET", "changed-journal-key");
+        } else {
+          await sql`INSERT INTO activity_logs (org_id, project_id, actor_id, event_type, metadata)
+            VALUES (${b.id}, ${b.project}, ${b.owner}, 'unknown_event', ${JSON.stringify(
+              {
+                entity_type: "status_digest",
+                entity_id: draft.id,
+              },
+            )}::jsonb)`;
+        }
+        const [row] = (await rpc.listTeam({ digestId: draft.id })).items;
+        expect(row?.emailOutcome).toBe("email_unavailable");
+        await expect(
+          rpc.retryEmail({
+            id: draft.id,
+            confirmResendAfterUnknown: true,
+          }),
+        ).rejects.toMatchObject({
+          code: "CONFLICT",
+          message: expect.stringContaining("could not be verified"),
+        });
+        expect(integrations.send).toHaveBeenCalledOnce();
+      },
+    );
+
+    it("treats a signed legacy failure with no rejection classification as uncertain", async () => {
+      const draft = await generate(b.project);
+      const windowStartedAt = Date.now() - 25 * 60 * 60 * 1000;
+      const recipientHash = "a".repeat(64);
+      const signature = createHmac("sha256", "isolation-journal-key")
+        .update(
+          JSON.stringify([
+            "status-digest-entry",
+            b.id,
+            b.project,
+            draft.id,
+            "email_failed",
+            recipientHash,
+            windowStartedAt,
+          ]),
+        )
+        .digest("hex");
+      await sql.begin(async (tx) => {
+        await tx`UPDATE status_digests SET status = 'sent', sent_at = now() WHERE id = ${draft.id}`;
+        await tx`INSERT INTO activity_logs (org_id, project_id, actor_id, event_type, metadata)
+          VALUES (${b.id}, ${b.project}, ${b.owner}, 'email_failed', ${JSON.stringify(
+            {
+              entity_type: "status_digest",
+              entity_id: draft.id,
+              outcome: "email_failed",
+              recipientHash,
+              windowStartedAt,
+              signature,
+            },
+          )}::jsonb)`;
+      });
+      await expect(rpc.retryEmail({ id: draft.id })).rejects.toMatchObject({
+        code: "CONFLICT",
+      });
+      expect(integrations.send).not.toHaveBeenCalled();
+    });
+
+    it("keeps a late provider acceptance uncertain and requires confirmation beyond the deduplication window", async () => {
+      const draft = await generate(b.project);
+      const input = await review(draft);
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      let accept!: () => void;
+      let markStarted!: () => void;
+      const started = new Promise<void>((resolve) => {
+        markStarted = resolve;
+      });
+      integrations.send.mockImplementationOnce(async () => {
+        await new Promise<void>((resolve) => {
+          accept = resolve;
+          markStarted();
+        });
+        return { error: null };
+      });
+      const publishing = rpc.publish(input);
+      await started;
+      await vi.advanceTimersByTimeAsync(8_001);
+      await expect(publishing).resolves.toMatchObject({
+        outcome: "published_email_unknown",
+      });
+      accept();
+      const [row] = (await rpc.listTeam({ digestId: draft.id })).items;
+      expect(row?.emailOutcome).toBe("email_unknown");
+      vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+      await expect(rpc.retryEmail({ id: draft.id })).rejects.toMatchObject({
+        code: "CONFLICT",
+      });
+      expect(integrations.send).toHaveBeenCalledOnce();
+      await expect(
+        rpc.retryEmail({ id: draft.id, confirmResendAfterUnknown: true }),
+      ).resolves.toMatchObject({ outcome: "sent" });
+      expect(integrations.send.mock.calls[0]?.[1]).not.toEqual(
+        integrations.send.mock.calls[1]?.[1],
+      );
+    }, 15_000);
+
+    it.each([null, 429, 503])(
+      "classifies a provider response with status %s as uncertain",
+      async (statusCode) => {
+        const draft = await generate(b.project);
+        integrations.send.mockResolvedValueOnce({
+          error: { message: "fixture", statusCode },
+        });
+        await expect(rpc.publish(await review(draft))).resolves.toMatchObject({
+          outcome: "published_email_unknown",
+        });
+        const [row] = (await rpc.listTeam({ digestId: draft.id })).items;
+        expect(row?.emailOutcome).toBe("email_unknown");
+        await expect(rpc.retryEmail({ id: draft.id })).resolves.toMatchObject({
+          outcome: "sent",
+        });
+        expect(integrations.send.mock.calls[0]?.[1]).toEqual(
+          integrations.send.mock.calls[1]?.[1],
+        );
+      },
+    );
+
+    it("keeps an earlier uncertain acceptance after a rejection on the same key", async () => {
+      const draft = await generate(b.project);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      integrations.send
+        .mockRejectedValueOnce(new Error("Connection dropped"))
+        .mockResolvedValueOnce({ error: { statusCode: 401 } });
+      await expect(rpc.publish(await review(draft))).resolves.toMatchObject({
+        outcome: "published_email_unknown",
+      });
+      await expect(rpc.retryEmail({ id: draft.id })).resolves.toMatchObject({
+        outcome: "published_email_unknown",
+      });
+      expect(integrations.send.mock.calls[0]?.[1]).toEqual(
+        integrations.send.mock.calls[1]?.[1],
+      );
+      vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000 + 1);
+      await expect(rpc.retryEmail({ id: draft.id })).rejects.toMatchObject({
+        code: "CONFLICT",
+      });
+      expect(integrations.send).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([false, true])(
+      "treats a post-send journal commit failure as uncertain, even when recovery fails (%s)",
+      async (blockRecovery) => {
+        const draft = await generate(b.project);
+        await sql`CREATE FUNCTION fail_digest_journal_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'journal commit fixture'; END $$`;
+        await sql.unsafe(`CREATE CONSTRAINT TRIGGER fail_digest_journal_commit AFTER INSERT ON activity_logs
+          DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+          WHEN (NEW.event_type IN (${blockRecovery ? "'email_sent', 'email_unknown'" : "'email_sent'"}))
+          EXECUTE FUNCTION fail_digest_journal_commit()`);
+        try {
+          await expect(rpc.publish(await review(draft))).resolves.toMatchObject(
+            { outcome: "published_email_unknown" },
+          );
+          expect(integrations.send).toHaveBeenCalledOnce();
+          const events =
+            await sql`SELECT event_type FROM activity_logs WHERE metadata->>'entity_id' = ${draft.id} ORDER BY created_at`;
+          expect(events.map((row) => row.event_type)).toEqual(
+            blockRecovery
+              ? ["email_attempt"]
+              : ["email_attempt", "email_unknown"],
+          );
+          const [row] = (await rpc.listTeam({ digestId: draft.id })).items;
+          expect(row?.emailOutcome).toBe("email_unknown");
+          vi.useFakeTimers({ toFake: ["Date"] });
+          vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000 + 1);
+          await expect(rpc.retryEmail({ id: draft.id })).rejects.toMatchObject({
+            code: "CONFLICT",
+          });
+          expect(integrations.send).toHaveBeenCalledOnce();
+        } finally {
+          await sql`DROP TRIGGER fail_digest_journal_commit ON activity_logs`;
+          await sql`DROP FUNCTION fail_digest_journal_commit()`;
+        }
+      },
+    );
 
     it.each(["recipient changed", "window expired"])(
       "uses a fresh attempt key when the %s",
@@ -453,7 +640,7 @@ describe.runIf(hasPostgres18)(
         vi.useFakeTimers({ toFake: ["Date"] });
         const draft = await generate(b.project);
         integrations.send.mockResolvedValueOnce({
-          error: { message: "fixture failure" },
+          error: { message: "fixture failure", statusCode: 422 },
         });
         await expect(rpc.publish(await review(draft))).resolves.toMatchObject({
           outcome: "published_email_failed",

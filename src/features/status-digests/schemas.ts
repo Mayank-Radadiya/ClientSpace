@@ -59,13 +59,16 @@ export const generateInput = digestPeriod.safeExtend({
   projectId: digestId,
   scope: digestScope,
 });
-export const retryEmailInput = z.object({ id: digestId, scope: digestScope });
+const emailTarget = z.object({ id: digestId, scope: digestScope });
+export const retryEmailInput = emailTarget.extend({
+  confirmResendAfterUnknown: z.boolean().optional(),
+});
 const editTarget = z.object({
   id: digestId,
   revision,
   scope: digestScope,
 });
-export const publishInput = retryEmailInput.extend({
+export const publishInput = emailTarget.extend({
   reviewHash: z.string().regex(/^[0-9a-f]{64}$/),
 });
 export const editInput = editTarget.extend(digestCopy.shape);
