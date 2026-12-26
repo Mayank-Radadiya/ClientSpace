@@ -262,7 +262,6 @@ async function deliverDigest(
       ...attempt,
       target,
       suppressed: recipient.suppressed,
-      previouslyUncertain: uncertain && !newWindow,
     };
   });
   if (prepared.suppressed) return { id, outcome: "suppressed" as const };
@@ -312,9 +311,6 @@ async function deliverDigest(
           idempotencyKey: `status-digest:${id}:${prepared.recipientHash}:${prepared.windowStartedAt}`,
         });
       }
-      // A rejection of the retry cannot establish whether the previous request was accepted.
-      if (result === "email_failed" && prepared.previouslyUncertain)
-        result = "email_unknown";
       const recorded = await recordDigestDelivery(
         tx,
         prepared.target,

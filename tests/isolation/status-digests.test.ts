@@ -599,47 +599,106 @@ describe.runIf(hasPostgres18)(
       expect(integrations.send).toHaveBeenCalledTimes(2);
     });
 
-    it("keeps a later reservation's uncertain outcome when it sends before an earlier reservation", async () => {
+    it("allows a fresh key after sequential definitive rejections", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
       const draft = await generate(b.project);
-      const input = await review(draft);
-      const earlyWaiting = Promise.withResolvers<void>();
-      const releaseEarly = Promise.withResolvers<void>();
-      const original = drizzle.withSystemRLS;
-      const transactions = vi
-        .spyOn(drizzle, "withSystemRLS")
-        .mockImplementationOnce(original)
-        .mockImplementationOnce(async (callback) => {
-          earlyWaiting.resolve();
-          await releaseEarly.promise;
-          return original(callback);
-        });
       integrations.send
-        .mockRejectedValueOnce(new Error("Later request lost its response"))
+        .mockResolvedValueOnce({ error: { statusCode: 422 } })
         .mockResolvedValueOnce({ error: { statusCode: 422 } });
-      const early = rpc.publish(input);
-      try {
-        await earlyWaiting.promise;
-        await expect(rpc.retryEmail({ id: draft.id })).resolves.toMatchObject({
-          outcome: "published_email_unknown",
-        });
-        releaseEarly.resolve();
-        await expect(early).resolves.toMatchObject({
-          outcome: "published_email_unknown",
-        });
-        expect(integrations.send.mock.calls[0]?.[1]).toEqual(
-          integrations.send.mock.calls[1]?.[1],
-        );
-        const [row] = (await rpc.listTeam({ digestId: draft.id })).items;
-        expect(row?.emailOutcome).toBe("email_unknown");
-        const rejected =
-          await sql`SELECT id FROM activity_logs WHERE metadata->>'entity_id' = ${draft.id} AND event_type = 'email_failed'`;
-        expect(rejected).toHaveLength(0);
-      } finally {
-        releaseEarly.resolve();
-        await early.catch(() => {});
-        transactions.mockRestore();
-      }
+      await expect(rpc.publish(await review(draft))).resolves.toMatchObject({
+        outcome: "published_email_failed",
+      });
+      await expect(rpc.retryEmail({ id: draft.id })).resolves.toMatchObject({
+        outcome: "published_email_failed",
+      });
+      expect(integrations.send.mock.calls[0]?.[1]).toEqual(
+        integrations.send.mock.calls[1]?.[1],
+      );
+      vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000 + 1);
+      await expect(rpc.retryEmail({ id: draft.id })).resolves.toMatchObject({
+        outcome: "sent",
+      });
+      expect(integrations.send.mock.calls[1]?.[1]).not.toEqual(
+        integrations.send.mock.calls[2]?.[1],
+      );
     });
+
+    it.each([false, true])(
+      "preserves uncertainty after reversed sends when result and recovery commits are blocked (%s)",
+      async (blockCommits) => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        const draft = await generate(b.project);
+        const input = await review(draft);
+        const earlyWaiting = Promise.withResolvers<void>();
+        const releaseEarly = Promise.withResolvers<void>();
+        const original = drizzle.withSystemRLS;
+        const transactions = vi
+          .spyOn(drizzle, "withSystemRLS")
+          .mockImplementationOnce(original)
+          .mockImplementationOnce(async (callback) => {
+            earlyWaiting.resolve();
+            await releaseEarly.promise;
+            return original(callback);
+          });
+        integrations.send
+          .mockRejectedValueOnce(new Error("Later request lost its response"))
+          .mockResolvedValueOnce({ error: { statusCode: 422 } });
+        if (blockCommits) {
+          await sql`CREATE FUNCTION fail_reversed_send_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN RAISE EXCEPTION 'reversed send journal commit fixture'; END $$`;
+          await sql`CREATE CONSTRAINT TRIGGER fail_reversed_send_commit AFTER INSERT ON activity_logs
+          DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+          WHEN (NEW.event_type = 'email_unknown')
+          EXECUTE FUNCTION fail_reversed_send_commit()`;
+        }
+        const early = rpc.publish(input);
+        try {
+          await earlyWaiting.promise;
+          await expect(rpc.retryEmail({ id: draft.id })).resolves.toMatchObject(
+            {
+              outcome: "published_email_unknown",
+            },
+          );
+          if (blockCommits) {
+            // The second sender reserved, tried to commit its result, and tried recovery.
+            expect(transactions).toHaveBeenCalledTimes(5);
+            const entries = await sql`SELECT event_type FROM activity_logs
+            WHERE metadata->>'entity_id' = ${draft.id} ORDER BY (metadata->>'sequence')::integer`;
+            expect(entries.map((entry) => entry.event_type)).toEqual([
+              "email_attempt",
+              "email_attempt",
+            ]);
+            await sql`DROP TRIGGER fail_reversed_send_commit ON activity_logs`;
+          }
+          releaseEarly.resolve();
+          await expect(early).resolves.toMatchObject({
+            outcome: "published_email_unknown",
+          });
+          expect(integrations.send.mock.calls[0]?.[1]).toEqual(
+            integrations.send.mock.calls[1]?.[1],
+          );
+          const [row] = (await rpc.listTeam({ digestId: draft.id })).items;
+          expect(row?.emailOutcome).toBe("email_unknown");
+          const rejected =
+            await sql`SELECT id FROM activity_logs WHERE metadata->>'entity_id' = ${draft.id} AND event_type = 'email_failed'`;
+          expect(rejected).toHaveLength(0);
+          vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000 + 1);
+          await expect(rpc.retryEmail({ id: draft.id })).rejects.toMatchObject({
+            code: "CONFLICT",
+            message: expect.stringContaining("Delivery is uncertain"),
+          });
+          expect(integrations.send).toHaveBeenCalledTimes(2);
+        } finally {
+          releaseEarly.resolve();
+          await early.catch(() => {});
+          transactions.mockRestore();
+          if (blockCommits) {
+            await sql`DROP TRIGGER IF EXISTS fail_reversed_send_commit ON activity_logs`;
+            await sql`DROP FUNCTION fail_reversed_send_commit()`;
+          }
+        }
+      },
+    );
 
     it("fails closed when an older signed rejection is copied into a newer row", async () => {
       const draft = await generate(b.project);

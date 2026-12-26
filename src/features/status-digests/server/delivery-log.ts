@@ -56,6 +56,7 @@ function sign(secret: string, values: (string | number)[]) {
 
 type Delivery = DigestAttempt & { outcome: Outcome };
 type Entry = Omit<z.infer<typeof metadataSchema>, "signature">;
+type AttemptState = { outcome: Outcome; pending: number };
 
 function signEntry(secret: string, target: Target, entry: Entry) {
   return sign(secret, [
@@ -77,13 +78,17 @@ function attemptKey({ recipientHash, windowStartedAt }: DigestAttempt) {
   return `${recipientHash}:${windowStartedAt}`;
 }
 
-function resolveOutcome(previous: Outcome | undefined, next: Outcome): Outcome {
-  if (previous === "email_sent") return previous;
+function resolveOutcome(
+  previous: AttemptState | undefined,
+  next: Outcome,
+): Outcome {
+  if (previous?.outcome === "email_sent") return "email_sent";
   if (
-    previous === "email_unknown" &&
-    (next === "email_failed" || next === "email_attempt")
+    (next === "email_failed" && (previous?.pending ?? 0) > 1) ||
+    (previous?.outcome === "email_unknown" &&
+      (next === "email_failed" || next === "email_attempt"))
   )
-    return previous;
+    return "email_unknown";
   return next;
 }
 
@@ -143,7 +148,7 @@ async function readDigestJournal(
       return entry;
     })
     .sort((a, b) => a.sequence - b.sequence);
-  const outcomesByAttempt = new Map<string, Outcome>();
+  const attempts = new Map<string, AttemptState>();
   let latest: Delivery | undefined;
   let sent: Delivery | undefined;
   for (const [index, entry] of entries.entries()) {
@@ -153,8 +158,15 @@ async function readDigestJournal(
       entry.outcome === "email_failed" && !entry.definitiveRejection
         ? "email_unknown"
         : entry.outcome;
-    const resolved = resolveOutcome(outcomesByAttempt.get(key), outcome);
-    outcomesByAttempt.set(key, resolved);
+    const previous = attempts.get(key);
+    const resolved = resolveOutcome(previous, outcome);
+    const pending = previous?.pending ?? 0;
+    // One result settles at most one reservation. Another sender may have lost both journal commits.
+    attempts.set(key, {
+      outcome: resolved,
+      pending:
+        outcome === "email_attempt" ? pending + 1 : Math.max(0, pending - 1),
+    });
     latest = {
       recipientHash: entry.recipientHash,
       windowStartedAt: entry.windowStartedAt,
@@ -164,7 +176,7 @@ async function readDigestJournal(
   }
   return {
     latest: sent ?? latest,
-    outcomesByAttempt,
+    attempts,
     maxSequence: entries.at(-1)?.sequence ?? 0,
   };
 }
@@ -188,7 +200,7 @@ export async function recordDigestDelivery(
 ) {
   const journal = await readDigestJournal(tx, target, secret);
   const outcome = resolveOutcome(
-    journal.outcomesByAttempt.get(attemptKey(attempt)),
+    journal.attempts.get(attemptKey(attempt)),
     proposedOutcome,
   );
   if (outcome === "email_sent" && proposedOutcome !== "email_sent")
