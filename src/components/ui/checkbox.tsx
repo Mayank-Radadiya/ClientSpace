@@ -18,7 +18,7 @@ export function Checkbox({
       {...props}
     >
       <CheckboxPrimitive.Indicator
-        className="data-checked:bg-primary data-indeterminate:text-foreground absolute -inset-px flex items-center justify-center rounded-[.25rem] text-white data-unchecked:hidden"
+        className="data-checked:bg-primary data-checked:text-primary-foreground data-indeterminate:text-foreground absolute -inset-px flex items-center justify-center rounded-[.25rem] data-unchecked:hidden"
         data-slot="checkbox-indicator"
         render={(
           props: React.ComponentProps<"span">,
