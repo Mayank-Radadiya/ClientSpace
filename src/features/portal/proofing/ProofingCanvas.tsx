@@ -10,7 +10,6 @@ import {
   Loader2,
   Info,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { trpc } from "@/lib/trpc/client";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -21,6 +20,7 @@ import {
   AnnotationsSidebar,
 } from "./AnnotationPopover";
 import type { Annotation } from "./types";
+import { useProofingAnnotations } from "./useProofingAnnotations";
 
 // Standard react-pdf styles for annotations & text layer selection
 import "react-pdf/dist/Page/AnnotationLayer.css";
@@ -36,6 +36,7 @@ interface ProofingCanvasProps {
   assetUrl: string;
   assetType: "image" | "pdf";
   assetId: string;
+  orgId: string;
   initialAnnotations: Annotation[];
   canAddAnnotations: boolean;
   currentUserId: string;
@@ -48,15 +49,17 @@ export function ProofingCanvas({
   assetUrl,
   assetType,
   assetId,
+  orgId,
   initialAnnotations,
   canAddAnnotations,
   currentUserId,
-  currentUserName,
-  currentUserAvatar,
   currentUserRole,
 }: ProofingCanvasProps) {
-  const [annotations, setAnnotations] =
-    useState<Annotation[]>(initialAnnotations);
+  const { annotations, applyConfirmedChange } = useProofingAnnotations(
+    assetId,
+    orgId,
+    initialAnnotations,
+  );
   const [numPages, setNumPages] = useState<number | null>(null);
   const onDocumentLoadSuccess = ({ numPages }: { numPages: number }) => {
     setNumPages(numPages);
@@ -91,55 +94,6 @@ export function ProofingCanvas({
       return () => clearTimeout(t);
     }
   }, [showPulsingHint]);
-
-  // Supabase Realtime Synchronization
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase.channel(`asset:${assetId}`);
-
-    channel
-      .on("broadcast", { event: "annotation:created" }, (payload: any) => {
-        const comment = payload.payload?.comment || payload.comment;
-        if (!comment) return;
-        setAnnotations((prev) => {
-          if (prev.some((a) => a.id === comment.id)) return prev;
-          return [...prev, comment].sort(
-            (a, b) =>
-              (a.metadata?.pinNumber ?? 0) - (b.metadata?.pinNumber ?? 0),
-          );
-        });
-      })
-      .on("broadcast", { event: "annotation:reply" }, (payload: any) => {
-        const comment = payload.payload?.comment || payload.comment;
-        if (!comment) return;
-        setAnnotations((prev) =>
-          prev.map((a) => {
-            if (a.id === comment.parentId) {
-              if (a.replies.some((r) => r.id === comment.id)) return a;
-              return {
-                ...a,
-                replies: [...a.replies, comment].sort(
-                  (x, y) =>
-                    new Date(x.createdAt).getTime() -
-                    new Date(y.createdAt).getTime(),
-                ),
-              };
-            }
-            return a;
-          }),
-        );
-      })
-      .on("broadcast", { event: "annotation:resolved" }, (payload: any) => {
-        const commentId = payload.payload?.commentId || payload.commentId;
-        if (!commentId) return;
-        setAnnotations((prev) => prev.filter((a) => a.id !== commentId));
-      })
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [assetId]);
 
   // Click / Tap coordinate calculations
   const calculateCoords = (
@@ -226,16 +180,20 @@ export function ProofingCanvas({
         y: pendingPin.y,
         page: pendingPin.page,
       });
-      setAnnotations((prev) =>
-        [...prev, comment].sort(
+      applyConfirmedChange((prev) =>
+        [...prev.filter((item) => item.id !== comment.id), comment].sort(
           (a, b) => (a.metadata?.pinNumber ?? 0) - (b.metadata?.pinNumber ?? 0),
         ),
       );
       setPendingPin(null);
       setSelectedPinId(comment.id); // Open comments thread
       toast.success("Feedback pin placed!");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to drop pin.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error && err.message
+          ? err.message
+          : "Failed to drop pin.",
+      );
     } finally {
       setIsSaving(false);
     }
@@ -248,12 +206,15 @@ export function ProofingCanvas({
       parentId: selectedPinId,
       body,
     });
-    setAnnotations((prev) =>
+    applyConfirmedChange((prev) =>
       prev.map((a) => {
         if (a.id === selectedPinId) {
           return {
             ...a,
-            replies: [...a.replies, reply],
+            replies: [
+              ...a.replies.filter((item) => item.id !== reply.id),
+              reply,
+            ],
           };
         }
         return a;
@@ -266,11 +227,17 @@ export function ProofingCanvas({
     if (!selectedPinId) return;
     try {
       await resolveAnnotationMutation.mutateAsync({ commentId: selectedPinId });
-      setAnnotations((prev) => prev.filter((a) => a.id !== selectedPinId));
+      applyConfirmedChange((prev) =>
+        prev.filter((a) => a.id !== selectedPinId),
+      );
       setSelectedPinId(null);
       toast.success("Feedback pin resolved!");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to resolve pin.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error && err.message
+          ? err.message
+          : "Failed to resolve pin.",
+      );
     }
   };
 
@@ -554,9 +521,9 @@ interface AnnotationPinProps {
 }
 
 function AnnotationPin({ annotation, onSelect, active }: AnnotationPinProps) {
+  const [hovered, setHovered] = useState(false);
   if (!annotation.metadata) return null;
   const { x, y } = annotation.metadata;
-  const [hovered, setHovered] = useState(false);
 
   return (
     <div

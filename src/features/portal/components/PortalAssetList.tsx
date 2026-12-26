@@ -18,16 +18,17 @@
  *   • Confetti fires inside SlideToApprove on server confirmation
  */
 
-import { useMemo, useState, useRef, useCallback } from "react";
+import { useMemo, useState, useCallback } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { X, MessageSquare } from "lucide-react";
+import { X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc/client";
 import { SlideToApprove } from "./SlideToApprove";
 import { updateAssetStatusAction } from "@/features/portal/server/actions";
-import { ProofingCanvas } from "@/features/portal/proofing/ProofingCanvas";
+import { ProofingCanvas } from "../proofing/ProofingCanvas";
+import type { Annotation } from "../proofing/types";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type AssetStatus = "pending_review" | "approved" | "changes_requested";
@@ -35,6 +36,7 @@ type AssetStatus = "pending_review" | "approved" | "changes_requested";
 export interface PortalAssetListProps {
   assets: Array<{
     id: string;
+    orgId: string;
     name: string;
     type: string;
     approvalStatus: string;
@@ -42,7 +44,7 @@ export interface PortalAssetListProps {
     signedUrl: string | null;
     openAnnotationsCount: number;
     hasAnnotations: boolean;
-    initialAnnotations: any[];
+    initialAnnotations: Annotation[];
   }>;
   projectId: string;
   currentUserId: string;
@@ -116,17 +118,7 @@ function ApprovedBackFace() {
 
 // ─── Asset card with flip animation ──────────────────────────────────────────
 interface AssetCardProps {
-  asset: {
-    id: string;
-    name: string;
-    type: string;
-    status: AssetStatus;
-    currentVersion?: { versionNumber: number | null } | null;
-    openAnnotationsCount: number;
-    hasAnnotations: boolean;
-    signedUrl: string | null;
-    initialAnnotations: any[];
-  };
+  asset: PortalAssetListProps["assets"][number] & { status: AssetStatus };
   bulkApprovalDone: boolean;
   onIndividualApprove: (id: string) => void;
   onRequestChanges: (id: string) => void;
@@ -321,9 +313,9 @@ export function PortalAssetList({
   const [isPending, setIsPending] = useState(false);
   const [bulkApprovalDone, setBulkApprovalDone] = useState(false);
   const [showSuccessOverlay, setShowSuccessOverlay] = useState(false);
-  const [activeProofingAsset, setActiveProofingAsset] = useState<any | null>(
-    null,
-  );
+  const [activeProofingAsset, setActiveProofingAsset] = useState<
+    AssetCardProps["asset"] | null
+  >(null);
 
   const bulkMutation = trpc.portal.bulkApproveForProject.useMutation();
 
@@ -476,11 +468,13 @@ export function PortalAssetList({
               {/* Proofing canvas frame */}
               <div className="relative flex-1 overflow-hidden">
                 <ProofingCanvas
+                  key={`${activeProofingAsset.orgId}:${activeProofingAsset.id}`}
                   assetUrl={activeProofingAsset.signedUrl ?? ""}
                   assetType={
                     activeProofingAsset.type.includes("pdf") ? "pdf" : "image"
                   }
                   assetId={activeProofingAsset.id}
+                  orgId={activeProofingAsset.orgId}
                   initialAnnotations={
                     activeProofingAsset.initialAnnotations ?? []
                   }

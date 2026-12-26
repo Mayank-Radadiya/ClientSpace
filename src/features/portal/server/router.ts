@@ -25,7 +25,6 @@ import type { CommentMetadata } from "@/features/comments/types";
 import {
   activityLogs,
   assets,
-  clients,
   fileVersions,
   folders,
   invoices,
@@ -433,6 +432,7 @@ export const portalRouter = createTRPCRouter({
                 id: string,
               ) => ({
                 ...u,
+                email: u.email ?? "",
                 role: roleByUserId.get(id) ?? null,
               });
 

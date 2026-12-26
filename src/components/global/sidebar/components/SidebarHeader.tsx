@@ -23,7 +23,7 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { useSidebar } from "./SidebarContext";
 
-export const SidebarHeader = memo(() => {
+export const SidebarHeader = memo(function SidebarHeader() {
   /**
    * Sidebar context state
    * ---------------------
@@ -81,7 +81,7 @@ export const SidebarHeader = memo(() => {
             >
               <span className="text-xl font-bold tracking-tight">
                 Client
-                <span className="text-[#ef5226] ml-0.5 font-mono text-2xl font-bold">
+                <span className="ml-0.5 font-mono text-2xl font-bold text-[#ef5226]">
                   Space
                 </span>
               </span>
@@ -102,12 +102,12 @@ export const SidebarHeader = memo(() => {
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.2 }}
             onClick={openCommandPalette}
-            className="flex w-full items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="border-border bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground flex w-full items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors"
             aria-label="Open command palette"
           >
             <Search size={12} className="shrink-0" />
             <span className="flex-1 text-left">Search…</span>
-            <kbd className="rounded border border-border bg-background px-1 py-0.5 text-[10px]">
+            <kbd className="border-border bg-background rounded border px-1 py-0.5 text-[10px]">
               ⌘K
             </kbd>
           </motion.button>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState, useRef, useEffect, type ReactNode } from "react";
-import type { UseFormReturn } from "react-hook-form";
+import Link from "next/link";
+import type { ProjectEditForm } from "../../lib/project-edit-form";
 import {
   ChevronLeft,
   Pencil,
@@ -11,7 +12,6 @@ import {
   Trash2,
   Clock,
   FileDown,
-  Sparkles,
   Loader2,
 } from "lucide-react";
 import { differenceInDays } from "date-fns";
@@ -164,7 +164,7 @@ interface ProjectTopBarProps {
   // ── Inline edit props ──────────────────────────────────────
   isEditing?: boolean;
   isUpdating?: boolean;
-  editForm?: UseFormReturn<UpdateProjectInput>;
+  editForm?: ProjectEditForm;
   onSave?: React.FormEventHandler<HTMLFormElement>;
   onCancelEdit?: () => void;
   statusOptions?: readonly string[];
@@ -192,7 +192,6 @@ export function ProjectTopBar({
   priorityLabels = {},
 }: ProjectTopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [addHovered, setAddHovered] = useState(false);
 
   const clientName = useMemo(
     () =>
@@ -214,13 +213,13 @@ export function ProjectTopBar({
     <div className="w-full border-b border-black/5 bg-transparent px-8 pt-6 pb-4 dark:border-white/5">
       {/* Breadcrumb */}
       <div className="mb-3 flex items-center gap-1.5">
-        <a
+        <Link
           href="/projects"
           className="flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[11px] tracking-[0.06em] text-gray-500 uppercase transition-all duration-200 hover:bg-black/5 hover:text-gray-900 dark:text-white/35 dark:hover:bg-white/5 dark:hover:text-white"
         >
           <ChevronLeft className="h-3 w-3" />
           Projects
-        </a>
+        </Link>
         <span className="text-[10px] text-gray-400 dark:text-white/15">›</span>
         <span className="font-mono text-[11px] tracking-[0.06em] text-gray-600 uppercase dark:text-white/50">
           {project.name}

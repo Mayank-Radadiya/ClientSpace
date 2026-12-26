@@ -1,12 +1,18 @@
 import type { UseFormReturn } from "react-hook-form";
-import type { UpdateProjectInput } from "../../schemas";
+import type { z } from "zod";
+import type { updateProjectSchema, UpdateProjectInput } from "../../schemas";
 import type { Project } from "../types";
 
 type ProjectEditFields = Pick<
   Project,
   "name" | "description" | "status" | "priority" | "budget"
 >;
-type ProjectEditForm = UseFormReturn<UpdateProjectInput>;
+export type ProjectEditFormValues = z.input<typeof updateProjectSchema>;
+export type ProjectEditForm = UseFormReturn<
+  ProjectEditFormValues,
+  unknown,
+  UpdateProjectInput
+>;
 
 export function projectEditDefaults(project: ProjectEditFields) {
   const { name, description, status, priority, budget } = project;
@@ -21,7 +27,7 @@ type SavedProject = ProjectEditFields & {
 export function resetProjectEditor(
   project: ProjectEditFields & Pick<Project, "id" | "updated_at">,
   saved: SavedProject | null,
-  reset: ProjectEditForm["reset"],
+  reset: (defaults: ProjectEditFields) => void,
   isEditing = false,
 ) {
   if (isEditing) return false;
@@ -37,7 +43,7 @@ export async function saveProjectEdits<T extends ProjectEditFields>(
   values: UpdateProjectInput,
   dirtyFields: ProjectEditForm["formState"]["dirtyFields"],
   save: (patch: UpdateProjectInput) => Promise<T>,
-  reset: ProjectEditForm["reset"],
+  reset: (defaults: ProjectEditFields) => void,
 ) {
   const fields = Object.keys(dirtyFields) as (keyof UpdateProjectInput)[];
   if (!fields.length) return;

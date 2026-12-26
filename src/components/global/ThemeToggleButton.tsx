@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useRef, useCallback } from "react";
 import { flushSync } from "react-dom";
 import { useTheme } from "next-themes";
 
@@ -8,6 +8,7 @@ import { Moon, Sun } from "lucide-react";
 
 import { motion, AnimatePresence } from "motion/react";
 
+import { useHydrated } from "@/hooks/useHydrated";
 import { cn } from "@/lib/utils";
 
 type ThemeToggleButtonProps = {
@@ -16,12 +17,8 @@ type ThemeToggleButtonProps = {
 
 export const ThemeToggleButton = ({ className }: ThemeToggleButtonProps) => {
   const { theme, setTheme, resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
   const buttonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const isDark = resolvedTheme === "dark" || theme === "dark";
 
@@ -65,10 +62,7 @@ export const ThemeToggleButton = ({ className }: ThemeToggleButtonProps) => {
 
       document.documentElement.animate(
         {
-          clipPath: [
-            `circle(0px at ${centerX}px ${centerY}px)`,
-            `circle(${maxDistance}px at ${centerX}px ${centerY}px)`,
-          ],
+          clipPath,
         },
         {
           duration: 700,

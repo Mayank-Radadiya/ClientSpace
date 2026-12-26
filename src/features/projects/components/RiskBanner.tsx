@@ -4,7 +4,7 @@
 // Dismissed state persists in sessionStorage per projectId.
 // Fix 12: Tailwind semantic classes only.
 
-import { useState, useEffect } from "react";
+import { useRiskDismissal } from "../hooks/useRiskDismissal";
 import { motion, AnimatePresence } from "motion/react";
 import { AlertTriangle, AlertCircle, X } from "lucide-react";
 import type { RiskLevel } from "./types";
@@ -16,14 +16,15 @@ interface RiskBannerProps {
   projectId: string;
 }
 
-export function RiskBanner({ riskLevel, milestonesAtRisk, deadline, projectId }: RiskBannerProps) {
-  const storageKey = `dismissed_risk_${projectId}`;
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    // Check dismissal after mount (SSR-safe)
-    setDismissed(sessionStorage.getItem(storageKey) === "1");
-  }, [storageKey]);
+export function RiskBanner({
+  riskLevel,
+  milestonesAtRisk,
+  deadline,
+  projectId,
+}: RiskBannerProps) {
+  const [dismissed, handleDismiss] = useRiskDismissal(
+    `dismissed_risk_${projectId}`,
+  );
 
   if (riskLevel === "low" || dismissed) return null;
 
@@ -37,11 +38,6 @@ export function RiskBanner({ riskLevel, milestonesAtRisk, deadline, projectId }:
   const message = isHigh
     ? `At current pace, ${milestonesAtRisk} milestone${milestonesAtRisk !== 1 ? "s" : ""} will miss the ${deadlineLabel} deadline.`
     : `This project is behind schedule. ${milestonesAtRisk} milestone${milestonesAtRisk !== 1 ? "s" : ""} are at risk.`;
-
-  const handleDismiss = () => {
-    sessionStorage.setItem(storageKey, "1");
-    setDismissed(true);
-  };
 
   return (
     <AnimatePresence>
@@ -66,7 +62,7 @@ export function RiskBanner({ riskLevel, milestonesAtRisk, deadline, projectId }:
         </div>
         <button
           onClick={handleDismiss}
-          className="rounded p-0.5 opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+          className="rounded p-0.5 opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-current focus-visible:outline-none"
           aria-label="Dismiss risk warning"
         >
           <X size={14} />

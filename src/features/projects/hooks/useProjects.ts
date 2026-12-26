@@ -1,7 +1,12 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { trpc } from "@/lib/trpc/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { trpc, type RouterInputs, type RouterOutputs } from "@/lib/trpc/client";
 import { projectKeys } from "./queryKeys";
 import { revalidateTagAction } from "@/lib/actions";
+
+type ProjectDetail = RouterOutputs["projects"]["byId"];
+type ProjectPatch = RouterInputs["projects"]["update"]["data"];
+type OptimisticProject = Omit<ProjectDetail, keyof ProjectPatch | "updatedAt"> &
+  Partial<ProjectPatch> & { updatedAt: ProjectDetail["updatedAt"] | string };
 
 const GC_TIME = 10 * 60 * 1000; // 10 minutes
 
@@ -14,7 +19,7 @@ export function useProjectList(orgId: string, cursor?: string) {
     {
       staleTime: Infinity,
       gcTime: GC_TIME,
-    }
+    },
   );
 }
 
@@ -28,7 +33,7 @@ export function useProjectDetail(orgId: string, projectId: string) {
       staleTime: Infinity,
       gcTime: GC_TIME,
       enabled: !!projectId,
-    }
+    },
   );
 }
 
@@ -64,10 +69,11 @@ export function useUpdateProjectMutation(orgId: string, projectId: string) {
       await queryClient.cancelQueries({ queryKey: detailKey });
 
       // Snapshot previous value
-      const previousProject = queryClient.getQueryData(detailKey);
+      const previousProject =
+        queryClient.getQueryData<OptimisticProject>(detailKey);
 
       // Optimistically update project detail cache
-      queryClient.setQueryData(detailKey, (old: any) => {
+      queryClient.setQueryData<OptimisticProject>(detailKey, (old) => {
         if (!old) return old;
         return {
           ...old,
@@ -82,7 +88,7 @@ export function useUpdateProjectMutation(orgId: string, projectId: string) {
       if (context?.previousProject) {
         queryClient.setQueryData(
           projectKeys.detail(orgId, projectId),
-          context.previousProject
+          context.previousProject,
         );
       }
     },

@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   Presentation,
   FileArchive,
+  type LucideIcon,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +21,7 @@ const badgeConfig: Record<
   FileKind,
   {
     label: string;
-    icon: React.ComponentType<any>;
+    icon: LucideIcon;
     className: string;
   }
 > = {

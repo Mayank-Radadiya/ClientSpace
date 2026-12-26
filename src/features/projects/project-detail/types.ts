@@ -1,3 +1,5 @@
+import type { Json } from "@/db/database.types";
+
 export type OrgRole = "owner" | "admin" | "member" | "client";
 
 export interface Project {
@@ -87,7 +89,7 @@ export interface Comment {
   body: string;
   parent_id: string | null;
   hidden: boolean;
-  metadata: any | null; // e.g., { internal: boolean }
+  metadata: Json; // e.g., { internal: boolean }
   created_at: string;
   author?: {
     id: string;

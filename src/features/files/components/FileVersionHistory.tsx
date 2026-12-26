@@ -50,7 +50,12 @@ export function FileVersionHistory({ assetId }: FileVersionHistoryProps) {
         </CardHeader>
         <CardContent>
           <p className="text-destructive text-sm">{error.message}</p>
-          <Button variant="outline" size="sm" className="mt-2" onClick={() => refetch()}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            onClick={() => refetch()}
+          >
             <RefreshCw className="mr-1 h-3 w-3" />
             Retry
           </Button>
@@ -93,24 +98,26 @@ export function FileVersionHistory({ assetId }: FileVersionHistoryProps) {
           onClick={() => refetch()}
           disabled={isRefetching}
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${isRefetching ? "animate-spin" : ""}`} />
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${isRefetching ? "animate-spin" : ""}`}
+          />
         </Button>
       </CardHeader>
       <CardContent>
         <div className="space-y-2">
-          {versions.map((version: any) => (
+          {versions.map((version) => (
             <div
               key={version.id}
               className="flex items-center justify-between rounded-lg border p-3 text-sm"
             >
               <div className="flex items-center gap-3">
-                <RotateCcw className="h-4 w-4 text-muted-foreground shrink-0" />
+                <RotateCcw className="text-muted-foreground h-4 w-4 shrink-0" />
                 <div>
-                  <p className="font-medium">
-                    Version {version.versionNumber}
-                  </p>
+                  <p className="font-medium">Version {version.versionNumber}</p>
                   <p className="text-muted-foreground text-xs">
-                    {formatDistanceToNow(new Date(version.createdAt), { addSuffix: true })}
+                    {formatDistanceToNow(new Date(version.createdAt), {
+                      addSuffix: true,
+                    })}
                   </p>
                 </div>
               </div>

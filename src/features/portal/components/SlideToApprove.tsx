@@ -15,21 +15,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useTransform, animate } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-
-// ─── Spring presets ────────────────────────────────────────────────────────────
-const SPRING_SNAP = {
-  type: "spring" as const,
-  stiffness: 400,
-  damping: 30,
-};
-
-const SPRING_SETTLE = {
-  type: "spring" as const,
-  stiffness: 200,
-  damping: 25,
-};
 
 // ─── Confetti ─────────────────────────────────────────────────────────────────
 type ConfettiFn = (opts: {
@@ -200,14 +188,7 @@ export function SlideToApprove({
   variant = "default",
 }: SlideToApproveProps) {
   // ── Reduced-motion gate ──────────────────────────────────────────────────
-  const [reducedMotion, setReducedMotion] = useState(false);
-  useEffect(() => {
-    const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mql.matches);
-    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
-    mql.addEventListener("change", handler);
-    return () => mql.removeEventListener("change", handler);
-  }, []);
+  const reducedMotion = useReducedMotion();
 
   // ── Refs ─────────────────────────────────────────────────────────────────
   const trackRef = useRef<HTMLDivElement>(null);

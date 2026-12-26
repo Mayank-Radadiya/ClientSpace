@@ -4,14 +4,15 @@
 // No third-party chart library — no bundle weight.
 
 import { useMemo } from "react";
+import { useMilestoneClock } from "../../hooks/useMilestoneClock";
 import { useMilestones } from "../hooks/useMilestones";
 import type { MilestoneStatus } from "../types";
 import { Loader2 } from "lucide-react";
 
 const STATUS_COLOR: Record<MilestoneStatus, string> = {
-  todo: "#94a3b8",        // slate-400
+  todo: "#94a3b8", // slate-400
   in_progress: "#3b82f6", // blue-500
-  done: "#22c55e",        // green-500
+  done: "#22c55e", // green-500
 };
 
 const BAR_HEIGHT = 28;
@@ -24,20 +25,34 @@ interface TimelineViewProps {
   projectDeadline: string;
 }
 
-export function TimelineView({ projectId, projectStartDate, projectDeadline }: TimelineViewProps) {
+export function TimelineView({
+  projectId,
+  projectStartDate,
+  projectDeadline,
+}: TimelineViewProps) {
+  const now = useMilestoneClock();
   const { milestones, isLoading } = useMilestones(projectId);
 
-  const { rows, totalDays, svgWidth, svgHeight, today } = useMemo(() => {
+  const { rows, svgWidth, svgHeight, today } = useMemo(() => {
+    const end = new Date(projectDeadline).getTime();
     const start = projectStartDate
       ? new Date(projectStartDate).getTime()
-      : Math.min(...milestones.map((m) => m.dueDate ? new Date(m.dueDate).getTime() : Date.now())) || Date.now();
-
-    const end = new Date(projectDeadline).getTime();
-    const totalDays = Math.max(1, Math.ceil((end - start) / 86400000));
+      : milestones.reduce(
+          (earliest, milestone) =>
+            Math.min(
+              earliest,
+              milestone.dueDate
+                ? new Date(milestone.dueDate).getTime()
+                : (now ?? end),
+            ),
+          Infinity,
+        );
+    const span = end - start || 86_400_000;
 
     const availableW = 600; // SVG track width
     const toX = (ts: number) =>
-      LABEL_W + Math.max(0, Math.min(availableW, ((ts - start) / (end - start)) * availableW));
+      LABEL_W +
+      Math.max(0, Math.min(availableW, ((ts - start) / span) * availableW));
 
     const rows = milestones.map((m) => {
       const dueTs = m.dueDate ? new Date(m.dueDate).getTime() : end;
@@ -51,20 +66,20 @@ export function TimelineView({ projectId, projectStartDate, projectDeadline }: T
         status: m.status,
         x1: toX(startTs),
         x2: Math.max(toX(startTs) + 6, toX(dueTs)), // min 6px bar
-        isOverdue: !m.completed && dueTs < Date.now(),
+        isOverdue: now !== null && !m.completed && dueTs < now,
       };
     });
 
     const svgWidth = LABEL_W + availableW + 20;
     const svgHeight = milestones.length * (BAR_HEIGHT + ROW_GAP) + ROW_GAP + 32; // + header
-    const today = toX(Date.now());
+    const today = now === null ? null : toX(now);
 
-    return { rows, totalDays, svgWidth, svgHeight, today };
-  }, [milestones, projectStartDate, projectDeadline]);
+    return { rows, svgWidth, svgHeight, today };
+  }, [milestones, projectStartDate, projectDeadline, now]);
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-24 text-muted-foreground">
+      <div className="text-muted-foreground flex items-center justify-center py-24">
         <Loader2 size={18} className="animate-spin" />
       </div>
     );
@@ -72,14 +87,14 @@ export function TimelineView({ projectId, projectStartDate, projectDeadline }: T
 
   if (milestones.length === 0) {
     return (
-      <div className="py-16 text-center text-sm text-muted-foreground">
+      <div className="text-muted-foreground py-16 text-center text-sm">
         No milestones with dates to display.
       </div>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border bg-card p-4">
+    <div className="border-border bg-card overflow-x-auto rounded-lg border p-4">
       <svg
         width={svgWidth}
         height={svgHeight}
@@ -102,19 +117,29 @@ export function TimelineView({ projectId, projectStartDate, projectDeadline }: T
         ))}
 
         {/* Today line */}
-        <line
-          x1={today}
-          x2={today}
-          y1={24}
-          y2={svgHeight - 4}
-          stroke="#ef4444"
-          strokeWidth="1.5"
-          strokeDasharray="4 4"
-          opacity={0.7}
-        />
-        <text x={today + 4} y={20} fill="#ef4444" fontSize="9" fontFamily="system-ui">
-          Today
-        </text>
+        {today !== null && (
+          <>
+            <line
+              x1={today}
+              x2={today}
+              y1={24}
+              y2={svgHeight - 4}
+              stroke="#ef4444"
+              strokeWidth="1.5"
+              strokeDasharray="4 4"
+              opacity={0.7}
+            />
+            <text
+              x={today + 4}
+              y={20}
+              fill="#ef4444"
+              fontSize="9"
+              fontFamily="system-ui"
+            >
+              Today
+            </text>
+          </>
+        )}
 
         {rows.map((row, i) => {
           const y = 32 + i * (BAR_HEIGHT + ROW_GAP);
@@ -131,7 +156,9 @@ export function TimelineView({ projectId, projectStartDate, projectDeadline }: T
                 fill="currentColor"
                 className="fill-foreground"
               >
-                {row.title.length > 18 ? row.title.slice(0, 16) + "…" : row.title}
+                {row.title.length > 18
+                  ? row.title.slice(0, 16) + "…"
+                  : row.title}
               </text>
 
               {/* Track background */}

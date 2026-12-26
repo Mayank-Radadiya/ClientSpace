@@ -20,9 +20,7 @@ import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "./SidebarContext";
 
-interface DesktopSidebarProps extends React.ComponentProps<
-  typeof motion.aside
-> {}
+type DesktopSidebarProps = React.ComponentProps<typeof motion.aside>;
 
 export const DesktopSidebar = ({
   className,

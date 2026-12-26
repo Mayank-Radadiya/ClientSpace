@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useSidebar } from "./SidebarContext";
-import { useEffect, useState } from "react";
 
 interface SidebarNavProps {
   title?: string;
@@ -12,11 +11,6 @@ interface SidebarNavProps {
 
 export const SidebarNav = ({ title, children }: SidebarNavProps) => {
   const { open, animate } = useSidebar();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const showTitle = Boolean(title && (!animate || open));
 
@@ -51,8 +45,8 @@ export const SidebarNav = ({ title, children }: SidebarNavProps) => {
 
       <motion.div
         variants={containerVariants}
-        initial={mounted ? "hidden" : "visible"}
-        animate={mounted ? "visible" : "visible"}
+        initial="visible"
+        animate="visible"
         className="flex flex-col gap-0.5"
       >
         {children}

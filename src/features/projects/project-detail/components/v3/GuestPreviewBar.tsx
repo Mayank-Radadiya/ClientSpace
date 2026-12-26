@@ -2,9 +2,8 @@
 
 // src/features/projects/project-detail/components/v3/GuestPreviewBar.tsx
 // 48px sticky amber bar at Zone 0.
-// Activated when `isPreviewMode` is true.
 
-import { Eye, X } from "lucide-react";
+import { Eye } from "lucide-react";
 
 interface GuestPreviewBarProps {
   onExitPreview: () => void;
@@ -20,10 +19,7 @@ export function GuestPreviewBar({ onExitPreview }: GuestPreviewBarProps) {
         borderBottom: "1px solid hsla(38, 92%, 50%, 0.2)",
       }}
     >
-      <Eye
-        size={14}
-        style={{ color: "hsl(38, 80%, 45%)", flexShrink: 0 }}
-      />
+      <Eye size={14} style={{ color: "hsl(38, 80%, 45%)", flexShrink: 0 }} />
       <span
         style={{
           fontFamily: "var(--font-data)",
@@ -32,7 +28,7 @@ export function GuestPreviewBar({ onExitPreview }: GuestPreviewBarProps) {
           fontWeight: 500,
         }}
       >
-        You're previewing this project as your client would see it
+        You&apos;re previewing this project as your client would see it
       </span>
       <button
         onClick={onExitPreview}

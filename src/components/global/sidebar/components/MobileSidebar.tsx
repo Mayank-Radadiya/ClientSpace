@@ -7,7 +7,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "./SidebarContext";
 
-interface MobileSidebarProps extends React.ComponentProps<"div"> {}
+type MobileSidebarProps = React.ComponentProps<"div">;
 
 export const MobileSidebar = ({
   className,

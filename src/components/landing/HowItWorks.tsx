@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "motion/react";
 import { SectionMeta } from "./SectionMeta";
 
@@ -78,7 +78,6 @@ function TypewriterLog({ stepIndex }: { stepIndex: number }) {
   const [visible, setVisible] = useState(0);
 
   useEffect(() => {
-    setVisible(0);
     const counts = [2, 4, 6, 8];
     const timer = setTimeout(() => setVisible(counts[stepIndex] ?? 2), 100);
     return () => clearTimeout(timer);
@@ -168,7 +167,7 @@ export function HowItWorks() {
               </span>
             </div>
             <div className="min-h-[176px]">
-              <TypewriterLog stepIndex={activeStep} />
+              <TypewriterLog key={activeStep} stepIndex={activeStep} />
             </div>
           </div>
           <div className="font-data text-cs-faint mt-4 text-center text-[10px] tracking-[0.15em] uppercase">

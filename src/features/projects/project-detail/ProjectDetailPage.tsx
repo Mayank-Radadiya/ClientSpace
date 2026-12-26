@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, type FormEventHandler } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   projectEditDefaults,
   resetProjectEditor,
   saveProjectEdits,
+  type ProjectEditFormValues,
 } from "./lib/project-edit-form";
 import { useProjectDetail } from "./hooks/useProjectDetail";
 import { useProjectPermissions } from "./hooks/useProjectPermissions";
@@ -40,7 +41,6 @@ import { GuestPreviewBar } from "./components/v3/GuestPreviewBar";
 
 // Zone 1 — Top bar + Health ring
 import { ProjectTopBar } from "./components/v3/ProjectTopBar";
-import { HealthScoreRing } from "./components/v3/HealthScoreRing";
 
 // Zone 2 — Client approval
 import { ClientApprovalCentre } from "./components/v3/ClientApprovalCentre";
@@ -287,7 +287,7 @@ export function ProjectDetailPage({
   const [selectedMilestone, setSelectedMilestone] = useState<Milestone | null>(
     null,
   );
-  const [isPreviewMode, setIsPreviewMode] = useState(false);
+  const isGuestPreview = searchParams.get("preview") === "guest";
   const [reportPanelOpen, setReportPanelOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(
     () => effectiveRole !== "client" && searchParams.get("edit") === "1",
@@ -302,34 +302,21 @@ export function ProjectDetailPage({
   const savedEdit = useRef<Parameters<typeof resetProjectEditor>[1]>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const editForm = useForm<UpdateProjectInput>({
-    resolver: zodResolver(updateProjectSchema) as any,
+  const editForm = useForm<ProjectEditFormValues, unknown, UpdateProjectInput>({
+    resolver: zodResolver(updateProjectSchema),
     defaultValues: projectEditDefaults(initialProject),
   });
 
-  // Check for ?preview=guest on mount
-  useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("preview") === "guest") {
-        setIsPreviewMode(true);
-      }
-    } catch {
-      // SSR safe
-    }
-  }, []);
-
-  const exitPreview = useCallback(() => {
+  const exitPreview = () => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete("preview");
     const newUrl =
       params.size > 0 ? `${pathname}?${params.toString()}` : pathname;
     router.replace(newUrl, { scroll: false });
-    setIsPreviewMode(false);
-  }, [router, searchParams, pathname]);
+  };
 
   // Effective role for rendering (preview mode forces "client")
-  const renderRole = isPreviewMode ? "client" : effectiveRole;
+  const renderRole = isGuestPreview ? "client" : effectiveRole;
   const isClient = renderRole === "client";
 
   // ── Transform activity data to v3 format ──────────────────
@@ -364,28 +351,29 @@ export function ProjectDetailPage({
   const handleArchive = () => setIsArchiveDialogOpen(true);
 
   const { dirtyFields } = editForm.formState;
-  const handleProjectSave = editForm.handleSubmit(async (values) => {
-    try {
-      const updated = await saveProjectEdits(
-        values,
-        dirtyFields,
-        (data) => updateProject.mutateAsync({ id: projectId, data }),
-        editForm.reset,
-      );
-      if (updated) savedEdit.current = updated;
-      setIsEditing(false);
-      if (!updated) return;
-      utils.projects.byId.setData({ id: projectId }, (old) => {
-        if (!old) return undefined;
-        return { ...old, ...updated };
-      });
-      await invalidateProjectList();
-      router.refresh();
-      toast.success("Project updated.");
-    } catch {
-      toast.error("Failed to save changes.");
-    }
-  });
+  const handleProjectSave: FormEventHandler<HTMLFormElement> = (event) =>
+    editForm.handleSubmit(async (values) => {
+      try {
+        const updated = await saveProjectEdits(
+          values,
+          dirtyFields,
+          (data) => updateProject.mutateAsync({ id: projectId, data }),
+          editForm.reset,
+        );
+        if (updated) savedEdit.current = updated;
+        setIsEditing(false);
+        if (!updated) return;
+        utils.projects.byId.setData({ id: projectId }, (old) => {
+          if (!old) return undefined;
+          return { ...old, ...updated };
+        });
+        await invalidateProjectList();
+        router.refresh();
+        toast.success("Project updated.");
+      } catch {
+        toast.error("Failed to save changes.");
+      }
+    })(event);
   const handleDelete = () => setIsDeleteDialogOpen(true);
   const handleCreateInvoice = () =>
     router.push(`/invoices/create?projectId=${projectId}`);
@@ -493,7 +481,7 @@ export function ProjectDetailPage({
     <>
       <div className="flex min-h-screen flex-col bg-gray-50 text-gray-900 dark:bg-[#0A0A0A] dark:text-gray-100">
         {/* ═══ Zone 0 — Guest Preview Bar ═══════════════════════ */}
-        {isPreviewMode && <GuestPreviewBar onExitPreview={exitPreview} />}
+        {isGuestPreview && <GuestPreviewBar onExitPreview={exitPreview} />}
 
         {/* ═══ Zone 1 — Top Bar + Health Ring ═══════════════════ */}
         <div className="flex items-start gap-4">
@@ -544,7 +532,7 @@ export function ProjectDetailPage({
             pendingAssets={pendingAssets}
             projectId={projectId}
             previewMode={
-              isPreviewMode &&
+              isGuestPreview &&
               (effectiveRole === "owner" || effectiveRole === "admin")
             }
           />
