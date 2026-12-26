@@ -65,7 +65,11 @@ export function SharePasswordForm({ token }: { token: string }) {
           {error}
         </p>
       )}
-      <Button type="submit" disabled={pending} className="w-full sm:w-auto">
+      <Button
+        type="submit"
+        disabled={pending}
+        className="bg-foreground text-background hover:bg-foreground/85 w-full sm:w-auto"
+      >
         {pending ? "Unlocking…" : "Unlock share"}
       </Button>
     </form>

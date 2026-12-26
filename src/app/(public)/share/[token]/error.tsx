@@ -14,7 +14,7 @@ export default function ShareError({ reset }: { reset: () => void }) {
           Retry to open the shared project or asset.
         </p>
       </div>
-      <Button type="button" onClick={reset}>
+      <Button type="button" variant="outline" onClick={reset}>
         Try again
       </Button>
     </PublicShareFrame>

@@ -153,7 +153,11 @@ export function ShareLinkForm({ target }: { target: ShareTarget }) {
           {error}
         </p>
       )}
-      <Button type="submit" disabled={create.isPending}>
+      <Button
+        type="submit"
+        disabled={create.isPending}
+        className="bg-foreground text-background hover:bg-foreground/85"
+      >
         {create.isPending ? "Creating…" : "Create share link"}
       </Button>
     </form>

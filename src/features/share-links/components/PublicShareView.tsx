@@ -162,7 +162,10 @@ export function PublicShareView({
 
       {target.kind === "asset" &&
         (target.downloadReceipt ? (
-          <Button asChild className="w-full sm:w-auto">
+          <Button
+            asChild
+            className="bg-foreground text-background hover:bg-foreground/85 w-full sm:w-auto"
+          >
             <a
               href={`/api/share/${token}/download?receipt=${encodeURIComponent(target.downloadReceipt)}`}
               download
