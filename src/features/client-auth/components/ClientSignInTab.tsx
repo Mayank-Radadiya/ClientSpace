@@ -79,7 +79,8 @@ export function ClientSignInTab({
       <div className="space-y-3 pt-2">
         <SubmitButton />
         <p className="text-muted-foreground text-center text-xs">
-          Don't have an account? Use the "Create Account" tab instead.
+          Don&apos;t have an account? Use the &quot;Create Account&quot; tab
+          instead.
         </p>
       </div>
     </div>

@@ -2,7 +2,6 @@
 // tRPC router for Stripe Connect agency billing flows.
 // All procedures require owner/admin role — clients cannot access these.
 
-import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
@@ -18,6 +17,19 @@ function requireOwnerOrAdmin(role: string) {
       message: "Only owners and admins can manage billing.",
     });
   }
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string" &&
+    error.message
+  ) {
+    return error.message;
+  }
+  return fallback;
 }
 
 export const billingRouter = createTRPCRouter({
@@ -48,7 +60,10 @@ export const billingRouter = createTRPCRouter({
     );
 
     if (!org) {
-      throw new TRPCError({ code: "NOT_FOUND", message: "Organization not found." });
+      throw new TRPCError({
+        code: "NOT_FOUND",
+        message: "Organization not found.",
+      });
     }
 
     let stripeAccountId = org.stripeAccountId;
@@ -89,16 +104,23 @@ export const billingRouter = createTRPCRouter({
       });
 
       return { url: accountLink.url };
-    } catch (err: any) {
-      console.error("[billing.createConnectLink] Stripe/DB Connect flow failed:", err);
+    } catch (err) {
+      console.error(
+        "[billing.createConnectLink] Stripe/DB Connect flow failed:",
+        err,
+      );
 
-      const rawMessage = err?.message || "An unknown error occurred during Stripe Connect integration.";
-      
+      const rawMessage = getErrorMessage(
+        err,
+        "An unknown error occurred during Stripe Connect integration.",
+      );
+
       // If Stripe Connect is not enabled for the Stripe account
       if (rawMessage.includes("Connect")) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "Stripe Connect is not enabled for this Stripe account. Please sign up for Connect at https://dashboard.stripe.com/connect and verify your test mode settings.",
+          message:
+            "Stripe Connect is not enabled for this Stripe account. Please sign up for Connect at https://dashboard.stripe.com/connect and verify your test mode settings.",
           cause: err,
         });
       }
@@ -146,7 +168,10 @@ export const billingRouter = createTRPCRouter({
       };
     } catch (err) {
       // Log only the ID, never the full error object
-      console.error(`[billing.getConnectStatus] Failed to retrieve account ${org.stripeAccountId}:`, (err as Error).message);
+      console.error(
+        `[billing.getConnectStatus] Failed to retrieve account ${org.stripeAccountId}:`,
+        getErrorMessage(err, "Unknown error"),
+      );
       return { connected: false, chargesEnabled: false, payoutsEnabled: false };
     }
   }),
@@ -176,14 +201,19 @@ export const billingRouter = createTRPCRouter({
     }
 
     try {
-      const loginLink = await stripe.accounts.createLoginLink(org.stripeAccountId);
+      const loginLink = await stripe.accounts.createLoginLink(
+        org.stripeAccountId,
+      );
 
       return { url: loginLink.url };
-    } catch (err: any) {
-      console.error("[billing.createPortalLink] Stripe portal link generation failed:", err);
+    } catch (err) {
+      console.error(
+        "[billing.createPortalLink] Stripe portal link generation failed:",
+        err,
+      );
       throw new TRPCError({
         code: "INTERNAL_SERVER_ERROR",
-        message: `Failed to create Stripe portal login link: ${err?.message || "Unknown error"}`,
+        message: `Failed to create Stripe portal login link: ${getErrorMessage(err, "Unknown error")}`,
         cause: err,
       });
     }

@@ -4,8 +4,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createTRPCContext } from "@/lib/trpc/init";
 
-// ponytail: fast-path via has_org cookie, or redirect to onboarding
-export async function requireOrg(_userId: string) {
+/** Checks membership using the server session and redirects to onboarding if needed. */
+export function requireOrg(userId: string): Promise<void>;
+export async function requireOrg() {
   const cookieStore = await cookies();
   const hasOrgCookie = cookieStore.get("has_org")?.value === "true";
 

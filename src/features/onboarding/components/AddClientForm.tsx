@@ -22,7 +22,7 @@ function SubmitButton() {
     <Button
       type="submit"
       size="lg"
-      className="group relative w-full overflow-hidden shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all duration-300 ease-out"
+      className="group shadow-primary/20 hover:shadow-primary/30 relative w-full overflow-hidden shadow-lg transition-all duration-300 ease-out"
       disabled={pending}
     >
       <span className="relative z-10 flex items-center justify-center gap-2 font-medium text-white">
@@ -128,8 +128,8 @@ export function AddClientForm() {
                 variants={itemVariants}
                 className="text-muted-foreground text-sm leading-relaxed"
               >
-                Let's set up your first client to start organizing your work.
-                You can always add more later.
+                Let&apos;s set up your first client to start organizing your
+                work. You can always add more later.
               </motion.p>
             </div>
 
@@ -143,7 +143,7 @@ export function AddClientForm() {
                     type="text"
                     placeholder="Company Name (e.g. Acme Corp)"
                     required
-                    className="bg-background/40 hover:bg-background/60 focus:bg-background/80 focus-visible:ring-[3px] focus-visible:ring-primary/20 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-12 items-center rounded-xl border-white/10 pr-4 pl-12 font-medium transition-all duration-200 ease-out placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+                    className="bg-background/40 hover:bg-background/60 focus:bg-background/80 focus-visible:ring-primary/20 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-12 items-center rounded-xl border-white/10 pr-4 pl-12 font-medium transition-all duration-200 ease-out placeholder:text-zinc-400 focus-visible:ring-[3px] dark:placeholder:text-zinc-500"
                   />
                 </div>
                 {state.fieldErrors?.companyName && (
@@ -151,7 +151,8 @@ export function AddClientForm() {
                     initial={{ opacity: 0, height: 0, y: -4 }}
                     animate={{ opacity: 1, height: "auto", y: 0 }}
                     transition={{ duration: 0.2, ease: "easeOut" }}
-                    className="text-destructive mt-1.5 px-1 text-xs font-medium" role="alert"
+                    className="text-destructive mt-1.5 px-1 text-xs font-medium"
+                    role="alert"
                   >
                     {state.fieldErrors.companyName[0]}
                   </motion.p>
@@ -167,7 +168,7 @@ export function AddClientForm() {
                     type="text"
                     placeholder="Primary Contact (e.g. Jane Doe)"
                     required
-                    className="bg-background/40 hover:bg-background/60 focus:bg-background/80 focus-visible:ring-[3px] focus-visible:ring-primary/20 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-12 items-center rounded-xl border-white/10 pr-4 pl-12 font-medium transition-all duration-200 ease-out placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+                    className="bg-background/40 hover:bg-background/60 focus:bg-background/80 focus-visible:ring-primary/20 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-12 items-center rounded-xl border-white/10 pr-4 pl-12 font-medium transition-all duration-200 ease-out placeholder:text-zinc-400 focus-visible:ring-[3px] dark:placeholder:text-zinc-500"
                   />
                 </div>
                 {state.fieldErrors?.contactName && (
@@ -175,7 +176,8 @@ export function AddClientForm() {
                     initial={{ opacity: 0, height: 0, y: -4 }}
                     animate={{ opacity: 1, height: "auto", y: 0 }}
                     transition={{ duration: 0.2, ease: "easeOut" }}
-                    className="text-destructive mt-1.5 px-1 text-xs font-medium" role="alert"
+                    className="text-destructive mt-1.5 px-1 text-xs font-medium"
+                    role="alert"
                   >
                     {state.fieldErrors.contactName[0]}
                   </motion.p>
@@ -191,7 +193,7 @@ export function AddClientForm() {
                     type="email"
                     placeholder="Client Email (e.g. jane@acme.com)"
                     required
-                    className="bg-background/40 hover:bg-background/60 focus:bg-background/80 focus-visible:ring-[3px] focus-visible:ring-primary/20 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-12 items-center rounded-xl border-white/10 pr-4 pl-12 font-medium transition-all duration-200 ease-out placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+                    className="bg-background/40 hover:bg-background/60 focus:bg-background/80 focus-visible:ring-primary/20 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-12 items-center rounded-xl border-white/10 pr-4 pl-12 font-medium transition-all duration-200 ease-out placeholder:text-zinc-400 focus-visible:ring-[3px] dark:placeholder:text-zinc-500"
                   />
                 </div>
                 {state.fieldErrors?.email && (
@@ -199,7 +201,8 @@ export function AddClientForm() {
                     initial={{ opacity: 0, height: 0, y: -4 }}
                     animate={{ opacity: 1, height: "auto", y: 0 }}
                     transition={{ duration: 0.2, ease: "easeOut" }}
-                    className="text-destructive mt-1.5 px-1 text-xs font-medium" role="alert"
+                    className="text-destructive mt-1.5 px-1 text-xs font-medium"
+                    role="alert"
                   >
                     {state.fieldErrors.email[0]}
                   </motion.p>

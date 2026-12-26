@@ -18,12 +18,7 @@ import { and, eq } from "drizzle-orm";
 import { inngest } from "@/inngest/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { db } from "@/db";
-import {
-  invoices,
-  invoiceLineItems,
-  organizations,
-  clients,
-} from "@/db/schema";
+import { invoices, invoiceLineItems, organizations } from "@/db/schema";
 import { InvoicePDF } from "@/features/invoices/components/InvoicePDF";
 import { calculateTotals } from "@/features/invoices/schemas";
 import type { Currency } from "@/features/invoices/schemas";

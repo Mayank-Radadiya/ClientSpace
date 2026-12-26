@@ -49,30 +49,43 @@ export async function withSystemRLS<T>(
   });
 }
 
-function wrapQueryBuilder(builder: any, ctx: SessionContext): any {
+function bindQuerySession(target: object, tx: TransactionScope): void {
+  if (!Reflect.set(target, "session", tx._.session)) {
+    throw new Error("Could not bind query to RLS transaction");
+  }
+}
+
+function wrapQueryBuilder<T extends object>(
+  builder: T,
+  ctx: SessionContext,
+): T {
   return new Proxy(builder, {
     get(target, prop, receiver) {
       if (prop === "then") {
-        return (onfulfilled?: any, onrejected?: any) => {
+        const then: Promise<unknown>["then"] = (onfulfilled, onrejected) => {
           return withRLS(ctx, async (tx) => {
-            target.session = (tx as any).session || tx;
+            // Await the builder while the transaction-local RLS settings apply.
+            bindQuerySession(target, tx);
             return target;
           }).then(onfulfilled, onrejected);
         };
+        return then;
       }
-      if (prop === "execute") {
-        return () => {
-          return withRLS(ctx, async (tx) => {
-            target.session = (tx as any).session || tx;
-            return target.execute();
-          });
-        };
-      }
-      const value = Reflect.get(target, prop, receiver);
+
+      const value: unknown = Reflect.get(target, prop, receiver);
       if (typeof value === "function") {
-        return (...args: any[]) => {
-          const nextBuilder = value.apply(target, args);
-          return wrapQueryBuilder(nextBuilder, ctx);
+        if (prop === "execute") {
+          return () =>
+            withRLS(ctx, async (tx): Promise<unknown> => {
+              bindQuerySession(target, tx);
+              return Reflect.apply(value, target, []);
+            });
+        }
+        return (...args: unknown[]) => {
+          const result: unknown = Reflect.apply(value, target, args);
+          return result && typeof result === "object"
+            ? wrapQueryBuilder(result, ctx)
+            : result;
         };
       }
       return value;
@@ -80,23 +93,32 @@ function wrapQueryBuilder(builder: any, ctx: SessionContext): any {
   });
 }
 
+type RelationalQueries = TransactionScope["query"];
+type QueryModel = keyof RelationalQueries;
+
 function wrapRelationalQuery(
-  modelQueries: any,
-  qProp: string,
+  modelQueries: RelationalQueries[QueryModel],
+  model: QueryModel,
   ctx: SessionContext,
-): any {
+) {
   return new Proxy(modelQueries, {
-    get(target, prop) {
-      const method = target[prop as keyof typeof target];
-      if (typeof method === "function") {
-        return (...args: any[]) => {
-          return withRLS(ctx, async (tx) => {
-            const txModel = tx.query[qProp as keyof typeof tx.query];
-            return (txModel as any)[prop](...args);
+    get(target, prop, receiver) {
+      const value: unknown = Reflect.get(target, prop, receiver);
+      if (typeof value === "function") {
+        return (...args: unknown[]) => {
+          return withRLS(ctx, async (tx): Promise<unknown> => {
+            const txModel = tx.query[model];
+            const method: unknown = Reflect.get(txModel, prop);
+            if (typeof method !== "function") {
+              throw new TypeError(
+                `Unknown relational query method: ${String(prop)}`,
+              );
+            }
+            return Reflect.apply(method, txModel, args);
           });
         };
       }
-      return Reflect.get(target, prop);
+      return value;
     },
   });
 }
@@ -116,17 +138,20 @@ export async function createDrizzleClient(providedCtx?: SessionContext) {
     get(target, prop, receiver) {
       if (prop === "query") {
         return new Proxy(target.query, {
-          get(qTarget, qProp) {
-            const modelQueries = qTarget[qProp as keyof typeof qTarget];
-            return wrapRelationalQuery(modelQueries, qProp as string, ctx);
+          get(qTarget, prop, receiver) {
+            if (typeof prop === "string" && Object.hasOwn(qTarget, prop)) {
+              const model = prop as QueryModel;
+              return wrapRelationalQuery(qTarget[model], model, ctx);
+            }
+            return Reflect.get(qTarget, prop, receiver);
           },
         });
       }
 
-      const value = Reflect.get(target, prop, receiver);
+      const value: unknown = Reflect.get(target, prop, receiver);
       if (typeof value === "function") {
-        return (...args: any[]) => {
-          const result = value.apply(target, args);
+        return (...args: unknown[]) => {
+          const result: unknown = Reflect.apply(value, target, args);
           if (result && typeof result === "object") {
             return wrapQueryBuilder(result, ctx);
           }

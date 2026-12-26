@@ -43,9 +43,10 @@ export function FirstClientAddedEmail({
             </Heading>
 
             <Text style={paragraph}>
-              You've successfully added <strong>{clientCompanyName}</strong> to
-              your workspace. This is the first step toward managing your client
-              relationships, projects, and invoices seamlessly.
+              You&apos;ve successfully added{" "}
+              <strong>{clientCompanyName}</strong> to your workspace. This is
+              the first step toward managing your client relationships,
+              projects, and invoices seamlessly.
             </Text>
 
             <Section style={detailsContainer}>

@@ -4,7 +4,7 @@
 // Individual risk card for a single project's AI health assessment.
 // Displayed inside ProjectHealthSection on the agency dashboard.
 
-import { useState, useEffect } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   AlertTriangle,
@@ -55,19 +55,22 @@ function getDismissKey(id: string) {
   return `dismissed_health_${id}`;
 }
 
+function getDismissalExpiry(key: string): number | null {
+  const expiration = localStorage.getItem(key);
+  return expiration ? Number(expiration) : null;
+}
+
 function isDismissed(id: string): boolean {
   try {
-    const raw = localStorage.getItem(getDismissKey(id));
-    if (!raw) return false;
-    const expiry = Number(raw);
-    if (Date.now() > expiry) {
-      localStorage.removeItem(getDismissKey(id));
-      return false;
-    }
-    return true;
+    const expiry = getDismissalExpiry(getDismissKey(id));
+    return expiry !== null && !(Date.now() > expiry);
   } catch {
     return false;
   }
+}
+
+function subscribeToNothing() {
+  return () => {};
 }
 
 function dismiss(id: string) {
@@ -113,7 +116,17 @@ const riskConfig = {
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export function DashboardRiskBanner({
+export function DashboardRiskBanner(props: DashboardRiskBannerProps) {
+  // Match the server's hidden banner until the browser can read saved dismissals.
+  const hydrated = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
+  return hydrated ? <RiskBanner key={props.id} {...props} /> : null;
+}
+
+function RiskBanner({
   id,
   projectId,
   riskScore,
@@ -127,10 +140,16 @@ export function DashboardRiskBanner({
   onRefresh,
   isRefreshing,
 }: DashboardRiskBannerProps) {
-  const [dismissed, setDismissedState] = useState(true); // Start hidden (SSR-safe)
+  const [dismissed, setDismissed] = useState(() => isDismissed(id));
 
   useEffect(() => {
-    setDismissedState(isDismissed(id));
+    const key = getDismissKey(id);
+    try {
+      const expiry = getDismissalExpiry(key);
+      if (expiry !== null && Date.now() > expiry) localStorage.removeItem(key);
+    } catch {
+      // localStorage may not be available
+    }
   }, [id]);
 
   if (dismissed) return null;
@@ -140,7 +159,7 @@ export function DashboardRiskBanner({
 
   const handleDismiss = () => {
     dismiss(id);
-    setDismissedState(true);
+    setDismissed(true);
   };
 
   return (
@@ -192,7 +211,7 @@ export function DashboardRiskBanner({
 
           <button
             onClick={handleDismiss}
-            className="rounded p-0.5 opacity-60 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+            className="rounded p-0.5 opacity-60 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-current focus-visible:outline-none"
             aria-label="Dismiss health warning for 24 hours"
           >
             <X size={14} />

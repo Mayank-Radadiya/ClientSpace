@@ -64,7 +64,6 @@ interface OrgEmailConfig {
  */
 async function resolveOrgEmailConfig(
   orgId: string | undefined,
-  fallbackFromName?: string,
 ): Promise<OrgEmailConfig> {
   const envEmail = DEFAULT_SENDER;
 
@@ -72,11 +71,6 @@ async function resolveOrgEmailConfig(
   const defaultFrom = envEmail.includes("<")
     ? envEmail
     : `ClientSpace <${envEmail}>`;
-
-  // Extract just the raw email address for the 'via' formatting
-  const rawEmail = envEmail.includes("<")
-    ? (envEmail.match(/<([^>]+)>/)?.[1] ?? "hello@clientspace.qzz.io")
-    : envEmail;
 
   if (!orgId) {
     return { fromAddress: defaultFrom };
@@ -160,10 +154,7 @@ export async function sendClientInviteEmail(opts: SendClientInviteOptions) {
     return "suppressed_bounce";
   }
 
-  const { fromAddress, replyTo } = await resolveOrgEmailConfig(
-    opts.orgId,
-    opts.companyName,
-  );
+  const { fromAddress, replyTo } = await resolveOrgEmailConfig(opts.orgId);
 
   const { error } = await getResend().emails.send({
     from: fromAddress,

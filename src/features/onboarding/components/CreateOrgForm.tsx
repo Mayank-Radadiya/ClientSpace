@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useEffect } from "react";
+import { useActionState, useState } from "react";
 import { motion, AnimatePresence, type Variants } from "motion/react";
 import {
   ArrowRight,
@@ -62,15 +62,16 @@ export function CreateOrganizationForm() {
   const [orgName, setOrgName] = useState("");
   const [orgType, setOrgType] = useState<"freelancer" | "agency" | "">("");
 
-  // Sync server errors with UI state
-  // If the server returns an error for the name, jump back to the name step
-  useEffect(() => {
+  const [previousState, setPreviousState] = useState(state);
+  // Each submission can redirect to an invalid field once. Users can then advance again.
+  if (state !== previousState) {
+    setPreviousState(state);
     if (state.fieldErrors?.name) {
       setStep(1);
     } else if (state.fieldErrors?.type) {
       setStep(2);
     }
-  }, [state]);
+  }
 
   const goToNextStep = () => {
     if (step === 1 && orgName.trim().length >= 2) {
@@ -96,7 +97,7 @@ export function CreateOrganizationForm() {
     >
       <div className="from-primary/20 absolute -inset-1 z-0 rounded-3xl bg-gradient-to-tr via-indigo-500/20 to-purple-500/20 opacity-50 blur-2xl" />
 
-      <div className="relative z-10 flex min-h-[460px] flex-col overflow-hidden p-6 transition-all duration-500 sm:rounded-[2rem] border border-zinc-200/80 bg-white/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-black/40 sm:p-10">
+      <div className="relative z-10 flex min-h-[460px] flex-col overflow-hidden border border-zinc-200/80 bg-white/80 p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-all duration-500 sm:rounded-[2rem] sm:p-10 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-black/40">
         <form
           action={formAction}
           className="flex h-full flex-1 flex-col justify-center"
@@ -204,8 +205,8 @@ export function CreateOrganizationForm() {
                     variants={itemVariants}
                     className="text-muted-foreground text-sm"
                   >
-                    This is your team's home. You can always change it later in
-                    settings.
+                    This is your team&apos;s home. You can always change it
+                    later in settings.
                   </motion.p>
                 </div>
 
@@ -220,7 +221,7 @@ export function CreateOrganizationForm() {
                       onChange={(e) => setOrgName(e.target.value)}
                       onKeyDown={handleInputKeyDown}
                       autoFocus
-                      className="bg-zinc-50/50 dark:bg-zinc-900/50 hover:bg-zinc-100/50 dark:hover:bg-zinc-800/50 focus-visible:bg-background focus-visible:ring-[3px] focus-visible:ring-primary/20 focus-visible:border-primary/40 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-12 items-center rounded-xl border border-zinc-200/50 dark:border-zinc-800/50 pr-4 pl-12 text-lg font-medium transition-all duration-200 ease-out disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-zinc-300 dark:placeholder:text-zinc-500"
+                      className="focus-visible:bg-background focus-visible:ring-primary/20 focus-visible:border-primary/40 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-12 items-center rounded-xl border border-zinc-200/50 bg-zinc-50/50 pr-4 pl-12 text-lg font-medium transition-all duration-200 ease-out placeholder:text-zinc-300 hover:bg-zinc-100/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-800/50 dark:bg-zinc-900/50 dark:placeholder:text-zinc-500 dark:hover:bg-zinc-800/50"
                     />
                   </div>
                   {state.fieldErrors?.name && (
@@ -228,7 +229,7 @@ export function CreateOrganizationForm() {
                       initial={{ opacity: 0, height: 0, y: -4 }}
                       animate={{ opacity: 1, height: "auto", y: 0 }}
                       transition={{ duration: 0.2, ease: "easeOut" }}
-                      className="text-destructive flex items-center gap-1.5 mt-2 text-sm font-medium"
+                      className="text-destructive mt-2 flex items-center gap-1.5 text-sm font-medium"
                       role="alert"
                     >
                       <AlertCircle className="h-4 w-4 shrink-0" />
@@ -246,7 +247,7 @@ export function CreateOrganizationForm() {
                     size="lg"
                     whileHover={{ scale: 1.01 }}
                     whileTap={{ scale: 0.98 }}
-                    className="h-12 w-full rounded-xl text-base text-white shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all duration-200 ease-out disabled:shadow-none"
+                    className="shadow-primary/20 hover:shadow-primary/30 h-12 w-full rounded-xl text-base text-white shadow-lg transition-all duration-200 ease-out disabled:shadow-none"
                     onClick={goToNextStep}
                     disabled={orgName.trim().length < 2}
                   >
@@ -294,8 +295,8 @@ export function CreateOrganizationForm() {
                     variants={itemVariants}
                     className="text-muted-foreground text-sm"
                   >
-                    We'll optimize your dashboard and templates based on your
-                    choice.
+                    We&apos;ll optimize your dashboard and templates based on
+                    your choice.
                   </motion.p>
                 </div>
 
@@ -310,18 +311,18 @@ export function CreateOrganizationForm() {
                     whileTap={{ scale: 0.98 }}
                     transition={{ type: "spring", stiffness: 400, damping: 25 }}
                     className={cn(
-                      "group relative flex flex-col items-start justify-center space-y-3 rounded-2xl border p-5 text-left transition-all duration-300 shadow-xs cursor-pointer select-none",
+                      "group relative flex cursor-pointer flex-col items-start justify-center space-y-3 rounded-2xl border p-5 text-left shadow-xs transition-all duration-300 select-none",
                       orgType === "freelancer"
                         ? "border-primary bg-primary/5 shadow-primary/10 ring-primary/30 ring-1"
-                        : "border-zinc-200 dark:border-zinc-800/80 bg-background/30 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-900/40"
+                        : "bg-background/30 border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800/80 dark:hover:border-zinc-700 dark:hover:bg-zinc-900/40",
                     )}
                   >
                     <div
                       className={cn(
                         "rounded-xl p-2 transition-colors duration-200",
-                        orgType === "freelancer" 
-                          ? "bg-primary/20 text-primary" 
-                          : "bg-secondary text-muted-foreground group-hover:text-foreground"
+                        orgType === "freelancer"
+                          ? "bg-primary/20 text-primary"
+                          : "bg-secondary text-muted-foreground group-hover:text-foreground",
                       )}
                     >
                       <User className="h-6 w-6" />
@@ -330,7 +331,9 @@ export function CreateOrganizationForm() {
                       <h3
                         className={cn(
                           "font-semibold transition-colors duration-200",
-                          orgType === "freelancer" ? "text-primary" : "text-foreground"
+                          orgType === "freelancer"
+                            ? "text-primary"
+                            : "text-foreground",
                         )}
                       >
                         Freelancer
@@ -351,18 +354,18 @@ export function CreateOrganizationForm() {
                     whileTap={{ scale: 0.98 }}
                     transition={{ type: "spring", stiffness: 400, damping: 25 }}
                     className={cn(
-                      "group relative flex flex-col items-start justify-center space-y-3 rounded-2xl border p-5 text-left transition-all duration-300 shadow-xs cursor-pointer select-none",
+                      "group relative flex cursor-pointer flex-col items-start justify-center space-y-3 rounded-2xl border p-5 text-left shadow-xs transition-all duration-300 select-none",
                       orgType === "agency"
                         ? "border-primary bg-primary/5 shadow-primary/10 ring-primary/30 ring-1"
-                        : "border-zinc-200 dark:border-zinc-800/80 bg-background/30 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-900/40"
+                        : "bg-background/30 border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800/80 dark:hover:border-zinc-700 dark:hover:bg-zinc-900/40",
                     )}
                   >
                     <div
                       className={cn(
                         "rounded-xl p-2 transition-colors duration-200",
-                        orgType === "agency" 
-                          ? "bg-primary/20 text-primary" 
-                          : "bg-secondary text-muted-foreground group-hover:text-foreground"
+                        orgType === "agency"
+                          ? "bg-primary/20 text-primary"
+                          : "bg-secondary text-muted-foreground group-hover:text-foreground",
                       )}
                     >
                       <Briefcase className="h-6 w-6" />
@@ -371,7 +374,9 @@ export function CreateOrganizationForm() {
                       <h3
                         className={cn(
                           "font-semibold transition-colors duration-200",
-                          orgType === "agency" ? "text-primary" : "text-foreground"
+                          orgType === "agency"
+                            ? "text-primary"
+                            : "text-foreground",
                         )}
                       >
                         Agency / Team
@@ -391,7 +396,7 @@ export function CreateOrganizationForm() {
                     initial={{ opacity: 0, height: 0, y: -4 }}
                     animate={{ opacity: 1, height: "auto", y: 0 }}
                     transition={{ duration: 0.2, ease: "easeOut" }}
-                    className="text-destructive flex items-center gap-1.5 mt-2 text-sm font-medium"
+                    className="text-destructive mt-2 flex items-center gap-1.5 text-sm font-medium"
                     role="alert"
                   >
                     <AlertCircle className="h-4 w-4 shrink-0" />
