@@ -7,6 +7,8 @@ import { fileRouter } from "@/features/files/server/router";
 import { invoiceRouter } from "@/features/invoices/server/router";
 import { dashboardRouter } from "@/features/dashboard/server/router";
 import { portalRouter } from "@/features/portal/server/router";
+// eslint-disable-next-line boundaries/element-types -- The tRPC root composes feature routers.
+import { portalHubRouter } from "@/features/portal-hub/server/router";
 import { activityRouter } from "@/features/activity/server/router";
 import { commentsRouter } from "@/features/comments/server/router";
 import { analyticsRouter } from "@/features/analytics/server/router";
@@ -64,6 +66,7 @@ export const appRouter = createTRPCRouter({
   auth: authRouter,
   dashboard: dashboardRouter,
   portal: portalRouter,
+  portalHub: portalHubRouter,
   activity: activityRouter,
   comments: commentsRouter,
   analytics: analyticsRouter,
