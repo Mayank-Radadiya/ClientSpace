@@ -6,11 +6,19 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X, FileDown, Mail, Check, Loader2 } from "lucide-react";
-import { generateProjectPdf, sendReportToClient } from "@/features/projects/server/reportActions";
+import {
+  generateProjectPdf,
+  sendReportToClient,
+} from "@/features/projects/server/reportActions";
 import type { Project, Milestone, Invoice } from "./types";
 import { cn } from "@/lib/utils";
 
-type ReportSectionKey = "overview" | "milestones" | "files" | "invoices" | "activity";
+type ReportSectionKey =
+  | "overview"
+  | "milestones"
+  | "files"
+  | "invoices"
+  | "activity";
 
 const SECTIONS: { key: ReportSectionKey; label: string }[] = [
   { key: "overview", label: "Project overview" },
@@ -33,16 +41,16 @@ export function ReportBuilderPanel({
   open,
   onClose,
   project,
-  milestones,
-  invoices,
   clientEmail,
 }: ReportBuilderPanelProps) {
-  const [selectedSections, setSelectedSections] = useState<Set<ReportSectionKey>>(
-    new Set(["overview", "milestones", "invoices"]),
-  );
+  const [selectedSections, setSelectedSections] = useState<
+    Set<ReportSectionKey>
+  >(new Set(["overview", "milestones", "invoices"]));
   const [generating, setGenerating] = useState(false);
   const [sending, setSending] = useState(false);
-  const [lastAction, setLastAction] = useState<"none" | "downloaded" | "sent">("none");
+  const [lastAction, setLastAction] = useState<"none" | "downloaded" | "sent">(
+    "none",
+  );
   const [error, setError] = useState<string | null>(null);
 
   const toggleSection = (key: ReportSectionKey) => {
@@ -54,54 +62,22 @@ export function ReportBuilderPanel({
     });
   };
 
-  const buildReportData = () => {
-    const doneMilestones = milestones.filter((m) => m.status === "done").length;
-    const inProgressMilestones = milestones.filter((m) => m.status === "in_progress").length;
-    const overdueMilestones = milestones.filter(
-      (m) =>
-        !m.completed &&
-        m.dueDate &&
-        new Date(m.dueDate).getTime() < Date.now(),
-    ).length;
-
-    const totalInvoiceCents = invoices.reduce((s, i) => s + i.amountCents, 0);
-    const paidCents = invoices
-      .filter((i) => i.status === "paid")
-      .reduce((s, i) => s + i.amountCents, 0);
-
-    return {
-      projectName: project.name,
-      clientName: project.client?.companyName ?? project.client?.contactName ?? "Client",
-      dateRange: {
-        from: project.createdAt.slice(0, 10),
-        to: new Date().toISOString().slice(0, 10),
-      },
-      sections: Array.from(selectedSections),
-      milestonesSummary: {
-        total: milestones.length,
-        done: doneMilestones,
-        inProgress: inProgressMilestones,
-        overdue: overdueMilestones,
-      },
-      invoicesSummary: {
-        totalCents: totalInvoiceCents,
-        paidCents,
-        pendingCents: totalInvoiceCents - paidCents,
-      },
-    };
-  };
-
   const handleDownload = async () => {
     setGenerating(true);
     setError(null);
     try {
-      const result = await generateProjectPdf(buildReportData());
+      const result = await generateProjectPdf({
+        projectId: project.id,
+        sections: Array.from(selectedSections),
+      });
       if (!result.success || !result.buffer) {
         setError(result.error ?? "Generation failed.");
         return;
       }
       // Trigger download in browser
-      const blob = new Blob([new Uint8Array(result.buffer)], { type: "application/pdf" });
+      const blob = new Blob([new Uint8Array(result.buffer)], {
+        type: "application/pdf",
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -120,7 +96,10 @@ export function ReportBuilderPanel({
     setSending(true);
     setError(null);
     try {
-      const result = await sendReportToClient(project.id, clientEmail, project.name, buildReportData());
+      const result = await sendReportToClient({
+        projectId: project.id,
+        sections: Array.from(selectedSections),
+      });
       if (!result.success) {
         setError(result.error ?? "Send failed.");
         return;
@@ -153,20 +132,24 @@ export function ReportBuilderPanel({
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ type: "spring", stiffness: 380, damping: 38 }}
-            className="fixed right-0 top-0 z-50 flex h-full w-full max-w-sm flex-col border-l border-border bg-background shadow-2xl"
+            className="border-border bg-background fixed top-0 right-0 z-50 flex h-full w-full max-w-sm flex-col border-l shadow-2xl"
             role="dialog"
             aria-modal
             aria-label="Report builder"
           >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-border px-5 py-4">
+            <div className="border-border flex items-center justify-between border-b px-5 py-4">
               <div>
-                <h2 className="text-sm font-semibold text-foreground">Report Builder</h2>
-                <p className="text-xs text-muted-foreground">Generate a project PDF report</p>
+                <h2 className="text-foreground text-sm font-semibold">
+                  Report Builder
+                </h2>
+                <p className="text-muted-foreground text-xs">
+                  Generate a project PDF report
+                </p>
               </div>
               <button
                 onClick={onClose}
-                className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring rounded-md p-1 transition-colors focus-visible:ring-2 focus-visible:outline-none"
                 aria-label="Close report builder"
               >
                 <X size={16} />
@@ -175,13 +158,15 @@ export function ReportBuilderPanel({
 
             {/* Section toggles */}
             <div className="flex-1 overflow-y-auto px-5 py-4">
-              <p className="mb-3 text-xs font-medium text-muted-foreground">Include sections</p>
+              <p className="text-muted-foreground mb-3 text-xs font-medium">
+                Include sections
+              </p>
               <ul className="flex flex-col gap-2">
                 {SECTIONS.map((section) => (
                   <li key={section.key}>
                     <label
                       htmlFor={`section-${section.key}`}
-                      className="flex cursor-pointer items-center justify-between rounded-md border border-border px-3 py-2.5 text-sm transition-colors hover:bg-muted"
+                      className="border-border hover:bg-muted flex cursor-pointer items-center justify-between rounded-md border px-3 py-2.5 text-sm transition-colors"
                     >
                       {section.label}
                       <input
@@ -189,7 +174,7 @@ export function ReportBuilderPanel({
                         id={`section-${section.key}`}
                         checked={selectedSections.has(section.key)}
                         onChange={() => toggleSection(section.key)}
-                        className="h-3.5 w-3.5 accent-primary"
+                        className="accent-primary h-3.5 w-3.5"
                       />
                     </label>
                   </li>
@@ -205,18 +190,20 @@ export function ReportBuilderPanel({
               {lastAction !== "none" && (
                 <div className="mt-4 flex items-center gap-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700 dark:bg-green-950/30 dark:text-green-400">
                   <Check size={12} />
-                  {lastAction === "downloaded" ? "PDF downloaded." : `Report sent to ${clientEmail}.`}
+                  {lastAction === "downloaded"
+                    ? "PDF downloaded."
+                    : `Report sent to ${clientEmail}.`}
                 </div>
               )}
             </div>
 
             {/* Actions */}
-            <div className="border-t border-border px-5 py-4 flex flex-col gap-2">
+            <div className="border-border flex flex-col gap-2 border-t px-5 py-4">
               <button
                 id="report-download-btn"
                 onClick={handleDownload}
                 disabled={generating || selectedSections.size === 0}
-                className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
+                className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-primary flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {generating ? (
                   <>
@@ -235,7 +222,7 @@ export function ReportBuilderPanel({
                 id="report-send-btn"
                 onClick={handleSendToClient}
                 disabled={sending || selectedSections.size === 0}
-                className="flex w-full items-center justify-center gap-2 rounded-md border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                className="border-border bg-background text-foreground hover:bg-muted focus-visible:ring-ring flex w-full items-center justify-center gap-2 rounded-md border px-4 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {sending ? (
                   <>

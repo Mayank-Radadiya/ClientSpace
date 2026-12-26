@@ -1,19 +1,15 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
-import { filesRouter } from "./filesRouter";
-import { createFileVersionSchema } from "../schemas";
+import { fileListInput, filesRouter } from "./filesRouter";
 
 export const fileRouter = createTRPCRouter({
+  list: protectedProcedure
+    .input(fileListInput)
+    .query(({ ctx, input }) => filesRouter.createCaller(ctx).list(input)),
+
   getAssets: protectedProcedure
-    .input(
-      z.object({
-        projectId: z.string().uuid(),
-        folderId: z.string().uuid().optional().nullable(),
-        cursor: z.string().uuid().optional(),
-        limit: z.number().int().min(1).max(100).default(50),
-      })
-    )
+    .input(fileListInput)
     .query(async ({ ctx, input }) => {
       const caller = filesRouter.createCaller(ctx);
       const result = await caller.list(input);
@@ -32,7 +28,7 @@ export const fileRouter = createTRPCRouter({
       z.object({
         projectId: z.string().uuid(),
         parentId: z.string().uuid().optional().nullable(),
-      })
+      }),
     )
     .query(async ({ ctx, input }) => {
       const caller = filesRouter.createCaller(ctx);
@@ -44,7 +40,7 @@ export const fileRouter = createTRPCRouter({
       z.object({
         storagePath: z.string().min(1),
         fileName: z.string().optional(),
-      })
+      }),
     )
     .mutation(async ({ ctx, input }) => {
       const caller = filesRouter.createCaller(ctx);
@@ -58,11 +54,12 @@ export const fileRouter = createTRPCRouter({
       const { createDrizzleClient } = await import("@/db/createDrizzleClient");
       const db = await createDrizzleClient(ctx);
       const asset = await db.query.assets.findFirst({
-        where: (assets, { and, eq, isNull }) => and(
-          eq(assets.id, input.assetId),
-          eq(assets.orgId, ctx.orgId),
-          isNull(assets.deletedAt)
-        ),
+        where: (assets, { and, eq, isNull }) =>
+          and(
+            eq(assets.id, input.assetId),
+            eq(assets.orgId, ctx.orgId),
+            isNull(assets.deletedAt),
+          ),
         columns: {
           id: true,
           name: true,
@@ -70,9 +67,10 @@ export const fileRouter = createTRPCRouter({
           approvalStatus: true,
           type: true,
           updatedAt: true,
-        }
+        },
       });
-      if (!asset) throw new TRPCError({ code: "NOT_FOUND", message: "Asset not found." });
+      if (!asset)
+        throw new TRPCError({ code: "NOT_FOUND", message: "Asset not found." });
       return asset;
     }),
 
@@ -81,7 +79,7 @@ export const fileRouter = createTRPCRouter({
       z.object({
         assetId: z.string().uuid(),
         projectId: z.string().uuid(),
-      })
+      }),
     )
     .mutation(async ({ ctx, input }) => {
       const caller = filesRouter.createCaller(ctx);

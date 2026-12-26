@@ -32,26 +32,33 @@ import type { UpdateProjectInput } from "@/features/projects/schemas";
 /* ── Status helpers ───────────────────────────────────────── */
 function statusAccent(s: string): string {
   switch (s) {
-    case "in_progress": return "#6C63FF";
-    case "review": return "#00F5D4";
-    case "completed": return "#34D399";
-    case "on_hold": return "#F59E0B";
-    default: return "rgba(244,244,255,0.3)";
+    case "in_progress":
+      return "#6C63FF";
+    case "review":
+      return "#00F5D4";
+    case "completed":
+      return "#34D399";
+    case "on_hold":
+      return "#F59E0B";
+    default:
+      return "rgba(244,244,255,0.3)";
   }
 }
 
 /* ── More Menu ─────────────────────────────────────────────── */
 function MoreMenu({
   open,
+  archived,
   onClose,
   onArchive,
   onDelete,
   onGenerateReport,
 }: {
   open: boolean;
+  archived: boolean;
   onClose: () => void;
-  onArchive: () => void;
-  onDelete: () => void;
+  onArchive?: () => void;
+  onDelete?: () => void;
   onGenerateReport?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -69,10 +76,44 @@ function MoreMenu({
 
   const menuItems = [
     ...(onGenerateReport
-      ? [{ icon: FileDown, label: "Generate Report", onClick: () => { onGenerateReport(); onClose(); }, danger: false }]
+      ? [
+          {
+            icon: FileDown,
+            label: "Generate Report",
+            onClick: () => {
+              onGenerateReport();
+              onClose();
+            },
+            danger: false,
+          },
+        ]
       : []),
-    { icon: Archive, label: "Archive Project", onClick: () => { onArchive(); onClose(); }, danger: false },
-    { icon: Trash2, label: "Delete Project", onClick: () => { onDelete(); onClose(); }, danger: true },
+    ...(onArchive
+      ? [
+          {
+            icon: Archive,
+            label: archived ? "Restore project" : "Archive project",
+            onClick: () => {
+              onArchive();
+              onClose();
+            },
+            danger: false,
+          },
+        ]
+      : []),
+    ...(onDelete
+      ? [
+          {
+            icon: Trash2,
+            label: "Delete project",
+            onClick: () => {
+              onDelete();
+              onClose();
+            },
+            danger: true,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -83,7 +124,8 @@ function MoreMenu({
         background: "rgba(12,13,20,0.96)",
         border: "1px solid rgba(255,255,255,0.09)",
         borderRadius: 14,
-        boxShadow: "0 24px 64px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.04)",
+        boxShadow:
+          "0 24px 64px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.04)",
         backdropFilter: "blur(20px)",
       }}
     >
@@ -92,14 +134,10 @@ function MoreMenu({
         const hasDivider = i > 0 && item.danger && !menuItems[i - 1]?.danger;
         return (
           <div key={item.label}>
-            {hasDivider && (
-              <div
-                className="my-1.5 mx-3 h-px bg-white/5"
-              />
-            )}
+            {hasDivider && <div className="mx-3 my-1.5 h-px bg-white/5" />}
             <button
               onClick={item.onClick}
-              className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors duration-150 text-[13px] font-mono hover:bg-white/5"
+              className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left font-mono text-[13px] transition-colors duration-150 hover:bg-white/5"
               style={{
                 color: item.danger ? "#FF4D6D" : "rgba(244,244,255,0.6)",
               }}
@@ -117,10 +155,10 @@ function MoreMenu({
 /* ── Main Component ────────────────────────────────────────── */
 interface ProjectTopBarProps {
   project: Project;
-  onEdit: () => void;
-  onAddMilestone: () => void;
-  onArchive: () => void;
-  onDelete: () => void;
+  onEdit?: () => void;
+  onAddMilestone?: () => void;
+  onArchive?: () => void;
+  onDelete?: () => void;
   onGenerateReport?: () => void;
   presenceSlot?: ReactNode;
   // ── Inline edit props ──────────────────────────────────────
@@ -173,22 +211,18 @@ export function ProjectTopBar({
   const accent = statusAccent(project.status);
 
   return (
-    <div
-      className="w-full px-8 pt-6 pb-4 border-b border-black/5 dark:border-white/5 bg-transparent"
-    >
+    <div className="w-full border-b border-black/5 bg-transparent px-8 pt-6 pb-4 dark:border-white/5">
       {/* Breadcrumb */}
       <div className="mb-3 flex items-center gap-1.5">
         <a
           href="/projects"
-          className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] tracking-[0.06em] uppercase transition-all duration-200 text-gray-500 hover:text-gray-900 hover:bg-black/5 dark:text-white/35 dark:hover:text-white dark:hover:bg-white/5 font-mono"
+          className="flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[11px] tracking-[0.06em] text-gray-500 uppercase transition-all duration-200 hover:bg-black/5 hover:text-gray-900 dark:text-white/35 dark:hover:bg-white/5 dark:hover:text-white"
         >
           <ChevronLeft className="h-3 w-3" />
           Projects
         </a>
         <span className="text-[10px] text-gray-400 dark:text-white/15">›</span>
-        <span
-          className="text-[11px] tracking-[0.06em] uppercase text-gray-600 dark:text-white/50 font-mono"
-        >
+        <span className="font-mono text-[11px] tracking-[0.06em] text-gray-600 uppercase dark:text-white/50">
           {project.name}
         </span>
       </div>
@@ -196,7 +230,7 @@ export function ProjectTopBar({
       {/* Title row */}
       <div className="flex items-start justify-between gap-4">
         {/* Left: title + badges (or inline edit form) */}
-        <div className="flex flex-col gap-3 min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
           {isEditing && editForm ? (
             <form onSubmit={onSave} className="flex flex-col gap-3">
               {/* Name */}
@@ -204,10 +238,12 @@ export function ProjectTopBar({
                 {...editForm.register("name")}
                 autoFocus
                 placeholder="Project name"
-                className="text-lg font-semibold h-10"
+                className="h-10 text-lg font-semibold"
               />
               {editForm.formState.errors.name && (
-                <p className="text-xs text-red-400">{editForm.formState.errors.name.message}</p>
+                <p className="text-xs text-red-400">
+                  {editForm.formState.errors.name.message}
+                </p>
               )}
 
               {/* Description */}
@@ -223,7 +259,11 @@ export function ProjectTopBar({
                 <Select
                   value={editForm.watch("status") ?? ""}
                   onValueChange={(val) =>
-                    editForm.setValue("status", val as UpdateProjectInput["status"])
+                    editForm.setValue(
+                      "status",
+                      val as UpdateProjectInput["status"],
+                      { shouldDirty: true },
+                    )
                   }
                 >
                   <SelectTrigger className="h-8 text-xs">
@@ -241,7 +281,11 @@ export function ProjectTopBar({
                 <Select
                   value={editForm.watch("priority") ?? ""}
                   onValueChange={(val) =>
-                    editForm.setValue("priority", val as UpdateProjectInput["priority"])
+                    editForm.setValue(
+                      "priority",
+                      val as UpdateProjectInput["priority"],
+                      { shouldDirty: true },
+                    )
                   }
                 >
                   <SelectTrigger className="h-8 text-xs">
@@ -258,18 +302,23 @@ export function ProjectTopBar({
 
                 {/* Budget */}
                 <Input
-                  {...editForm.register("budget", { valueAsNumber: true })}
+                  {...editForm.register("budget", {
+                    setValueAs: (value: string | null) =>
+                      value === "" || value === null ? null : Number(value),
+                  })}
                   type="number"
                   min={0}
                   placeholder="Budget"
-                  className="h-8 text-xs w-32"
+                  className="h-8 w-32 text-xs"
                 />
               </div>
 
               {/* Actions */}
               <div className="flex items-center gap-2">
                 <Button type="submit" size="sm" disabled={isUpdating}>
-                  {isUpdating && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+                  {isUpdating && (
+                    <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                  )}
                   Save
                 </Button>
                 <Button
@@ -305,10 +354,17 @@ export function ProjectTopBar({
                   <span
                     className="inline-block h-1.5 w-1.5 rounded-full shadow-sm"
                     style={{
-                      background: project.priority === 'urgent' || project.priority === 'high' ? '#FF4D6D' : project.priority === 'medium' ? '#F59E0B' : '#34D399'
+                      background:
+                        project.priority === "urgent" ||
+                        project.priority === "high"
+                          ? "#FF4D6D"
+                          : project.priority === "medium"
+                            ? "#F59E0B"
+                            : "#34D399",
                     }}
                   />
-                  {project.priority.charAt(0).toUpperCase() + project.priority.slice(1)}
+                  {project.priority.charAt(0).toUpperCase() +
+                    project.priority.slice(1)}
                 </span>
 
                 {/* Client pill */}
@@ -336,10 +392,10 @@ export function ProjectTopBar({
         {/* Right: actions — hide Edit button while in edit mode */}
         <div className="relative flex shrink-0 items-center gap-2">
           {/* Edit button — hidden while editing */}
-          {!isEditing && (
-              <button
+          {onEdit && !isEditing && (
+            <button
               onClick={onEdit}
-              className="flex items-center gap-1.5 rounded-lg border border-black/10 dark:border-white/10 px-3 py-2 text-[12px] transition-colors text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 font-medium"
+              className="flex items-center gap-1.5 rounded-lg border border-black/10 px-3 py-2 text-[12px] font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5"
             >
               <Pencil size={13} />
               Edit
@@ -347,24 +403,30 @@ export function ProjectTopBar({
           )}
 
           {/* Add Milestone CTA */}
-          <button
-            onClick={onAddMilestone}
-            className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12px] font-medium text-white transition-colors bg-gray-900 hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
-          >
-            <Plus size={14} />
-            Add Milestone
-          </button>
+          {onAddMilestone && (
+            <button
+              onClick={onAddMilestone}
+              className="flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-2 text-[12px] font-medium text-white transition-colors hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+            >
+              <Plus size={14} />
+              Add milestone
+            </button>
+          )}
 
           {/* Kebab */}
-          <button
-            onClick={() => setMenuOpen(!menuOpen)}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-black/10 dark:border-white/10 text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors"
-          >
-            <MoreHorizontal size={16} />
-          </button>
+          {(onArchive || onDelete || onGenerateReport) && (
+            <button
+              aria-label="Project actions"
+              onClick={() => setMenuOpen(!menuOpen)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-black/10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:border-white/10 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white"
+            >
+              <MoreHorizontal size={16} />
+            </button>
+          )}
 
           <MoreMenu
             open={menuOpen}
+            archived={project.status === "archived"}
             onClose={() => setMenuOpen(false)}
             onArchive={onArchive}
             onDelete={onDelete}

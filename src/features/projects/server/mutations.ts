@@ -1,30 +1,36 @@
-import {
-  createDrizzleClient,
-  withRLS,
-  withSystemRLS,
-} from "@/db/createDrizzleClient";
-import { and, eq, inArray } from "drizzle-orm";
+import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
+import { and, eq, exists, inArray } from "drizzle-orm";
 import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
 import { projects, projectMembers, orgMemberships, users } from "@/db/schema";
 import { revalidateProjectCache } from "./cache";
+import { assertProjectCanBeDeleted } from "./project-delete-guards";
 
 /**
  * Inserts a new project into the database with explicit column mapping.
  */
-export async function createProject(orgId: string, input: {
-  clientId: string;
-  name: string;
-  description: string;
-  status: "not_started" | "in_progress" | "review" | "completed" | "on_hold" | "archived";
-  priority: "low" | "medium" | "high" | "urgent";
-  startDate?: Date | null;
-  deadline: Date;
-  budget?: number | null;
-  tags?: string[];
-}) {
-  try {
-    const db = await createDrizzleClient();
-    if (!(await findOrgClient(db, orgId, input.clientId))) {
+export async function createProject(
+  ctx: { orgId: string; userId: string },
+  input: {
+    clientId: string;
+    name: string;
+    description: string;
+    status:
+      | "not_started"
+      | "in_progress"
+      | "review"
+      | "completed"
+      | "on_hold"
+      | "archived";
+    priority: "low" | "medium" | "high" | "urgent";
+    startDate?: Date | null;
+    deadline: Date;
+    budget?: number | null;
+    tags?: string[];
+  },
+) {
+  const { orgId } = ctx;
+  const project = await withRLS(ctx, async (tx) => {
+    if (!(await findOrgClient(tx, orgId, input.clientId))) {
       throw new Error("Client not found in this organization.");
     }
 
@@ -32,7 +38,7 @@ export async function createProject(orgId: string, input: {
       return date.toISOString().split("T")[0]!;
     };
 
-    const [newProject] = await db
+    const [newProject] = await tx
       .insert(projects)
       .values({
         orgId,
@@ -66,15 +72,14 @@ export async function createProject(orgId: string, input: {
       throw new Error("Failed to insert new project.");
     }
     return newProject;
-  } catch (error) {
-    console.error("[createProject] Database insert failed:", error);
-    throw error;
-  }
+  });
+  revalidateProjectCache(orgId, project.id);
+  return project;
 }
 
 export class ProjectStatusForbidden extends Error {
   constructor() {
-    super("Only owners and admins can complete or archive projects.");
+    super("Only owners and admins can complete, archive, or restore projects.");
   }
 }
 
@@ -105,17 +110,20 @@ export async function updateProject(
   const { orgId } = ctx;
   const updatedProject = await withRLS(ctx, async (db) => {
     const scope = and(eq(projects.id, projectId), eq(projects.orgId, orgId));
-    if (
-      ctx.role === "member" &&
-      (input.status === "completed" || input.status === "archived")
-    ) {
+    if (ctx.role === "member" && input.status !== undefined) {
       const [current] = await db
         .select({ status: projects.status })
         .from(projects)
         .where(scope)
         .for("update");
       if (!current) throw new Error("Project not found or update failed.");
-      if (current.status !== input.status) throw new ProjectStatusForbidden();
+      if (
+        current.status !== input.status &&
+        (current.status === "archived" ||
+          input.status === "completed" ||
+          input.status === "archived")
+      )
+        throw new ProjectStatusForbidden();
     }
 
     if (input.clientId && !(await findOrgClient(db, orgId, input.clientId))) {
@@ -130,12 +138,15 @@ export async function updateProject(
       updatedAt: new Date(),
     };
     if (input.name !== undefined) updateValues.name = input.name;
-    if (input.description !== undefined) updateValues.description = input.description;
+    if (input.description !== undefined)
+      updateValues.description = input.description;
     if (input.clientId !== undefined) updateValues.clientId = input.clientId;
     if (input.status !== undefined) updateValues.status = input.status;
     if (input.priority !== undefined) updateValues.priority = input.priority;
     if (input.startDate !== undefined) {
-      updateValues.startDate = input.startDate ? toDateString(input.startDate) : null;
+      updateValues.startDate = input.startDate
+        ? toDateString(input.startDate)
+        : null;
     }
     if (input.deadline !== undefined) {
       updateValues.deadline = toDateString(input.deadline);
@@ -172,25 +183,47 @@ export async function updateProject(
   return updatedProject;
 }
 
-/**
- * Deletes a project from the database.
- */
-export async function deleteProject(orgId: string, projectId: string) {
-  try {
-    const db = await createDrizzleClient();
-    const [deleted] = await db
-      .delete(projects)
-      .where(and(eq(projects.id, projectId), eq(projects.orgId, orgId)))
-      .returning({ id: projects.id });
+/** Delete the project and expire its list and detail snapshots after commit. */
+export async function deleteProject(
+  ctx: { orgId: string; userId: string },
+  projectId: string,
+) {
+  // Authenticated users have no DELETE policy. Authorize and lock the project
+  // before inspecting its links, then recheck the role on the delete itself.
+  const deleted = await withSystemRLS(async (tx) => {
+    const authorizedProject = and(
+      eq(projects.id, projectId),
+      eq(projects.orgId, ctx.orgId),
+      exists(
+        tx
+          .select({ userId: orgMemberships.userId })
+          .from(orgMemberships)
+          .where(
+            and(
+              eq(orgMemberships.orgId, projects.orgId),
+              eq(orgMemberships.userId, ctx.userId),
+              inArray(orgMemberships.role, ["owner", "admin"]),
+            ),
+          ),
+      ),
+    );
+    const [project] = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(authorizedProject)
+      .for("update");
+    if (!project) throw new Error("Project not found or delete failed.");
 
-    if (!deleted) {
-      throw new Error("Project not found or delete failed.");
-    }
-    return deleted;
-  } catch (error) {
-    console.error("[deleteProject] Database delete failed:", error);
-    throw error;
-  }
+    await assertProjectCanBeDeleted(tx, projectId, ctx.orgId);
+    const [row] = await tx
+      .delete(projects)
+      .where(authorizedProject)
+      .returning({ id: projects.id });
+    if (!row) throw new Error("Project not found or delete failed.");
+    return row;
+  });
+  revalidateProjectCache(ctx.orgId, deleted.id);
+  return deleted;
 }
 
 /**

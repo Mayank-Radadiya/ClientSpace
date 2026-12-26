@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { createTRPCRouter, protectedProcedure, rateLimitedProcedure } from "@/lib/trpc/init";
+import {
+  createTRPCRouter,
+  protectedProcedure,
+  rateLimitedProcedure,
+} from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
 import { getFileList, getFileVersionHistory } from "./queries";
 import { createFileVersionInDb, deleteAsset } from "./mutations";
@@ -12,27 +16,36 @@ import {
   createShortLivedSignedUrl,
   PROJECT_ASSET_TTL_SECONDS,
 } from "@/lib/storage/private-documents";
+import { findOrgProject } from "@/db/tenantReferences";
 import { UploadValidationError } from "@/lib/storage/upload-keys";
+
+export const fileListInput = z.object({
+  projectId: z.string().uuid("Invalid project ID"),
+  folderId: z.string().uuid().optional().nullable(),
+  cursor: z.string().uuid().optional(),
+  limit: z.number().int().min(1).max(100).default(50),
+});
 
 export const filesRouter = createTRPCRouter({
   list: protectedProcedure
-    .input(
-      z.object({
-        projectId: z.string().uuid("Invalid project ID"),
-        folderId: z.string().uuid().optional().nullable(),
-        cursor: z.string().uuid().optional(),
-        limit: z.coerce.number().int().positive().default(50),
-      })
-    )
+    .input(fileListInput)
     .query(async ({ ctx, input }) => {
       try {
-        const items = await getFileList(ctx.orgId, ctx.userId, input.projectId, input.folderId ?? null, input.cursor);
-        
+        const items = await getFileList(
+          ctx.orgId,
+          ctx.userId,
+          input.projectId,
+          input.folderId ?? null,
+          input.cursor,
+          input.limit,
+        );
+
         const hasMore = items.length > input.limit;
         const resultItems = hasMore ? items.slice(0, input.limit) : items;
-        const nextCursor = hasMore && resultItems.length > 0
-          ? resultItems[resultItems.length - 1]!.id
-          : undefined;
+        const nextCursor =
+          hasMore && resultItems.length > 0
+            ? resultItems[resultItems.length - 1]!.id
+            : undefined;
 
         return {
           items: resultItems,
@@ -50,7 +63,11 @@ export const filesRouter = createTRPCRouter({
     .input(z.object({ assetId: z.string().uuid("Invalid asset ID") }))
     .query(async ({ ctx, input }) => {
       try {
-        return await getFileVersionHistory(ctx.orgId, ctx.userId, input.assetId);
+        return await getFileVersionHistory(
+          ctx.orgId,
+          ctx.userId,
+          input.assetId,
+        );
       } catch (error) {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
@@ -81,7 +98,7 @@ export const filesRouter = createTRPCRouter({
       z.object({
         projectId: z.string().uuid("Invalid project ID"),
         assetId: z.string().uuid("Invalid asset ID"),
-      })
+      }),
     )
     .mutation(async ({ ctx, input }) => {
       if (ctx.role === "client") {
@@ -112,7 +129,8 @@ export const filesRouter = createTRPCRouter({
       z.object({
         projectId: z.string().uuid("Invalid project ID"),
         parentId: z.string().uuid().optional().nullable(),
-      })
+        includeNested: z.boolean().optional(),
+      }),
     )
     .query(async ({ ctx, input }) => {
       try {
@@ -133,8 +151,8 @@ export const filesRouter = createTRPCRouter({
             and(
               eq(folders.projectId, input.projectId),
               eq(folders.orgId, ctx.orgId),
-              parentCondition
-            )
+              input.includeNested ? undefined : parentCondition,
+            ),
           )
           .orderBy(asc(folders.name));
       } catch (error) {
@@ -145,12 +163,53 @@ export const filesRouter = createTRPCRouter({
       }
     }),
 
+  /** Create a folder in a project visible to the current team member. */
+  createFolder: rateLimitedProcedure
+    .input(
+      z.object({
+        projectId: z.string().uuid(),
+        parentId: z.string().uuid().nullable(),
+        name: z.string().trim().min(1).max(100),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.role === "client") throw new TRPCError({ code: "FORBIDDEN" });
+      return withRLS(ctx, async (tx) => {
+        if (!(await findOrgProject(tx, ctx.orgId, input.projectId))) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Project not found.",
+          });
+        }
+        if (input.parentId) {
+          const parent = await tx.query.folders.findFirst({
+            where: and(
+              eq(folders.id, input.parentId),
+              eq(folders.orgId, ctx.orgId),
+              eq(folders.projectId, input.projectId),
+            ),
+            columns: { id: true },
+          });
+          if (!parent)
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Parent folder not found.",
+            });
+        }
+        const [folder] = await tx
+          .insert(folders)
+          .values({ ...input, orgId: ctx.orgId })
+          .returning();
+        return folder;
+      });
+    }),
+
   getSignedDownloadUrl: protectedProcedure
     .input(
       z.object({
         storagePath: z.string().min(1, "Storage path is required").max(1024),
         fileName: z.string().max(255).optional(),
-      })
+      }),
     )
     .mutation(async ({ ctx, input }) => {
       try {

@@ -10,6 +10,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { formatDistanceToNow } from "date-fns";
 import { updateAssetStatusAction } from "@/features/portal/server/actions";
 import { createCommentAction } from "@/features/comments/server/actions";
+import { trpc } from "@/lib/trpc/client";
 import { revalidateAssetApproval } from "@/features/projects/server/actions";
 import type { Asset } from "../../types";
 
@@ -59,7 +60,7 @@ function InlineApproveBtn({
     <button
       onClick={onApprove}
       disabled={disabled}
-      className="w-full rounded-full px-4 py-2 transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
+      className="w-full rounded-full px-4 py-2 transition-all active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
       style={{
         background: "var(--pd-accent)",
         color: "#fff",
@@ -102,6 +103,7 @@ function AssetApprovalCard({
   previewMode,
   index,
 }: AssetApprovalCardProps) {
+  const utils = trpc.useUtils();
   const [showComment, setShowComment] = useState(false);
   const [comment, setComment] = useState("");
   const [approved, setApproved] = useState(false);
@@ -122,6 +124,7 @@ function AssetApprovalCard({
       } else {
         setApproved(true);
         await revalidateAssetApproval(asset.id, projectId);
+        void utils.file.list.invalidate({ projectId });
       }
     } catch (err) {
       console.error("Failed to approve asset", err);
@@ -146,6 +149,7 @@ function AssetApprovalCard({
         return;
       }
 
+      void utils.file.list.invalidate({ projectId });
       const commentResult = await createCommentAction({
         body: comment,
         assetId: asset.id,
@@ -166,9 +170,7 @@ function AssetApprovalCard({
   };
 
   const latestVersion = asset.versions?.[0];
-  const versionLabel = latestVersion
-    ? `v${latestVersion.versionNumber}`
-    : "v1";
+  const versionLabel = latestVersion ? `v${latestVersion.versionNumber}` : "v1";
   const uploader = latestVersion?.uploadedByUser?.name ?? "Team member";
   const uploadedAt =
     latestVersion?.createdAt ?? asset.createdAt ?? asset.created_at;
@@ -222,7 +224,11 @@ function AssetApprovalCard({
       </div>
 
       {/* Approve button */}
-      <InlineApproveBtn onApprove={handleApprove} approved={approved} disabled={isPending} />
+      <InlineApproveBtn
+        onApprove={handleApprove}
+        approved={approved}
+        disabled={isPending}
+      />
 
       {/* Request changes */}
       {!approved && (
@@ -253,7 +259,7 @@ function AssetApprovalCard({
           ) : (
             <div className="flex flex-col gap-2">
               <textarea
-                className="min-h-[56px] w-full resize-none rounded-lg p-2.5 outline-none transition-colors focus:ring-1"
+                className="min-h-[56px] w-full resize-none rounded-lg p-2.5 transition-colors outline-none focus:ring-1"
                 style={{
                   background: "var(--pd-elevated)",
                   border: "1px solid var(--pd-border)",

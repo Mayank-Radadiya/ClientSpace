@@ -37,8 +37,8 @@ export const baseProjectSchema = z.object({
     .max(5000, "Description must be 5000 characters or less")
     .trim(),
   clientId: z.string().uuid("Please select a valid client"),
-  status: z.enum(PROJECT_STATUSES).default("not_started"),
-  priority: z.enum(PROJECT_PRIORITIES).default("medium"),
+  status: z.enum(PROJECT_STATUSES),
+  priority: z.enum(PROJECT_PRIORITIES),
   startDate: z.coerce.date().nullable(),
   deadline: z.coerce.date(),
   budget: z.coerce
@@ -55,11 +55,15 @@ export const baseProjectSchema = z.object({
         .min(1, "Tag cannot be empty")
         .max(50, "Tag must be 50 characters or less"),
     )
-    .max(10, "Maximum 10 tags allowed")
-    .default([]),
+    .max(10, "Maximum 10 tags allowed"),
 });
 
 export const projectSchema = baseProjectSchema
+  .extend({
+    status: baseProjectSchema.shape.status.default("not_started"),
+    priority: baseProjectSchema.shape.priority.default("medium"),
+    tags: baseProjectSchema.shape.tags.default([]),
+  })
   .refine(
     (data) => {
       // Deadline must be after start date if start date is provided
@@ -96,17 +100,13 @@ export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
 
 /** A single sub-task item within a milestone. */
 export const subTaskSchema = z.object({
-  id: z
-    .string()
-    .describe("Client-generated ID for the sub-task"),
+  id: z.string().describe("Client-generated ID for the sub-task"),
   title: z
     .string()
     .min(1, "Sub-task title cannot be empty")
     .max(500, "Sub-task title must be 500 characters or less")
     .describe("Short description of the sub-task"),
-  completed: z
-    .boolean()
-    .describe("Whether the sub-task has been checked off"),
+  completed: z.boolean().describe("Whether the sub-task has been checked off"),
 });
 
 export type SubTask = z.infer<typeof subTaskSchema>;
@@ -159,10 +159,7 @@ export type CreateMilestoneInput = z.infer<typeof createMilestoneSchema>;
 
 /** Update a milestone's status (and derived completed / completedAt). */
 export const updateMilestoneStatusSchema = z.object({
-  id: z
-    .string()
-    .uuid()
-    .describe("UUID of the milestone"),
+  id: z.string().uuid().describe("UUID of the milestone"),
   status: milestoneStatusSchema,
 });
 
@@ -172,10 +169,7 @@ export type UpdateMilestoneStatusInput = z.infer<
 
 /** Update milestone fields (title, description, priority, dates, assignee). */
 export const updateMilestoneSchema = z.object({
-  id: z
-    .string()
-    .uuid()
-    .describe("UUID of the milestone to update"),
+  id: z.string().uuid().describe("UUID of the milestone to update"),
   title: z
     .string()
     .min(1, "Milestone title is required")
@@ -188,6 +182,11 @@ export const updateMilestoneSchema = z.object({
     .nullable()
     .optional()
     .describe("Extended description / acceptance criteria"),
+  status: milestoneStatusSchema.optional(),
+  subTasks: z
+    .array(subTaskSchema)
+    .max(50, "Maximum 50 sub-tasks per milestone")
+    .optional(),
   priority: milestonePrioritySchema.optional(),
   dueDate: z
     .string()
@@ -211,10 +210,7 @@ export type UpdateMilestoneInput = z.infer<typeof updateMilestoneSchema>;
 
 /** Replace the sub-tasks array on a milestone. */
 export const updateSubTasksSchema = z.object({
-  id: z
-    .string()
-    .uuid()
-    .describe("UUID of the milestone"),
+  id: z.string().uuid().describe("UUID of the milestone"),
   subTasks: z
     .array(subTaskSchema)
     .max(50, "Maximum 50 sub-tasks per milestone")
@@ -225,24 +221,14 @@ export type UpdateSubTasksInput = z.infer<typeof updateSubTasksSchema>;
 
 /** One item in a bulk reorder request. */
 export const reorderMilestoneItemSchema = z.object({
-  id: z
-    .string()
-    .uuid()
-    .describe("UUID of the milestone"),
-  order: z
-    .number()
-    .int()
-    .nonnegative()
-    .describe("New 0-based display order"),
+  id: z.string().uuid().describe("UUID of the milestone"),
+  order: z.number().int().nonnegative().describe("New 0-based display order"),
   status: milestoneStatusSchema,
 });
 
 /** Bulk reorder milestones within a project (drag-and-drop). */
 export const reorderMilestonesSchema = z.object({
-  projectId: z
-    .string()
-    .uuid()
-    .describe("UUID of the project"),
+  projectId: z.string().uuid().describe("UUID of the project"),
   items: z
     .array(reorderMilestoneItemSchema)
     .min(1, "At least one item is required")
@@ -261,28 +247,19 @@ export const listMilestonesSchema = z.object({
 
 /** Delete a milestone by ID. */
 export const milestoneIdSchema = z.object({
-  id: z
-    .string()
-    .uuid()
-    .describe("UUID of the milestone to delete"),
+  id: z.string().uuid().describe("UUID of the milestone to delete"),
 });
 
 // ─── Project Notes Schemas ────────────────────────────────────────────────────
 
 /** Get internal team notes for a project. */
 export const projectIdSchema = z.object({
-  projectId: z
-    .string()
-    .uuid()
-    .describe("UUID of the project"),
+  projectId: z.string().uuid().describe("UUID of the project"),
 });
 
 /** Upsert (auto-save) internal team notes for a project. */
 export const upsertProjectNotesSchema = z.object({
-  projectId: z
-    .string()
-    .uuid()
-    .describe("UUID of the project"),
+  projectId: z.string().uuid().describe("UUID of the project"),
   content: z
     .string()
     .max(50_000, "Notes must be 50,000 characters or less")

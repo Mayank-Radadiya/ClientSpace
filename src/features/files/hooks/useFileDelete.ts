@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import { gooeyToast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc/client";
 
 type UseFileDeleteOptions = {
@@ -11,32 +11,26 @@ type UseFileDeleteOptions = {
 
 export function useFileDelete({ projectId, onSuccess }: UseFileDeleteOptions) {
   const utils = trpc.useUtils();
-
   const { mutateAsync: deleteAsset, isPending: isDeleting } =
-    trpc.file.deleteAsset.useMutation({
-      onSuccess: async () => {
-        // Invalidate the assets cache so the deleted file is removed from the list
-        await Promise.all([
-          utils.file.getAssets.invalidate({ projectId }),
-          utils.dashboard.getMetrics.invalidate(),
-        ]);
-        onSuccess?.();
-      },
-    });
+    trpc.file.deleteAsset.useMutation();
 
   const deleteFile = useCallback(
     async (assetId: string) => {
-      return gooeyToast.promise(deleteAsset({ assetId, projectId }), {
-        loading: "Deleting file...",
-        success: "File deleted successfully",
-        error: "Failed to delete file",
-        description: {
-          success: "File deleted successfully",
-          error: "Failed to delete file",
-        },
-      });
+      try {
+        await deleteAsset({ assetId, projectId });
+        await Promise.all([
+          utils.file.getAssets.invalidate({ projectId }),
+          utils.file.list.invalidate({ projectId }),
+          utils.files.list.invalidate({ projectId }),
+          utils.dashboard.getMetrics.invalidate(),
+        ]);
+        toast.success("File deleted.");
+        onSuccess?.();
+      } catch {
+        toast.error("Could not delete the file. Try again.");
+      }
     },
-    [deleteAsset, projectId],
+    [deleteAsset, onSuccess, projectId, utils],
   );
 
   return { deleteFile, isDeleting };

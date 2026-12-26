@@ -7,8 +7,6 @@ import {
   getCachedProject,
   getProjectActivity,
   getProjectAssets,
-  getProjectComments,
-  getProjectFolders,
   getProjectInvoices,
 } from "@/features/projects/server/cache";
 import { withRLS } from "@/db/createDrizzleClient";
@@ -38,27 +36,17 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
   const role = ctx.role as "owner" | "admin" | "member" | "client";
 
   try {
-    const [
-      project,
-      milestones,
-      members,
-      folders,
-      assets,
-      comments,
-      invoices,
-      activity,
-    ] = await Promise.all([
-      getCachedProject(ctx, projectId),
-      getCachedMilestones(ctx, projectId),
-      getCachedMembers(ctx, projectId),
-      getProjectFolders(ctx, projectId),
-      getProjectAssets(ctx, projectId),
-      getProjectComments(ctx, projectId),
-      role !== "client"
-        ? getProjectInvoices(ctx, projectId)
-        : Promise.resolve([]),
-      getProjectActivity(ctx, projectId, 50),
-    ]);
+    const [project, milestones, members, assets, invoices, activity] =
+      await Promise.all([
+        getCachedProject(ctx, projectId),
+        getCachedMilestones(ctx, projectId),
+        getCachedMembers(ctx, projectId),
+        getProjectAssets(ctx, projectId),
+        role !== "client"
+          ? getProjectInvoices(ctx, projectId)
+          : Promise.resolve([]),
+        getProjectActivity(ctx, projectId, 50),
+      ]);
 
     if (!project) return notFound();
 
@@ -83,7 +71,10 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
       }
     } catch (err) {
       // Non-fatal: presence will use fallback name/avatar
-      console.error("[ProjectPage] Failed to fetch user profile for presence:", err);
+      console.error(
+        "[ProjectPage] Failed to fetch user profile for presence:",
+        err,
+      );
     }
 
     return (
@@ -94,9 +85,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
         initialProject={project}
         initialMilestones={milestones}
         initialMembers={members}
-        initialFolders={folders}
         initialAssets={assets}
-        initialComments={comments}
         initialInvoices={invoices}
         initialActivity={activity}
         currentUser={{

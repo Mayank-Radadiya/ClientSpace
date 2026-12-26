@@ -6,6 +6,7 @@ import { getSessionContext } from "@/lib/auth/session";
 import { withRLS } from "@/db/createDrizzleClient";
 import { projects, clients } from "@/db/schema";
 import { projectSchema, updateProjectSchema } from "../schemas";
+import { ProjectDeleteConflict } from "./project-delete-guards";
 import { createProject, updateProject, deleteProject } from "./mutations";
 
 export type ActionState = {
@@ -37,7 +38,8 @@ export async function createProjectAction(
 ): Promise<ActionState> {
   const ctx = await getSessionContext();
   if (!ctx) return { error: "You must be logged in to create a project." };
-  if (ctx.role === "client") return { error: "Clients cannot create projects." };
+  if (ctx.role === "client")
+    return { error: "Clients cannot create projects." };
 
   const parsed = projectSchema.safeParse({
     name: formData.get("name"),
@@ -53,7 +55,10 @@ export async function createProjectAction(
 
   if (!parsed.success) {
     return {
-      fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]>,
+      fieldErrors: parsed.error.flatten().fieldErrors as Record<
+        string,
+        string[]
+      >,
     };
   }
 
@@ -65,8 +70,7 @@ export async function createProjectAction(
   }
 
   try {
-    await createProject(ctx.orgId, parsed.data);
-    revalidateTag(`org-${ctx.orgId}-projects`, "max");
+    await createProject(ctx, parsed.data);
     return { success: true };
   } catch (error: any) {
     return { error: error.message || "Failed to create project." };
@@ -86,7 +90,13 @@ export async function updateProjectAction(
   if (ctx.role === "client") return { error: "Clients cannot edit projects." };
 
   const raw: Record<string, any> = {};
-  for (const field of ["name", "description", "clientId", "status", "priority"] as const) {
+  for (const field of [
+    "name",
+    "description",
+    "clientId",
+    "status",
+    "priority",
+  ] as const) {
     const val = formData.get(field);
     if (val !== null) raw[field] = val;
   }
@@ -105,7 +115,10 @@ export async function updateProjectAction(
   const parsed = updateProjectSchema.safeParse(raw);
   if (!parsed.success) {
     return {
-      fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]>,
+      fieldErrors: parsed.error.flatten().fieldErrors as Record<
+        string,
+        string[]
+      >,
     };
   }
 
@@ -120,7 +133,9 @@ export async function updateProjectAction(
 /**
  * Server Action for deleting a project.
  */
-export async function deleteProjectAction(projectId: string): Promise<ActionState> {
+export async function deleteProjectAction(
+  projectId: string,
+): Promise<ActionState> {
   const ctx = await getSessionContext();
   if (!ctx) return { error: "You must be logged in to delete a project." };
   if (ctx.role === "client" || ctx.role === "member") {
@@ -128,12 +143,15 @@ export async function deleteProjectAction(projectId: string): Promise<ActionStat
   }
 
   try {
-    await deleteProject(ctx.orgId, projectId);
-    revalidateTag(`org-${ctx.orgId}-projects`, "max");
-    revalidateTag(`org-${ctx.orgId}-project-${projectId}`, "max");
+    await deleteProject(ctx, projectId);
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to delete project." };
+  } catch (error) {
+    return {
+      error:
+        error instanceof ProjectDeleteConflict
+          ? error.message
+          : "Failed to delete project.",
+    };
   }
 }
 
@@ -157,8 +175,10 @@ export async function revalidateProjectNotes(projectId: string): Promise<void> {
 }
 
 /** Invalidate the asset approval status cache. */
-export async function revalidateAssetApproval(assetId: string, projectId: string): Promise<void> {
+export async function revalidateAssetApproval(
+  assetId: string,
+  projectId: string,
+): Promise<void> {
   revalidateTag(`asset-${assetId}`, "max");
   revalidateTag(`files-${projectId}`, "max");
 }
-
