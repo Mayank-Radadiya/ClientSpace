@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [v2.0.0]
+  push:
+    branches: [v2.0.0]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      REQUIRE_ISOLATION_DB: "1"
+      CLIENTSPACE_TEST_PG_BIN: /usr/lib/postgresql/18/bin
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/clientspace_ci
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: clientspace_ci
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 54322:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d clientspace_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - uses: oven-sh/setup-bun@v2
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Install PostgreSQL 18 binaries for isolated test clusters
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-common
+          echo 'create_main_cluster = false' | sudo tee /etc/postgresql-common/createcluster.d/ci.conf
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install --yes --no-install-recommends postgresql-18
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Verify typecheck, lint baseline, tests, and build
+        run: scripts/agent/heavy.sh scripts/agent/verify.sh
