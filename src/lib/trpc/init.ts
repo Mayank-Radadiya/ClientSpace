@@ -40,9 +40,11 @@ export type TRPCContext = {
 export const createTRPCContext = cache(
   async (): Promise<TRPCContext | null> => {
     let jwt: string | null = null;
+    let hostOrgId: string | null = null;
 
     try {
       const headersList = await headers();
+      hostOrgId = headersList.get("x-org-id");
       const authHeader = headersList.get("authorization");
       if (authHeader?.startsWith("Bearer ")) {
         jwt = authHeader.substring(7);
@@ -70,12 +72,14 @@ export const createTRPCContext = cache(
     if (!memberships || memberships.length === 0) return null;
 
     // Get active org from cookie
-    const activeOrgId = await getActiveOrgId();
+    const activeOrgId = hostOrgId ?? (await getActiveOrgId());
 
     // Find membership for active org (validate it belongs to user)
     let activeMembership = activeOrgId
       ? memberships.find((m) => m.orgId === activeOrgId)
       : undefined;
+
+    if (hostOrgId && activeMembership?.role !== "client") return null;
 
     // Fallback to first membership if cookie invalid/missing
     if (!activeMembership) {

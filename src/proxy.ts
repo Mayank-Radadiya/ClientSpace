@@ -6,17 +6,24 @@
 //
 // When a request arrives from a non-clientspace domain (e.g. portal.acme.com):
 //   1. Strip incoming tenant identity headers
-//   2. Check Redis cache (TTL 5 min) to avoid a Supabase roundtrip on every request
-//   3. If cache miss: query Supabase for the org that owns this custom domain
-//      (must have custom_domain_verified = true)
-//   4. If found: rewrite the request to /portal/{slug}{originalPath}
+//   2. Resolve the verified hostname against the database for this request
+//   3. If found: rewrite the request to the existing /portal routes
 //      and forward verified tenant identity in request headers
-//   5. If not found: rewrite to /domain-not-found
-//   6. Admin/dashboard paths on custom domains → redirect to clientspace.qzz.io/dashboard
+//   4. If not found: rewrite to /domain-not-found
+//   5. Admin/dashboard paths on custom domains → redirect to the app dashboard
 
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
-import { createServerClient } from "@supabase/ssr";
+import { PORTAL_WORKSPACE_PATH } from "@/lib/auth/portal-destination";
+import { and, eq } from "drizzle-orm";
+import { withSystemRLS } from "@/db/createDrizzleClient";
+import { organizations } from "@/db/schema";
+import {
+  DEFAULT_APP_ORIGIN,
+  getAppOrigin,
+  getAppUrl,
+  parseAppOrigin,
+} from "@/lib/app-url";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 
@@ -64,17 +71,15 @@ function getRateLimiters() {
 }
 
 // ---------------------------------------------------------------------------
-// Custom Domain Cache
+// Custom Domain Resolution
 // ---------------------------------------------------------------------------
 
-/** Cached org info for a custom domain. null = confirmed not found. */
-type DomainCacheEntry = {
+type DomainBinding = {
   orgId: string;
   slug: string;
 } | null;
 
-const DOMAIN_CACHE_TTL = 300; // 5 minutes in seconds
-const PRIMARY_HOST = "clientspace.qzz.io";
+const PRIMARY_HOST = new URL(DEFAULT_APP_ORIGIN).hostname;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** Extract a normalized DNS name or bracketed IPv6 literal from a Host value. */
@@ -97,18 +102,6 @@ export function normalizeHostname(hostHeader: string): string | null {
   }
 }
 
-function getConfiguredAppHost(appUrl: string | undefined): string | null {
-  if (!appUrl) return null;
-  try {
-    const url = new URL(appUrl);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? normalizeHostname(url.host)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Recognize first-party hosts and the explicitly configured deployment hosts. */
 export function isClientspaceDomain(
   host: string,
@@ -124,107 +117,38 @@ export function isClientspaceDomain(
       .slice(0, -(PRIMARY_HOST.length + 1))
       .split(".")
       .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
+  const appOrigin = parseAppOrigin(appUrl);
   return (
     LOCAL_HOSTS.has(hostname) ||
     hostname === PRIMARY_HOST ||
     isPrimarySubdomain ||
-    hostname === getConfiguredAppHost(appUrl) ||
+    (appOrigin !== null &&
+      hostname === normalizeHostname(new URL(appOrigin).host)) ||
     hostname === normalizeHostname(vercelUrl ?? "")
   );
 }
 
-function getRedisKeyForDomain(domain: string): string {
-  const isProd = process.env.NODE_ENV === "production";
-  const prefix = isProd ? "clientspace:prod:" : "clientspace:dev:";
-  return `${prefix}domain:lookup:${domain}`;
-}
-
-async function lookupOrgByDomain(
-  domain: string,
-  request: NextRequest,
-): Promise<DomainCacheEntry> {
-  // 1. Check Redis cache first — avoids DB roundtrip on every custom domain request
-  if (
-    process.env.UPSTASH_REDIS_REST_URL &&
-    process.env.UPSTASH_REDIS_REST_TOKEN
-  ) {
-    try {
-      const redisClient = new Redis({
-        url: process.env.UPSTASH_REDIS_REST_URL,
-        token: process.env.UPSTASH_REDIS_REST_TOKEN,
-      });
-      const cached = await redisClient.get<DomainCacheEntry | "not-found">(
-        getRedisKeyForDomain(domain),
-      );
-      // Ignore legacy negative entries once deployed.
-      if (cached && cached !== "not-found") return cached;
-    } catch (err) {
-      // Cache failure — fall through to DB lookup
-      console.warn("[middleware] Redis cache read failed:", err);
-    }
-  }
-
-  // 2. Cache miss — query Supabase directly (edge-compatible client, no Node.js APIs)
-  let orgData: DomainCacheEntry = null;
-
+async function lookupOrgByDomain(domain: string): Promise<DomainBinding> {
+  // Read the indexed binding on every request. A lookup racing a revocation
+  // can see its original snapshot, but cannot republish that binding.
   try {
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return request.cookies.getAll();
-          },
-          // We don't set cookies in middleware for this query (read-only)
-          setAll() {},
-        },
-      },
+    const matches = await withSystemRLS((tx) =>
+      tx.query.organizations.findMany({
+        where: and(
+          eq(organizations.customDomain, domain),
+          eq(organizations.customDomainVerified, true),
+          eq(organizations.customDomainStatus, "active"),
+        ),
+        columns: { id: true, slug: true },
+        limit: 2,
+      }),
     );
-
-    // Query using the service role would bypass RLS, but here we use a direct
-    // table query with explicit filters instead of RLS policies.
-    // We use the anon key + explicit WHERE conditions for safety.
-    const { data, error } = await supabase
-      .from("organizations")
-      .select("id, slug")
-      .eq("custom_domain", domain)
-      .eq("custom_domain_verified", true)
-      .eq("custom_domain_status", "active")
-      .limit(1)
-      .maybeSingle();
-
-    if (error) return null;
-
-    if (data) {
-      orgData = { orgId: data.id, slug: data.slug };
-    }
-  } catch (err) {
-    console.error("[middleware] Supabase domain lookup failed:", err);
-    // On DB error, do NOT serve portal — fail safe (return null)
+    const match = matches.length === 1 ? matches[0] : null;
+    return match ? { orgId: match.id, slug: match.slug } : null;
+  } catch {
+    console.error("[proxy] Portal domain lookup failed");
     return null;
   }
-
-  // An empty result can reflect this session's visibility, so only cache hits.
-  if (
-    orgData &&
-    process.env.UPSTASH_REDIS_REST_URL &&
-    process.env.UPSTASH_REDIS_REST_TOKEN
-  ) {
-    try {
-      const redisClient = new Redis({
-        url: process.env.UPSTASH_REDIS_REST_URL,
-        token: process.env.UPSTASH_REDIS_REST_TOKEN,
-      });
-      await redisClient.set(getRedisKeyForDomain(domain), orgData, {
-        ex: DOMAIN_CACHE_TTL,
-      });
-    } catch {
-      // Cache write failure is non-fatal
-    }
-  }
-
-  return orgData;
 }
 
 // ---------------------------------------------------------------------------
@@ -246,26 +170,45 @@ export async function proxy(request: NextRequest) {
   sanitizedHeaders.delete("x-custom-domain");
 
   const host = request.headers.get("host") ?? "";
+  const firstParty = isClientspaceDomain(host);
+  if (pathname === PORTAL_WORKSPACE_PATH) {
+    // The handoff reads auth on GET/HEAD. Only the route's origin-checked
+    // POST may refresh the session or write cookies.
+    if (!firstParty) return new NextResponse(null, { status: 404 });
+    return NextResponse.next({ request: { headers: sanitizedHeaders } });
+  }
+
   const domain = normalizeHostname(host);
   const isSignupPath =
     pathname.startsWith("/signup") || pathname.startsWith("/sign-up");
 
   // ── 0. Custom domain routing ──────────────────────────────────────────────
-  if (!isClientspaceDomain(host)) {
+  if (!firstParty) {
+    if (pathname === "/forgot-password") {
+      return NextResponse.redirect(getAppUrl("/forgot-password"));
+    }
+
     // Admin/dashboard paths on custom domains → redirect to main app
     // Custom domains are portal-only.
     if (
       pathname.startsWith("/dashboard") ||
       pathname.startsWith("/settings") ||
-      pathname.startsWith("/login") ||
       isSignupPath
     ) {
-      const appUrl =
-        process.env.NEXT_PUBLIC_APP_URL ?? "https://clientspace.qzz.io";
-      return NextResponse.redirect(new URL(`${appUrl}/dashboard`));
+      // Next can relativize a cross-host target against its internal server
+      // URL and strip flight headers before calling this proxy. Fetches
+      // for dashboard content on a portal host have no local destination.
+      if (
+        request.headers.get("sec-fetch-dest") === "empty" ||
+        request.headers.get("purpose") === "prefetch" ||
+        request.headers.get("sec-purpose")?.includes("prefetch")
+      ) {
+        return new NextResponse(null, { status: 204 });
+      }
+      return NextResponse.redirect(new URL("/dashboard", getAppOrigin()));
     }
 
-    const org = domain ? await lookupOrgByDomain(domain, request) : null;
+    const org = domain ? await lookupOrgByDomain(domain) : null;
 
     if (!org || !domain) {
       // Unknown or unverified domain — show a friendly error page
@@ -282,13 +225,50 @@ export async function proxy(request: NextRequest) {
       return NextResponse.next({ request: { headers: sanitizedHeaders } });
     }
 
-    // Rewrite to portal route, preserving path and search params
+    const isLogin = pathname === "/login";
+    if (isLogin) {
+      const { authRateLimit: limiter } = getRateLimiters();
+      if (limiter && !(await limiter.limit(`auth_${ip}`)).success) {
+        return new NextResponse("Too Many Requests", { status: 429 });
+      }
+    }
+
+    const { response, user } = await updateSession(request, sanitizedHeaders);
+    if (user && !isLogin) {
+      const { apiRateLimit: limiter } = getRateLimiters();
+      if (limiter && !(await limiter.limit(`user_${user.id}`)).success) {
+        return new NextResponse("Too Many Requests", { status: 429 });
+      }
+    }
+
+    if (isLogin || /^\/api\/trpc(?:\/|$)/.test(pathname)) return response;
+
+    const isPortalPath =
+      pathname === "/portal" || pathname.startsWith("/portal/");
+    const portalPath = isPortalPath
+      ? pathname
+      : pathname === "/"
+        ? "/portal"
+        : `/portal${pathname}`;
+    if (!user) {
+      const login = new URL("/login", request.url);
+      login.host = host.trim();
+      login.searchParams.set("next", portalPath + request.nextUrl.search);
+      const redirect = NextResponse.redirect(login);
+      response.cookies
+        .getAll()
+        .forEach((cookie) => redirect.cookies.set(cookie));
+      return redirect;
+    }
+    if (isPortalPath) return response;
+
     const url = request.nextUrl.clone();
-    const originalPath = url.pathname;
-    url.pathname = `/portal/${org.slug}${originalPath === "/" ? "" : originalPath}`;
-    return NextResponse.rewrite(url, {
+    url.pathname = portalPath;
+    const rewrite = NextResponse.rewrite(url, {
       request: { headers: sanitizedHeaders },
     });
+    response.cookies.getAll().forEach((cookie) => rewrite.cookies.set(cookie));
+    return rewrite;
   }
 
   // ── 1. Rate limit auth endpoints (IP-based, 20/min) ──────────────────────

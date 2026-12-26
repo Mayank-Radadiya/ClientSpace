@@ -406,6 +406,16 @@ export function testRouterWrites(rpc: IsolationCaller) {
       number: 1001,
     });
     expect(
+      await sql`SELECT actor_id, project_id, metadata FROM activity_logs
+        WHERE org_id = ${a.id} AND event_type = 'invoice_created'`,
+    ).toEqual([
+      {
+        actor_id: a.admin,
+        project_id: a.project,
+        metadata: { event: "invoice.created", invoiceNumber: 1001 },
+      },
+    ]);
+    expect(
       await sql`SELECT next_invoice_number FROM organizations WHERE id = ${a.id}`,
     ).toEqual([{ next_invoice_number: 1002 }]);
   });

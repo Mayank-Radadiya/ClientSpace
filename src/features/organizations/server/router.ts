@@ -1,334 +1,330 @@
-// src/features/organizations/server/router.ts
-// tRPC router for custom domain management.
-// Only owners and admins may manage the organization's custom domain.
-// Rate limited: max 3 domain changes per org per 24 hours (stored in Redis).
-
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, eq, ne } from "drizzle-orm";
-import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
-import { withRLS } from "@/db/createDrizzleClient";
-import { organizations } from "@/db/schema";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import {
+  createTRPCRouter,
+  protectedProcedure,
+  rateLimitedProcedure,
+} from "@/lib/trpc/init";
+import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
+import type { TransactionScope } from "@/db/rls";
+import { organizations, orgMemberships } from "@/db/schema";
 import {
   addDomainToVercel,
   getDomainVerificationStatus,
   removeDomainFromVercel,
 } from "@/lib/vercel/domains";
-import { redis, getRedisKey } from "@/lib/redis";
+import { getAppOrigin } from "@/lib/app-url";
+import { getRedis, getRedisKey } from "@/lib/redis";
 
-// ── Constants ────────────────────────────────────────────────────────────────
-
-/** The CNAME value agencies must point their DNS records to. */
 const CNAME_TARGET = "cname.vercel-dns.com";
-
-/** Domains that must never be accepted as custom domains. */
-const RESERVED_PATTERNS = [
-  "clientspace",
-  "vercel.app",
-  "localhost",
-  "vercel-dns",
-];
-
-/** Max domain changes allowed per org per 24 hours. */
 const MAX_DOMAIN_CHANGES_PER_DAY = 3;
-const RATE_LIMIT_WINDOW_SECONDS = 86400; // 24h
+const DAY_IN_SECONDS = 86_400;
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+const domainSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(253)
+  .regex(
+    /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/,
+    "Enter a hostname such as portal.youragency.com.",
+  );
 
-function requireOwnerOrAdmin(role: string, action = "manage the custom domain") {
+function requireDomainAdmin(role: string) {
   if (role !== "owner" && role !== "admin") {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: `Only owners and admins can ${action}.`,
+      message: "Only owners and admins can manage the portal domain.",
     });
   }
 }
 
-/** Normalize a user-supplied domain: strip protocol, trailing slash, lowercase. */
-function normalizeDomain(raw: string): string {
-  return raw
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/$/, "")
-    .trim()
-    .toLowerCase();
-}
+const domainAdminProcedure = protectedProcedure.use(({ ctx, next }) => {
+  requireDomainAdmin(ctx.role);
+  return next();
+});
+const domainAdminMutation = rateLimitedProcedure.use(({ ctx, next }) => {
+  requireDomainAdmin(ctx.role);
+  return next();
+});
 
-/** Basic hostname validation — must be a proper FQDN, not an IP, not a bare TLD. */
-const domainSchema = z
-  .string()
-  .min(1, "Domain is required")
-  .regex(
-    /^[a-z0-9][a-z0-9.-]{1,250}[a-z0-9]\.[a-z]{2,}$/i,
-    "Invalid domain format. Use the format: portal.youragency.com",
-  );
-
-/** Rejects IP addresses (simple IPv4 check). */
-function rejectIpAddress(domain: string) {
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(domain)) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "IP addresses are not allowed. Use a proper hostname with a TLD.",
-    });
-  }
-}
-
-/** Rejects reserved domains that are not allowed as custom portals. */
-function rejectReservedDomain(domain: string) {
-  for (const pattern of RESERVED_PATTERNS) {
-    if (domain.includes(pattern)) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: `The domain "${domain}" is not allowed as a custom portal domain.`,
-      });
+async function reserveDomainQuota(orgId: string) {
+  let reserved;
+  try {
+    if (
+      !process.env.UPSTASH_REDIS_REST_URL ||
+      !process.env.UPSTASH_REDIS_REST_TOKEN
+    ) {
+      throw new Error("Domain quota storage is not configured");
     }
+    reserved = await getRedis().eval(
+      `local count = tonumber(redis.call('GET', KEYS[1]) or '0')
+       if redis.call('TTL', KEYS[1]) == -1 then
+         redis.call('EXPIRE', KEYS[1], ARGV[2])
+       end
+       if count >= tonumber(ARGV[1]) then return 0 end
+       if redis.call('INCR', KEYS[1]) == 1 then
+         redis.call('EXPIRE', KEYS[1], ARGV[2])
+       end
+       return 1`,
+      [getRedisKey(`domain:ratelimit:${orgId}`)],
+      [MAX_DOMAIN_CHANGES_PER_DAY, DAY_IN_SECONDS],
+    );
+  } catch {
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: "The portal domain could not be connected right now. Try again.",
+    });
   }
-}
 
-/** Rate limit helper — throws TRPCError if org has hit the daily limit. */
-async function checkDomainChangeRateLimit(orgId: string) {
-  const key = getRedisKey(`domain:ratelimit:${orgId}`);
-  const current = await redis.get<number>(key);
-  if (current !== null && current >= MAX_DOMAIN_CHANGES_PER_DAY) {
+  if (reserved !== 1) {
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",
-      message: `You have reached the maximum of ${MAX_DOMAIN_CHANGES_PER_DAY} domain changes per 24 hours. Please try again later.`,
+      message: "You can connect up to three portal domains per day.",
     });
   }
 }
 
-async function incrementDomainChangeRateLimit(orgId: string) {
-  const key = getRedisKey(`domain:ratelimit:${orgId}`);
-  await redis.incr(key);
-  // Only set TTL on first increment (prevents TTL reset on every change)
-  const current = await redis.get<number>(key);
-  if (current === 1) {
-    await redis.expire(key, RATE_LIMIT_WINDOW_SECONDS);
+function lockDomainHost(tx: TransactionScope, domain: string) {
+  return tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext(${`portal-domain-host:${domain}`}))`,
+  );
+}
+
+async function reconcileNewRegistration(domain: string) {
+  try {
+    await withSystemRLS(async (tx) => {
+      await lockDomainHost(tx, domain);
+      // The write may have committed despite a connection error, or another
+      // workspace may already have claimed the domain after a rollback.
+      const binding = await tx.query.organizations.findFirst({
+        where: eq(organizations.customDomain, domain),
+        columns: { id: true },
+      });
+      if (binding) return;
+      if (!(await removeDomainFromVercel(domain)).success) {
+        throw new Error("Provider cleanup failed");
+      }
+    });
+  } catch {
+    console.error("[customDomain] Provider registration needs reconciliation", {
+      domain,
+    });
   }
 }
 
-/** Invalidate the middleware domain lookup cache for a given domain. */
-async function invalidateDomainCache(domain: string) {
-  const key = getRedisKey(`domain:lookup:${domain}`);
-  await redis.del(key);
+function withDomainAdmin<T>(
+  ctx: { userId: string; orgId: string },
+  operation: (tx: TransactionScope) => Promise<T>,
+) {
+  // Organization UPDATE policies are owner-only. Check live membership before
+  // any provider calls or organization writes, including for admins.
+  return withSystemRLS(async (tx) => {
+    const membership = await tx.query.orgMemberships.findFirst({
+      where: and(
+        eq(orgMemberships.userId, ctx.userId),
+        eq(orgMemberships.orgId, ctx.orgId),
+        inArray(orgMemberships.role, ["owner", "admin"]),
+      ),
+      columns: { userId: true },
+    });
+    if (!membership) throw new TRPCError({ code: "FORBIDDEN" });
+
+    // Serialize DNS checks and mutations for this workspace so a late DNS
+    // response cannot reactivate a removed domain.
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`portal-domain-org:${ctx.orgId}`}))`,
+    );
+
+    return operation(tx);
+  });
 }
 
-// ── Router ───────────────────────────────────────────────────────────────────
+export const customDomainRouter = createTRPCRouter({
+  getDomainSettings: domainAdminProcedure.query(async ({ ctx }) => {
+    const org = await withRLS(ctx, (tx) =>
+      tx.query.organizations.findFirst({
+        where: eq(organizations.id, ctx.orgId),
+        columns: {
+          plan: true,
+          customDomain: true,
+          customDomainVerified: true,
+          customDomainStatus: true,
+          customDomainError: true,
+          customDomainVerifiedAt: true,
+        },
+      }),
+    );
+    if (!org) throw new TRPCError({ code: "NOT_FOUND" });
+    return org;
+  }),
 
-export const organizationsRouter = createTRPCRouter({
-  /**
-   * Submit a new custom domain for the organization.
-   *
-   * Validates → normalizes → checks uniqueness → calls Vercel API → updates DB.
-   * Returns CNAME instructions for the agency to configure in their DNS provider.
-   */
-  addCustomDomain: protectedProcedure
-    .input(z.object({ domain: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      requireOwnerOrAdmin(ctx.role);
-
-      // Rate limit: 3 domain changes per 24h per org
-      await checkDomainChangeRateLimit(ctx.orgId);
-
-      // Normalize: strip protocol, trailing slash, lowercase
-      const domain = normalizeDomain(input.domain);
-
-      // Validate format after normalization
-      const parseResult = domainSchema.safeParse(domain);
-      if (!parseResult.success) {
+  addCustomDomain: domainAdminMutation
+    .input(z.object({ domain: domainSchema }).strict())
+    .mutation(async ({ ctx, input: { domain } }) => {
+      const appHost = new URL(getAppOrigin()).hostname;
+      if (
+        domain === appHost ||
+        domain.endsWith(`.${appHost}`) ||
+        /clientspace|vercel\.app|localhost|vercel-dns/.test(domain)
+      ) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: parseResult.error.issues[0]?.message ?? "Invalid domain format.",
+          message: "Choose a hostname you control for your client portal.",
         });
       }
 
-      // Reject IPs and reserved domains
-      rejectIpAddress(domain);
-      rejectReservedDomain(domain);
+      let createdRegistration = false;
+      try {
+        return await withDomainAdmin(ctx, async (tx) => {
+          const org = await tx.query.organizations.findFirst({
+            where: eq(organizations.id, ctx.orgId),
+            columns: { plan: true, customDomain: true },
+          });
+          if (!org) throw new TRPCError({ code: "NOT_FOUND" });
+          if (org.plan === "starter") {
+            throw new TRPCError({
+              code: "FORBIDDEN",
+              message: "A Pro plan or higher is required for a portal domain.",
+            });
+          }
+          if (org.customDomain) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message:
+                "Remove the current portal domain before connecting another.",
+            });
+          }
 
-      // Check uniqueness — another org may not use this domain
-      const conflict = await withRLS(
-        { userId: ctx.userId, orgId: ctx.orgId },
-        async (tx) => {
-          return tx.query.organizations.findFirst({
+          // The schema has a non-unique domain index. Serialize claims for the
+          // exact hostname across organizations before checking for duplicates.
+          await lockDomainHost(tx, domain);
+          const conflict = await tx.query.organizations.findFirst({
             where: and(
               eq(organizations.customDomain, domain),
               ne(organizations.id, ctx.orgId),
             ),
             columns: { id: true },
           });
-        },
-      );
+          if (conflict) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message:
+                "This hostname is already configured by another workspace.",
+            });
+          }
 
-      if (conflict) {
+          await reserveDomainQuota(ctx.orgId);
+          const result = await addDomainToVercel(domain);
+          if (result.conflict) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message:
+                "The hosting provider could not confirm this hostname for your portal.",
+            });
+          }
+          if (!result.success) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message:
+                "The portal domain could not be connected. Check the hostname and try again.",
+            });
+          }
+
+          createdRegistration = result.created === true;
+          const addedAt = new Date();
+          await tx
+            .update(organizations)
+            .set({
+              customDomain: domain,
+              customDomainVerified: false,
+              customDomainStatus: "pending",
+              customDomainError: null,
+              customDomainAddedAt: addedAt,
+              customDomainVerifiedAt: null,
+            })
+            .where(
+              and(
+                eq(organizations.id, ctx.orgId),
+                isNull(organizations.customDomain),
+              ),
+            );
+
+          return { domain, cnameTarget: CNAME_TARGET, addedAt };
+        });
+      } catch (cause) {
+        if (createdRegistration) await reconcileNewRegistration(domain);
+        if (cause instanceof TRPCError) throw cause;
         throw new TRPCError({
-          code: "CONFLICT",
-          message:
-            "This domain is already configured by another workspace. If you believe this is an error, contact support.",
+          code: "INTERNAL_SERVER_ERROR",
+          message: "The portal domain could not be saved. Try again.",
+          cause,
         });
       }
-
-      // Add domain to Vercel project
-      const vercelResult = await addDomainToVercel(domain);
-      if (!vercelResult.success) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: vercelResult.error ?? "Failed to add domain to Vercel.",
-        });
-      }
-
-      // Persist to DB
-      await withRLS({ userId: ctx.userId, orgId: ctx.orgId }, async (tx) => {
-        await tx
-          .update(organizations)
-          .set({
-            customDomain: domain,
-            customDomainVerified: false,
-            customDomainStatus: "pending",
-            customDomainError: null,
-            customDomainAddedAt: new Date(),
-            customDomainVerifiedAt: null,
-          })
-          .where(eq(organizations.id, ctx.orgId));
-      });
-
-      // Increment rate limit counter
-      await incrementDomainChangeRateLimit(ctx.orgId);
-
-      // Determine subdomain part for instructions
-      const parts = domain.split(".");
-      // e.g. "portal.acmecreative.com" → subdomain is "portal"
-      const subdomainPart =
-        parts.length > 2 ? parts.slice(0, parts.length - 2).join(".") : "@";
-
-      const instructions =
-        `Create a CNAME record in your DNS provider:\n` +
-        `  Type:  CNAME\n` +
-        `  Name:  ${subdomainPart}\n` +
-        `  Value: ${CNAME_TARGET}\n` +
-        `  TTL:   3600\n\n` +
-        `DNS changes can take up to 48 hours to propagate. We'll automatically check and activate your domain.`;
-
-      return {
-        cnameTarget: CNAME_TARGET,
-        subdomainPart,
-        domain,
-        instructions,
-      };
     }),
 
-  /**
-   * Poll Vercel for the current DNS verification status of the org's custom domain.
-   * Called by the UI polling loop — must be fast (< 300ms on cache hit).
-   *
-   * If now active and not yet marked verified in DB, updates the org record.
-   */
-  checkDomainStatus: protectedProcedure.query(async ({ ctx }) => {
-    requireOwnerOrAdmin(ctx.role);
+  checkDomainStatus: domainAdminMutation.mutation(async ({ ctx }) => {
+    return withDomainAdmin(ctx, async (tx) => {
+      const org = await tx.query.organizations.findFirst({
+        where: eq(organizations.id, ctx.orgId),
+        columns: {
+          customDomain: true,
+          customDomainVerifiedAt: true,
+        },
+      });
+      if (!org?.customDomain) return { status: "none" as const };
 
-    const org = await withRLS(
-      { userId: ctx.userId, orgId: ctx.orgId },
-      async (tx) => {
-        return tx.query.organizations.findFirst({
-          where: eq(organizations.id, ctx.orgId),
-          columns: {
-            customDomain: true,
-            customDomainVerified: true,
-            customDomainStatus: true,
-            customDomainError: true,
-            customDomainAddedAt: true,
-            customDomainVerifiedAt: true,
-          },
+      const result = await getDomainVerificationStatus(org.customDomain);
+      if (result.status === "error") {
+        throw new TRPCError({
+          code: "BAD_GATEWAY",
+          message: "The portal domain status could not be checked. Try again.",
         });
-      },
-    );
+      }
 
-    if (!org) {
-      throw new TRPCError({ code: "NOT_FOUND", message: "Organization not found." });
-    }
+      const verifiedAt = result.verified
+        ? (org.customDomainVerifiedAt ?? new Date())
+        : null;
+      await tx
+        .update(organizations)
+        .set({
+          customDomainVerified: result.verified,
+          customDomainStatus: result.status,
+          customDomainError: null,
+          customDomainVerifiedAt: verifiedAt,
+        })
+        .where(eq(organizations.id, ctx.orgId));
 
-    // No domain configured
-    if (!org.customDomain) {
-      return { status: "none" as const };
-    }
-
-    // Call Vercel API
-    const vercelStatus = await getDomainVerificationStatus(org.customDomain);
-
-    // If newly active, update the org record
-    if (vercelStatus.status === "active" && !org.customDomainVerified) {
-      await withRLS({ userId: ctx.userId, orgId: ctx.orgId }, async (tx) => {
-        await tx
-          .update(organizations)
-          .set({
-            customDomainVerified: true,
-            customDomainStatus: "active",
-            customDomainError: null,
-            customDomainVerifiedAt: new Date(),
-          })
-          .where(eq(organizations.id, ctx.orgId));
-      });
-    }
-
-    // If error, persist the error message
-    if (vercelStatus.status === "error" && vercelStatus.error) {
-      await withRLS({ userId: ctx.userId, orgId: ctx.orgId }, async (tx) => {
-        await tx
-          .update(organizations)
-          .set({
-            customDomainStatus: "error",
-            customDomainError: vercelStatus.error,
-          })
-          .where(eq(organizations.id, ctx.orgId));
-      });
-    }
-
-    return {
-      status: vercelStatus.status,
-      verified: vercelStatus.verified,
-      domain: org.customDomain,
-      cnameTarget: vercelStatus.cnameTarget ?? CNAME_TARGET,
-      txtRecord: vercelStatus.txtRecord,
-      error: vercelStatus.error ?? org.customDomainError,
-      addedAt: org.customDomainAddedAt,
-      verifiedAt: org.customDomainVerifiedAt,
-    };
+      return {
+        status: result.status,
+        verifiedAt,
+        cnameTarget: result.cnameTarget ?? CNAME_TARGET,
+        txtRecord: result.txtRecord,
+      };
+    });
   }),
 
-  /**
-   * Remove the custom domain from the organization.
-   * Calls Vercel API to de-provision, then clears DB columns.
-   * Invalidates the Redis domain lookup cache.
-   */
-  removeCustomDomain: protectedProcedure.mutation(async ({ ctx }) => {
-    requireOwnerOrAdmin(ctx.role);
-
-    const org = await withRLS(
-      { userId: ctx.userId, orgId: ctx.orgId },
-      async (tx) => {
-        return tx.query.organizations.findFirst({
-          where: eq(organizations.id, ctx.orgId),
-          columns: { customDomain: true },
-        });
-      },
-    );
-
-    if (!org?.customDomain) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "No custom domain is configured for this organization.",
+  removeCustomDomain: domainAdminMutation.mutation(async ({ ctx }) => {
+    return withDomainAdmin(ctx, async (tx) => {
+      const org = await tx.query.organizations.findFirst({
+        where: eq(organizations.id, ctx.orgId),
+        columns: { customDomain: true },
       });
-    }
+      if (!org?.customDomain) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "No portal domain is configured.",
+        });
+      }
 
-    const domain = org.customDomain;
-
-    // Remove from Vercel (best-effort)
-    await removeDomainFromVercel(domain);
-
-    // Invalidate Redis lookup cache so middleware stops routing this domain
-    await invalidateDomainCache(domain);
-
-    // Clear DB
-    await withRLS({ userId: ctx.userId, orgId: ctx.orgId }, async (tx) => {
+      await lockDomainHost(tx, org.customDomain);
+      if (!(await removeDomainFromVercel(org.customDomain)).success) {
+        throw new TRPCError({
+          code: "BAD_GATEWAY",
+          message: "The portal domain could not be removed. Try again.",
+        });
+      }
       await tx
         .update(organizations)
         .set({
@@ -340,54 +336,7 @@ export const organizationsRouter = createTRPCRouter({
           customDomainVerifiedAt: null,
         })
         .where(eq(organizations.id, ctx.orgId));
+      return { success: true };
     });
-
-    return { success: true };
-  }),
-
-  /**
-   * Returns the current org's custom domain settings.
-   * Used to hydrate the settings page on initial load.
-   */
-  getDomainSettings: protectedProcedure.query(async ({ ctx }) => {
-    requireOwnerOrAdmin(ctx.role);
-
-    const org = await withRLS(
-      { userId: ctx.userId, orgId: ctx.orgId },
-      async (tx) => {
-        return tx.query.organizations.findFirst({
-          where: eq(organizations.id, ctx.orgId),
-          columns: {
-            slug: true,
-            customDomain: true,
-            customDomainVerified: true,
-            customDomainStatus: true,
-            customDomainError: true,
-            customDomainAddedAt: true,
-            customDomainVerifiedAt: true,
-          },
-        });
-      },
-    );
-
-    if (!org) {
-      throw new TRPCError({ code: "NOT_FOUND", message: "Organization not found." });
-    }
-
-    return {
-      slug: org.slug,
-      customDomain: org.customDomain,
-      customDomainVerified: org.customDomainVerified,
-      customDomainStatus: org.customDomainStatus as
-        | "none"
-        | "pending"
-        | "verifying"
-        | "active"
-        | "error",
-      customDomainError: org.customDomainError,
-      customDomainAddedAt: org.customDomainAddedAt,
-      customDomainVerifiedAt: org.customDomainVerifiedAt,
-      cnameTarget: CNAME_TARGET,
-    };
   }),
 });

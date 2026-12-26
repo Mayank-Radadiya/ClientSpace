@@ -162,9 +162,8 @@ export function testRouterReads(rpc: IsolationCaller) {
     await sql`UPDATE invoices SET status = 'paid', paid_at = now() WHERE id = ${a.invoice}`;
     become(a.clientUser, a.id);
     try {
-      await expect(rpc.activity.getActivityLogs({})).resolves.toMatchObject({
-        logs: [expect.objectContaining({ id: a.activity })],
-        total: 1,
+      await expect(rpc.activity.getActivityLogs({})).rejects.toMatchObject({
+        code: "FORBIDDEN",
       });
       await expect(
         rpc.activity.byProject({ projectId: a.project }),
@@ -184,9 +183,8 @@ export function testRouterReads(rpc: IsolationCaller) {
       await rpc.clients.archiveClient({ clientId: a.client });
       become(a.clientUser, a.id);
 
-      await expect(rpc.activity.getActivityLogs({})).resolves.toEqual({
-        logs: [],
-        total: 0,
+      await expect(rpc.activity.getActivityLogs({})).rejects.toMatchObject({
+        code: "FORBIDDEN",
       });
       await expect(
         rpc.activity.byProject({ projectId: a.project }),

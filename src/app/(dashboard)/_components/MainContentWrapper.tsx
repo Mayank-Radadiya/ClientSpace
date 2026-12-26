@@ -38,10 +38,10 @@ function MainContentWrapper({
         // Base layout styles
         "h-full w-full transition-[padding] duration-300",
 
-        // Dynamic left padding based on sidebar width
+        // Reserve space only where the desktop sidebar is visible.
         // Expanded sidebar: 280px
         // Collapsed sidebar: 64px
-        open ? "pl-[280px]" : "pl-[64px]",
+        open ? "md:pl-[280px]" : "md:pl-[64px]",
       )}
     >
       {headerActions ? (

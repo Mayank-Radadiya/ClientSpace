@@ -5,6 +5,10 @@ import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
 import {
+  CLIENT_VISIBLE_ACTIVITY_EVENTS,
+  requireActivityTeam,
+} from "@/lib/activity/visibility";
+import {
   clients,
   invitations,
   invoices,
@@ -166,6 +170,9 @@ export const clientRouter = createTRPCRouter({
           .where(
             and(
               eq(activityLogs.orgId, ctx.orgId),
+              ctx.role === "client"
+                ? inArray(activityLogs.eventType, CLIENT_VISIBLE_ACTIVITY_EVENTS)
+                : undefined,
               inArray(projects.clientId, clientIds),
             ),
           )
@@ -310,6 +317,7 @@ export const clientRouter = createTRPCRouter({
   getClientActivity: protectedProcedure
     .input(clientIdSchema)
     .query(async ({ ctx, input }) => {
+      requireActivityTeam(ctx.role);
       return withRLS(ctx, async (tx) => {
         return tx
           .select({
@@ -522,6 +530,9 @@ export const clientRouter = createTRPCRouter({
               .innerJoin(projects, eq(activityLogs.projectId, projects.id))
               .where(and(
                 eq(activityLogs.orgId, ctx.orgId),
+                ctx.role === "client"
+                  ? inArray(activityLogs.eventType, CLIENT_VISIBLE_ACTIVITY_EVENTS)
+                  : undefined,
                 eq(projects.clientId, row.id),
               )),
           ]);

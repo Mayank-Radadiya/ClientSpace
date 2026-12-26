@@ -31,8 +31,9 @@ import {
   ACCOUNT_LOCKED_ERROR,
 } from "@/lib/rateLimit";
 import { blockToken } from "@/lib/redis";
+import { portalLoginDestination } from "@/lib/auth/portal-destination";
 import { logAuthEvent } from "@/lib/authAudit";
-import { getLoginReturnPath } from "../return-path";
+import { getLoginReturnPath, serializeReturnPath } from "../return-path";
 
 async function getClientIp(): Promise<string> {
   const headersList = await headers();
@@ -106,10 +107,32 @@ export async function loginAction(
   // Get user's org context
   const ctx = await createTRPCContext();
 
+  const customHost = (await headers()).has("x-custom-domain");
+  const value = formData.get("next");
+  const destination = portalLoginDestination(
+    typeof value === "string" ? value : null,
+    customHost,
+  );
+
+  if (customHost) {
+    if (!ctx) {
+      await supabase.auth.signOut({ scope: "local" });
+      return {
+        error: "This account does not have access to this client portal.",
+      };
+    }
+    await setActiveOrg(ctx.orgId);
+    return redirect(serializeReturnPath(destination ?? "/portal"));
+  }
+
   // If user has org membership, set active org cookie and route
   if (ctx) {
     await setActiveOrg(ctx.orgId);
-    return redirect(getLoginReturnPath(formData.get("next")));
+    return redirect(
+      destination
+        ? serializeReturnPath(destination)
+        : getLoginReturnPath(value),
+    );
   }
 
   // No org membership - redirect to onboarding

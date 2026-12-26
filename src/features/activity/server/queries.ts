@@ -1,3 +1,4 @@
+import { CLIENT_VISIBLE_ACTIVITY_EVENTS } from "@/lib/activity/visibility";
 import { findOrgProject, getActiveOrgRole } from "@/db/tenantReferences";
 import { clientAccessCacheTag } from "@/lib/client-access-cache";
 import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
@@ -7,7 +8,7 @@ import { activityLogs, orgMemberships } from "@/db/schema";
 
 /**
  * Cached query to retrieve activity logs for an organization, optionally scoped by project.
- * 
+ *
  * Cache Tag: `org-{orgId}-activity`
  * Invalidation: Invalidated by events that generate new activity entries.
  */
@@ -37,6 +38,9 @@ export async function getActivityLogsCached(
 
         const conditions = [
           eq(activityLogs.orgId, orgId),
+          role === "client"
+            ? inArray(activityLogs.eventType, CLIENT_VISIBLE_ACTIVITY_EVENTS)
+            : undefined,
           projectId ? eq(activityLogs.projectId, projectId) : undefined,
           cursor ? lt(activityLogs.createdAt, new Date(cursor)) : undefined,
         ];
@@ -63,13 +67,15 @@ export async function getActivityLogsCached(
             ? await db.query.orgMemberships.findMany({
                 where: and(
                   eq(orgMemberships.orgId, orgId),
-                  inArray(orgMemberships.userId, actorIds)
+                  inArray(orgMemberships.userId, actorIds),
                 ),
                 columns: { userId: true, role: true },
               })
             : [];
 
-        const roleByUserId = new Map(memberships.map((m) => [m.userId, m.role]));
+        const roleByUserId = new Map(
+          memberships.map((m) => [m.userId, m.role]),
+        );
 
         const logs = items.map((row) => ({
           ...row,
@@ -82,9 +88,10 @@ export async function getActivityLogsCached(
           actorRole: roleByUserId.get(row.actorId) ?? null,
         }));
 
-        const nextCursor = hasMore && logs.length > 0
-          ? logs[logs.length - 1]!.createdAt.toISOString()
-          : undefined;
+        const nextCursor =
+          hasMore && logs.length > 0
+            ? logs[logs.length - 1]!.createdAt.toISOString()
+            : undefined;
 
         return {
           logs,

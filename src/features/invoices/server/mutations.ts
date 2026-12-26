@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import {
   createDrizzleClient,
   withRLS,
@@ -5,6 +6,7 @@ import {
 } from "@/db/createDrizzleClient";
 import { sql, and, asc, eq, inArray } from "drizzle-orm";
 import {
+  activityLogs,
   invoices,
   invoiceLineItems,
   organizations,
@@ -79,7 +81,7 @@ export async function createInvoiceInDb(
   try {
     // Numbering and the invoice insert share one transaction. The organization
     // update is owner-only in RLS, so verify membership before the server write.
-    return await withSystemRLS(async (tx) => {
+    const created = await withSystemRLS(async (tx) => {
       const membership = await tx.query.orgMemberships.findFirst({
         where: and(
           eq(orgMemberships.orgId, orgId),
@@ -180,8 +182,27 @@ export async function createInvoiceInDb(
         }))
       );
 
+      await tx.insert(activityLogs).values({
+        orgId,
+        projectId: newInvoice.projectId,
+        actorId: ctx.userId,
+        eventType: "invoice_created",
+        // This event predates the schema's TypeScript metadata union.
+        metadata: sql`${JSON.stringify({
+          event: "invoice.created",
+          invoiceNumber: claimedNumber,
+        })}::jsonb`,
+      });
+
       return newInvoice;
     });
+
+    try {
+      revalidateTag(`org-${orgId}-activity`, "max");
+    } catch {
+      console.error("Could not invalidate the activity cache after invoice creation");
+    }
+    return created;
   } catch (error) {
     console.error("[createInvoiceInDb] Database insert failed:", error);
     throw error;

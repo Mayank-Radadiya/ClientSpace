@@ -12,9 +12,10 @@ export function NotificationList() {
   const router = useRouter();
   const utils = trpc.useUtils();
 
-  const { data, isLoading } = trpc.activity.getNotifications.useQuery(QUERY_INPUT, {
-    refetchInterval: 30_000,
-  });
+  const { data, isLoading, isError, isFetching, refetch } =
+    trpc.activity.getNotifications.useQuery(QUERY_INPUT, {
+      refetchInterval: 30_000,
+    });
 
   const markRead = trpc.activity.markRead.useMutation({
     onMutate: async ({ notificationId }) => {
@@ -24,14 +25,17 @@ export function NotificationList() {
       utils.activity.getNotifications.setData(QUERY_INPUT, (old) => {
         if (!old) return old;
         const wasUnread =
-          old.notifications.find((n) => n.id === notificationId)?.read === false;
+          old.notifications.find((n) => n.id === notificationId)?.read ===
+          false;
 
         return {
           ...old,
           notifications: old.notifications.map((n) =>
             n.id === notificationId ? { ...n, read: true } : n,
           ),
-          unreadCount: wasUnread ? Math.max(old.unreadCount - 1, 0) : old.unreadCount,
+          unreadCount: wasUnread
+            ? Math.max(old.unreadCount - 1, 0)
+            : old.unreadCount,
         };
       });
 
@@ -81,7 +85,11 @@ export function NotificationList() {
   }
 
   if (isLoading) {
-    return <p className="text-muted-foreground p-3 text-sm">Loading notifications...</p>;
+    return (
+      <p className="text-muted-foreground p-3 text-sm">
+        Loading notifications...
+      </p>
+    );
   }
 
   const rows = data?.notifications ?? [];
@@ -91,14 +99,30 @@ export function NotificationList() {
     <div className="w-[360px]">
       <div className="flex items-center justify-between px-3 pb-2">
         <p className="text-sm font-semibold">Notifications</p>
-        {unreadCount > 0 ? (
-          <Button size="sm" variant="ghost" onClick={() => markAllRead.mutate()}>
+        {!isError && unreadCount > 0 ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => markAllRead.mutate()}
+          >
             Mark all read
           </Button>
         ) : null}
       </div>
 
-      {rows.length === 0 ? (
+      {isError ? (
+        <div role="alert" className="space-y-2 px-3 py-4 text-sm">
+          <p>Couldn’t load notifications.</p>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isFetching}
+            onClick={() => refetch()}
+          >
+            Try again
+          </Button>
+        </div>
+      ) : rows.length === 0 ? (
         <p className="text-muted-foreground px-3 py-6 text-center text-sm">
           You&apos;re all caught up! 🎉
         </p>
@@ -120,7 +144,10 @@ export function NotificationList() {
       )}
 
       <div className="border-border mt-2 border-t px-3 pt-2">
-        <Link href="/notifications" className="text-primary text-sm hover:underline">
+        <Link
+          href="/notifications"
+          className="text-primary text-sm hover:underline"
+        >
           View all notifications
         </Link>
       </div>

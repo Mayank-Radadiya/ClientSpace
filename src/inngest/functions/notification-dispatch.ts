@@ -16,7 +16,14 @@
 
 import type { TransactionScope } from "@/db/rls";
 import { eq, and } from "drizzle-orm";
-import { invoicePaymentScope, withUnpaidInvoicePayment } from "@/lib/stripe/payment-intents";
+import {
+  invoicePaymentScope,
+  withUnpaidInvoicePayment,
+} from "@/lib/stripe/payment-intents";
+import {
+  notificationActionPath,
+  notificationActionUrl,
+} from "@/lib/notifications/links";
 import { getResend } from "@/lib/resend/server";
 import { postSlackWebhook } from "@/lib/security/slack-webhook";
 import { db } from "@/db";
@@ -24,6 +31,7 @@ import {
   notifications,
   notificationPreferences,
   organizations,
+  orgMemberships,
   users,
 } from "@/db/schema";
 import { inngest } from "@/inngest/client";
@@ -37,15 +45,15 @@ import type { NotificationPayload } from "@/lib/notifications/server";
 // ─── Email templates mapping ──────────────────────────────────────────────────
 // Each event type maps to a React Email component factory.
 // Add new templates here as events are added.
-async function buildEmailHtml(
-  type: NotificationEventType,
+function buildEmailHtml(
   payload: NotificationPayload,
-  recipientName: string,
-  recipientEmail: string,
-): Promise<{ subject: string; html: string } | null> {
+  recipientRole: string,
+  settingsUrl: string | undefined,
+) {
   // Generic transactional template — we use a single shared template
   // for all notification events. Swap to event-specific templates as needed.
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const settingsLabel =
+    recipientRole === "client" ? "Portal settings" : "Manage preferences";
   const subject = payload.title;
   const html = `
     <!DOCTYPE html>
@@ -59,16 +67,20 @@ async function buildEmailHtml(
           <div style="padding: 32px;">
             <h1 style="margin: 0 0 8px; font-size: 20px; font-weight: 700; color: #111827;">${payload.title}</h1>
             <p style="margin: 0 0 24px; font-size: 14px; color: #6b7280; line-height: 1.6;">${payload.body ?? ""}</p>
-            ${payload.actionUrl ? `
+            ${
+              payload.actionUrl
+                ? `
             <a href="${payload.actionUrl}" style="display: inline-block; background: #6366f1; color: #fff; text-decoration: none; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 600;">
               ${payload.actionLabel ?? "View"}
             </a>
-            ` : ""}
+            `
+                : ""
+            }
           </div>
           <div style="padding: 16px 32px; border-top: 1px solid #f3f4f6; background: #f9fafb;">
             <p style="margin: 0; font-size: 12px; color: #9ca3af;">
               You're receiving this because you have notifications enabled. 
-              <a href="${appUrl}/settings/notifications" style="color: #6366f1; text-decoration: none;">Manage preferences</a>
+              <a href="${settingsUrl}" style="color: #6366f1; text-decoration: none;">${settingsLabel}</a>
             </p>
           </div>
         </div>
@@ -98,7 +110,11 @@ function buildSlackBlocks(payload: NotificationPayload) {
       elements: [
         {
           type: "button",
-          text: { type: "plain_text", text: payload.actionLabel ?? "View", emoji: true },
+          text: {
+            type: "plain_text",
+            text: payload.actionLabel ?? "View",
+            emoji: true,
+          },
           url: payload.actionUrl,
           style: "primary",
         },
@@ -122,12 +138,12 @@ export const processNotification = inngest.createFunction(
   },
   { event: "notifications/dispatch" },
   async ({ event, step }) => {
-    const payload = event.data as NotificationPayload;
-    const { orgId, recipientUserId, type } = payload;
+    const queuedPayload = event.data as NotificationPayload;
+    const { orgId, recipientUserId, type } = queuedPayload;
 
     // ── Step 1: Resolve user + org + preferences ──────────────────────────────
     const context = await step.run("resolve-context", async () => {
-      const [userRow, orgRow, prefRow] = await Promise.all([
+      const [userRow, orgRow, prefRow, membership] = await Promise.all([
         db.query.users.findFirst({
           where: eq(users.id, recipientUserId),
           columns: { id: true, email: true, name: true, phone: true },
@@ -143,12 +159,22 @@ export const processNotification = inngest.createFunction(
           ),
           columns: { preferences: true },
         }),
+        db.query.orgMemberships.findFirst({
+          where: and(
+            eq(orgMemberships.orgId, orgId),
+            eq(orgMemberships.userId, recipientUserId),
+          ),
+          columns: { role: true },
+        }),
       ]);
 
-      if (!userRow) throw new Error(`[processNotification] User ${recipientUserId} not found`);
+      if (!userRow || !orgRow || !membership) return null;
 
       // Merge saved preferences over defaults — user can override any channel per event
-      const savedPrefs = (prefRow?.preferences ?? {}) as Record<string, Partial<ChannelPreference>>;
+      const savedPrefs = (prefRow?.preferences ?? {}) as Record<
+        string,
+        Partial<ChannelPreference>
+      >;
       const defaults = DEFAULT_PREFERENCES[type as NotificationEventType] ?? {
         in_app: true,
         email: true,
@@ -156,18 +182,25 @@ export const processNotification = inngest.createFunction(
       };
       const effectivePrefs: ChannelPreference = {
         in_app: savedPrefs[type]?.in_app ?? defaults.in_app,
-        email:  savedPrefs[type]?.email  ?? defaults.email,
-        slack:  savedPrefs[type]?.slack  ?? defaults.slack,
+        email: savedPrefs[type]?.email ?? defaults.email,
+        slack: savedPrefs[type]?.slack ?? defaults.slack,
       };
 
       return {
         user: userRow,
         org: orgRow,
         prefs: effectivePrefs,
+        role: membership.role,
       };
     });
 
-    const { user, org, prefs } = context;
+    if (!context) return { ok: true, notificationId: null };
+
+    const { user, org, prefs, role } = context;
+    const payload = {
+      ...queuedPayload,
+      actionUrl: notificationActionPath(queuedPayload.actionUrl, role),
+    };
     const failureScope =
       payload.paymentFailure === undefined
         ? null
@@ -214,7 +247,10 @@ export const processNotification = inngest.createFunction(
       // We import dynamically to avoid pulling the Supabase SDK into the worker bundle
       // when Realtime is not configured.
       try {
-        if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+        if (
+          process.env.SUPABASE_SERVICE_ROLE_KEY &&
+          process.env.NEXT_PUBLIC_SUPABASE_URL
+        ) {
           const { createAdminClient } = await import("@/lib/supabase/admin");
           const supabase = createAdminClient();
           await supabase.channel(`notifications:${recipientUserId}`).send({
@@ -233,20 +269,27 @@ export const processNotification = inngest.createFunction(
 
     // ── Step 3: Fan-out to external channels ──────────────────────────────────
     await step.run("fan-out-channels", async () => {
-      const tasks: Promise<{ channel: string; ok: boolean; skipped?: boolean; error?: string }>[] = [];
+      const outbound = {
+        ...payload,
+        actionUrl: notificationActionUrl(payload.actionUrl, role, orgId),
+      };
+      const tasks: Promise<{
+        channel: string;
+        ok: boolean;
+        skipped?: boolean;
+        error?: string;
+      }>[] = [];
 
       // ─ Email ───────────────────────────────────────────────────────────────
       if (prefs.email && user.email && process.env.RESEND_API_KEY) {
         tasks.push(
           (async () => {
             try {
-              const emailContent = await buildEmailHtml(
-                type as NotificationEventType,
-                payload,
-                user.name,
-                user.email,
+              const emailContent = buildEmailHtml(
+                outbound,
+                role,
+                notificationActionUrl("/settings/notifications", role, orgId),
               );
-              if (!emailContent) return { channel: "email", ok: true };
 
               const fromEmail =
                 process.env.DEFAULT_FROM_EMAIL ??
@@ -266,7 +309,11 @@ export const processNotification = inngest.createFunction(
               if (result === null)
                 return { channel: "email", ok: true, skipped: true };
               if (result.error) {
-                return { channel: "email", ok: false, error: result.error.message };
+                return {
+                  channel: "email",
+                  ok: false,
+                  error: result.error.message,
+                };
               }
 
               return { channel: "email", ok: true };
@@ -287,7 +334,7 @@ export const processNotification = inngest.createFunction(
           (async () => {
             try {
               const result = await deliverIfCurrent(() =>
-                postSlackWebhook(slackWebhookUrl, buildSlackBlocks(payload)),
+                postSlackWebhook(slackWebhookUrl, buildSlackBlocks(outbound)),
               );
               if (result === null)
                 return { channel: "slack", ok: true, skipped: true };
@@ -300,29 +347,35 @@ export const processNotification = inngest.createFunction(
         );
       }
 
-
-
       // Collect results — don't let one channel failure block others
       const results = await Promise.allSettled(tasks);
 
       const failures = results
-        .filter((r) => r.status === "rejected" || (r.status === "fulfilled" && !r.value.ok))
+        .filter(
+          (r) =>
+            r.status === "rejected" ||
+            (r.status === "fulfilled" && !r.value.ok),
+        )
         .map((r) =>
           r.status === "rejected"
             ? { channel: "unknown", error: String(r.reason) }
             : r.status === "fulfilled"
-            ? { channel: r.value.channel, error: r.value.error }
-            : { channel: "unknown", error: "unknown" },
+              ? { channel: r.value.channel, error: r.value.error }
+              : { channel: "unknown", error: "unknown" },
         );
 
-      const skipped = results.filter((result) => result.status === "fulfilled" && result.value.skipped).length;
+      const skipped = results.filter(
+        (result) => result.status === "fulfilled" && result.value.skipped,
+      ).length;
       const attempted = results.length - skipped;
       // Update in-app notification delivery status if all attempted external channels failed
       if (notificationId && failures.length === attempted && attempted > 0) {
         await db
           .update(notifications)
           .set({
-            deliveryError: failures.map((f) => `${f.channel}: ${f.error ?? "failed"}`).join("; "),
+            deliveryError: failures
+              .map((f) => `${f.channel}: ${f.error ?? "failed"}`)
+              .join("; "),
           })
           .where(eq(notifications.id, notificationId));
       }

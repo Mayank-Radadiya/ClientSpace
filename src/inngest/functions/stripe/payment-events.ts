@@ -31,7 +31,7 @@ function paymentNotification(
   const base = {
     orgId: invoice.orgId,
     recipientUserId: ownerId,
-    actionUrl: `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/invoices`,
+    actionUrl: "/invoices",
     actionLabel: "View invoices",
   };
   if (event.outcome === "succeeded") {

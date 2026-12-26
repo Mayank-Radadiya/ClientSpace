@@ -7,6 +7,7 @@ import { motion } from "motion/react";
 interface AuthCardProps {
   children: React.ReactNode;
   formType: "login" | "sign-up";
+  footerUrl?: string;
 }
 
 const config = {
@@ -26,7 +27,7 @@ const config = {
   },
 };
 
-const AuthCard = ({ children, formType }: AuthCardProps) => {
+const AuthCard = ({ children, formType, footerUrl }: AuthCardProps) => {
   const { heading, description, footerText, footerLinkText, footerHref } =
     config[formType];
 
@@ -52,7 +53,9 @@ const AuthCard = ({ children, formType }: AuthCardProps) => {
           <h1 className="text-foreground text-2xl font-semibold tracking-tight">
             {heading}
           </h1>
-          <p className="text-muted-foreground mt-2 text-sm leading-relaxed">{description}</p>
+          <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
+            {description}
+          </p>
         </div>
 
         {/* Form content injected from parent */}
@@ -62,8 +65,9 @@ const AuthCard = ({ children, formType }: AuthCardProps) => {
         <div className="text-muted-foreground text-center text-sm font-medium">
           {footerText}{" "}
           <Link
-            href={footerHref}
-            className="text-primary hover:text-primary/80 transition-colors hover:underline underline-offset-4"
+            href={footerUrl ?? footerHref}
+            prefetch={footerUrl ? false : undefined}
+            className="text-primary hover:text-primary/80 underline-offset-4 transition-colors hover:underline"
           >
             {footerLinkText}
           </Link>

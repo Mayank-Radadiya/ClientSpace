@@ -92,6 +92,8 @@ vi.mock("@/lib/redis", () => {
       get: async (key: string) => state.redis.get(key),
       set: async (key: string, value: unknown) => state.redis.set(key, value),
     },
+    getRedis: () => ({ eval: async () => 1 }),
+    getRedisKey: (key: string) => key,
     mutationRateLimiter: limiter,
     getMutationRateLimiter: () => limiter,
     getInvitationRateLimiter: () => limiter,

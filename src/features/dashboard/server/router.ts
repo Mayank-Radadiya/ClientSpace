@@ -5,6 +5,7 @@ import { z } from "zod";
 import { desc, eq, gte, sql, and } from "drizzle-orm";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
+import { requireActivityTeam } from "@/lib/activity/visibility";
 import { projects, invoices, assets, activityLogs, clients } from "@/db/schema";
 
 // ─── Helper Functions ─────────────────────────────────────────────────────────
@@ -167,6 +168,7 @@ export const dashboardRouter = createTRPCRouter({
       }),
     )
     .query(async ({ ctx, input }) => {
+      requireActivityTeam(ctx.role);
       return withRLS(ctx, async (tx) => {
         // Manual join since activityLogs doesn't have relations defined in schema
         const activities = await tx

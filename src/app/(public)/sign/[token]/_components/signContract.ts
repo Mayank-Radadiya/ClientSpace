@@ -1,12 +1,13 @@
 "use server";
 
 import { createHash, randomUUID } from "node:crypto";
+import { revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withSystemRLS } from "@/db/createDrizzleClient";
-import { contracts } from "@/db/schema";
+import { activityLogs, contracts } from "@/db/schema";
 import { enqueueSignedContract } from "@/inngest/client";
 import {
   canonicalSigningSnapshot,
@@ -16,6 +17,7 @@ import {
   createContractSignatureHash,
   normalizeSignerEmail,
   SIGNING_HASH_VERSION,
+  readDocumentSnapshot,
 } from "@/lib/contracts/signing-hash";
 import {
   hashSigningToken,
@@ -78,12 +80,30 @@ export async function signContractAction(input: unknown): Promise<void> {
       columns: {
         orgId: true,
         title: true,
+        projectId: true,
         bodyHtml: true,
         documentSnapshot: true,
         status: true,
         signingTokenExpiresAt: true,
       },
-      with: signingDocumentRelations,
+      with: {
+        client: {
+          columns: {
+            ...signingDocumentRelations.client.columns,
+            userId: true,
+            orgId: true,
+          },
+        },
+        project: {
+          columns: { ...signingDocumentRelations.project.columns, orgId: true },
+        },
+        organization: {
+          columns: {
+            ...signingDocumentRelations.organization.columns,
+            ownerId: true,
+          },
+        },
+      },
     });
     if (!contract) throw new Error("Invalid signing link.");
     if (contract.status === "signed" || contract.status === "declined") {
@@ -145,6 +165,23 @@ export async function signContractAction(input: unknown): Promise<void> {
         "This signing link was already used or is no longer active.",
       );
 
+    const client =
+      contract.client?.orgId === contract.orgId ? contract.client : null;
+    // Public signers may lack a user profile. Store the workspace owner as
+    // the recording account in that case and show the signer from metadata.
+    await tx.insert(activityLogs).values({
+      orgId: contract.orgId,
+      projectId:
+        contract.project?.orgId === contract.orgId ? contract.projectId : null,
+      actorId: client?.userId ?? contract.organization.ownerId,
+      eventType: "contract_signed",
+      metadata: {
+        event: "contract.signed",
+        contractTitle: readDocumentSnapshot(documentSnapshot).title,
+        clientName: signerName,
+      },
+    });
+
     // The conditional write gives one request the right to upload. A storage error rolls it back.
     if (png && signatureImageKey) {
       const { error } = await createAdminClient()
@@ -160,6 +197,14 @@ export async function signContractAction(input: unknown): Promise<void> {
 
     return contract.orgId;
   });
+
+  try {
+    revalidateTag(`org-${orgId}-activity`, "max");
+  } catch {
+    console.error(
+      "Could not invalidate the activity cache after contract signing",
+    );
+  }
 
   try {
     await enqueueSignedContract(contractId, orgId);

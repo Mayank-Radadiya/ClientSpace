@@ -1,3 +1,4 @@
+import { getAppOrigin } from "@/lib/app-url";
 import type { Metadata, Viewport } from "next";
 import { playfair, geistSans, geistMono } from "@/lib/fonts";
 import "./globals.css";
@@ -30,9 +31,7 @@ export async function generateMetadata(): Promise<Metadata> {
     "Manage your client projects, invoices, and file approvals - all in one place.";
   const description = isStarter ? `${base} Powered by ClientSpace.` : base;
 
-  const rawUrl =
-    process.env.NEXT_PUBLIC_APP_URL ?? "https://clientspace.qzz.io";
-  const appUrl = rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`;
+  const appUrl = getAppOrigin();
 
   return {
     title: {
@@ -48,10 +47,13 @@ export async function generateMetadata(): Promise<Metadata> {
       url: appUrl,
       siteName: "ClientSpace",
       type: "website",
-      // images: [{ url: "/og-image.png", width: 1200, height: 630 }], // Phase 2
+      images: [
+        { url: "/og-image.png", width: 1200, height: 630, alt: "ClientSpace" },
+      ],
     },
     twitter: {
       card: "summary_large_image",
+      images: ["/og-image.png"],
       title: "ClientSpace",
       description:
         "Client portal and project management for freelancers and agencies.",

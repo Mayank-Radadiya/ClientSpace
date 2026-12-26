@@ -11,6 +11,9 @@ import {
   vi,
 } from "vitest";
 import { appRouter } from "@/lib/trpc/root";
+import { NextRequest } from "next/server";
+import { POST as openPortalWorkspace } from "@/app/switch-org/open/route";
+import { getProjectActivity } from "@/features/projects/server/cache";
 import {
   a,
   b,
@@ -18,6 +21,8 @@ import {
   dualMember,
   outsider,
   seedIsolationFixtures,
+  secondaryProject,
+  secondaryClient,
 } from "./fixtures";
 import {
   hasPostgres18,
@@ -71,6 +76,7 @@ const probes = {
   comments: () => rpc.comments.byAssetId({ assetId: a.asset }),
   contacts: () => rpc.contacts.getAll(),
   contracts: () => rpc.contracts.list({}),
+  customDomain: () => rpc.customDomain.getDomainSettings(),
   dashboard: () => rpc.dashboard.getMetrics(),
   file: () => rpc.file.getAssetById({ assetId: a.asset }),
   files: () => rpc.files.versions({ assetId: a.asset }),
@@ -131,6 +137,11 @@ it.each([
         projectId: a.project,
         email: contactInput.email,
       }),
+    () => rpc.customDomain.getDomainSettings(),
+    () =>
+      rpc.customDomain.addCustomDomain({ domain: "portal.example.invalid" }),
+    () => rpc.customDomain.checkDomainStatus(),
+    () => rpc.customDomain.removeCustomDomain(),
     () => rpc.organizations.addEmailDomain({ domain: "example.invalid" }),
     () => rpc.organizations.verifyEmailDomain({}),
     () => rpc.organizations.removeEmailDomain({}),
@@ -224,6 +235,160 @@ describe.runIf(hasPostgres18)(
       expect(
         await sql`SELECT id FROM project_health WHERE org_id = ${a.id} AND project_id = ${b.project}`,
       ).toEqual([]);
+    });
+
+    it("lets an admin change only the portal domain of their active organization", async () => {
+      become(a.admin, b.id);
+      vi.stubEnv("VERCEL_API_TOKEN", "vercel_fixture");
+      vi.stubEnv("VERCEL_PROJECT_ID", "project_fixture");
+      vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.invalid");
+      vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "redis_fixture");
+      const domain = "portal-a.example.invalid";
+      integrations.fetch.mockImplementation(async (_url, init) => {
+        if (init?.method === "POST")
+          return Response.json({ name: domain }, { status: 201 });
+        if (init?.method === "GET")
+          return Response.json({ name: domain, verified: true });
+        if (init?.method === "DELETE")
+          return new Response(null, { status: 204 });
+        throw new Error("Unexpected hosting-provider request");
+      });
+      await sql`UPDATE organizations SET plan = 'pro' WHERE id = ${a.id}`;
+
+      try {
+        await expect(
+          rpc.customDomain.addCustomDomain({ domain }),
+        ).resolves.toMatchObject({ domain });
+        await expect(
+          rpc.customDomain.checkDomainStatus(),
+        ).resolves.toMatchObject({ status: "active" });
+        await expect(
+          rpc.customDomain.getDomainSettings(),
+        ).resolves.toMatchObject({
+          customDomain: domain,
+          customDomainVerified: true,
+        });
+
+        expect(
+          await sql`SELECT custom_domain, custom_email_domain FROM organizations WHERE id = ${a.id}`,
+        ).toEqual([{ custom_domain: domain, custom_email_domain: null }]);
+        expect(
+          await sql`SELECT custom_domain, custom_email_domain FROM organizations WHERE id = ${b.id}`,
+        ).toEqual([
+          { custom_domain: null, custom_email_domain: "org-b.example.invalid" },
+        ]);
+
+        await expect(rpc.customDomain.removeCustomDomain()).resolves.toEqual({
+          success: true,
+        });
+        await expect(
+          rpc.customDomain.getDomainSettings(),
+        ).resolves.toMatchObject({
+          customDomain: null,
+          customDomainVerified: false,
+        });
+        expect(integrations.fetch).toHaveBeenCalledTimes(3);
+        for (const [url] of integrations.fetch.mock.calls) {
+          expect(url).toMatch(
+            /^https:\/\/api\.vercel\.com\/v(?:9|10)\/projects\/project_fixture\/domains/,
+          );
+        }
+      } finally {
+        await sql`UPDATE organizations SET plan = 'starter' WHERE id = ${a.id}`;
+      }
+    });
+
+    it("returns stored client notification links relative to the portal host", async () => {
+      const [row] = await sql<{ id: string }[]>`
+        INSERT INTO notifications (user_id, org_id, title, type, link)
+        VALUES (${a.clientUser}, ${a.id}, 'Your invoice', 'invoice.paid',
+          ${`https://clientspace.qzz.io/invoices/${a.invoice}`})
+        RETURNING id
+      `;
+      const id = row!.id;
+
+      try {
+        become(a.clientUser, a.id);
+        const { notifications } = await rpc.activity.getNotifications({});
+        expect(notifications).toContainEqual(
+          expect.objectContaining({
+            id,
+            link: `/portal/invoices/${a.invoice}`,
+          }),
+        );
+      } finally {
+        await sql`DELETE FROM notifications WHERE id = ${id}`;
+      }
+    });
+
+    it("rejects a workspace confirmation when a revoked client retains their membership", async () => {
+      vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
+      become(a.clientUser, a.id);
+      await sql`UPDATE clients SET status = 'revoked' WHERE id = ${a.client}`;
+      try {
+        expect(
+          await sql`SELECT role FROM org_memberships WHERE org_id = ${a.id} AND user_id = ${a.clientUser}`,
+        ).toEqual([{ role: "client" }]);
+        const query = new URLSearchParams({ orgId: a.id, next: "/portal" });
+        const response = await openPortalWorkspace(
+          new NextRequest(`https://app.example.test/switch-org/open?${query}`, {
+            method: "POST",
+            headers: {
+              host: "app.example.test",
+              origin: "https://app.example.test",
+            },
+          }),
+        );
+        expect(response.status).toBe(404);
+        expect(response.headers.get("set-cookie")).toBeNull();
+      } finally {
+        await sql`UPDATE clients SET status = 'active' WHERE id = ${a.client}`;
+      }
+    });
+
+    it("keeps private activity out of the feeds of two clients in the same organization", async () => {
+      const signed = "10000000-0000-4000-8000-000000000701";
+      const draft = "10000000-0000-4000-8000-000000000702";
+      await sql`INSERT INTO activity_logs (id, org_id, project_id, actor_id, event_type, metadata)
+        VALUES (${signed}, ${b.id}, NULL, ${b.owner}, 'contract_signed',
+          '{"event":"contract.signed","contractTitle":"Confidential","clientName":"Private signer"}'),
+          (${draft}, ${b.id}, ${b.project}, ${b.owner}, 'invoice_created',
+          '{"event":"invoice.created","invoiceNumber":9999}')`;
+      try {
+        become(b.owner, b.id);
+        const { logs } = await rpc.activity.getActivityLogs({});
+        expect(logs.map(({ id }) => id)).toEqual(
+          expect.arrayContaining([signed, draft]),
+        );
+
+        for (const [user, projectId, clientId] of [
+          [b.clientUser, b.project, b.client],
+          [dualClient, secondaryProject, secondaryClient],
+        ] as const) {
+          become(user, b.id);
+          await expect(rpc.activity.getActivityLogs({})).rejects.toMatchObject({
+            code: "FORBIDDEN",
+          });
+          await expect(
+            rpc.dashboard.getRecentActivity({}),
+          ).rejects.toMatchObject({ code: "FORBIDDEN" });
+          await expect(
+            rpc.clients.getClientActivity({ clientId }),
+          ).rejects.toMatchObject({ code: "FORBIDDEN" });
+          await expect(
+            getProjectActivity({ userId: user, orgId: b.id }, projectId),
+          ).resolves.toEqual([]);
+          const visible = [
+            ...(await rpc.portal.recentActivity()),
+            ...(await rpc.activity.dashboard({})),
+            ...(await rpc.activity.byProject({ projectId })).items,
+          ];
+          expect(visible.map(({ id }) => id)).not.toContain(signed);
+          expect(visible.map(({ id }) => id)).not.toContain(draft);
+        }
+      } finally {
+        await sql`DELETE FROM activity_logs WHERE id IN (${signed}, ${draft})`;
+      }
     });
 
     testRouterReads(rpc);

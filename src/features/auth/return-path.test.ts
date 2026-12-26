@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withLoginFragment } from "@/lib/auth/return-path";
 import { getLoginReturnPath } from "./return-path";
 
 describe("login return path", () => {
@@ -38,4 +39,13 @@ describe("login return path", () => {
   ])("falls back for %j", (next) => {
     expect(getLoginReturnPath(next)).toBe("/dashboard");
   });
+});
+
+it("uses a fragment inherited from a browser redirect without replacing an existing one", () => {
+  expect(
+    withLoginFragment("/portal/settings?from=email", "#profile;edit"),
+  ).toBe("/portal/settings?from=email#profile;edit");
+  expect(withLoginFragment("/portal/settings#existing", "#different")).toBe(
+    "/portal/settings#existing",
+  );
 });

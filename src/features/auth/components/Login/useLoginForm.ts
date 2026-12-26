@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LoginFormType, loginSchema } from "../../schemas";
 import { useActionState, useEffect, startTransition } from "react";
+import { serializeReturnPath, withLoginFragment } from "@/lib/auth/return-path";
 import { loginAction } from "../../server/actions";
 
 export default function useLoginForm(returnPath: string) {
@@ -37,7 +38,12 @@ export default function useLoginForm(returnPath: string) {
       const formData = new FormData();
       formData.append("email", data.email);
       formData.append("password", data.password);
-      formData.append("next", returnPath);
+      formData.append(
+        "next",
+        serializeReturnPath(
+          withLoginFragment(returnPath, window.location.hash),
+        ),
+      );
       formAction(formData);
     });
   };

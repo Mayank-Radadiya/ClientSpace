@@ -12,6 +12,7 @@ import { clientRouter } from "@/features/clients/server/router";
 import { clientNotesRouter } from "@/features/clients/server/clientNotesRouter";
 import { billingRouter } from "@/features/billing/server/router";
 import { contractsRouter } from "@/features/contracts/server/router";
+import { customDomainRouter } from "@/features/organizations/server/router";
 import { organizationsRouter } from "@/features/settings/server/organizationsRouter";
 import { notificationsRouter } from "@/features/notifications/server/router";
 import { contactsRouter } from "@/features/contacts/server/router";
@@ -51,6 +52,7 @@ export const appRouter = createTRPCRouter({
   billing: billingRouter,
   contracts: contractsRouter,
   organizations: organizationsRouter,
+  customDomain: customDomainRouter,
   notifications: notificationsRouter,
   contacts: contactsRouter,
 });

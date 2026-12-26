@@ -20,16 +20,12 @@ vi.mock("@supabase/ssr", () => ({
     },
   ) => ({
     auth: { getUser: () => getUser(cookies.setAll) },
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            eq: () => ({ limit: () => ({ maybeSingle: lookup }) }),
-          }),
-        }),
-      }),
-    }),
   }),
+}));
+
+vi.mock("@/db/createDrizzleClient", () => ({
+  withSystemRLS: (operation: (tx: unknown) => unknown) =>
+    operation({ query: { organizations: { findMany: lookup } } }),
 }));
 
 vi.mock("@upstash/redis", () => ({
@@ -46,7 +42,7 @@ beforeEach(() => {
   vi.stubEnv("UPSTASH_REDIS_REST_URL", undefined);
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", undefined);
   getUser.mockResolvedValue({ data: { user: null } });
-  lookup.mockResolvedValue({ data: null });
+  lookup.mockResolvedValue([]);
   redisGet.mockResolvedValue(null);
 });
 
@@ -88,8 +84,9 @@ describe("first-party domains", () => {
 
 const identityHeaders = ["x-org-id", "x-org-slug", "x-custom-domain"];
 
-function request(host: string, path = "/") {
+function request(host: string, path = "/", method = "GET") {
   return new NextRequest(`https://${host}${path}`, {
+    method,
     headers: {
       host,
       "x-org-id": "spoofed",
@@ -134,32 +131,90 @@ describe("proxy request headers", () => {
     expect(response.cookies.get("refreshed")?.value).toBe("1");
   });
 
+  it.each(["GET", "HEAD", "POST"])(
+    "leaves %s workspace handoff cookies to the route when the session has expired",
+    async (method) => {
+      const expiredSession = request(
+        "clientspace.qzz.io",
+        "/switch-org/open?next=%2Fportal",
+        method,
+      );
+      expiredSession.cookies.set("sb-fixture-auth-token", "expired-session");
+      getUser.mockImplementation(async (setAll) => {
+        setAll([{ name: "sb-fixture-auth-token", value: "rotated-session" }]);
+        return { data: { user: { id: "client" } } };
+      });
+
+      const response = await proxy(expiredSession);
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+      const headers = forwardedHeaders(response);
+      expect(headers.get("cookie")).toContain(
+        "sb-fixture-auth-token=expired-session",
+      );
+      for (const name of identityHeaders) expect(headers.has(name)).toBe(false);
+      expect(getUser).not.toHaveBeenCalled();
+    },
+  );
+
   it("forwards verified tenant identity upstream on custom domain rewrites", async () => {
-    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example");
-    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
-    lookup.mockResolvedValueOnce({
-      data: { id: "verified-id", slug: "verified-slug" },
-    });
+    getUser.mockResolvedValueOnce({ data: { user: { id: "user" } } });
+    lookup.mockResolvedValueOnce([
+      { id: "verified-id", slug: "verified-slug" },
+    ]);
     const response = await proxy(request("portal.example:3100", "/work?tab=1"));
     const headers = forwardedHeaders(response);
 
     expect(response.headers.get("x-middleware-rewrite")).toBe(
-      "https://portal.example:3100/portal/verified-slug/work?tab=1",
+      "https://portal.example:3100/portal/work?tab=1",
     );
     expect(headers.get("x-org-id")).toBe("verified-id");
     expect(headers.get("x-org-slug")).toBe("verified-slug");
     expect(headers.get("x-custom-domain")).toBe("portal.example");
     for (const name of identityHeaders)
       expect(response.headers.has(name)).toBe(false);
-    expect(redisSet).toHaveBeenCalledOnce();
+  });
+
+  it.each(["/api/trpc/portal.recentActivity", "/login"])(
+    "keeps the existing route %s on a verified host",
+    async (path) => {
+      lookup.mockResolvedValueOnce([
+        { id: "verified-id", slug: "verified-slug" },
+      ]);
+      const result = await proxy(request("portal.example", path));
+      expect(result.headers.get("x-middleware-rewrite")).toBeNull();
+      expect(forwardedHeaders(result).get("x-org-id")).toBe("verified-id");
+    },
+  );
+
+  it.each(["/portal", "/portal/projects/project/files"])(
+    "preserves the signed-in portal route %s",
+    async (path) => {
+      getUser.mockResolvedValueOnce({ data: { user: { id: "client" } } });
+      lookup.mockResolvedValueOnce([
+        { id: "verified-id", slug: "verified-slug" },
+      ]);
+      const response = await proxy(request("portal.example", path));
+      expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+      expect(forwardedHeaders(response).get("x-org-id")).toBe("verified-id");
+    },
+  );
+
+  it("does not redirect dashboard prefetches across hosts", async () => {
+    const prefetch = request("portal.example", "/dashboard?_rsc=fixture");
+    prefetch.headers.set("sec-fetch-dest", "empty");
+    const response = await proxy(prefetch);
+    expect(response.status).toBe(204);
+    expect(response.headers.get("location")).toBeNull();
   });
 
   it.each(["invoices", "contracts"])(
     "preserves private %s PDF routes on a verified custom domain",
     async (type) => {
-      lookup.mockResolvedValueOnce({
-        data: { id: "verified-id", slug: "verified-slug" },
-      });
+      lookup.mockResolvedValueOnce([
+        { id: "verified-id", slug: "verified-slug" },
+      ]);
       const result = await proxy(
         request(`pdf-${type}.example`, `/api/${type}/record/pdf`),
       );
@@ -186,22 +241,59 @@ describe("proxy request headers", () => {
     expect(headers.get("x-request-test")).toBe("preserved");
   });
 
-  it("does not cache a domain that is invisible to the current session", async () => {
+  it("routes by committed bindings while a lookup overlaps revocation and reassignment", async () => {
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example");
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
-    lookup.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({
-      data: { id: "verified-id", slug: "verified-slug" },
+    const oldOrg = { id: "old-org", slug: "old" };
+    const newOrg = { id: "new-org", slug: "new" };
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+
+    redisSet.mockImplementation(async (_key, value) => {
+      redisGet.mockResolvedValue(value);
     });
-
-    const first = await proxy(request("portal.example"));
-    expect(first.headers.get("x-middleware-rewrite")).toBe(
-      "https://portal.example/domain-not-found",
+    lookup.mockImplementationOnce(async () => {
+      started.resolve();
+      await release.promise;
+      return [oldOrg];
+    });
+    const concurrent = proxy(
+      request("portal.example", "/api/invoices/fixture/pdf"),
     );
-    expect(redisSet).not.toHaveBeenCalled();
+    await started.promise;
 
-    const second = await proxy(request("portal.example"));
-    expect(forwardedHeaders(second).get("x-org-id")).toBe("verified-id");
-    expect(redisSet).toHaveBeenCalledOnce();
+    const revoked = await proxy(
+      request("portal.example", "/api/invoices/fixture/pdf"),
+    );
+    expect(forwardedHeaders(revoked).get("x-org-id")).toBeNull();
+
+    lookup.mockResolvedValue([newOrg]);
+    release.resolve();
+    await concurrent;
+    const reassigned = await proxy(
+      request("portal.example", "/api/invoices/fixture/pdf"),
+    );
+    expect(forwardedHeaders(reassigned).get("x-org-id")).toBe("new-org");
+  });
+
+  it("sends password recovery to the first-party app from a custom host", async () => {
+    const response = await proxy(request("portal.example", "/forgot-password"));
+    expect(response.headers.get("location")).toBe(
+      "https://clientspace.qzz.io/forgot-password",
+    );
+  });
+
+  it("keeps the requested portal resource through custom-host sign-in", async () => {
+    lookup.mockResolvedValueOnce([{ id: "org", slug: "portal" }]);
+    const response = await proxy(
+      request("portal.example", "/portal/invoices/abc?from=email"),
+    );
+    const location = new URL(response.headers.get("location")!);
+    expect(location.origin).toBe("https://portal.example");
+    expect(location.pathname).toBe("/login");
+    expect(location.searchParams.get("next")).toBe(
+      "/portal/invoices/abc?from=email",
+    );
   });
 
   it.each(["/signup", "/sign-up"])(

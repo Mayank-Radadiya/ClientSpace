@@ -15,7 +15,7 @@ type GetNotificationsOutput = RouterOutputs["activity"]["getNotifications"];
 export function NotificationHistoryList({
   initialData,
 }: {
-  initialData: GetNotificationsOutput;
+  initialData?: GetNotificationsOutput;
 }) {
   const router = useRouter();
   const [page, setPage] = useState(0);
@@ -23,13 +23,11 @@ export function NotificationHistoryList({
 
   const queryInput = { limit: PAGE_SIZE, offset: page * PAGE_SIZE };
 
-  const { data, isLoading, isFetching } = trpc.activity.getNotifications.useQuery(
-    queryInput,
-    {
+  const { data, isLoading, isFetching, isError, refetch } =
+    trpc.activity.getNotifications.useQuery(queryInput, {
       initialData: page === 0 ? initialData : undefined,
       placeholderData: keepPreviousData,
-    },
-  );
+    });
 
   const markRead = trpc.activity.markRead.useMutation({
     onSettled: async () => {
@@ -44,7 +42,9 @@ export function NotificationHistoryList({
   });
 
   if (isLoading && !data) {
-    return <p className="text-muted-foreground text-sm">Loading notifications...</p>;
+    return (
+      <p className="text-muted-foreground text-sm">Loading notifications...</p>
+    );
   }
 
   const notifications = data?.notifications ?? [];
@@ -56,14 +56,25 @@ export function NotificationHistoryList({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold tracking-tight">Notifications</h1>
-        {unreadCount > 0 ? (
+        {!isError && unreadCount > 0 ? (
           <Button variant="outline" onClick={() => markAllRead.mutate()}>
             Mark all as read
           </Button>
         ) : null}
       </div>
 
-      {notifications.length === 0 ? (
+      {isError ? (
+        <div role="alert" className="space-y-3 rounded-lg border p-6 text-sm">
+          <p>Couldn’t load notifications.</p>
+          <Button
+            variant="outline"
+            onClick={() => refetch()}
+            disabled={isFetching}
+          >
+            Try again
+          </Button>
+        </div>
+      ) : notifications.length === 0 ? (
         <p className="text-muted-foreground rounded-lg border p-6 text-sm">
           You&apos;re all caught up! 🎉
         </p>
@@ -94,7 +105,7 @@ export function NotificationHistoryList({
         </div>
       )}
 
-      {total > PAGE_SIZE ? (
+      {!isError && total > PAGE_SIZE ? (
         <div className="flex items-center justify-between">
           <Button
             variant="outline"

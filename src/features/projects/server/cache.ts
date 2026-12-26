@@ -524,12 +524,16 @@ export async function getProjectInvoices(
   });
 }
 
+/** Read private project activity after confirming the viewer is on the team. */
 export async function getProjectActivity(
   ctx: SessionCtx,
   projectId: string,
   limit = 50,
 ): Promise<ProjectActivity[]> {
   return withRLS(ctx, async (tx) => {
+    const role = await getActiveOrgRole(tx, ctx);
+    if (role !== "owner" && role !== "admin" && role !== "member") return [];
+
     const rows = await tx
       .select({
         id: activityLogs.id,
