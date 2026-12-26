@@ -1,5 +1,10 @@
 import { DEFAULT_APP_ORIGIN, getAppOrigin, getAppUrl } from "@/lib/app-url";
-import { workspacePortalPath } from "@/lib/auth/portal-destination";
+import {
+  canOpenWorkspace,
+  PORTAL_WORKSPACE_PATH,
+  readWorkspaceHandoff,
+  workspacePortalPath,
+} from "@/lib/auth/portal-destination";
 
 /** Resolve new and stored links to the recipient's route on the current host. */
 export function notificationActionPath(
@@ -18,6 +23,13 @@ export function notificationActionPath(
       url.pathname.startsWith("//")
     ) {
       return undefined;
+    }
+
+    if (url.pathname === PORTAL_WORKSPACE_PATH) {
+      const target = readWorkspaceHandoff(url.searchParams);
+      return target && canOpenWorkspace(target.audience, recipientRole)
+        ? workspacePortalPath(target.orgId, target.destination)
+        : undefined;
     }
 
     const destination = () => `${url.pathname}${url.search}${url.hash}`;
@@ -60,6 +72,14 @@ export function notificationActionUrl(
 ): string | undefined {
   const path = notificationActionPath(actionUrl, recipientRole);
   if (!path) return undefined;
+  const url = new URL(path, getAppOrigin());
+  if (url.pathname === PORTAL_WORKSPACE_PATH) {
+    const target = readWorkspaceHandoff(url.searchParams);
+    return target && (!workspaceId || target.orgId === workspaceId)
+      ? getAppUrl(path)
+      : undefined;
+  }
+
   return getAppUrl(
     recipientRole === "client" && workspaceId
       ? workspacePortalPath(workspaceId, path)

@@ -18,6 +18,7 @@ export const NOTIFICATION_EVENTS = {
   ASSET_UPLOADED:           "asset.uploaded",
   // Comment events
   COMMENT_ADDED:            "comment.added",
+  MESSAGE_RECEIVED:         "message.received",
   ANNOTATION_RESOLVED:      "annotation.resolved",
   // Milestone events
   MILESTONE_COMPLETED:      "milestone.completed",
@@ -51,6 +52,7 @@ export const DEFAULT_PREFERENCES: Record<NotificationEventType, ChannelPreferenc
   "asset.changes_requested": { in_app: true,  email: true,  slack: true },
   "asset.uploaded":          { in_app: true,  email: false, slack: true },
   "comment.added":           { in_app: true,  email: false, slack: true },
+  "message.received":        { in_app: true,  email: true,  slack: false },
   "annotation.resolved":     { in_app: true,  email: false, slack: false },
   "milestone.completed":     { in_app: true,  email: false, slack: true },
   "milestone.overdue":       { in_app: true,  email: true,  slack: true },
@@ -71,6 +73,7 @@ export const EVENT_LABELS: Record<NotificationEventType, { label: string; descri
   "asset.changes_requested": { label: "Changes requested",         description: "A client requests changes on a delivered file",       category: "Assets"    },
   "asset.uploaded":          { label: "Asset uploaded",            description: "A new file version is uploaded to a project",         category: "Assets"    },
   "comment.added":           { label: "New comment",               description: "A comment or annotation is posted on a project file", category: "Assets"    },
+  "message.received":        { label: "New message", description: "A new message arrives in a conversation", category: "Messages" },
   "annotation.resolved":     { label: "Annotation resolved",       description: "A proofing annotation is marked as resolved",         category: "Assets"    },
   "milestone.completed":     { label: "Milestone completed",       description: "A project milestone is marked done",                  category: "Projects"  },
   "milestone.overdue":       { label: "Milestone overdue",         description: "A milestone passes its due date",                     category: "Projects"  },

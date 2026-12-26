@@ -7,7 +7,8 @@ import { getAppOrigin, getAppUrl } from "@/lib/app-url";
 import { getUser } from "@/lib/auth/getUser";
 import { setActiveOrg } from "@/lib/auth/orgSwitcher";
 import {
-  readPortalWorkspace,
+  canOpenWorkspace,
+  readWorkspaceHandoff,
   workspacePortalPath,
 } from "@/lib/auth/portal-destination";
 
@@ -61,14 +62,21 @@ function sameOrigin(request: NextRequest): boolean {
 }
 
 async function authorize(request: NextRequest, authMode?: "read-only") {
-  const target = readPortalWorkspace(request.nextUrl.searchParams);
+  const target = readWorkspaceHandoff(request.nextUrl.searchParams);
   if (!target) {
     return {
-      response: new NextResponse("Invalid portal link.", {
+      response: new NextResponse("Invalid workspace link.", {
         status: 400,
         headers,
       }),
     };
+  }
+
+  if (
+    target.audience === "team" &&
+    request.headers.get("host")?.toLowerCase() !== new URL(getAppOrigin()).host
+  ) {
+    return { response: new NextResponse(null, { status: 404, headers }) };
   }
 
   const user = await getUser(authMode);
@@ -81,9 +89,9 @@ async function authorize(request: NextRequest, authMode?: "read-only") {
 
   const context = { userId: user.id, orgId: target.orgId };
   const role = await withRLS(context, (tx) => getActiveOrgRole(tx, context));
-  if (role !== "client") {
+  if (!canOpenWorkspace(target.audience, role)) {
     return {
-      response: new NextResponse("Portal unavailable.", {
+      response: new NextResponse("Workspace unavailable.", {
         status: 404,
         headers,
       }),
@@ -100,12 +108,18 @@ export async function GET(request: NextRequest) {
 
   // This action is a fixed route with URLSearchParams-encoded values.
   const formAction = result.path.replaceAll("&", "&amp;");
+  const confirmation =
+    result.target.audience === "team"
+      ? "Open agency inbox"
+      : "Open client portal";
+  const action =
+    result.target.audience === "team" ? "Open inbox" : "Open portal";
   return new NextResponse(
     `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Open client portal</title>
+<title>${confirmation}</title>
 <style>
   html { color-scheme: light dark; }
   body { font: 1rem system-ui, sans-serif; margin: 0; min-height: 100dvh; display: grid; place-items: center; }
@@ -115,10 +129,10 @@ export async function GET(request: NextRequest) {
   button { font: inherit; padding: .5rem .75rem; border-radius: 6px; cursor: pointer; }
 </style>
 <main>
-  <h1>Open client portal</h1>
+  <h1>${confirmation}</h1>
   <p>Continue to the workspace for this notification.</p>
   <form method="post" action="${formAction}">
-    <button type="submit">Open portal</button>
+    <button type="submit">${action}</button>
   </form>
 </main>
 </html>`,
@@ -148,7 +162,8 @@ export async function POST(request: NextRequest) {
   if (result.response) return result.response;
 
   const { orgId, destination } = result.target;
-  const host = await getPortalHost(orgId);
+  const host =
+    result.target.audience === "client" ? await getPortalHost(orgId) : null;
   if (host)
     return NextResponse.redirect(`https://${host}${destination}`, {
       status: 303,

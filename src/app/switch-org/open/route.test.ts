@@ -131,3 +131,49 @@ it("declines a foreign destination", async () => {
   expect(response.status).toBe(400);
   expect(setActiveOrg).not.toHaveBeenCalled();
 });
+
+const agencyThread = "/messages?thread=10000000-0000-4000-8000-000000000003";
+
+it.each(["owner", "admin", "member"])(
+  "opens agency messages on the app host for %s",
+  async (role) => {
+    memberships.mockResolvedValue({ role });
+    const confirmation = await route.GET(request("GET", origin, agencyThread));
+    expect(confirmation.status).toBe(200);
+    expect(confirmation.headers.get("set-cookie")).toBeNull();
+    expect(getUser).toHaveBeenCalledExactlyOnceWith("read-only");
+    expect(setActiveOrg).not.toHaveBeenCalled();
+    const opened = await route.POST(request("POST", origin, agencyThread));
+    expect(opened.headers.get("location")).toBe(`${origin}${agencyThread}`);
+    expect(setActiveOrg).toHaveBeenCalledExactlyOnceWith(targetOrg);
+    expect(organizations).not.toHaveBeenCalled();
+  },
+);
+
+it("denies a client opening an agency link", async () => {
+  const response = await route.POST(request("POST", origin, agencyThread));
+  expect(response.status).toBe(404);
+  expect(setActiveOrg).not.toHaveBeenCalled();
+});
+
+it.each(["GET", "HEAD"] as const)(
+  "keeps an expired agency link cookie-free on %s",
+  async (method) => {
+    getUser.mockResolvedValue(null);
+    const response = await route[method](request(method, origin, agencyThread));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(getUser).toHaveBeenCalledExactlyOnceWith("read-only");
+  },
+);
+
+it.each([
+  "/messages/anything",
+  "/messages?thread=invalid",
+  "/messages?next=/settings",
+])("rejects an out-of-scope agency destination %s", async (destination) => {
+  memberships.mockResolvedValue({ role: "owner" });
+  expect((await route.GET(request("GET", origin, destination))).status).toBe(
+    400,
+  );
+});
