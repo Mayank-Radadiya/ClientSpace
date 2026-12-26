@@ -31,10 +31,21 @@ become private.
 
 Apply the journal through `0022_phase4_features.sql`. Apply the previously
 deployed base policies and supplemental migrations in their original order on a
-fresh installation. After Phase 12 and Drizzle 0022 are installed, apply
-`supabase/migrations/phase13-p4-features-rls.sql` before deploying the Phase 4
-application workers. Phase 13 installs the policies, column grants and triggers
-together in a transaction. It also limits raw activity-log reads to the team.
+fresh installation. Apply these migrations from `supabase/migrations/` in order.
+
+1. `phase11-v2-rls-completeness.sql`
+2. `phase12-lock-project-files-uploads.sql`
+3. `phase13-p4-features-rls.sql` after Drizzle 0022 is installed
+4. `phase14-security-polish-rls.sql` after deploying the app version that uses
+   explicit organization column lists for reads and inserts
+
+Phase 13 installs the policies, column grants and triggers together in a
+transaction and limits raw activity-log reads to the team. Apply Phase 13 before
+deploying the Phase 4 application workers. Phase 14 hides draft invoices from
+client reads, scopes member digest access to project assignments, and reserves
+digest delivery journal writes for the service role. The database sets the
+initial digest revision and advances it on updates. The Slack webhook destination
+is read and written by the server through `withSystemRLS`.
 
 Migration 0022 adds `UNIQUE (user_id, org_id)` on `notification_preferences`
 before removing the user-only constraint and the now-redundant lookup index. The

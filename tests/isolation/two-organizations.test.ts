@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { become, integrations, resetRuntime } from "./runtime";
 import "@/inngest/functions/ai/singleProjectHealthAnalysis";
 import {
@@ -282,6 +283,25 @@ describe.runIf(hasPostgres18)(
       await startIsolationDatabase();
       await installStorageLock();
       await seedIsolationFixtures();
+      const connection = await sql.reserve();
+      try {
+        for (const migration of [
+          "phase13-p4-features-rls.sql",
+          "phase14-security-polish-rls.sql",
+        ]) {
+          await connection.unsafe(
+            readFileSync(
+              new URL(`../../supabase/migrations/${migration}`, import.meta.url),
+              "utf8",
+            ),
+          );
+        }
+      } catch (error) {
+        await connection`ROLLBACK`;
+        throw error;
+      } finally {
+        connection.release();
+      }
       integrations.useDatabaseMemberships = true;
     }, 30_000);
     afterAll(stopIsolationDatabase);
