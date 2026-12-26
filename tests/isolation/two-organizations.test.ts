@@ -93,6 +93,7 @@ const probes = {
   shareLinks: () =>
     rpc.shareLinks.listLinks({ entityType: "project", entityId: a.project }),
   timeTracking: () => rpc.timeTracking.listEntries({}),
+  recurringInvoices: () => rpc.recurringInvoices.listSchedules({}),
 };
 
 it("keeps the router isolation inventory in step with the mounted root", () => {

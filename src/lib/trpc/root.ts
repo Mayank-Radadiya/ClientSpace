@@ -30,6 +30,8 @@ import { milestonesRouter } from "@/features/projects/server/milestonesRouter";
 import { projectNotesRouter } from "@/features/projects/server/projectNotesRouter";
 // eslint-disable-next-line boundaries/element-types -- The tRPC composition root mounts feature routers.
 import { timeTrackingRouter } from "@/features/time-tracking/server/router";
+// eslint-disable-next-line boundaries/element-types -- The tRPC composition root mounts feature routers.
+import { recurringInvoicesRouter } from "@/features/recurring-invoices/server/router";
 
 export const appRouter = createTRPCRouter({
   // Pluralized cached routers
@@ -41,6 +43,7 @@ export const appRouter = createTRPCRouter({
   milestones: milestonesRouter,
   projectNotes: projectNotesRouter,
   timeTracking: timeTrackingRouter,
+  recurringInvoices: recurringInvoicesRouter,
 
   // Compatibility singular stubs delegating to plurals
   project: projectRouter,
