@@ -2,7 +2,7 @@
 
 import React, { useRef, useState, useTransition } from "react";
 import { Camera, Trash2, Loader2, Building } from "lucide-react";
-import { gooeyToast } from "goey-toast";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,11 +36,11 @@ export function BusinessSettingsClient({
   // updateBusiness tRPC Mutation
   const updateMutation = trpc.organizations.updateBusiness.useMutation({
     onSuccess: () => {
-      gooeyToast.success("Business details updated successfully!");
+      toast.success("Business details updated successfully!");
       utils.organizations.getEmailDomainStatus.invalidate(); // Invalidate organization caches
     },
     onError: (err) => {
-      gooeyToast.error(err.message || "Failed to update details.");
+      toast.error(err.message || "Failed to update details.");
     }
   });
 
@@ -56,14 +56,14 @@ export function BusinessSettingsClient({
     try {
       const res = await uploadLogoAction(formData, "logo");
       if (res.success) {
-        gooeyToast.success("Business logo updated!");
+        toast.success("Business logo updated!");
         // Force reload page state by invalidate queries or window reload
         window.location.reload();
       } else {
-        gooeyToast.error(res.error || "Failed to upload logo.");
+        toast.error(res.error || "Failed to upload logo.");
       }
     } catch {
-      gooeyToast.error("An error occurred during upload.");
+      toast.error("An error occurred during upload.");
     } finally {
       setIsUploading(false);
     }
@@ -76,13 +76,13 @@ export function BusinessSettingsClient({
       try {
         const res = await removeLogoAction("logo");
         if (res.success) {
-          gooeyToast.success("Logo removed.");
+          toast.success("Logo removed.");
           window.location.reload();
         } else {
-          gooeyToast.error("Failed to remove logo.");
+          toast.error("Failed to remove logo.");
         }
       } catch {
-        gooeyToast.error("An error occurred.");
+        toast.error("An error occurred.");
       } finally {
         setIsUploading(false);
       }
@@ -97,7 +97,7 @@ export function BusinessSettingsClient({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      gooeyToast.error("Company name is required.");
+      toast.error("Company name is required.");
       return;
     }
 

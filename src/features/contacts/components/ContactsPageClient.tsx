@@ -22,7 +22,7 @@ import {
   SlidersHorizontal
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { gooeyToast } from "goey-toast";
+import { toast } from "sonner";
 
 import { PageLayout } from "@/app/(dashboard)/_components/PageLayout";
 import { Button } from "@/components/ui/button";
@@ -140,33 +140,33 @@ export function ContactsPageClient({
 
   const createMutation = trpc.contacts.create.useMutation({
     onSuccess: () => {
-      gooeyToast.success("Contact created successfully!");
+      toast.success("Contact created successfully!");
       utils.contacts.getAll.invalidate();
       setIsDialogOpen(false);
     },
     onError: (err) => {
-      gooeyToast.error(err.message || "Failed to create contact.");
+      toast.error(err.message || "Failed to create contact.");
     }
   });
 
   const updateMutation = trpc.contacts.update.useMutation({
     onSuccess: () => {
-      gooeyToast.success("Contact updated successfully!");
+      toast.success("Contact updated successfully!");
       utils.contacts.getAll.invalidate();
       setIsDialogOpen(false);
     },
     onError: (err) => {
-      gooeyToast.error(err.message || "Failed to update contact.");
+      toast.error(err.message || "Failed to update contact.");
     }
   });
 
   const deleteMutation = trpc.contacts.delete.useMutation({
     onSuccess: () => {
-      gooeyToast.success("Contact deleted successfully!");
+      toast.success("Contact deleted successfully!");
       utils.contacts.getAll.invalidate();
     },
     onError: (err) => {
-      gooeyToast.error(err.message || "Failed to delete contact.");
+      toast.error(err.message || "Failed to delete contact.");
     }
   });
 

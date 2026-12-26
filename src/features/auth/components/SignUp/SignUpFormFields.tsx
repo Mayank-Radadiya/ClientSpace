@@ -6,7 +6,7 @@ import { PasswordField } from "../PasswordField";
 import { useEffect } from "react";
 import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
-import { gooeyToast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import Link from "next/link";
 import { motion } from "motion/react";
 
@@ -24,7 +24,7 @@ function SignUpFormFields() {
 
   useEffect(() => {
     if (state?.error) {
-      gooeyToast.error(state.error);
+      toast.error(state.error);
     }
   }, [state?.error]);
 

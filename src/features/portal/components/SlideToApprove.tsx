@@ -21,7 +21,7 @@ import {
   animate,
 } from "motion/react";
 import { cn } from "@/lib/utils";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 
 // ─── Spring presets ────────────────────────────────────────────────────────────
 const SPRING_SNAP = {

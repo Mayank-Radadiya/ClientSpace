@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { Pin, PinOff, Edit2, Trash2, Check, X, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatRelative } from "../../utils/formatters";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

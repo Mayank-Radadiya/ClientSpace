@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
 import { UploadCloud } from "lucide-react";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PLAN_LIMITS, type PlanTier } from "@/config/plans";
 import {

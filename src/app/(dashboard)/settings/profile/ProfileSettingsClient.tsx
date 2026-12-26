@@ -2,7 +2,7 @@
 
 import React, { useRef, useState, useTransition } from "react";
 import { Camera, Trash2, User, Loader2 } from "lucide-react";
-import { gooeyToast } from "goey-toast";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,12 +39,12 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
     try {
       const res = await uploadAvatarAction(formData);
       if (res.success) {
-        gooeyToast.success("Profile photo updated!");
+        toast.success("Profile photo updated!");
       } else {
-        gooeyToast.error(res.error || "Failed to upload photo.");
+        toast.error(res.error || "Failed to upload photo.");
       }
     } catch {
-      gooeyToast.error("An error occurred during upload.");
+      toast.error("An error occurred during upload.");
     } finally {
       setIsUploading(false);
     }
@@ -57,12 +57,12 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
       try {
         const res = await removeAvatarAction();
         if (res.success) {
-          gooeyToast.success("Profile photo removed.");
+          toast.success("Profile photo removed.");
         } else {
-          gooeyToast.error(res.error || "Failed to remove photo.");
+          toast.error(res.error || "Failed to remove photo.");
         }
       } catch {
-        gooeyToast.error("An error occurred.");
+        toast.error("An error occurred.");
       } finally {
         setIsUploading(false);
       }
@@ -77,7 +77,7 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      gooeyToast.error("Name is required.");
+      toast.error("Name is required.");
       return;
     }
 
@@ -88,9 +88,9 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
     startUpdateTransition(async () => {
       const res = await updateProfileAction(formData);
       if (res.success) {
-        gooeyToast.success("Profile updated successfully!");
+        toast.success("Profile updated successfully!");
       } else {
-        gooeyToast.error(res.error || "Failed to update profile.");
+        toast.error(res.error || "Failed to update profile.");
       }
     });
   };

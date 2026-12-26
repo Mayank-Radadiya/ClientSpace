@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ChevronLeft, ChevronRight, Maximize2, Loader2, Info } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { trpc } from "@/lib/trpc/client";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { InlinePopover, ThreadSidePanel, AnnotationsSidebar } from "./AnnotationPopover";

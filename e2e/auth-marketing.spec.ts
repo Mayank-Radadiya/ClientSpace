@@ -196,3 +196,44 @@ for (const width of [360, 1440]) {
     });
   });
 }
+
+test.describe("Sign-in feedback", () => {
+  test("announces a rejected sign-in through one dismissible toast", async ({
+    page,
+  }) => {
+    const message = "Invalid email or password. Please try again.";
+
+    await page.route(
+      (url) => url.pathname === "/login",
+      async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+
+        // Supply the rejected Server Action result without a live account or rate limiter.
+        return route.fulfill({
+          contentType: "text/x-component",
+          body: `0:${JSON.stringify({ a: { error: message }, f: "" })}\n`,
+        });
+      },
+    );
+
+    await page.goto("/login");
+    await page
+      .getByRole("textbox", { name: "Email address" })
+      .fill("member@example.test");
+    await page.getByLabel("Password", { exact: true }).fill("example-password");
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    const notifications = page.getByRole("region", { name: /^Notifications/ });
+    await expect(notifications).toHaveCount(1);
+    await expect(notifications).toHaveAttribute("aria-live", "polite");
+    const toast = notifications
+      .getByRole("listitem")
+      .filter({ hasText: message });
+    await expect(toast).toHaveCount(1);
+    await expect(toast).toBeVisible();
+    const close = toast.getByRole("button", { name: "Close toast" });
+    await close.focus();
+    await close.press("Enter");
+    await expect(toast).toHaveCount(0);
+  });
+});

@@ -1,6 +1,6 @@
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "next-themes";
-import { GoeyToaster } from "@/components/ui/goey-toaster";
+import { Toaster } from "@/components/ui/sonner";
 
 interface ProviderProps {
   children: React.ReactNode;
@@ -10,8 +10,8 @@ function Provider({ children }: ProviderProps) {
   return (
     <>
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-        <GoeyToaster />
         <TooltipProvider>{children}</TooltipProvider>
+        <Toaster />
       </ThemeProvider>
     </>
   );

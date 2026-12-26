@@ -21,7 +21,7 @@
 import { useMemo, useState, useRef, useCallback } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { X, MessageSquare } from "lucide-react";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc/client";
