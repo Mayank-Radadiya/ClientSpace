@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { switchOrgAction } from "@/components/global/org-switcher/actions";
+import { Button } from "@/components/ui/button";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { CsatPulseCard } from "@/features/csat/components/CsatPulseCard";
 import { isSurveyTeamRole } from "@/features/csat/server/send-survey";
@@ -11,6 +13,9 @@ export default async function PulsePage() {
   if (!ctx) redirect("/login");
   if (!isSurveyTeamRole(ctx.role)) redirect("/portal");
   const workspace = { orgId: ctx.orgId, userId: ctx.userId };
+  const workspaceName = ctx.availableOrgs.find(
+    (org) => org.orgId === workspace.orgId,
+  )?.orgName;
 
   return (
     <section
@@ -37,9 +42,22 @@ export default async function PulsePage() {
           workspace={workspace}
         />
       ) : (
-        <p className="text-muted-foreground text-sm">
-          Select a workspace to view its survey responses.
-        </p>
+        <form
+          action={switchOrgAction.bind(
+            null,
+            workspace.orgId,
+            "/analytics/pulse",
+          )}
+          className="space-y-3"
+        >
+          <p id="pulse-workspace" className="text-muted-foreground text-sm">
+            Confirm {workspaceName ?? "your workspace"} to view survey
+            responses.
+          </p>
+          <Button type="submit" aria-describedby="pulse-workspace">
+            Confirm workspace
+          </Button>
+        </form>
       )}
     </section>
   );

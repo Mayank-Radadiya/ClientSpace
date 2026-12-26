@@ -2,31 +2,43 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { setActiveOrg } from "@/lib/auth/orgSwitcher";
+import { canOpenWorkspace } from "@/lib/auth/portal-destination";
 
-/**
- * Switch the active organization for the current user
- *
- * @param orgId - The organization ID to switch to
- * @returns void - Redirects to appropriate dashboard after switching
- */
-export async function switchOrgAction(orgId: string) {
+const selection = z.object({
+  orgId: z.uuid(),
+  destination: z.literal("/analytics/pulse").optional(),
+});
+
+/** Select a workspace the user belongs to and open its requested view. */
+export async function switchOrgAction(
+  orgId: string,
+  destination?: "/analytics/pulse",
+) {
+  const parsed = selection.safeParse({ orgId, destination });
+  if (!parsed.success) throw new Error("Invalid workspace selection");
+
   const ctx = await createTRPCContext();
 
   if (!ctx) {
     throw new Error("Unauthorized");
   }
 
-  // Validate that the user belongs to the target org
-  const targetOrg = ctx.availableOrgs.find((org) => org.orgId === orgId);
+  const targetOrg = ctx.availableOrgs.find(
+    (org) => org.orgId === parsed.data.orgId,
+  );
 
-  if (!targetOrg) {
+  if (
+    !targetOrg ||
+    (parsed.data.destination && !canOpenWorkspace("team", targetOrg.role))
+  ) {
     throw new Error("You do not have access to this organization");
   }
 
   // Set the active org cookie
-  await setActiveOrg(orgId);
+  await setActiveOrg(targetOrg.orgId);
 
   // Revalidate all paths to force re-fetch with new org context
   revalidatePath("/", "layout");
@@ -35,6 +47,6 @@ export async function switchOrgAction(orgId: string) {
   if (targetOrg.role === "client") {
     redirect("/portal");
   } else {
-    redirect("/dashboard");
+    redirect(parsed.data.destination ?? "/dashboard");
   }
 }
