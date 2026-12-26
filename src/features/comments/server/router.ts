@@ -377,17 +377,19 @@ export const commentsRouter = createTRPCRouter({
         );
 
         const formatUser = (
-          u: {
-            id: string;
+          profile: {
             name: string | null;
             avatarUrl: string | null;
             email: string | null;
-          },
-          id: string,
+          } | null,
+          authorId: string,
         ) => ({
-          ...u,
-          email: u.email ?? "",
-          role: roleByUserId.get(id) ?? null,
+          // A comment can be visible even when its author's profile is hidden by RLS.
+          id: authorId,
+          name: profile ? profile.name : "Unknown author",
+          avatarUrl: profile?.avatarUrl ?? null,
+          email: profile?.email ?? "",
+          role: roleByUserId.get(authorId) ?? null,
         });
 
         const sortedRows = rows.map((c) => ({
