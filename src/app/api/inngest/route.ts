@@ -22,10 +22,23 @@ import {
   sendInvoicePaymentReminders,
 } from "@/inngest/functions/billing/sendInvoicePaymentReminders"; // eslint-disable-line boundaries/element-types -- This route mounts Inngest functions.
 
+import {
+  dispatchWebhook,
+  emitContractSignedWebhook,
+} from "@/inngest/functions/webhooks/dispatch"; // eslint-disable-line boundaries/element-types -- This route mounts Inngest functions.
+import {
+  deliverWebhook,
+  retryDueWebhooks,
+} from "@/inngest/functions/webhooks/deliver"; // eslint-disable-line boundaries/element-types -- This route mounts Inngest functions.
+
 export const { GET, POST, PUT } = serve({
   client: inngest,
   functions: [
     notificationDispatch,
+    dispatchWebhook,
+    emitContractSignedWebhook,
+    deliverWebhook,
+    retryDueWebhooks,
     handlePaymentSucceeded,
     handlePaymentFailed,
     handleAccountUpdated,
