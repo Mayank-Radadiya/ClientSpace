@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
@@ -71,13 +70,7 @@ function ExternalLinkIcon({ className }: { className?: string }) {
   );
 }
 
-function StatusBadge({
-  active,
-  label,
-}: {
-  active: boolean;
-  label: string;
-}) {
+function StatusBadge({ active, label }: { active: boolean; label: string }) {
   return (
     <div
       className={cn(
@@ -102,7 +95,6 @@ export function BillingStatusCard({
   payoutsEnabled,
   accountId,
 }: BillingStatusCardProps) {
-  const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
 
   const createPortalLink = trpc.billing.createPortalLink.useMutation({
@@ -130,7 +122,7 @@ export function BillingStatusCard({
       {/* Decorative gradient blob */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl"
+        className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl"
       />
 
       <div className="relative space-y-6">
@@ -171,7 +163,7 @@ export function BillingStatusCard({
               "hover:border-neutral-300 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200",
               "disabled:cursor-not-allowed disabled:opacity-60",
               "transition-all duration-150",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2",
+              "focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2 focus-visible:outline-none",
             )}
           >
             {isLoading ? (
@@ -188,15 +180,21 @@ export function BillingStatusCard({
 
         {/* Status chips */}
         <div className="flex flex-wrap gap-2">
-          <StatusBadge active={chargesEnabled} label={chargesEnabled ? "Payments active" : "Payments pending"} />
-          <StatusBadge active={payoutsEnabled} label={payoutsEnabled ? "Payouts active" : "Payouts pending"} />
+          <StatusBadge
+            active={chargesEnabled}
+            label={chargesEnabled ? "Payments active" : "Payments pending"}
+          />
+          <StatusBadge
+            active={payoutsEnabled}
+            label={payoutsEnabled ? "Payouts active" : "Payouts pending"}
+          />
         </div>
 
         {/* Info footer */}
         {!isFullyActive && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800/30 dark:bg-amber-900/20 dark:text-amber-300">
-            Your Stripe account is still being verified. This usually takes 1–2 business days.
-            You can check your status in the Stripe dashboard.
+            Your Stripe account is still being verified. This usually takes 1–2
+            business days. You can check your status in the Stripe dashboard.
           </div>
         )}
       </div>

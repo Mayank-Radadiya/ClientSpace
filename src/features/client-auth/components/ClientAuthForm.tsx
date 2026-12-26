@@ -81,7 +81,7 @@ export function ClientAuthForm({ invitation, token }: ClientAuthFormProps) {
               variants={itemVariants}
               className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl"
             >
-              You've been invited!
+              You&apos;ve been invited!
             </motion.h2>
             <motion.p
               variants={itemVariants}
