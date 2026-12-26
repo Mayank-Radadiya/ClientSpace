@@ -140,7 +140,7 @@ function NoteCard({
             <button
               onClick={saveEdit}
               disabled={!editContent.trim() || isUpdating}
-              className="bg-primary hover:bg-primary/90 flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold text-white transition-colors disabled:opacity-50"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-50"
             >
               <Check className="h-3 w-3" aria-hidden="true" /> Save
             </button>
@@ -472,7 +472,7 @@ function TeamNotesFeed({ clientId, role }: NotesFeedSectionProps) {
               <button
                 onClick={handleCreate}
                 disabled={!draft.trim() || createNote.isPending}
-                className="bg-primary hover:bg-primary/90 rounded-xl px-4 py-1.5 text-[11px] font-bold tracking-wide text-white uppercase transition-colors disabled:opacity-50"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl px-4 py-1.5 text-[11px] font-bold tracking-wide uppercase transition-colors disabled:opacity-50"
               >
                 {createNote.isPending ? "Saving…" : "Save Note"}
               </button>

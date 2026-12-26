@@ -116,7 +116,7 @@ function LoginFormFields({
           disabled={isSubmitting}
           whileHover={{ scale: 1.01 }}
           whileTap={{ scale: 0.98 }}
-          className="group shadow-primary/20 hover:shadow-primary/30 mt-2 h-11 w-full rounded-xl font-medium text-white shadow-lg transition-all duration-200 ease-out"
+          className="group shadow-primary/20 hover:shadow-primary/30 text-primary-foreground mt-2 h-11 w-full rounded-xl font-medium shadow-lg transition-all duration-200 ease-out"
         >
           {isSubmitting ? (
             <>

@@ -56,7 +56,7 @@ export default function VerifyOtpForm({ email, type }: VerifyOtpFormProps) {
           },
         },
       }}
-      className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/80 p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-all duration-300 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-black/40 sm:p-10"
+      className="relative mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200/80 bg-white/80 p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] backdrop-blur-xl transition-all duration-300 sm:p-8 sm:p-10 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:shadow-black/40"
     >
       {/* Decorative top gradient line */}
       <div className="via-primary/50 absolute top-0 left-0 h-1 w-full bg-linear-to-r from-transparent to-transparent opacity-80" />
@@ -111,7 +111,7 @@ export default function VerifyOtpForm({ email, type }: VerifyOtpFormProps) {
             hidden: { opacity: 0, y: 15 },
             visible: { opacity: 1, y: 0 },
           }}
-          className="mt-8 flex w-full justify-center animate-in fade-in-50 duration-500"
+          className="animate-in fade-in-50 mt-8 flex w-full justify-center duration-500"
         >
           <form action={action} className="w-full space-y-6">
             <input type="hidden" name="email" value={email} />
@@ -122,29 +122,35 @@ export default function VerifyOtpForm({ email, type }: VerifyOtpFormProps) {
               <motion.div
                 animate={
                   isComplete
-                    ? { boxShadow: ["0 0 0 0 rgba(99,102,241,0)", "0 0 0 8px rgba(99,102,241,0.08)", "0 0 0 0 rgba(99,102,241,0)"] }
+                    ? {
+                        boxShadow: [
+                          "0 0 0 0 rgba(99,102,241,0)",
+                          "0 0 0 8px rgba(99,102,241,0.08)",
+                          "0 0 0 0 rgba(99,102,241,0)",
+                        ],
+                      }
                     : {}
                 }
                 transition={{ duration: 0.6, ease: "easeOut" }}
                 className="rounded-2xl"
               >
                 <InputOTP maxLength={8} value={otp} onChange={setOtp}>
-                <InputOTPGroup>
-                  <InputOTPSlot index={0} />
-                  <InputOTPSlot index={1} />
-                  <InputOTPSlot index={2} />
-                  <InputOTPSlot index={3} />
-                </InputOTPGroup>
+                  <InputOTPGroup>
+                    <InputOTPSlot index={0} />
+                    <InputOTPSlot index={1} />
+                    <InputOTPSlot index={2} />
+                    <InputOTPSlot index={3} />
+                  </InputOTPGroup>
 
-                <InputOTPSeparator />
+                  <InputOTPSeparator />
 
-                <InputOTPGroup>
-                  <InputOTPSlot index={4} />
-                  <InputOTPSlot index={5} />
-                  <InputOTPSlot index={6} />
-                  <InputOTPSlot index={7} />
-                </InputOTPGroup>
-              </InputOTP>
+                  <InputOTPGroup>
+                    <InputOTPSlot index={4} />
+                    <InputOTPSlot index={5} />
+                    <InputOTPSlot index={6} />
+                    <InputOTPSlot index={7} />
+                  </InputOTPGroup>
+                </InputOTP>
               </motion.div>
             </div>
 
@@ -177,7 +183,7 @@ export default function VerifyOtpForm({ email, type }: VerifyOtpFormProps) {
               disabled={isPending || !isComplete}
               whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
-              className="group mt-4 h-11 w-full rounded-xl font-medium text-white shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all duration-200 ease-out"
+              className="group text-primary-foreground shadow-primary/20 hover:shadow-primary/30 mt-4 h-11 w-full rounded-xl font-medium shadow-lg transition-all duration-200 ease-out"
             >
               {isPending ? (
                 <>
@@ -207,7 +213,7 @@ export default function VerifyOtpForm({ email, type }: VerifyOtpFormProps) {
             <button
               type="submit"
               disabled={isResending}
-              className="text-primary hover:text-primary/80 font-medium transition-colors hover:underline underline-offset-4 disabled:opacity-50"
+              className="text-primary hover:text-primary/80 font-medium underline-offset-4 transition-colors hover:underline disabled:opacity-50"
             >
               {isResending ? "Resending..." : "Click to resend"}
             </button>

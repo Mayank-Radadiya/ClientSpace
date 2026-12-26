@@ -16,6 +16,7 @@ import {
 } from "@/features/contracts/components/ContractEditor";
 import { ContractStatusBadge } from "@/features/contracts/components/ContractStatusBadge";
 import { AuditTrailCard } from "@/features/contracts/components/AuditTrailCard";
+import { LifecycleRail } from "@/components/ui/lifecycle-rail";
 import { Button } from "@/components/ui/button";
 import {
   ArrowLeft,
@@ -138,9 +139,9 @@ export function ContractDetailClient({
   };
 
   return (
-    <div className="flex h-full min-h-screen flex-col">
+    <div className="flex h-full min-h-screen min-w-0 flex-col">
       {/* Top bar */}
-      <div className="flex items-center gap-3 border-b border-neutral-200 bg-white px-6 py-4 dark:border-neutral-800 dark:bg-neutral-950">
+      <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 bg-white px-6 py-4 dark:border-neutral-800 dark:bg-neutral-950">
         <button
           onClick={() => router.push("/contracts")}
           className="flex items-center gap-1.5 text-sm text-neutral-500 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
@@ -155,10 +156,16 @@ export function ContractDetailClient({
         <ContractStatusBadge status={contract.status} />
       </div>
 
+      <LifecycleRail
+        kind="contract"
+        status={contract.status}
+        className="bg-card px-6 py-3"
+      />
+
       {/* Body — two columns */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col md:flex-row md:overflow-hidden">
         {/* Left: Editor or read-only HTML */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="min-w-0 overflow-x-auto p-4 sm:p-6 md:flex-1">
           {isDraft ? (
             <ContractEditor
               ref={editorRef}
@@ -178,7 +185,7 @@ export function ContractDetailClient({
         </div>
 
         {/* Right: Sidebar */}
-        <div className="flex w-80 shrink-0 flex-col gap-5 overflow-y-auto border-l border-neutral-200 bg-neutral-50/50 p-5 dark:border-neutral-800 dark:bg-neutral-950/50">
+        <div className="flex w-full min-w-0 shrink-0 flex-col gap-5 overflow-y-auto border-t border-neutral-200 bg-neutral-50/50 p-5 md:w-80 md:border-t-0 md:border-l dark:border-neutral-800 dark:bg-neutral-950/50">
           {/* Client info */}
           <div className="space-y-2">
             <p className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">

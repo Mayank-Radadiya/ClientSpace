@@ -24,6 +24,7 @@ import {
   calculateTotals,
   type Currency,
 } from "@/features/invoices/schemas";
+import { LifecycleRail } from "@/components/ui/lifecycle-rail";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -120,7 +121,7 @@ export function InvoiceDetailPageClient({
     );
   }
 
-  const status = invoice.status as string;
+  const status = invoice.status;
   const statusBadgeVariant = STATUS_BADGE_VARIANTS[status] ?? "secondary";
   const currency = (invoice.currency ?? "USD") as Currency;
   const { lineItems, client } = invoice;
@@ -138,7 +139,7 @@ export function InvoiceDetailPageClient({
 
   // FIX: Invoice line items from the detail query were not rendered
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-6">
+    <div className="mx-auto w-full max-w-4xl min-w-0 space-y-6 p-4 sm:p-6">
       {/* Back link */}
       <Link
         href="/invoices"
@@ -150,7 +151,7 @@ export function InvoiceDetailPageClient({
 
       {/* Header card */}
       <Card>
-        <CardHeader className="flex flex-row items-start justify-between">
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle className="font-mono text-2xl">
               INV-{invoice.number}
@@ -166,7 +167,8 @@ export function InvoiceDetailPageClient({
             {STATUS_LABELS[status] ?? status}
           </Badge>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <LifecycleRail kind="invoice" status={status} />
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <div>
               <p className="text-muted-foreground text-xs font-medium">
@@ -213,7 +215,7 @@ export function InvoiceDetailPageClient({
         <CardHeader>
           <CardTitle className="text-base">Line Items</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="overflow-x-auto">
           {lineItems.length === 0 ? (
             <p className="text-muted-foreground py-4 text-center text-sm">
               No line items on this invoice.

@@ -279,7 +279,7 @@ export function BusinessSettingsClient({
             <Button
               type="submit"
               disabled={updateMutation.isPending}
-              className="h-10 rounded-xl bg-[var(--inv-accent-primary)] px-6 text-sm font-bold text-white hover:bg-[var(--inv-accent-hover)]"
+              className="text-primary-foreground h-10 rounded-xl bg-[var(--inv-accent-primary)] px-6 text-sm font-bold hover:bg-[var(--inv-accent-hover)]"
             >
               {updateMutation.isPending && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

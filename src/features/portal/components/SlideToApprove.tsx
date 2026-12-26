@@ -382,7 +382,7 @@ export function SlideToApprove({
               : phase === "loading"
                 ? "cursor-wait opacity-75"
                 : variant === "destructive"
-                  ? "border-destructive bg-destructive/10 text-destructive hover:bg-destructive hover:text-white"
+                  ? "border-destructive bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground"
                   : "border-border bg-muted hover:bg-muted/80",
             isEffectivelyDisabled && "cursor-not-allowed opacity-50",
           )}

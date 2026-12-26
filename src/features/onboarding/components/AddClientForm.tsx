@@ -25,7 +25,7 @@ function SubmitButton() {
       className="group shadow-primary/20 hover:shadow-primary/30 relative w-full overflow-hidden shadow-lg transition-all duration-300 ease-out"
       disabled={pending}
     >
-      <span className="relative z-10 flex items-center justify-center gap-2 font-medium text-white">
+      <span className="text-primary-foreground relative z-10 flex items-center justify-center gap-2 font-medium">
         {pending ? "Adding client..." : "Add your first client"}
         {!pending && (
           <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />

@@ -67,7 +67,7 @@ export const SidebarUser = memo(function SidebarUser({
     >
       {/* Avatar */}
       <motion.div
-        className="bg-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
+        className="bg-primary text-primary-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
         whileHover={{ scale: 1.08 }}
         transition={{ type: "spring", stiffness: 300 }}
       >

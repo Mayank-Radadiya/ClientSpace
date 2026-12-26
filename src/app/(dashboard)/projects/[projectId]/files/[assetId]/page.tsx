@@ -36,6 +36,7 @@ export default async function AssetPage({ params }: AssetPageProps) {
           projectId={projectId}
           assetId={assetId}
           assetName={asset.name}
+          approvalStatus={asset.approvalStatus}
           mimeType={asset.type}
           updatedAt={asset.updatedAt}
           currentUserId={user.id}

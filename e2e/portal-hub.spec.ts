@@ -33,6 +33,38 @@ for (const width of [360, 1440]) {
         colorScheme,
       });
 
+      test("shows the invoice lifecycle without horizontal overflow", async ({
+        context,
+        page,
+        request,
+        baseURL,
+      }) => {
+        const response = await request.get(
+          `http://127.0.0.1:${port + 2}/session`,
+        );
+        expect(response.ok()).toBe(true);
+        const { session, orgId } = fixtureSession.parse(await response.json());
+        await context.addCookies([
+          { name: "sb-127-auth-token", value: session, url: baseURL },
+          { name: "active_org_id", value: orgId, url: baseURL },
+          { name: "has_org", value: "true", url: baseURL },
+        ]);
+        const errors: string[] = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        await page.goto(
+          "/portal/invoices/10000000-0000-4000-8000-000000000113",
+        );
+        const rail = page.getByRole("list", { name: "Invoice lifecycle" });
+        await expect(rail).toBeVisible();
+        await expect(rail.locator('[aria-current="step"]')).toContainText(
+          "Sent",
+        );
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(width);
+        expect(errors).toEqual([]);
+      });
+
       test("keeps the brand, navigation and sign-out controls clear", async ({
         context,
         page,

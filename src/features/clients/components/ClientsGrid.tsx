@@ -97,7 +97,7 @@ function GridCard({
           >
             {selected && (
               <svg
-                className="h-2.5 w-2.5 text-white"
+                className="text-primary-foreground h-2.5 w-2.5"
                 viewBox="0 0 12 12"
                 fill="none"
               >

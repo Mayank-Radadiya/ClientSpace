@@ -348,7 +348,7 @@ export function InvoiceRow({
             checked={isSelected}
             onCheckedChange={(checked) => onSelectChange?.(!!checked)}
             aria-label={`Select invoice ${invoiceCode}`}
-            className="border-(--inv-border) text-white data-[state=checked]:border-[var(--inv-accent-primary)] data-[state=checked]:bg-[var(--inv-accent-primary)]"
+            className="text-primary-foreground border-(--inv-border) data-checked:border-[var(--inv-accent-primary)] data-checked:bg-[var(--inv-accent-primary)]"
           />
         )}
       </TableCell>
@@ -445,7 +445,7 @@ export function InvoiceRow({
               variant="outline"
               onClick={runStatusAction}
               disabled={isActionPending}
-              className="h-8 gap-1.5 rounded-full border-[var(--inv-accent-primary)] bg-transparent text-(--inv-accent-primary) transition-colors hover:bg-[var(--inv-accent-primary)] hover:text-white dark:hover:text-white"
+              className="hover:text-primary-foreground h-8 gap-1.5 rounded-full border-[var(--inv-accent-primary)] bg-transparent text-(--inv-accent-primary) transition-colors hover:bg-[var(--inv-accent-primary)] dark:hover:bg-[var(--inv-accent-primary)]"
               aria-label={`${primaryAction.label} ${invoiceCode}`}
             >
               {isActionPending ? (

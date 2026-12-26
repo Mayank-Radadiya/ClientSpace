@@ -910,7 +910,7 @@ export function InvoiceBuilder({
               type="submit"
               form={formId}
               disabled={isSubmitting}
-              className="group flex h-10 min-w-[160px] items-center justify-center gap-2 rounded-full bg-[var(--inv-accent-primary)] px-6 text-sm font-medium text-white transition-all hover:bg-[var(--inv-accent-hover)] disabled:opacity-70 dark:shadow-[0_0_15px_rgba(79,127,255,0.4)]"
+              className="group text-primary-foreground flex h-10 min-w-[160px] items-center justify-center gap-2 rounded-full bg-[var(--inv-accent-primary)] px-6 text-sm font-medium transition-all hover:bg-[var(--inv-accent-hover)] disabled:opacity-70 dark:shadow-[0_0_15px_rgba(79,127,255,0.4)]"
             >
               {isSubmitting ? (
                 <>
