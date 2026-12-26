@@ -90,6 +90,7 @@ const probes = {
   portal: () => rpc.portal.orgBranding(),
   project: () => rpc.project.getById({ id: a.project }),
   projectNotes: () => rpc.projectNotes.get({ projectId: a.project }),
+  projectTemplates: () => rpc.projectTemplates.list({}),
   projects: () => rpc.projects.byId({ id: a.project }),
   shareLinks: () =>
     rpc.shareLinks.listLinks({ entityType: "project", entityId: a.project }),

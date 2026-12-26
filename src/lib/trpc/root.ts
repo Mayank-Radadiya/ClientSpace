@@ -35,6 +35,9 @@ import { timeTrackingRouter } from "@/features/time-tracking/server/router";
 // eslint-disable-next-line boundaries/element-types -- The tRPC composition root mounts feature routers.
 import { recurringInvoicesRouter } from "@/features/recurring-invoices/server/router";
 
+// eslint-disable-next-line boundaries/element-types -- The tRPC composition root mounts feature routers.
+import { projectTemplatesRouter } from "@/features/project-templates/server/router";
+
 export const appRouter = createTRPCRouter({
   // Pluralized cached routers
   projects: projectsRouter,
@@ -44,6 +47,7 @@ export const appRouter = createTRPCRouter({
   // v4 feature routers
   milestones: milestonesRouter,
   projectNotes: projectNotesRouter,
+  projectTemplates: projectTemplatesRouter,
   timeTracking: timeTrackingRouter,
   recurringInvoices: recurringInvoicesRouter,
 
