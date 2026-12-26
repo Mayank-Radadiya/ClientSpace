@@ -7,7 +7,6 @@ import {
   createTRPCRouter,
   protectedProcedure,
   publicProcedure,
-  rateLimitedProcedure,
 } from "@/lib/trpc/init";
 import {
   createThreadInput,
@@ -25,6 +24,7 @@ import {
 } from "./access";
 import { notifyMessageRecipients } from "./notifications";
 import { queryComposeOptions, queryThread, queryThreads } from "./queries";
+import { enforceMessagingWriteLimit } from "./rate-limit";
 
 async function insertMessage(
   tx: TransactionScope,
@@ -56,7 +56,10 @@ const safeErrors = publicProcedure.use(async ({ next }) => {
 });
 
 const reads = protectedProcedure.concat(safeErrors);
-const writes = rateLimitedProcedure.concat(safeErrors);
+const writes = reads.use(async ({ ctx, next }) => {
+  await enforceMessagingWriteLimit(ctx.userId);
+  return next();
+});
 
 /** Authenticated text conversations in the session's active organization. */
 export const messagesRouter = createTRPCRouter({

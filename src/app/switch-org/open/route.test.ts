@@ -150,6 +150,15 @@ it.each(["owner", "admin", "member"])(
   },
 );
 
+it("opens a portal messaging handoff for an active linked client", async () => {
+  const destination = `/portal${agencyThread}`;
+  organizations.mockResolvedValue(null);
+  const response = await route.POST(request("POST", origin, destination));
+  expect(response.status).toBe(303);
+  expect(response.headers.get("location")).toBe(`${origin}${destination}`);
+  expect(setActiveOrg).toHaveBeenCalledExactlyOnceWith(targetOrg);
+});
+
 it("denies a client opening an agency link", async () => {
   const response = await route.POST(request("POST", origin, agencyThread));
   expect(response.status).toBe(404);

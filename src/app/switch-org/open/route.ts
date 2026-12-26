@@ -1,7 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
-import { organizations } from "@/db/schema";
+import { clients, organizations } from "@/db/schema";
 import { getActiveOrgRole } from "@/db/tenantReferences";
 import { getAppOrigin, getAppUrl } from "@/lib/app-url";
 import { getUser } from "@/lib/auth/getUser";
@@ -88,8 +88,24 @@ async function authorize(request: NextRequest, authMode?: "read-only") {
   }
 
   const context = { userId: user.id, orgId: target.orgId };
-  const role = await withRLS(context, (tx) => getActiveOrgRole(tx, context));
-  if (!canOpenWorkspace(target.audience, role)) {
+  const allowed = await withRLS(context, async (tx) => {
+    const role = await getActiveOrgRole(tx, context);
+    if (!canOpenWorkspace(target.audience, role)) return false;
+    if (target.audience === "team") return true;
+
+    // Archiving can leave the legacy login status active.
+    const linked = await tx.query.clients.findFirst({
+      where: and(
+        eq(clients.orgId, context.orgId),
+        eq(clients.userId, context.userId),
+        eq(clients.status, "active"),
+        ne(clients.lifecycleStatus, "archived"),
+      ),
+      columns: { id: true },
+    });
+    return Boolean(linked);
+  });
+  if (!allowed) {
     return {
       response: new NextResponse("Workspace unavailable.", {
         status: 404,

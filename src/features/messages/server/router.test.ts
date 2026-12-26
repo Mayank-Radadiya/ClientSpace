@@ -64,6 +64,8 @@ describe.skipIf(!hasPostgres18)("messaging with real RLS", () => {
   afterAll(stopIsolationDatabase);
   beforeEach(async () => {
     resetRuntime();
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.invalid");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
     await sql`DELETE FROM message_threads`;
     become(b.owner, b.id);
   });
@@ -312,6 +314,63 @@ describe.skipIf(!hasPostgres18)("messaging with real RLS", () => {
       1,
     );
     expect(integrations.send.mock.calls).toHaveLength(before);
+  });
+
+  it.each(["rejection", "timeout"] as const)(
+    "does not write or enqueue when the configured limiter reports %s",
+    async (failure) => {
+      const thread = await rpc.createThread({ ...message, clientId: b.client });
+      const before = integrations.send.mock.calls.length;
+      const limiter = vi.spyOn(mutationRateLimiter, "limit");
+      if (failure === "rejection")
+        limiter.mockRejectedValueOnce(new Error("Unreachable"));
+      else
+        limiter.mockResolvedValueOnce({
+          success: true,
+          reason: "timeout",
+          limit: 30,
+          remaining: 0,
+          reset: 0,
+          pending: Promise.resolve(),
+        });
+
+      await expect(
+        rpc.sendMessage({ threadId: thread.id, body }),
+      ).rejects.toMatchObject({
+        code: "SERVICE_UNAVAILABLE",
+      });
+      expect(
+        (await rpc.getThread({ threadId: thread.id })).items.map(
+          ({ id }) => id,
+        ),
+      ).toEqual([thread.messageId]);
+      expect(integrations.send.mock.calls).toHaveLength(before);
+    },
+  );
+
+  it("enforces and resets a per-user quota without an Upstash configuration", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", undefined);
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", undefined);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(600_000);
+    const thread = await rpc.createThread({ ...message, clientId: b.client });
+    const read = { threadId: thread.id, messageId: thread.messageId };
+    for (let i = 0; i < 29; i++) await rpc.markThreadRead(read);
+
+    await expect(
+      rpc.sendMessage({ threadId: thread.id, body }),
+    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect((await rpc.getThread({ threadId: thread.id })).items).toHaveLength(
+      1,
+    );
+    expect(integrations.send).toHaveBeenCalledTimes(1);
+
+    become(b.clientUser, b.id);
+    await expect(rpc.markThreadRead(read)).resolves.toEqual({ ok: true });
+    clock.mockReturnValue(660_000);
+    become(b.owner, b.id);
+    await expect(
+      rpc.sendMessage({ threadId: thread.id, body }),
+    ).resolves.toHaveProperty("id");
   });
 
   it("dispatches a generic notification to the opposite audience with the right workspace link", async () => {

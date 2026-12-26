@@ -12,7 +12,7 @@ import {
 } from "vitest";
 import { appRouter } from "@/lib/trpc/root";
 import { NextRequest } from "next/server";
-import { POST as openPortalWorkspace } from "@/app/switch-org/open/route";
+import * as workspaceHandoff from "@/app/switch-org/open/route";
 import { getProjectActivity } from "@/features/projects/server/cache";
 import {
   a,
@@ -331,7 +331,7 @@ describe.runIf(hasPostgres18)(
           await sql`SELECT role FROM org_memberships WHERE org_id = ${a.id} AND user_id = ${a.clientUser}`,
         ).toEqual([{ role: "client" }]);
         const query = new URLSearchParams({ orgId: a.id, next: "/portal" });
-        const response = await openPortalWorkspace(
+        const response = await workspaceHandoff.POST(
           new NextRequest(`https://app.example.test/switch-org/open?${query}`, {
             method: "POST",
             headers: {
@@ -346,6 +346,40 @@ describe.runIf(hasPostgres18)(
         await sql`UPDATE clients SET status = 'active' WHERE id = ${a.client}`;
       }
     });
+
+    it.each(["GET", "HEAD", "POST"] as const)(
+      "rejects an archived client with active login status on workspace %s",
+      async (method) => {
+        const origin = "https://app.example.test";
+        vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
+        become(a.clientUser, a.id);
+        await sql`UPDATE clients SET lifecycle_status = 'archived' WHERE id = ${a.client}`;
+        await sql`UPDATE organizations SET custom_domain = 'test.portal.example', custom_domain_verified = true,
+          custom_domain_status = 'active' WHERE id = ${a.id}`;
+        try {
+          expect(
+            await sql`SELECT status, lifecycle_status FROM clients WHERE id = ${a.client}`,
+          ).toEqual([{ status: "active", lifecycle_status: "archived" }]);
+          const query = new URLSearchParams({
+            orgId: a.id,
+            next: "/portal/messages",
+          });
+          const response = await workspaceHandoff[method](
+            new NextRequest(`${origin}/switch-org/open?${query}`, {
+              method,
+              headers: { host: "app.example.test", origin },
+            }),
+          );
+          expect(response.status).toBe(404);
+          expect(response.headers.get("set-cookie")).toBeNull();
+          expect(response.headers.get("location")).toBeNull();
+        } finally {
+          await sql`UPDATE clients SET lifecycle_status = 'active' WHERE id = ${a.client}`;
+          await sql`UPDATE organizations SET custom_domain = NULL, custom_domain_verified = false,
+            custom_domain_status = 'none' WHERE id = ${a.id}`;
+        }
+      },
+    );
 
     it("keeps private activity out of the feeds of two clients in the same organization", async () => {
       const signed = "10000000-0000-4000-8000-000000000701";

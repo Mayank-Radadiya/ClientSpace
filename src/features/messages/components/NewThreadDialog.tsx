@@ -47,6 +47,11 @@ function RecipientOptions({
   );
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
 
+  function findRecipients() {
+    onChange("");
+    setSearch(draft.trim());
+  }
+
   return (
     <div className="space-y-2">
       <label htmlFor={kind} className="block text-sm font-medium">
@@ -94,18 +99,17 @@ function RecipientOptions({
             value={draft}
             maxLength={160}
             onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                return;
+              event.preventDefault();
+              findRecipients();
+            }}
             className="min-w-24 flex-1"
             placeholder={`Find ${kind}`}
             aria-label={`Find ${kind}`}
           />
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              onChange("");
-              setSearch(draft.trim());
-            }}
-          >
+          <Button type="button" variant="outline" onClick={findRecipients}>
             Find
           </Button>
           {query.hasNextPage && (
@@ -245,7 +249,9 @@ export function NewThreadDialog({
             <p className="text-destructive text-sm" role="alert">
               {create.error.data?.code === "TOO_MANY_REQUESTS"
                 ? "Please wait a minute before sending again."
-                : "Couldn’t start the conversation. Check the recipient and try again."}
+                : create.error.data?.code === "SERVICE_UNAVAILABLE"
+                  ? "Messaging is temporarily busy. Try again shortly."
+                  : "Couldn’t start the conversation. Check the recipient and try again."}
             </p>
           )}
           <DialogFooter variant="bare" className="px-0 pb-0">
