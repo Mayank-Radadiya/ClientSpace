@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
-import { gooeyToast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import { motion } from "motion/react";
 
 const MotionButton = motion(Button);
@@ -30,7 +30,7 @@ function LoginFormFields({
 
   useEffect(() => {
     if (state?.error) {
-      gooeyToast.error(state.error);
+      toast.error(state.error);
     }
   }, [state?.error]);
 

@@ -14,14 +14,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  motion,
-  useMotionValue,
-  useTransform,
-  animate,
-} from "motion/react";
+import { motion, useMotionValue, useTransform, animate } from "motion/react";
 import { cn } from "@/lib/utils";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 
 // ─── Spring presets ────────────────────────────────────────────────────────────
 const SPRING_SNAP = {
@@ -88,7 +83,12 @@ function KeyboardProgressRing({ progress }: { progress: number }) {
   const circumference = 2 * Math.PI * r;
   const offset = circumference * (1 - progress);
   return (
-    <svg width="24" height="24" viewBox="0 0 24 24" className="absolute inset-0 m-auto">
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      className="absolute inset-0 m-auto"
+    >
       <circle
         cx="12"
         cy="12"
@@ -214,9 +214,9 @@ export function SlideToApprove({
   const confettiFiredRef = useRef(false);
 
   // ── State ─────────────────────────────────────────────────────────────────
-  const [phase, setPhase] = useState<
-    "idle" | "loading" | "success" | "error"
-  >("idle");
+  const [phase, setPhase] = useState<"idle" | "loading" | "success" | "error">(
+    "idle",
+  );
 
   // Keyboard hold state
   const [keyProgress, setKeyProgress] = useState(0);
@@ -282,7 +282,9 @@ export function SlideToApprove({
       snapBack();
 
       const message =
-        err instanceof Error ? err.message : "Approval failed. Please try again.";
+        err instanceof Error
+          ? err.message
+          : "Approval failed. Please try again.";
       toast.error(message);
 
       // Reset to idle after showing error
@@ -393,7 +395,7 @@ export function SlideToApprove({
           disabled={isEffectivelyDisabled}
           className={cn(
             "flex h-14 w-full items-center justify-center gap-2 rounded-full border text-sm font-semibold transition-all",
-            "focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2",
+            "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
             phase === "success"
               ? "border-emerald-500 bg-emerald-100 text-emerald-700"
               : phase === "loading"
@@ -404,9 +406,7 @@ export function SlideToApprove({
             isEffectivelyDisabled && "cursor-not-allowed opacity-50",
           )}
           aria-label={
-            phase === "success"
-              ? "Assets approved"
-              : "Confirm approval"
+            phase === "success" ? "Assets approved" : "Confirm approval"
           }
         >
           {phase === "loading" ? (
@@ -428,7 +428,7 @@ export function SlideToApprove({
   return (
     <div className="space-y-1.5">
       {sublabel && (
-        <p className="text-muted-foreground text-xs text-center">{sublabel}</p>
+        <p className="text-muted-foreground text-center text-xs">{sublabel}</p>
       )}
 
       {/* Track */}
@@ -463,7 +463,7 @@ export function SlideToApprove({
           opacity: disabled ? 0.55 : 1,
           ...trackStyle,
         }}
-        className="focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2"
+        className="focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
       >
         {/* Label */}
         <motion.span
@@ -521,7 +521,8 @@ export function SlideToApprove({
                 : "default",
             flexShrink: 0,
             zIndex: 10,
-            boxShadow: "0 1px 4px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06)",
+            boxShadow:
+              "0 1px 4px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06)",
             transition: "background 0.3s, border-color 0.3s",
             ...thumbStyle,
           }}
@@ -539,11 +540,7 @@ export function SlideToApprove({
             </motion.div>
           ) : (
             <motion.div
-              animate={
-                phase === "idle"
-                  ? { x: [0, 3, 0] }
-                  : {}
-              }
+              animate={phase === "idle" ? { x: [0, 3, 0] } : {}}
               transition={{
                 repeat: Infinity,
                 repeatDelay: 2,

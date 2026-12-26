@@ -5,7 +5,7 @@ import { SidebarUser } from "./SidebarUser";
 import { createClient } from "@/lib/supabase/client";
 import type { User } from "@supabase/supabase-js";
 import { trpc } from "@/lib/trpc/client";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 
 export type LogoutAction = () => Promise<{ error: string }>;
 

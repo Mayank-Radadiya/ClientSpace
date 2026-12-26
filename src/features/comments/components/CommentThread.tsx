@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc/client";
 import {
   createCommentAction,
@@ -53,18 +53,31 @@ export function CommentThread({
   currentUserId,
   currentUserRole,
 }: CommentThreadProps) {
-  const [replyTo, setReplyTo] = useState<{ id: string; name: string } | null>(null);
+  const [replyTo, setReplyTo] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const queryClient = useQueryClient();
   const queryKey = getQueryKey(trpc.comments.byAssetId, { assetId }, "query");
 
-  const { data: flatComments = [], isLoading } = trpc.comments.byAssetId.useQuery({
-    assetId,
-  });
+  const { data: flatComments = [], isLoading } =
+    trpc.comments.byAssetId.useQuery({
+      assetId,
+    });
 
   const createMutation = useMutation({
-    mutationFn: async ({ body, parentId }: { body: string; parentId?: string | null }) => {
-      const result = await createCommentAction({ body, assetId, parentId: parentId ?? null });
+    mutationFn: async ({
+      body,
+      parentId,
+    }: {
+      body: string;
+      parentId?: string | null;
+    }) => {
+      const result = await createCommentAction({
+        body,
+        assetId,
+        parentId: parentId ?? null,
+      });
       if ("error" in result) throw new Error(result.error);
       return result;
     },
@@ -87,7 +100,10 @@ export function CommentThread({
         },
       };
 
-      queryClient.setQueryData<CommentView[]>(queryKey, [...previous, optimistic]);
+      queryClient.setQueryData<CommentView[]>(queryKey, [
+        ...previous,
+        optimistic,
+      ]);
       return { previous };
     },
     onError: (error, _vars, context) => {
@@ -131,15 +147,22 @@ export function CommentThread({
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [flatComments.length]);
 
-  const threads = useMemo(() => buildThreads(flatComments as CommentView[]), [flatComments]);
+  const threads = useMemo(
+    () => buildThreads(flatComments as CommentView[]),
+    [flatComments],
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-        {isLoading ? <p className="text-muted-foreground text-sm">Loading comments...</p> : null}
+        {isLoading ? (
+          <p className="text-muted-foreground text-sm">Loading comments...</p>
+        ) : null}
 
         {!isLoading && threads.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No comments yet. Start the conversation.</p>
+          <p className="text-muted-foreground text-sm">
+            No comments yet. Start the conversation.
+          </p>
         ) : null}
 
         {threads.map((thread) => (

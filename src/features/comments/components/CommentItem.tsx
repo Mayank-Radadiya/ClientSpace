@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { MoreHorizontal } from "lucide-react";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -75,7 +75,10 @@ export function CommentItem({
     if (!draft.trim()) return;
     setSaving(true);
     try {
-      const result = await editCommentAction({ commentId: comment.id, body: draft.trim() });
+      const result = await editCommentAction({
+        commentId: comment.id,
+        body: draft.trim(),
+      });
       if ("error" in result) {
         toast.error(result.error ?? "Failed to edit comment.");
         return;
@@ -88,7 +91,7 @@ export function CommentItem({
 
   return (
     <div className={depth > 0 ? "ml-8" : ""}>
-      <div className="rounded-lg border bg-card p-3">
+      <div className="bg-card rounded-lg border p-3">
         <div className="mb-2 flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
             <Avatar className="h-7 w-7">
@@ -99,7 +102,9 @@ export function CommentItem({
               <div className="flex items-center gap-2">
                 <p className="truncate text-sm font-medium">{displayName}</p>
                 {comment.author.role === "client" ? (
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">Client</span>
+                  <span className="bg-muted rounded px-1.5 py-0.5 text-[10px]">
+                    Client
+                  </span>
                 ) : null}
               </div>
               <p className="text-muted-foreground text-xs">
@@ -112,14 +117,25 @@ export function CommentItem({
           {!comment.isDeleted ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-xs" aria-label="Comment actions">
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Comment actions"
+                >
                   <MoreHorizontal className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {isOwner ? <DropdownMenuItem onClick={() => setEditing(true)}>Edit</DropdownMenuItem> : null}
+                {isOwner ? (
+                  <DropdownMenuItem onClick={() => setEditing(true)}>
+                    Edit
+                  </DropdownMenuItem>
+                ) : null}
                 {canHide && onHide ? (
-                  <DropdownMenuItem variant="destructive" onClick={() => onHide(comment.id)}>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => onHide(comment.id)}
+                  >
                     Hide
                   </DropdownMenuItem>
                 ) : null}
@@ -130,7 +146,10 @@ export function CommentItem({
 
         {editing ? (
           <div className="space-y-2">
-            <Textarea value={draft} onChange={(e) => setDraft(e.currentTarget.value)} />
+            <Textarea
+              value={draft}
+              onChange={(e) => setDraft(e.currentTarget.value)}
+            />
             <div className="flex justify-end gap-2">
               <Button
                 variant="outline"
@@ -142,13 +161,23 @@ export function CommentItem({
               >
                 Cancel
               </Button>
-              <Button size="sm" onClick={() => void handleSaveEdit()} disabled={saving}>
+              <Button
+                size="sm"
+                onClick={() => void handleSaveEdit()}
+                disabled={saving}
+              >
                 Save
               </Button>
             </div>
           </div>
         ) : (
-          <p className={comment.isDeleted ? "text-sm italic text-muted-foreground" : "text-sm"}>
+          <p
+            className={
+              comment.isDeleted
+                ? "text-muted-foreground text-sm italic"
+                : "text-sm"
+            }
+          >
             {comment.body}
           </p>
         )}
@@ -158,7 +187,9 @@ export function CommentItem({
             <Button
               variant="ghost"
               size="xs"
-              onClick={() => onReply(comment.id, comment.author.name ?? "Unknown")}
+              onClick={() =>
+                onReply(comment.id, comment.author.name ?? "Unknown")
+              }
             >
               Reply
             </Button>

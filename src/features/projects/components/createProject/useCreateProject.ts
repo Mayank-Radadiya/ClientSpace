@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { createProjectAction } from "../../server/actions";
 import { trpc } from "@/lib/trpc/client";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 
 export function useCreateProject(onSuccess?: () => void) {
   const [state, formAction] = useActionState(createProjectAction, {});

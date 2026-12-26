@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { trpc } from "@/lib/trpc/client";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
   Sparkles,
@@ -11,6 +11,7 @@ import {
   XCircle,
   Archive,
   ChevronDown,
+  type LucideIcon,
 } from "lucide-react";
 import type { ClientLifecycleStatus } from "../server/router";
 
@@ -22,7 +23,7 @@ interface LifecycleOption {
   description: string;
   colorClass: string;
   dotClass: string;
-  Icon: React.ComponentType<any>;
+  Icon: LucideIcon;
 }
 
 const LIFECYCLE_OPTIONS: LifecycleOption[] = [
@@ -139,10 +140,7 @@ export function ClientLifecycleSelector({
         {current.label}
         {canChange && (
           <ChevronDown
-            className={cn(
-              "h-3 w-3 transition-transform",
-              open && "rotate-180",
-            )}
+            className={cn("h-3 w-3 transition-transform", open && "rotate-180")}
             aria-hidden="true"
           />
         )}
@@ -161,7 +159,7 @@ export function ClientLifecycleSelector({
             role="listbox"
             aria-label="Select client lifecycle status"
             className={cn(
-              "absolute left-0 top-full z-20 mt-1.5 w-60 overflow-hidden rounded-xl border",
+              "absolute top-full left-0 z-20 mt-1.5 w-60 overflow-hidden rounded-xl border",
               "border-border bg-popover text-popover-foreground shadow-xl",
               "animate-in fade-in-0 zoom-in-95 duration-150",
             )}

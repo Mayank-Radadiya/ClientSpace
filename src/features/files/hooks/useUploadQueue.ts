@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import { getUploadToken, createFileVersion } from "../server/actions";
 import { inferFileKind } from "../components/FileMeta";
 import type { ProjectFile } from "../types";

@@ -11,7 +11,6 @@ import { useTheme } from "next-themes";
 import { MessageSquare, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { geistSans } from "@/lib/fonts";
 import { trpc } from "@/lib/trpc/client";
@@ -225,7 +224,6 @@ export function MessagesInbox({
         </div>
       </div>
 
-      {portal && <Toaster closeButton />}
       {creating && (
         <NewThreadDialog
           portal={portal}

@@ -21,7 +21,7 @@
 import { useMemo, useState, useRef, useCallback } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { X, MessageSquare } from "lucide-react";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc/client";
@@ -84,7 +84,12 @@ function ApprovedBackFace() {
       <motion.div
         initial={{ scale: 0 }}
         animate={{ scale: 1 }}
-        transition={{ type: "spring", stiffness: 300, damping: 20, delay: 0.15 }}
+        transition={{
+          type: "spring",
+          stiffness: 300,
+          damping: 20,
+          delay: 0.15,
+        }}
       >
         <svg
           width="32"
@@ -99,7 +104,10 @@ function ApprovedBackFace() {
           <path d="M5 12l5 5L20 7" />
         </svg>
       </motion.div>
-      <p className="text-sm font-semibold" style={{ color: "oklch(0.265 0.09 162.48)" }}>
+      <p
+        className="text-sm font-semibold"
+        style={{ color: "oklch(0.265 0.09 162.48)" }}
+      >
         Approved
       </p>
     </div>
@@ -166,13 +174,13 @@ function AssetCard({
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <p className="text-sm font-medium truncate">{asset.name}</p>
+                <p className="truncate text-sm font-medium">{asset.name}</p>
                 {asset.openAnnotationsCount > 0 ? (
-                  <Badge className="text-[10px] py-0 px-1.5 shrink-0 bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 uppercase font-bold tracking-wider">
+                  <Badge className="shrink-0 border-amber-200 bg-amber-500/10 px-1.5 py-0 text-[10px] font-bold tracking-wider text-amber-700 uppercase dark:text-amber-400">
                     {asset.openAnnotationsCount} open feedback
                   </Badge>
                 ) : asset.hasAnnotations ? (
-                  <Badge className="text-[10px] py-0 px-1.5 shrink-0 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 uppercase font-bold tracking-wider">
+                  <Badge className="shrink-0 border-emerald-200 bg-emerald-500/10 px-1.5 py-0 text-[10px] font-bold tracking-wider text-emerald-700 uppercase dark:text-emerald-400">
                     All resolved
                   </Badge>
                 ) : null}
@@ -189,7 +197,7 @@ function AssetCard({
               size="xs"
               variant="outline"
               onClick={onReview}
-              className="flex-1 text-[11px] gap-1 hover:bg-muted"
+              className="hover:bg-muted flex-1 gap-1 text-[11px]"
             >
               💬 Review & Annotate
             </Button>
@@ -201,7 +209,7 @@ function AssetCard({
                   variant="outline"
                   disabled={isPending}
                   onClick={handleApprove}
-                  className="flex-1 text-[11px] border-emerald-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 text-emerald-700 dark:text-emerald-400"
+                  className="flex-1 border-emerald-200 text-[11px] text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/20"
                 >
                   ✓ Approve
                 </Button>
@@ -307,11 +315,15 @@ export function PortalAssetList({
   currentUserRole,
 }: PortalAssetListProps) {
   // Local status overrides (optimistic for individual approvals)
-  const [localStatuses, setLocalStatuses] = useState<Record<string, AssetStatus>>({});
+  const [localStatuses, setLocalStatuses] = useState<
+    Record<string, AssetStatus>
+  >({});
   const [isPending, setIsPending] = useState(false);
   const [bulkApprovalDone, setBulkApprovalDone] = useState(false);
   const [showSuccessOverlay, setShowSuccessOverlay] = useState(false);
-  const [activeProofingAsset, setActiveProofingAsset] = useState<any | null>(null);
+  const [activeProofingAsset, setActiveProofingAsset] = useState<any | null>(
+    null,
+  );
 
   const bulkMutation = trpc.portal.bulkApproveForProject.useMutation();
 
@@ -327,8 +339,7 @@ export function PortalAssetList({
 
   // Determine if the slide-to-approve should be visible
   const hasPendingAssets = mergedAssets.some(
-    (a) =>
-      a.status === "pending_review" || a.status === "changes_requested",
+    (a) => a.status === "pending_review" || a.status === "changes_requested",
   );
 
   const shouldShowSlider = hasPendingAssets && !bulkApprovalDone;
@@ -339,7 +350,8 @@ export function PortalAssetList({
       const previous =
         localStatuses[assetId] ??
         toStatus(
-          assets.find((a) => a.id === assetId)?.approvalStatus ?? "pending_review",
+          assets.find((a) => a.id === assetId)?.approvalStatus ??
+            "pending_review",
         );
 
       setLocalStatuses((prev) => ({ ...prev, [assetId]: "approved" }));
@@ -368,7 +380,8 @@ export function PortalAssetList({
       const previous =
         localStatuses[assetId] ??
         toStatus(
-          assets.find((a) => a.id === assetId)?.approvalStatus ?? "pending_review",
+          assets.find((a) => a.id === assetId)?.approvalStatus ??
+            "pending_review",
         );
 
       setLocalStatuses((prev) => ({ ...prev, [assetId]: "changes_requested" }));
@@ -431,22 +444,23 @@ export function PortalAssetList({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           >
             <motion.div
               initial={{ scale: 0.95, y: 15 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.95, y: 15 }}
-              className="relative w-full max-w-6xl h-[90vh] bg-background border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+              className="bg-background border-border relative flex h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
             >
               {/* Modal header */}
-              <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/10">
+              <div className="border-border bg-muted/10 flex items-center justify-between border-b px-6 py-4">
                 <div>
                   <h2 className="text-base font-semibold tracking-tight">
                     {activeProofingAsset.name}
                   </h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Click anywhere on the file to add pins and drop review comments.
+                  <p className="text-muted-foreground mt-0.5 text-xs">
+                    Click anywhere on the file to add pins and drop review
+                    comments.
                   </p>
                 </div>
                 <Button
@@ -460,14 +474,19 @@ export function PortalAssetList({
               </div>
 
               {/* Proofing canvas frame */}
-              <div className="flex-1 overflow-hidden relative">
+              <div className="relative flex-1 overflow-hidden">
                 <ProofingCanvas
                   assetUrl={activeProofingAsset.signedUrl ?? ""}
-                  assetType={activeProofingAsset.type.includes("pdf") ? "pdf" : "image"}
+                  assetType={
+                    activeProofingAsset.type.includes("pdf") ? "pdf" : "image"
+                  }
                   assetId={activeProofingAsset.id}
-                  initialAnnotations={activeProofingAsset.initialAnnotations ?? []}
+                  initialAnnotations={
+                    activeProofingAsset.initialAnnotations ?? []
+                  }
                   canAddAnnotations={
-                    activeProofingAsset.status !== "approved" && !bulkApprovalDone
+                    activeProofingAsset.status !== "approved" &&
+                    !bulkApprovalDone
                   }
                   currentUserId={currentUserId}
                   currentUserName={currentUserName}
@@ -560,7 +579,10 @@ export function PortalAssetList({
                 >
                   All assets approved
                 </p>
-                <p className="text-xs" style={{ color: "oklch(0.432 0.132 162.48)" }}>
+                <p
+                  className="text-xs"
+                  style={{ color: "oklch(0.432 0.132 162.48)" }}
+                >
                   Your agency has been notified. Approval is final.
                 </p>
               </div>

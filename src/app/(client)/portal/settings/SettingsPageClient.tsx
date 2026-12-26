@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Toaster } from "@/components/ui/sonner";
 import { Switch } from "@/components/ui/switch";
 import {
   EVENT_LABELS,
@@ -211,7 +210,6 @@ export function SettingsPageClient({ profile }: { profile: Profile }) {
 
   return (
     <div className="space-y-6">
-      <Toaster richColors closeButton />
       <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
       <div className="flex flex-col gap-6 lg:flex-row">
         <nav
