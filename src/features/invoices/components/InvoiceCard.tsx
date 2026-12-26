@@ -3,9 +3,10 @@
 // src/features/invoices/components/InvoiceCard.tsx
 // Mobile-friendly card view for invoices with color-coded statuses.
 
-import { FileDownIcon, Calendar, TrendingUp } from "lucide-react";
+import { FileDownIcon, Calendar, CopyPlus, TrendingUp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { type Currency, formatCents } from "../schemas";
 import { InvoiceStatusButton } from "./InvoiceStatusButton";
@@ -29,6 +30,8 @@ interface InvoiceCardData {
 interface InvoiceCardProps {
   invoice: InvoiceCardData;
   canManage: boolean;
+  onDuplicate: () => void;
+  isDuplicatePending: boolean;
   onStatusUpdate?: () => void;
 }
 
@@ -131,6 +134,8 @@ function StatusBadge({ status }: { status: InvoiceUiStatus }) {
 export function InvoiceCard({
   invoice,
   canManage,
+  onDuplicate,
+  isDuplicatePending,
   onStatusUpdate,
 }: InvoiceCardProps) {
   const status = normalizeStatus(invoice.status);
@@ -217,7 +222,7 @@ export function InvoiceCard({
 
         {/* Actions */}
         {(canDownload || canManage) && (
-          <div className="flex items-center gap-2 border-t px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2 border-t px-4 py-3">
             {canDownload && (
               <Link
                 href={`/api/invoices/${invoice.id}/pdf`}
@@ -231,7 +236,7 @@ export function InvoiceCard({
             )}
 
             {canManage && (
-              <div className="flex-1">
+              <>
                 <InvoiceStatusButton
                   invoice={{
                     id: invoice.id,
@@ -242,7 +247,17 @@ export function InvoiceCard({
                   variant={status === "draft" ? "default" : "outline"}
                   size="sm"
                 />
-              </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onDuplicate}
+                  disabled={isDuplicatePending}
+                >
+                  <CopyPlus aria-hidden="true" />
+                  {isDuplicatePending ? "Duplicating…" : "Duplicate invoice"}
+                </Button>
+              </>
             )}
           </div>
         )}
