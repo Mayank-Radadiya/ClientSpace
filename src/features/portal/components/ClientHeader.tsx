@@ -17,9 +17,10 @@ export function ClientHeader({
 }: ClientHeaderProps) {
   return (
     <header className="border-border bg-card border-b">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
+      {/* Leave room for the fixed mobile navigation button. */}
+      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 py-4 pr-4 pl-16 md:pl-4">
         {/* Brand: logo image OR brand name as text */}
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           {orgLogoUrl ? (
             /*
              * Explicit width/height prevents CLS (Cumulative Layout Shift).

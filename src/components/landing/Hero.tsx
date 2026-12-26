@@ -1,61 +1,23 @@
 "use client";
 
-import {
-  motion,
-  useReducedMotion,
-  useScroll,
-  useSpring,
-  useTransform,
-} from "motion/react";
+import { motion, useScroll, useSpring, useTransform } from "motion/react";
 import Link from "next/link";
-import { useRef } from "react";
-import type { ReactNode } from "react";
+import { useRef, useSyncExternalStore } from "react";
 
-const EASE = [0.22, 1, 0.36, 1] as const;
+const MOTION_QUERY = "(prefers-reduced-motion: no-preference)";
 
-/* ---------------------------------- atoms --------------------------------- */
-
-function FadeUp({
-  children,
-  delay = 0,
-  className,
-}: {
-  children: ReactNode;
-  delay?: number;
-  className?: string;
-}) {
-  return (
-    <motion.div
-      className={className}
-      initial={{ opacity: 0, y: 28 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.9, ease: EASE, delay }}
-    >
-      {children}
-    </motion.div>
-  );
+function subscribeToMotionPreference(onChange: () => void) {
+  const query = window.matchMedia(MOTION_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
 }
 
-function MaskLine({
-  children,
-  delay = 0,
-}: {
-  children: ReactNode;
-  delay?: number;
-}) {
-  return (
-    <span className="block overflow-hidden pb-[0.08em]">
-      <motion.span
-        className="block"
-        initial={{ y: "110%" }}
-        animate={{ y: "0%" }}
-        transition={{ duration: 0.95, ease: EASE, delay }}
-      >
-        {children}
-      </motion.span>
-    </span>
-  );
+function motionPreference() {
+  return window.matchMedia(MOTION_QUERY).matches;
 }
+
+// Start with static content on the server and through hydration.
+const initialMotionPreference = () => false;
 
 /** Pure-CSS blueprint grid — theme-aware, zero JS (replaces old canvas). */
 function GridBackdrop() {
@@ -311,16 +273,24 @@ const HEADLINE_LINES: Array<Array<{ t: string; accent?: boolean }>> = [
 
 export function Hero() {
   const ref = useRef<HTMLElement>(null);
-  const reduce = useReducedMotion();
+  const motionEnabled = useSyncExternalStore(
+    subscribeToMotionPreference,
+    motionPreference,
+    initialMotionPreference,
+  );
 
   const { scrollYProgress } = useScroll({
     target: ref,
     offset: ["start start", "end start"],
   });
-  const rawDashY = useTransform(scrollYProgress, [0, 1], [70, -50]);
+  const copyProgress = useTransform(() =>
+    motionEnabled ? scrollYProgress.get() : 0,
+  );
+  const rawDashY = useTransform(scrollYProgress, [0, 1], [0, -120]);
   const dashY = useSpring(rawDashY, { stiffness: 120, damping: 26, mass: 0.4 });
-  const copyOpacity = useTransform(scrollYProgress, [0, 0.55], [1, 0]);
-  const copyScale = useTransform(scrollYProgress, [0, 0.55], [1, 0.965]);
+  const previewY = useTransform(() => (motionEnabled ? dashY.get() : 0));
+  const copyOpacity = useTransform(copyProgress, [0, 0.55], [1, 0]);
+  const copyScale = useTransform(copyProgress, [0, 0.55], [1, 0.965]);
 
   return (
     <section
@@ -363,24 +333,19 @@ export function Hero() {
       {/* copy */}
       <motion.div
         className="relative z-10 mx-auto w-full max-w-6xl px-6"
-        style={reduce ? undefined : { opacity: copyOpacity, scale: copyScale }}
+        style={{ opacity: copyOpacity, scale: copyScale }}
       >
-        <FadeUp delay={0}>
-          <p className="font-data text-cs-ink-muted flex items-center gap-2.5 text-[11px] tracking-[0.28em] uppercase">
-            <span className="relative flex size-1.5">
-              <span className="bg-cs-accent absolute inline-flex size-full animate-ping rounded-full opacity-60" />
-              <span className="bg-cs-accent relative inline-flex size-1.5 rounded-full" />
-            </span>
-            Clientspace · Client portal for studios
-          </p>
-        </FadeUp>
+        <p className="font-data text-cs-ink-muted flex items-center gap-2.5 text-[11px] tracking-[0.28em] uppercase">
+          <span className="bg-cs-accent size-1.5 rounded-full" aria-hidden />
+          Clientspace · Client portal for studios
+        </p>
 
         <h1
           className="text-cs-ink mt-7 max-w-4xl text-[clamp(2.75rem,7vw,5.75rem)] leading-[1.02] font-semibold tracking-[-0.04em]"
           aria-label="The client portal your studio actually deserves."
         >
           {HEADLINE_LINES.map((parts, li) => (
-            <MaskLine key={li} delay={0.12 + li * 0.09}>
+            <span key={li} className="block pb-[0.08em]">
               {parts.map((p, pi) =>
                 p.accent ? (
                   <em
@@ -394,55 +359,41 @@ export function Hero() {
                   <span key={pi}>{p.t}</span>
                 ),
               )}
-            </MaskLine>
+            </span>
           ))}
         </h1>
 
         <div className="mt-9 flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
-          <FadeUp delay={0.42} className="max-w-md">
-            <p className="text-cs-ink-muted text-base leading-relaxed">
-              Invoices, approvals, files and updates — one calm place your
-              clients log into. Fewer follow-ups, faster payments, zero
-              scattered email threads.
-            </p>
-          </FadeUp>
+          <p className="text-cs-ink-muted max-w-md text-base leading-relaxed">
+            Invoices, approvals, files and updates — one calm place your clients
+            log into. Fewer follow-ups, faster payments, zero scattered email
+            threads.
+          </p>
 
-          <FadeUp delay={0.52} className="shrink-0">
-            <div className="flex items-center gap-5">
-              <Link
-                href="/sign-up"
-                className="bg-cs-cta-bg text-cs-cta-text inline-flex h-11 items-center rounded-full px-7 text-sm font-medium transition-all duration-300 hover:-translate-y-px hover:opacity-90"
-              >
-                Start free trial
-              </Link>
-              <Link
-                href="#how-it-works"
-                className="group font-data text-cs-ink-muted hover:text-cs-ink inline-flex items-center gap-2 text-[13px] tracking-[0.14em] uppercase transition-colors"
-              >
-                See how it works
-                <span className="transition-transform duration-300 group-hover:translate-x-1">
-                  →
-                </span>
-              </Link>
-            </div>
-          </FadeUp>
+          <div className="flex shrink-0 items-center gap-5">
+            <Link
+              href="/sign-up"
+              className="bg-cs-cta-bg text-cs-cta-text inline-flex h-11 items-center rounded-full px-7 text-sm font-medium hover:opacity-90 motion-safe:transition-[transform,opacity] motion-safe:duration-[120ms] motion-safe:hover:-translate-y-px"
+            >
+              Start free trial
+            </Link>
+            <Link
+              href="#how-it-works"
+              className="group font-data text-cs-ink-muted hover:text-cs-ink inline-flex items-center gap-2 text-[13px] tracking-[0.14em] uppercase transition-colors"
+            >
+              See how it works
+              <span className="motion-safe:transition-transform motion-safe:duration-[120ms] motion-safe:group-hover:translate-x-1">
+                →
+              </span>
+            </Link>
+          </div>
         </div>
       </motion.div>
 
       {/* mockup */}
       <div className="relative z-[5] mx-auto mt-14 w-full max-w-6xl flex-1 px-6 pb-10 md:mt-16">
-        <motion.div
-          initial={reduce ? false : { opacity: 0, y: 64 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 1.1, ease: EASE, delay: 0.62 }}
-        >
-          <motion.div
-            style={
-              reduce ? undefined : { y: dashY, transformPerspective: 1400 }
-            }
-            whileHover={reduce ? undefined : { rotateX: 2, rotateY: 0 }}
-            className="[transform-style:preserve-3d]"
-          >
+        <motion.div className="perspective-[1400px]" style={{ y: previewY }}>
+          <div className="motion-safe:transition-transform motion-safe:duration-[120ms] motion-safe:hover:rotate-x-2">
             {/* highlight edge */}
             <div
               aria-hidden
@@ -455,7 +406,7 @@ export function Hero() {
             <div className="mt-px">
               <DashboardScreen />
             </div>
-          </motion.div>
+          </div>
         </motion.div>
       </div>
     </section>
