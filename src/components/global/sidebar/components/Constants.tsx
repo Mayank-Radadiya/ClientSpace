@@ -58,6 +58,7 @@ export const NAV_ITEMS = [
     href: "/contracts",
     icon: <FileSignature size={18} strokeWidth={1.7} />,
   },
+  { label: "Messages", href: "/messages", icon: <Contact size={18} /> },
 ];
 
 /**
