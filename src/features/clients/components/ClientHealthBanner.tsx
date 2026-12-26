@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   AlertTriangle,
@@ -146,24 +146,41 @@ const SEVERITY_STYLES: Record<
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
+function subscribeToDismissals(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+
 export function ClientHealthBanner({
   clientId,
   alert,
   role,
 }: ClientHealthBannerProps) {
-  const [visibleKey, setVisibleKey] = useState<string | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
-  const key =
-    alert && `client_alert_dismissed_${clientId}_${alert.alertType}_${today}`;
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const visibleKey = useSyncExternalStore(
+    subscribeToDismissals,
+    () => {
+      if (!alert || role === "client") return null;
 
-  useEffect(() => {
-    setVisibleKey(key && !sessionStorage.getItem(key) ? key : null);
-  }, [key]);
+      const today = new Date().toISOString().slice(0, 10);
+      const key = `client_alert_dismissed_${clientId}_${alert.alertType}_${today}`;
+      try {
+        return sessionStorage.getItem(key) ? null : key;
+      } catch {
+        return key;
+      }
+    },
+    () => null,
+  );
 
   function handleDismiss() {
-    if (!key) return;
-    sessionStorage.setItem(key, "true");
-    setVisibleKey(null);
+    if (!visibleKey) return;
+    try {
+      sessionStorage.setItem(visibleKey, "true");
+    } catch {
+      // The alert can still be dismissed for this visit.
+    }
+    setDismissedKey(visibleKey);
   }
 
   if (!alert || role === "client") return null;
@@ -173,7 +190,7 @@ export function ClientHealthBanner({
 
   return (
     <AnimatePresence>
-      {visibleKey === key && (
+      {visibleKey && visibleKey !== dismissedKey && (
         <motion.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}

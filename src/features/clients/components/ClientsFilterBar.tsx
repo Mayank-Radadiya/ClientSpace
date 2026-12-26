@@ -1,4 +1,4 @@
-import { ChevronDown, Check } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion } from "motion/react";
 import {
@@ -6,7 +6,6 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select";
 import { statusLabel } from "../utils/formatters";
 import type { ClientDisplayStatus } from "../client.types";
@@ -16,19 +15,11 @@ type ClientsFilterBarProps = {
   statusFilter: string;
   setStatusFilter: (status: ClientDisplayStatus | "all") => void;
   totalFiltered: number;
-  sort: string;
-  setSort: (
-    sort:
-      | "last_activity_desc"
-      | "last_activity_asc"
-      | "name_asc"
-      | "name_desc"
-      | "revenue_desc"
-      | "outstanding_desc",
-  ) => void;
+  sort: ClientSort;
+  setSort: (sort: ClientSort) => void;
 };
 
-const SORT_OPTIONS: Record<string, string> = {
+const SORT_OPTIONS = {
   last_activity_desc: "Last Activity",
   name_asc: "Name A→Z",
   name_desc: "Name Z→A",
@@ -36,6 +27,12 @@ const SORT_OPTIONS: Record<string, string> = {
   outstanding_desc: "Outstanding ↑",
   last_activity_asc: "Oldest First",
 };
+
+type ClientSort = keyof typeof SORT_OPTIONS;
+
+function isClientSort(value: string | null): value is ClientSort {
+  return value !== null && Object.hasOwn(SORT_OPTIONS, value);
+}
 
 export function ClientsFilterBar({
   counts,
@@ -102,7 +99,12 @@ export function ClientsFilterBar({
 
         {/* SORT DROPDOWN */}
         <div className="relative isolate">
-          <Select value={sort} onValueChange={(value) => setSort(value as any)}>
+          <Select
+            value={sort}
+            onValueChange={(value) => {
+              if (isClientSort(value)) setSort(value);
+            }}
+          >
             <SelectTrigger className="flex h-8 w-[180px] items-center justify-between rounded-full border border-[rgba(0,0,0,0.12)] bg-transparent px-3 text-[11px] tracking-wide text-[#6B6B7E] transition-colors hover:bg-black/5 focus:ring-0 focus-visible:ring-0 dark:border-[rgba(255,255,255,0.12)] dark:hover:bg-white/5 [&>svg]:opacity-0">
               <span className="flex items-center gap-1.5">
                 <span className="opacity-60">↑↓</span>{" "}

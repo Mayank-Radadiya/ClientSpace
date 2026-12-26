@@ -3,7 +3,7 @@
 import { formatCents, formatRelative } from "../../utils/formatters";
 import { ClientQueryError } from "../../components/ClientQueryError";
 import { cn } from "@/lib/utils";
-import { FolderOpen, Receipt, Activity } from "lucide-react";
+import { FolderOpen, Receipt, Activity, type LucideIcon } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -111,7 +111,7 @@ function SectionHeader({
   action,
 }: {
   title: string;
-  icon: React.ComponentType<any>;
+  icon: LucideIcon;
   action?: { label: string; onClick: () => void };
 }) {
   return (

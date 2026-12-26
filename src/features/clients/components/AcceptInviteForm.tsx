@@ -105,7 +105,7 @@ export function AcceptInviteForm({ invitation, token }: AcceptInviteFormProps) {
               variants={itemVariants}
               className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl"
             >
-              You've been invited!
+              You&apos;ve been invited!
             </motion.h2>
             <motion.p
               variants={itemVariants}
@@ -310,8 +310,8 @@ export function AcceptInviteForm({ invitation, token }: AcceptInviteFormProps) {
                   <div className="space-y-3 pt-2">
                     <SubmitButton mode="signin" />
                     <p className="text-muted-foreground text-center text-xs">
-                      Don't have an account? Use the "Create Account" tab
-                      instead.
+                      Don&apos;t have an account? Use the &quot;Create
+                      Account&quot; tab instead.
                     </p>
                   </div>
                 </form>
