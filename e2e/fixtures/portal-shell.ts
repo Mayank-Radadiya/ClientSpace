@@ -1,13 +1,17 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
+import { z } from "zod";
 import {
+  hasPostgres18,
   installStorageLock,
   isolationPool,
   startIsolationDatabase,
-  stopIsolationDatabase,
 } from "../../tests/isolation/database";
 import {
   a,
@@ -45,8 +49,13 @@ const session = `base64-${encode({
   token_type: "bearer",
 })}`;
 
-function redisResult(command: unknown) {
-  const name = Array.isArray(command) ? String(command[0]).toLowerCase() : "";
+const redisCommand = z
+  .tuple([z.string().min(1)])
+  .rest(z.union([z.string(), z.number(), z.boolean(), z.null()]));
+const redisPipeline = z.array(redisCommand).min(1);
+
+function redisResult([command]: z.infer<typeof redisCommand>) {
+  const name = command.toLowerCase();
   switch (name) {
     case "get":
       return { result: null };
@@ -70,29 +79,94 @@ const auth = createServer(async (request, response) => {
     const valid = request.headers.authorization === `Bearer ${token}`;
     response.statusCode = valid ? 200 : 401;
     response.end(JSON.stringify(valid ? user : { message: "Invalid session" }));
-  } else if (request.method === "POST" && request.url?.startsWith("/redis")) {
-    const chunks: Buffer[] = [];
-    for await (const chunk of request) chunks.push(chunk);
-    const command: unknown = JSON.parse(Buffer.concat(chunks).toString());
-    const result =
-      request.url === "/redis/pipeline" && Array.isArray(command)
-        ? command.map(redisResult)
-        : redisResult(command);
-    response.end(JSON.stringify(result));
+  } else if (
+    request.method === "POST" &&
+    (request.url === "/redis" || request.url === "/redis/pipeline")
+  ) {
+    try {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const body: unknown = JSON.parse(Buffer.concat(chunks).toString());
+      const result =
+        request.url === "/redis/pipeline"
+          ? redisPipeline.parse(body).map(redisResult)
+          : redisResult(redisCommand.parse(body));
+      response.end(JSON.stringify(result));
+    } catch {
+      response.statusCode = 400;
+      response.end(JSON.stringify({ error: "Invalid Redis fixture request" }));
+    }
   } else {
     response.statusCode = 404;
     response.end(JSON.stringify({ message: "Unknown fixture route" }));
   }
 });
 
-let stopping = false;
-let app: ReturnType<typeof spawn> | undefined;
-function stopApp() {
-  stopping = true;
-  app?.kill("SIGTERM");
+const run = promisify(execFile);
+const socket = isolationPool.options.path;
+
+async function stopPostgres() {
+  if (!hasPostgres18 || !socket) return;
+  const directory = dirname(socket);
+  const data = join(directory, "db");
+  const pidFile = join(data, "postmaster.pid");
+
+  try {
+    if (!existsSync(pidFile)) return;
+    // Match the server binary the shared isolation setup actually started.
+    const pgBin =
+      process.env.CLIENTSPACE_TEST_PG_BIN ??
+      dirname(
+        (await readFile(join(data, "postmaster.opts"), "utf8"))
+          .split(' "-D" ')[0]!
+          .replace(/^"|"$/g, ""),
+      );
+    const stop = (mode: "fast" | "immediate") =>
+      run(
+        join(pgBin, "pg_ctl"),
+        ["-D", data, "-m", mode, "-w", "-t", "2", "stop"],
+        { timeout: 2500, killSignal: "SIGKILL" },
+      );
+    try {
+      await stop("fast");
+    } catch {
+      if (existsSync(pidFile)) await stop("immediate");
+    }
+  } finally {
+    try {
+      await isolationPool.end({ timeout: 1 });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }
 }
-process.on("SIGTERM", stopApp);
-process.on("SIGINT", stopApp);
+
+async function stopNext(app: ChildProcess | undefined) {
+  if (!app?.pid) return;
+  const group = -app.pid;
+  const signalGroup = (signal: NodeJS.Signals | 0) => {
+    try {
+      return process.kill(group, signal);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+      throw error;
+    }
+  };
+  if (!signalGroup("SIGTERM")) return;
+  const deadline = performance.now() + 2000;
+  while (signalGroup(0) && performance.now() < deadline) await delay(50);
+  if (signalGroup(0)) {
+    signalGroup("SIGKILL");
+    app.unref();
+  }
+}
+
+const shutdown = new AbortController();
+const interrupted = once(shutdown.signal, "abort").then(() => null);
+const requestShutdown = () => shutdown.abort();
+process.on("SIGTERM", requestShutdown);
+process.on("SIGINT", requestShutdown);
+let app: ChildProcess | undefined;
 
 try {
   await startIsolationDatabase();
@@ -112,12 +186,11 @@ try {
   await seedIsolationFixtures();
   await isolationPool`UPDATE organizations SET brand_name = ${brand} WHERE id = ${a.id}`;
 
-  if (!stopping) {
+  if (!shutdown.signal.aborted) {
     auth.listen(Number(authPort), "127.0.0.1");
     await once(auth, "listening");
   }
-  if (!stopping) {
-    const socket = isolationPool.options.path;
+  if (!shutdown.signal.aborted) {
     if (!socket) throw new Error("The isolation database has no socket path.");
 
     // Compile with local Supabase settings while the public suite uses the production build.
@@ -132,6 +205,8 @@ try {
         appPort!,
       ],
       {
+        // Next forks a server process. Own the entire group for bounded shutdown.
+        detached: true,
         stdio: "inherit",
         env: {
           ...process.env,
@@ -148,11 +223,22 @@ try {
         },
       },
     );
-    const [code] = await once(app, "exit");
-    if (!stopping) process.exitCode = code ?? 1;
+    const child = app;
+    const exited = new Promise<number | null>((resolve, reject) => {
+      child.once("exit", resolve).once("error", reject);
+    });
+    const code = await Promise.race([exited, interrupted]);
+    if (!shutdown.signal.aborted) process.exitCode = code ?? 1;
   }
 } finally {
-  auth.close();
-  auth.closeAllConnections();
-  await stopIsolationDatabase();
+  try {
+    await stopNext(app);
+  } finally {
+    try {
+      auth.close();
+      auth.closeAllConnections();
+    } finally {
+      await stopPostgres();
+    }
+  }
 }

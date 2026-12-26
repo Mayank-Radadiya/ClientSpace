@@ -34,6 +34,41 @@ async function expectNoHorizontalOverflow(page: Page) {
   ).toBeLessThanOrEqual(0);
 }
 
+async function expectComparisonHeadingsToFit(page: Page, width: number) {
+  const product = page.getByRole("heading", {
+    name: "ClientSpace.",
+    exact: true,
+  });
+  const legacy = page.getByRole("heading", { name: "Legacy.", exact: true });
+  await expect(product).toBeVisible();
+  await expect(legacy).toBeVisible();
+
+  const headings = await product.or(legacy).evaluateAll(async (elements) => {
+    await document.fonts.ready;
+    return elements.map((heading) => {
+      const text = document.createRange();
+      text.selectNodeContents(heading);
+      const { left, right } = text.getBoundingClientRect();
+      const column = heading.getBoundingClientRect();
+      return { left, right, columnWidth: column.width };
+    });
+  });
+  for (const heading of headings) {
+    expect(heading.left).toBeGreaterThanOrEqual(0);
+    expect(heading.right).toBeLessThanOrEqual(width);
+  }
+
+  const [productBounds, legacyBounds] = headings;
+  expect(productBounds!.right).toBeLessThanOrEqual(legacyBounds!.left);
+  if (width === 360) {
+    expect(productBounds!.columnWidth).toBeCloseTo(legacyBounds!.columnWidth);
+  } else {
+    expect(productBounds!.columnWidth).toBeGreaterThan(
+      2 * legacyBounds!.columnWidth,
+    );
+  }
+}
+
 for (const width of [360, 1440]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test.describe(`Public shell at ${width}px in ${colorScheme} mode`, () => {
@@ -100,6 +135,7 @@ for (const width of [360, 1440]) {
           }
 
           await expectNoHorizontalOverflow(page);
+          await expectComparisonHeadingsToFit(page, width);
           expect(errors).toEqual([]);
           await page.screenshot({
             path: testInfo.outputPath(`landing-${width}-${colorScheme}.png`),
