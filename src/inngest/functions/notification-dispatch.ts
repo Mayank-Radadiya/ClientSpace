@@ -150,7 +150,7 @@ export const processNotification = inngest.createFunction(
         }),
         db.query.organizations.findFirst({
           where: eq(organizations.id, orgId),
-          columns: { id: true, name: true, slackWebhookUrl: true },
+          columns: { id: true },
         }),
         db.query.notificationPreferences.findFirst({
           where: and(
@@ -188,7 +188,6 @@ export const processNotification = inngest.createFunction(
 
       return {
         user: userRow,
-        org: orgRow,
         prefs: effectivePrefs,
         role: membership.role,
       };
@@ -196,7 +195,7 @@ export const processNotification = inngest.createFunction(
 
     if (!context) return { ok: true, notificationId: null };
 
-    const { user, org, prefs, role } = context;
+    const { user, prefs, role } = context;
     const payload = {
       ...queuedPayload,
       actionUrl: notificationActionPath(queuedPayload.actionUrl, role),
@@ -328,8 +327,15 @@ export const processNotification = inngest.createFunction(
       // ─ Slack ───────────────────────────────────────────────────────────────
       // SECURITY: slackWebhookUrl is read server-side only. Never sent to client.
       // SECURITY: Block Kit payload contains ONLY title + actionUrl — no PII.
-      const slackWebhookUrl = org?.slackWebhookUrl;
-      if (prefs.slack && slackWebhookUrl) {
+      const slackOrg =
+        prefs.slack && !outbound.workspaceSlackHandled
+          ? await db.query.organizations.findFirst({
+              where: eq(organizations.id, orgId),
+              columns: { slackWebhookUrl: true },
+            })
+          : null;
+      const slackWebhookUrl = slackOrg?.slackWebhookUrl;
+      if (slackWebhookUrl) {
         tasks.push(
           (async () => {
             try {

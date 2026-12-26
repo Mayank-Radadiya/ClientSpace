@@ -1,8 +1,9 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { headers } from "next/headers";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { getSessionContext } from "@/lib/auth/session";
 import { withRLS } from "@/db/createDrizzleClient";
 import { activityLogs, assets, clients, projects, users } from "@/db/schema";
@@ -11,6 +12,7 @@ import {
   resolveNotificationRecipients,
 } from "@/lib/notifications/server";
 import { NOTIFICATION_EVENTS } from "@/features/notifications/events";
+import { scheduleWebhookEvents } from "@/features/webhooks/server/events";
 import { updateAssetStatusSchema } from "../schemas";
 
 /** Record an approval or change request for an accessible project asset. */
@@ -96,11 +98,21 @@ export async function updateAssetStatusAction(
     const activityEvent =
       status === "approved" ? "asset.approved" : "asset.changes_requested";
 
-    await tx.transaction(async (trx) => {
-      await trx
+    const occurredAt = new Date();
+    const committed = await tx.transaction(async (trx) => {
+      const [changed] = await trx
         .update(assets)
-        .set({ approvalStatus: status, updatedAt: new Date() })
-        .where(assetScope);
+        .set({ approvalStatus: status, updatedAt: occurredAt })
+        .where(
+          and(
+            assetScope,
+            status === "approved"
+              ? ne(assets.approvalStatus, "approved")
+              : undefined,
+          ),
+        )
+        .returning({ id: assets.id });
+      if (!changed) return null;
 
       await trx.insert(activityLogs).values({
         orgId,
@@ -114,7 +126,9 @@ export async function updateAssetStatusAction(
           ipAddress,
         },
       });
+      return true;
     });
+    if (!committed) return { error: "This asset is already approved." };
 
     try {
       const recipients = await resolveNotificationRecipients(
@@ -132,9 +146,11 @@ export async function updateAssetStatusAction(
             dispatchNotification({
               recipientUserId,
               orgId,
-              type: status === "approved"
-                ? NOTIFICATION_EVENTS.ASSET_APPROVED
-                : NOTIFICATION_EVENTS.ASSET_CHANGES_REQUESTED,
+              workspaceSlackHandled: !previewMode,
+              type:
+                status === "approved"
+                  ? NOTIFICATION_EVENTS.ASSET_APPROVED
+                  : NOTIFICATION_EVENTS.ASSET_CHANGES_REQUESTED,
               title:
                 status === "approved"
                   ? `File approved: ${asset.name}`
@@ -142,7 +158,11 @@ export async function updateAssetStatusAction(
               body: `${actorName} ${status === "approved" ? "approved" : "requested changes for"} ${asset.name} in ${project.name}.`,
               actionUrl: actionUrl,
               actionLabel: "View project",
-              metadata: { assetName: asset.name, projectName: project.name, actorName },
+              metadata: {
+                assetName: asset.name,
+                projectName: project.name,
+                actorName,
+              },
             }),
           ),
         );
@@ -154,14 +174,31 @@ export async function updateAssetStatusAction(
       );
     }
 
-    return { success: true } as const;
+    return {
+      success: true,
+      occurredAt: occurredAt.toISOString(),
+      sourceId: randomUUID(),
+    } as const;
   });
-  if ("success" in result) {
+  if (result.success === true) {
+    if (!previewMode) {
+      scheduleWebhookEvents([
+        {
+          orgId: ctx.orgId,
+          entityId: assetId,
+          type:
+            status === "approved" ? "file.approved" : "file.changes_requested",
+          occurredAt: result.occurredAt,
+          sourceId: result.sourceId,
+        },
+      ]);
+    }
     revalidateTag(`org-${ctx.orgId}-files`, { expire: 0 });
     revalidatePath(`/portal/projects/${projectId}/files`);
     revalidatePath(`/projects/${projectId}/files`);
     revalidatePath(`/projects/${projectId}`);
     revalidatePath("/dashboard");
+    return { success: true };
   }
   return result;
 }

@@ -1,3 +1,4 @@
+import { outboundWebhookEvent } from "@/features/webhooks/server/events";
 import { inngest } from "@/inngest/client";
 import { withUnpaidInvoicePayment } from "@/lib/stripe/payment-intents";
 import type { NotificationPayload } from "@/lib/notifications/server";
@@ -42,6 +43,18 @@ export const handlePaymentFailed = inngest.createFunction(
           }),
       ),
     );
+    if (sent) {
+      await step.sendEvent(
+        "dispatch-outbound-event",
+        outboundWebhookEvent({
+          type: "invoice.payment_failed",
+          orgId: result.notification.orgId,
+          entityId: result.invoiceId,
+          occurredAt: result.webhookOccurredAt,
+          sourceId: eventId ?? event.id ?? data.data.paymentIntentId,
+        }),
+      );
+    }
     if (eventId) {
       await step.run("mark-notification-sent", () =>
         markPaymentNotificationSent(eventId),

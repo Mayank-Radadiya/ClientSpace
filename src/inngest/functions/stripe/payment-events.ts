@@ -33,6 +33,7 @@ function paymentNotification(
     recipientUserId: ownerId,
     actionUrl: "/invoices",
     actionLabel: "View invoices",
+    workspaceSlackHandled: true,
   };
   if (event.outcome === "succeeded") {
     const { paymentMethod, currency } = event.data;
@@ -133,6 +134,7 @@ export async function applyPaymentEvent(event: PaymentEvent) {
     if (resumeNotification) {
       return {
         invoiceId: invoice.id,
+        webhookOccurredAt: receipt.createdAt.toISOString(),
         notification: paymentNotification(event, invoice, org.ownerId),
       };
     }
@@ -219,6 +221,8 @@ export async function applyPaymentEvent(event: PaymentEvent) {
     });
     return {
       invoiceId: invoice.id,
+      // The verified receipt's timestamp stays fixed when its handoff must be replayed.
+      webhookOccurredAt: (receipt?.createdAt ?? now).toISOString(),
       notification: paymentNotification(event, invoice, org.ownerId),
     };
   });

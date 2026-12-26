@@ -105,6 +105,7 @@ type Receipt = {
   lastError: string | null;
   invoiceId?: string;
   orgId?: string;
+  createdAt?: Date;
 };
 
 let invoice: typeof initialInvoice;
@@ -153,11 +154,13 @@ beforeEach(() => {
   receipts = {
     [success.eventId]: {
       eventType: "payment_intent.succeeded",
+      createdAt: new Date("2026-12-26T10:00:00.000Z"),
       status: "received",
       lastError: null,
     },
     [failure.eventId]: {
       eventType: "payment_intent.payment_failed",
+      createdAt: new Date("2026-12-26T10:00:00.000Z"),
       status: "received",
       lastError: null,
     },
@@ -279,7 +282,10 @@ describe("Stripe event workers", () => {
         metadata: { event: "invoice.paid", invoiceNumber: 17 },
       }),
     );
-    expect(sendEvent).toHaveBeenCalledExactlyOnceWith(
+    expect(
+      sendEvent.mock.calls.filter(([step]) => step === "notify-owner"),
+    ).toHaveLength(1);
+    expect(sendEvent).toHaveBeenCalledWith(
       "notify-owner",
       expect.objectContaining({
         id: "stripe-payment-succeeded-notification:evt_success",
@@ -291,6 +297,32 @@ describe("Stripe event workers", () => {
         }),
       }),
     );
+  });
+
+  it("queues a minimal invoice event after commit and deduplicates Stripe replay", async () => {
+    await apply("stripe/payment.succeeded", success);
+    await apply("stripe/payment.succeeded", success);
+
+    const outgoing = sendEvent.mock.calls.filter(
+      ([step]) => step === "dispatch-outbound-event",
+    );
+    expect(outgoing).toEqual([
+      [
+        "dispatch-outbound-event",
+        expect.objectContaining({
+          name: "webhooks/event",
+          data: {
+            id: expect.stringMatching(/^v1\./),
+            type: "invoice.paid",
+            orgId,
+            entityId: invoiceId,
+            occurredAt: expect.any(String),
+            summary: "Invoice paid",
+          },
+        }),
+      ],
+    ]);
+    expect(invoice.status).toBe("paid");
   });
 
   it("resumes an unacknowledged notification with the same ID and no repeated activity", async () => {
@@ -358,7 +390,10 @@ describe("Stripe event workers", () => {
         },
       }),
     );
-    expect(sendEvent).toHaveBeenCalledExactlyOnceWith(
+    expect(
+      sendEvent.mock.calls.filter(([event]) => typeof event === "object"),
+    ).toHaveLength(1);
+    expect(sendEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           orgId,
@@ -385,7 +420,12 @@ describe("Stripe event workers", () => {
     await apply("stripe/payment.failed", failure, memo);
     expect(invoice.status).toBe("paid");
     expect(receipts[failure.eventId]?.lastError).toBeNull();
-    expect(sendEvent).toHaveBeenCalledTimes(2);
+    expect(sendEvent).toHaveBeenCalledTimes(3);
+    expect(
+      sendEvent.mock.calls.filter(
+        ([step]) => step === "dispatch-outbound-event",
+      ),
+    ).toHaveLength(1);
   });
 
   it("ignores two distinct failure events for an already-sent invoice", async () => {
