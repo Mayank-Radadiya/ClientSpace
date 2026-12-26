@@ -4,6 +4,8 @@ import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
 import { projects, projectMembers, orgMemberships, users } from "@/db/schema";
 import { revalidateProjectCache } from "./cache";
 import { assertProjectCanBeDeleted } from "./project-delete-guards";
+// eslint-disable-next-line boundaries/element-types -- Project completion triggers CSAT delivery after commit.
+import { sendSurveyAfterCompletion } from "@/features/csat/server/send-survey";
 
 /**
  * Inserts a new project into the database with explicit column mapping.
@@ -108,9 +110,13 @@ export async function updateProject(
   },
 ) {
   const { orgId } = ctx;
-  const updatedProject = await withRLS(ctx, async (db) => {
+  const { updatedProject, completed } = await withRLS(ctx, async (db) => {
     const scope = and(eq(projects.id, projectId), eq(projects.orgId, orgId));
-    if (ctx.role === "member" && input.status !== undefined) {
+    let completed = false;
+    if (
+      input.status === "completed" ||
+      (ctx.role === "member" && input.status !== undefined)
+    ) {
       const [current] = await db
         .select({ status: projects.status })
         .from(projects)
@@ -118,12 +124,15 @@ export async function updateProject(
         .for("update");
       if (!current) throw new Error("Project not found or update failed.");
       if (
+        ctx.role === "member" &&
         current.status !== input.status &&
         (current.status === "archived" ||
           input.status === "completed" ||
           input.status === "archived")
       )
         throw new ProjectStatusForbidden();
+      completed =
+        input.status === "completed" && current.status !== "completed";
     }
 
     if (input.clientId && !(await findOrgClient(db, orgId, input.clientId))) {
@@ -177,9 +186,10 @@ export async function updateProject(
     if (!updated) {
       throw new Error("Project not found or update failed.");
     }
-    return updated;
+    return { updatedProject: updated, completed };
   });
   revalidateProjectCache(orgId, projectId);
+  if (completed) await sendSurveyAfterCompletion(ctx, projectId);
   return updatedProject;
 }
 
