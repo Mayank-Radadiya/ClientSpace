@@ -7,7 +7,6 @@ import { withRLS } from "@/db/createDrizzleClient";
 import { getSessionContext } from "@/lib/auth/session";
 import { inngest } from "@/inngest/client";
 import {
-  calculateTotals,
   canTransition,
   createInvoiceSchema,
   type CreateInvoiceInput,
@@ -18,7 +17,12 @@ import {
   updateInvoiceStatusSchema,
   type UpdateInvoiceStatusInput,
 } from "../schemas";
-import { createInvoiceInDb, updateInvoiceInDb, updateInvoiceStatusInDb, deleteInvoicesInDb } from "./mutations";
+import {
+  createInvoiceInDb,
+  updateInvoiceInDb,
+  updateInvoiceStatusInDb,
+  deleteInvoicesInDb,
+} from "./mutations";
 
 export type ActionState<T = undefined> = {
   success?: boolean;
@@ -50,7 +54,10 @@ export async function createInvoice(
   if (!parsed.success) {
     return {
       error: "Validation failed",
-      fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]>,
+      fieldErrors: parsed.error.flatten().fieldErrors as Record<
+        string,
+        string[]
+      >,
     };
   }
   const data = parsed.data;
@@ -79,7 +86,8 @@ export async function createInvoice(
 
       if ((countResult?.value ?? 0) >= 5) {
         return {
-          error: "You have reached the 5 invoice/month limit on the Starter plan. Upgrade to Pro to create more invoices.",
+          error:
+            "You have reached the 5 invoice/month limit on the Starter plan. Upgrade to Pro to create more invoices.",
         };
       }
     }
@@ -92,7 +100,10 @@ export async function createInvoice(
 
     if (data.projectId) {
       const project = await tx.query.projects.findFirst({
-        where: and(eq(projects.id, data.projectId), eq(projects.orgId, ctx.orgId)),
+        where: and(
+          eq(projects.id, data.projectId),
+          eq(projects.orgId, ctx.orgId),
+        ),
         columns: { id: true },
       });
       if (!project) return { error: "Project not found in your organization." };
@@ -128,9 +139,13 @@ export async function createInvoice(
         totalCents: newInvoice.amountCents,
       },
     };
-  } catch (err: any) {
+  } catch (err) {
     console.error("[createInvoice] Action error:", err);
-    return { error: err.message || "Failed to save invoice. Please try again." };
+    return {
+      error:
+        (err instanceof Error && err.message) ||
+        "Failed to save invoice. Please try again.",
+    };
   }
 }
 
@@ -150,7 +165,10 @@ export async function updateInvoice(
   if (!parsed.success) {
     return {
       error: "Validation failed",
-      fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]>,
+      fieldErrors: parsed.error.flatten().fieldErrors as Record<
+        string,
+        string[]
+      >,
     };
   }
   const data = parsed.data;
@@ -171,7 +189,10 @@ export async function updateInvoice(
 
     if (data.projectId) {
       const project = await tx.query.projects.findFirst({
-        where: and(eq(projects.id, data.projectId), eq(projects.orgId, ctx.orgId)),
+        where: and(
+          eq(projects.id, data.projectId),
+          eq(projects.orgId, ctx.orgId),
+        ),
         columns: { id: true },
       });
       if (!project) return { error: "Project not found in your organization." };
@@ -198,7 +219,11 @@ export async function updateInvoice(
     });
 
     // If already sent or paid, trigger PDF regeneration
-    if (existingInvoiceStatus === "sent" || existingInvoiceStatus === "paid" || existingInvoiceStatus === "overdue") {
+    if (
+      existingInvoiceStatus === "sent" ||
+      existingInvoiceStatus === "paid" ||
+      existingInvoiceStatus === "overdue"
+    ) {
       await inngest.send({
         name: "invoices/generate.pdf.requested",
         data: { invoiceId: data.id, orgId: ctx.orgId },
@@ -218,9 +243,13 @@ export async function updateInvoice(
         totalCents: updated.amountCents,
       },
     };
-  } catch (err: any) {
+  } catch (err) {
     console.error("[updateInvoice] Action error:", err);
-    return { error: err.message || "Failed to update invoice. Please try again." };
+    return {
+      error:
+        (err instanceof Error && err.message) ||
+        "Failed to update invoice. Please try again.",
+    };
   }
 }
 
@@ -250,7 +279,9 @@ export async function updateInvoiceStatus(
     });
     if (!invoice) return { error: "Invoice not found." };
     if (!canTransition(invoice.status as InvoiceStatus, newStatus)) {
-      return { error: `Cannot transition invoice from "${invoice.status}" to "${newStatus}".` };
+      return {
+        error: `Cannot transition invoice from "${invoice.status}" to "${newStatus}".`,
+      };
     }
     return { invoice };
   });
@@ -258,7 +289,6 @@ export async function updateInvoiceStatus(
   if (validation.error || !validation.invoice) {
     return { error: validation.error };
   }
-  const currentInvoice = validation.invoice;
 
   try {
     await updateInvoiceStatusInDb(ctx.orgId, invoiceId, newStatus);
@@ -277,9 +307,13 @@ export async function updateInvoiceStatus(
     revalidateTag(`org-${ctx.orgId}-invoice-${invoiceId}`, "max");
 
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error("[updateInvoiceStatus] Mutation failed:", error);
-    return { error: error.message || "Failed to update invoice status." };
+    return {
+      error:
+        (error instanceof Error && error.message) ||
+        "Failed to update invoice status.",
+    };
   }
 }
 
@@ -308,10 +342,14 @@ export async function bulkUpdateInvoiceStatus(input: {
 /**
  * Server Action to delete invoices bulk/single.
  */
-export async function deleteInvoices(invoiceIds: string[]): Promise<ActionState> {
-  if (Array.isArray(invoiceIds) && invoiceIds.length === 0) return { success: true };
+export async function deleteInvoices(
+  invoiceIds: string[],
+): Promise<ActionState> {
+  if (Array.isArray(invoiceIds) && invoiceIds.length === 0)
+    return { success: true };
   const parsed = deleteInvoicesSchema.safeParse({ invoiceIds });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid invoice IDs." };
+  if (!parsed.success)
+    return { error: parsed.error.issues[0]?.message ?? "Invalid invoice IDs." };
 
   const ctx = await getSessionContext();
   if (!ctx) return { error: "You must be logged in." };
@@ -329,8 +367,12 @@ export async function deleteInvoices(invoiceIds: string[]): Promise<ActionState>
     }
 
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error("[deleteInvoices] Action error:", error);
-    return { error: error.message || "Failed to delete invoices." };
+    return {
+      error:
+        (error instanceof Error && error.message) ||
+        "Failed to delete invoices.",
+    };
   }
 }

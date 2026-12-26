@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
@@ -92,32 +99,64 @@ const DEFAULT_ITEM = {
 };
 
 // ─── LocalStorage Autocomplete ────────────────────────────────────────────────
-const useDescriptionHistory = () => {
-  const [history, setHistory] = useState<
-    Array<{ desc: string; price: number }>
-  >([]);
+const HISTORY_KEY = "inv_desc_history";
+const historySchema = z.array(
+  z.object({ desc: z.string(), price: z.number() }),
+);
+type DescriptionHistory = z.infer<typeof historySchema>;
 
-  useEffect(() => {
+function subscribeToHistory(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+
+function readStoredHistory() {
+  try {
+    return localStorage.getItem(HISTORY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function useDescriptionHistory() {
+  const stored = useSyncExternalStore(
+    subscribeToHistory,
+    readStoredHistory,
+    () => null,
+  );
+  const [updatedHistory, setUpdatedHistory] =
+    useState<DescriptionHistory | null>(null);
+  const initialHistory = useMemo(() => {
     try {
-      const stored = localStorage.getItem("inv_desc_history");
-      if (stored) setHistory(JSON.parse(stored));
-    } catch {}
-  }, []);
+      const result = historySchema.safeParse(stored ? JSON.parse(stored) : []);
+      return result.success ? result.data : [];
+    } catch {
+      return [];
+    }
+  }, [stored]);
+  const history = updatedHistory ?? initialHistory;
 
-  const saveToHistory = (desc: string, price: number) => {
-    if (!desc.trim()) return;
-    setHistory((prev) => {
-      const filtered = prev.filter((item) => item.desc !== desc);
-      const newHistory = [{ desc, price }, ...filtered].slice(0, 10);
-      try {
-        localStorage.setItem("inv_desc_history", JSON.stringify(newHistory));
-      } catch {}
-      return newHistory;
-    });
-  };
+  function saveToHistory(items: CreateInvoiceInput["items"]) {
+    let nextHistory = history;
+    for (const { description, unitPriceCents } of items) {
+      if (!description.trim()) continue;
+      nextHistory = [
+        { desc: description, price: unitPriceCents },
+        ...nextHistory.filter((item) => item.desc !== description),
+      ].slice(0, 10);
+    }
+
+    if (nextHistory === history) return;
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
+    } catch {
+      // Autocomplete remains available in the current builder.
+    }
+    setUpdatedHistory(nextHistory);
+  }
 
   return { history, saveToHistory };
-};
+}
 
 // ─── Helper: Field error message ─────────────────────────────────────────────
 
@@ -286,9 +325,7 @@ export function InvoiceBuilder({
         return;
       }
 
-      normalized.items.forEach((item) =>
-        saveToHistory(item.description, item.unitPriceCents),
-      );
+      saveToHistory(normalized.items);
       await invalidateInvoiceQueries(utils, invoiceId);
       toast.success(
         invoiceId

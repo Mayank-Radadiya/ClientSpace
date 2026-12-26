@@ -35,7 +35,7 @@ export function EmptyInvoiceState({
           No invoices found
         </h3>
         <p className="text-muted-foreground mt-2 mb-6 max-w-sm text-sm">
-          We couldn't find any invoices matching your current filters. Try
+          We couldn&apos;t find any invoices matching your current filters. Try
           adjusting your search or clearing the filters.
         </p>
         {onResetFilters && (

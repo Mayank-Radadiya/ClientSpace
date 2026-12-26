@@ -10,14 +10,12 @@ export const invoiceRouter = createTRPCRouter({
   getAll: protectedProcedure
     .input(
       z.object({
-        status: z
-          .enum(INVOICE_STATUSES as unknown as [string, ...string[]])
-          .optional(),
+        status: z.enum(INVOICE_STATUSES).optional(),
       }),
     )
     .query(async ({ ctx, input }) => {
       const caller = invoicesRouter.createCaller(ctx);
-      const result = await caller.list({ status: input.status as any });
+      const result = await caller.list({ status: input.status });
       return result.items;
     }),
 
