@@ -1,13 +1,16 @@
 "use server";
 
 import { revalidateTag } from "next/cache";
-import { and, eq } from "drizzle-orm";
 import { getSessionContext } from "@/lib/auth/session";
-import { withRLS } from "@/db/createDrizzleClient";
-import { projects, clients } from "@/db/schema";
 import { projectSchema, updateProjectSchema } from "../schemas";
 import { ProjectDeleteConflict } from "./project-delete-guards";
-import { createProject, deleteProject } from "./mutations";
+import {
+  createProject,
+  deleteProject,
+  ProjectChecklistReassignmentConflict,
+  ProjectQuotaExceeded,
+  ProjectStatusForbidden,
+} from "./mutations";
 import { updateProjectWithSurvey } from "@/trpc/project-updates";
 
 export type ActionState = {
@@ -15,6 +18,24 @@ export type ActionState = {
   error?: string;
   fieldErrors?: Record<string, string[]>;
 };
+
+function projectErrorMessage(error: unknown, fallback: string): string {
+  if (
+    error instanceof ProjectQuotaExceeded ||
+    error instanceof ProjectChecklistReassignmentConflict ||
+    error instanceof ProjectStatusForbidden
+  ) {
+    return error.message;
+  }
+  // The tenant-reference check still throws a plain Error.
+  if (
+    error instanceof Error &&
+    error.message === "Client not found in this organization."
+  ) {
+    return "Client not found in this organization.";
+  }
+  return fallback;
+}
 
 function parseDate(value: FormDataEntryValue | null): Date | null {
   if (!value || typeof value !== "string" || value === "") return null;
@@ -73,8 +94,8 @@ export async function createProjectAction(
   try {
     await createProject(ctx, parsed.data);
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to create project." };
+  } catch (error) {
+    return { error: projectErrorMessage(error, "Failed to create project.") };
   }
 }
 
@@ -90,7 +111,7 @@ export async function updateProjectAction(
   if (!ctx) return { error: "You must be logged in to update a project." };
   if (ctx.role === "client") return { error: "Clients cannot edit projects." };
 
-  const raw: Record<string, any> = {};
+  const raw: Record<string, unknown> = {};
   for (const field of [
     "name",
     "description",
@@ -126,8 +147,8 @@ export async function updateProjectAction(
   try {
     await updateProjectWithSurvey(ctx, projectId, parsed.data);
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to update project." };
+  } catch (error) {
+    return { error: projectErrorMessage(error, "Failed to update project.") };
   }
 }
 

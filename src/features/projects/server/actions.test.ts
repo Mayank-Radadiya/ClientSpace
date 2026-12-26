@@ -1,0 +1,92 @@
+import { TRPCError } from "@trpc/server";
+import { beforeEach, expect, it, vi } from "vitest";
+import { createProjectAction, updateProjectAction } from "./actions";
+import {
+  ProjectChecklistReassignmentConflict,
+  ProjectQuotaExceeded,
+  ProjectStatusForbidden,
+} from "./mutations";
+
+const { withRLS } = vi.hoisted(() => ({ withRLS: vi.fn() }));
+vi.mock("@/db/createDrizzleClient", () => ({ withRLS }));
+vi.mock("@/lib/auth/session", () => ({
+  getSessionContext: async () => ({
+    orgId: "workspace",
+    userId: "user",
+    role: "owner",
+  }),
+}));
+vi.mock("@/features/csat/server/send-survey", () => ({
+  sendSurveyForProject: vi.fn(),
+}));
+
+const projectId = "00000000-0000-4000-8000-000000000001";
+const clientId = "00000000-0000-4000-8000-000000000002";
+
+function projectForm() {
+  const form = new FormData();
+  form.set("name", "Website");
+  form.set("description", "Redesign");
+  form.set("clientId", clientId);
+  form.set("deadline", new Date(Date.now() + 86_400_000).toISOString());
+  return form;
+}
+
+beforeEach(() => {
+  withRLS.mockReset();
+});
+
+it.each([
+  new Error("database driver details"),
+  new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "private details" }),
+  null,
+])(
+  "returns a generic message when creating a project fails unexpectedly (%s)",
+  async (failure) => {
+    withRLS.mockRejectedValue(failure);
+    await expect(createProjectAction({}, projectForm())).resolves.toEqual({
+      error: "Failed to create project.",
+    });
+  },
+);
+
+it.each([
+  new Error("database driver details"),
+  new TRPCError({ code: "FORBIDDEN", message: "private details" }),
+  null,
+])(
+  "returns a generic message when updating a project fails unexpectedly (%s)",
+  async (failure) => {
+    withRLS.mockRejectedValue(failure);
+    await expect(
+      updateProjectAction(projectId, {}, projectForm()),
+    ).resolves.toEqual({
+      error: "Failed to update project.",
+    });
+  },
+);
+
+it("preserves the actionable project quota error", async () => {
+  withRLS.mockRejectedValue(new ProjectQuotaExceeded());
+  await expect(createProjectAction({}, projectForm())).resolves.toEqual({
+    error: "This workspace has reached its project limit.",
+  });
+});
+
+it.each([
+  [
+    new ProjectChecklistReassignmentConflict(),
+    "Handle this project's onboarding checklist before changing its client.",
+  ],
+  [
+    new ProjectStatusForbidden(),
+    "Only owners and admins can complete, archive, or restore projects.",
+  ],
+])("preserves the actionable update error %s", async (failure, message) => {
+  withRLS.mockRejectedValue(failure);
+  await expect(
+    updateProjectAction(projectId, {}, projectForm()),
+  ).resolves.toEqual({
+    error: message,
+  });
+});
