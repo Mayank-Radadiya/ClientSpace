@@ -3,20 +3,28 @@
 import React, { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { TRPCClientError } from "@trpc/client";
 import { getQueryKey } from "@trpc/react-query";
+import { observable } from "@trpc/server/observable";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { trpc, type RouterOutputs } from "@/lib/trpc/client";
 import type { ListedInvoice } from "../lib/invoice-list";
 import { InvoiceCollection } from "./InvoiceCollection";
 import { InvoiceDetailPageClient } from "./InvoiceDetailPageClient";
 
-const { refresh, updateInvoiceStatus } = vi.hoisted(() => ({
-  refresh: vi.fn(),
-  updateInvoiceStatus: vi.fn(),
-}));
+const { refresh, push, updateInvoiceStatus, copyRequest, toast } = vi.hoisted(
+  () => ({
+    refresh: vi.fn(),
+    push: vi.fn(),
+    updateInvoiceStatus: vi.fn(),
+    copyRequest: vi.fn<(input: unknown) => Promise<{ id: string }>>(),
+    toast: { success: vi.fn(), error: vi.fn() },
+  }),
+);
 
-const router = { refresh };
+const router = { refresh, push };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("sonner", () => ({ toast }));
 vi.mock("../server/actions", () => ({
   updateInvoiceStatus,
   bulkUpdateInvoiceStatus: vi.fn(),
@@ -57,7 +65,27 @@ const newerCacheTimestamp = now.getTime() + 60000;
 let container: HTMLDivElement;
 let root: Root;
 let queryClient: QueryClient;
-const trpcClient = trpc.createClient({ links: [] });
+const trpcClient = trpc.createClient({
+  links: [
+    () =>
+      ({ op }) =>
+        observable((observer) => {
+          if (op.path !== "invoices.duplicateInvoice") {
+            observer.error(
+              new TRPCClientError(`Unexpected procedure: ${op.path}`),
+            );
+            return;
+          }
+          void copyRequest(op.input).then(
+            (data) => {
+              observer.next({ result: { data } });
+              observer.complete();
+            },
+            (error: Error) => observer.error(TRPCClientError.from(error)),
+          );
+        }),
+  ],
+});
 
 function render(node: ReactNode) {
   root.render(
@@ -79,6 +107,10 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   refresh.mockReset();
+  push.mockReset();
+  copyRequest.mockReset();
+  toast.success.mockReset();
+  toast.error.mockReset();
   updateInvoiceStatus.mockReset().mockResolvedValue({ success: true });
   queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity } },
@@ -87,6 +119,144 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
 });
+
+const copyId = "44444444-4444-4444-8444-444444444444";
+
+function renderCopySurface(surface: "list" | "detail", canManage = true) {
+  return render(
+    surface === "list" ? (
+      <InvoiceCollection
+        userRole={canManage ? "owner" : "member"}
+        invoices={[draft]}
+      />
+    ) : (
+      <InvoiceDetailPageClient
+        invoiceId={draft.id}
+        invoice={{ ...draft, lineItems: [], notes: null }}
+        canManage={canManage}
+      />
+    ),
+  );
+}
+
+it.each([0, 1])(
+  "opens the copied editor from row layout %s",
+  async (layout) => {
+    copyRequest.mockResolvedValue({ id: copyId });
+    await act(() => renderCopySurface("list"));
+    const trigger = container.querySelectorAll(
+      '[aria-label="Open actions for INV-17"]',
+    )[layout];
+    expect(trigger).toBeDefined();
+    await act(() =>
+      trigger?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      ),
+    );
+    const action = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].find((item) => item.textContent?.trim() === "Duplicate invoice");
+    expect(action).toBeDefined();
+    await act(() => action?.click());
+    expect(copyRequest).toHaveBeenCalledExactlyOnceWith({ id: draft.id });
+    expect(push).toHaveBeenCalledExactlyOnceWith(`/invoices/${copyId}/edit`);
+    expect(toast.success).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["list", "detail"] as const)(
+  "guards rapid duplicate clicks from the %s button",
+  async (surface) => {
+    let finish!: (value: { id: string }) => void;
+    copyRequest.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await act(() => renderCopySurface(surface));
+    const button = findButton("Duplicate invoice");
+    expect(button).toBeDefined();
+    await act(() => {
+      button?.click();
+      button?.click();
+    });
+    expect(button?.disabled).toBe(true);
+    expect(copyRequest).toHaveBeenCalledExactlyOnceWith({ id: draft.id });
+    expect(push).not.toHaveBeenCalled();
+    await act(() => finish({ id: copyId }));
+    expect(push).toHaveBeenCalledExactlyOnceWith(`/invoices/${copyId}/edit`);
+    expect(toast.success).toHaveBeenCalledOnce();
+  },
+);
+
+it("reports a failed copy and lets the user retry", async () => {
+  copyRequest.mockRejectedValue(new Error("Client is archived."));
+  await act(() => renderCopySurface("detail"));
+  const button = findButton("Duplicate invoice");
+  expect(button).toBeDefined();
+  await act(() => button?.click());
+  expect(toast.error).toHaveBeenCalledWith("Client is archived.");
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(push).not.toHaveBeenCalled();
+  expect(button?.disabled).toBe(false);
+  copyRequest.mockResolvedValue({ id: copyId });
+  await act(() => button?.click());
+  expect(push).toHaveBeenCalledOnce();
+});
+
+it("keeps duplicate locked after success while the source remains mounted", async () => {
+  copyRequest.mockResolvedValue({ id: copyId });
+  await act(() => renderCopySurface("detail"));
+  const button = findButton("Duplicate invoice")!;
+  await act(() => button.click());
+  expect(push).toHaveBeenCalledExactlyOnceWith(`/invoices/${copyId}/edit`);
+
+  await act(() => button.click());
+  expect(button.disabled).toBe(true);
+  expect(copyRequest).toHaveBeenCalledTimes(1);
+});
+
+it("shows historical fractional line amounts consistently with the saved total", async () => {
+  await act(() =>
+    render(
+      <InvoiceDetailPageClient
+        invoiceId={sent.id}
+        invoice={{
+          ...sent,
+          amountCents: 56,
+          lineItems: [
+            {
+              id: draft.id,
+              description: "Consulting",
+              quantity: "1.13",
+              unitPriceCents: 50,
+            },
+          ],
+          notes: null,
+        }}
+        canManage
+      />,
+    ),
+  );
+  expect(container.querySelector("tbody tr td:last-child")?.textContent).toBe(
+    "$0.56",
+  );
+  expect(
+    container.querySelector("tfoot tr:last-child td:last-child")?.textContent,
+  ).toBe("$0.56");
+});
+
+it.each(["list", "detail"] as const)(
+  "hides duplication from members on the %s surface",
+  async (surface) => {
+    await act(() => renderCopySurface(surface, false));
+    expect(findButton("Duplicate invoice")).toBeUndefined();
+    expect(
+      container.querySelector('[aria-label="Open actions for INV-17"]'),
+    ).toBeNull();
+  },
+);
 
 afterEach(async () => {
   await act(() => root.unmount());

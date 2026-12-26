@@ -36,6 +36,7 @@ import type {
   InvoiceSortDir,
 } from "../hooks/useInvoiceFilters";
 import type { ListedInvoice } from "../lib/invoice-list";
+import { useDuplicateInvoice } from "../hooks/useDuplicateInvoice";
 
 function tableLayoutClass(view: "desktop" | "tablet"): string {
   if (view === "desktop") return "hidden lg:block";
@@ -151,6 +152,7 @@ export function InvoiceList({
   const [selection, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBulkPending, startBulkTransition] = useTransition();
   const [previewInvoiceId, setPreviewInvoiceId] = useState<string | null>(null);
+  const { duplicate, pendingIds } = useDuplicateInvoice();
 
   const sortedData = useMemo(
     () =>
@@ -389,6 +391,8 @@ export function InvoiceList({
                   key={invoice.id}
                   invoice={invoice}
                   canManage={canManage}
+                  onDuplicate={() => void duplicate(invoice.id)}
+                  isDuplicatePending={pendingIds.has(invoice.id)}
                   isSelected={selectedIds.has(invoice.id)}
                   onSelectChange={
                     canManage
@@ -470,6 +474,8 @@ export function InvoiceList({
                   key={`tablet-${invoice.id}`}
                   invoice={invoice}
                   canManage={canManage}
+                  onDuplicate={() => void duplicate(invoice.id)}
+                  isDuplicatePending={pendingIds.has(invoice.id)}
                   isSelected={selectedIds.has(invoice.id)}
                   onSelectChange={
                     canManage
@@ -504,6 +510,8 @@ export function InvoiceList({
               <InvoiceCard
                 invoice={invoice}
                 canManage={canManage}
+                onDuplicate={() => void duplicate(invoice.id)}
+                isDuplicatePending={pendingIds.has(invoice.id)}
                 onStatusUpdate={onRefresh}
               />
             </AnimatedListItem>

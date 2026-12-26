@@ -1,18 +1,12 @@
 import { revalidateTag } from "next/cache";
-import {
-  createDrizzleClient,
-  withRLS,
-  withSystemRLS,
-} from "@/db/createDrizzleClient";
+import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { sql, and, asc, eq, inArray } from "drizzle-orm";
+import { activityLogs, invoices, invoiceLineItems } from "@/db/schema";
 import {
-  activityLogs,
-  invoices,
-  invoiceLineItems,
-  organizations,
-  orgMemberships,
-} from "@/db/schema";
-import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
+  findOrgClient,
+  findOrgProject,
+  getActiveOrgRole,
+} from "@/db/tenantReferences";
 import { resolveRequestContext } from "@/db/requestContext";
 import type { TransactionScope } from "@/db/rls";
 import {
@@ -20,7 +14,8 @@ import {
   InvoicePaymentConflict,
 } from "@/lib/stripe/payment-intents";
 
-import { canTransition, type InvoiceStatus } from "../schemas";
+import { calculateTotals, canTransition, type InvoiceStatus } from "../schemas";
+import { claimInvoiceNumber, lockInvoiceNumbering } from "./invoiceNumber";
 
 export class InvoiceMutationConflict extends Error {}
 
@@ -67,7 +62,7 @@ export async function createInvoiceInDb(
       quantity: number;
       unitPriceCents: number;
     }>;
-  }
+  },
 ) {
   const ctx = await resolveRequestContext();
   if (
@@ -79,18 +74,11 @@ export async function createInvoiceInDb(
   }
 
   try {
-    // Numbering and the invoice insert share one transaction. The organization
-    // update is owner-only in RLS, so verify membership before the server write.
-    const created = await withSystemRLS(async (tx) => {
-      const membership = await tx.query.orgMemberships.findFirst({
-        where: and(
-          eq(orgMemberships.orgId, orgId),
-          eq(orgMemberships.userId, ctx.userId),
-          inArray(orgMemberships.role, ["owner", "admin"]),
-        ),
-        columns: { userId: true },
-      });
-      if (!membership)
+    const created = await withRLS(ctx, async (tx) => {
+      await lockInvoiceNumbering(tx, orgId);
+      // Membership can change while the transaction is waiting for its number.
+      const role = await getActiveOrgRole(tx, ctx);
+      if (role !== "owner" && role !== "admin")
         throw new Error("Only owners and admins can create invoices.");
       if (!(await findOrgClient(tx, orgId, input.clientId))) {
         throw new InvoiceMutationConflict(
@@ -106,33 +94,13 @@ export async function createInvoiceInDb(
         );
       }
 
-      // 1. Acquire transaction-local advisory lock for the organization's invoice numbering
-      const lockKey = `invoice_numbering_${orgId}`;
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
-
-      // 2. Fetch the current organization billing limits/settings
-      const org = await tx.query.organizations.findFirst({
-        where: eq(organizations.id, orgId),
-        columns: { nextInvoiceNumber: true },
-      });
-      if (!org) throw new Error("Organization not found.");
-
-      const claimedNumber = org.nextInvoiceNumber;
-
-      // 3. Increment the next invoice number atomically
-      await tx
-        .update(organizations)
-        .set({ nextInvoiceNumber: claimedNumber + 1 })
-        .where(eq(organizations.id, orgId));
+      const claimedNumber = await claimInvoiceNumber(tx, orgId);
 
       // 4. Calculate total cents basis
-      const totalCents = input.items.reduce((sum, item) => {
-        const itemTotal = Math.round(item.quantity * item.unitPriceCents);
-        return sum + itemTotal;
-      }, 0);
-
-      const taxAmount = Math.round((totalCents * (input.taxRateBasisPoints ?? 0)) / 10000);
-      const grandTotalCents = totalCents + taxAmount;
+      const { total: grandTotalCents } = calculateTotals(
+        input.items,
+        input.taxRateBasisPoints ?? 0,
+      );
 
       const toDateString = (date: Date): string => {
         return date.toISOString().split("T")[0]!;
@@ -179,7 +147,7 @@ export async function createInvoiceInDb(
           description: item.description,
           quantity: item.quantity.toString(),
           unitPriceCents: item.unitPriceCents,
-        }))
+        })),
       );
 
       await tx.insert(activityLogs).values({
@@ -200,11 +168,13 @@ export async function createInvoiceInDb(
     try {
       revalidateTag(`org-${orgId}-activity`, "max");
     } catch {
-      console.error("Could not invalidate the activity cache after invoice creation");
+      console.error(
+        "Could not invalidate the activity cache after invoice creation",
+      );
     }
     return created;
   } catch (error) {
-    console.error("[createInvoiceInDb] Database insert failed:", error);
+    console.error("[createInvoiceInDb] Invoice creation failed");
     throw error;
   }
 }
@@ -270,7 +240,8 @@ export async function updateInvoiceStatusInDb(
     if (
       error instanceof InvoiceMutationConflict ||
       error instanceof InvoicePaymentConflict
-    ) throw error;
+    )
+      throw error;
     console.error("[updateInvoiceStatusInDb] Invoice status update failed");
     throw new Error("Failed to update invoice status.");
   }
@@ -281,7 +252,10 @@ export async function deleteInvoicesInDb(orgId: string, invoiceIds: string[]) {
   if (!invoiceIds.length) return [];
 
   const ids = [...new Set(invoiceIds)];
-  const invoiceScope = and(inArray(invoices.id, ids), eq(invoices.orgId, orgId));
+  const invoiceScope = and(
+    inArray(invoices.id, ids),
+    eq(invoices.orgId, orgId),
+  );
   try {
     const ctx = await resolveRequestContext();
     if (!ctx || ctx.orgId !== orgId) {
@@ -291,33 +265,45 @@ export async function deleteInvoicesInDb(orgId: string, invoiceIds: string[]) {
     return await withRLS(ctx, async (tx) => {
       // Lock in a consistent order so overlapping bulk deletes cannot deadlock.
       const locked = await tx
-        .select({ status: invoices.status, stripePaymentIntentId: invoices.stripePaymentIntentId })
+        .select({
+          status: invoices.status,
+          stripePaymentIntentId: invoices.stripePaymentIntentId,
+        })
         .from(invoices)
         .where(invoiceScope)
         .orderBy(asc(invoices.id))
         .for("update");
 
       if (locked.length !== ids.length) {
-        throw new InvoiceMutationConflict("Invoices not found or unauthorized.");
+        throw new InvoiceMutationConflict(
+          "Invoices not found or unauthorized.",
+        );
       }
       if (locked.some((invoice) => invoice.status === "paid")) {
         throw new InvoiceMutationConflict("Paid invoices cannot be deleted.");
       }
 
       await cancelInvoicePaymentIntents(
-        locked.map((invoice) => invoice.stripePaymentIntentId).filter((id) => id !== null),
+        locked
+          .map((invoice) => invoice.stripePaymentIntentId)
+          .filter((id) => id !== null),
       );
 
       // The invoice foreign key cascades line item deletion in the same transaction.
-      const deleted = await tx.delete(invoices).where(invoiceScope).returning({ id: invoices.id });
-      if (deleted.length !== locked.length) throw new Error("Invoice delete did not affect every locked row.");
+      const deleted = await tx
+        .delete(invoices)
+        .where(invoiceScope)
+        .returning({ id: invoices.id });
+      if (deleted.length !== locked.length)
+        throw new Error("Invoice delete did not affect every locked row.");
       return deleted;
     });
   } catch (error) {
     if (
       error instanceof InvoiceMutationConflict ||
       error instanceof InvoicePaymentConflict
-    ) throw error;
+    )
+      throw error;
     console.error("[deleteInvoicesInDb] Invoice delete failed");
     throw new Error("Failed to delete invoices.");
   }
@@ -379,15 +365,10 @@ export async function updateInvoiceInDb(
   try {
     return await withLockedInvoice(orgId, invoiceId, async (tx, existing) => {
       // 2. Calculate totals
-      const totalCents = input.items.reduce((sum, item) => {
-        const itemTotal = Math.round(item.quantity * item.unitPriceCents);
-        return sum + itemTotal;
-      }, 0);
-
-      const taxAmount = Math.round(
-        (totalCents * (input.taxRateBasisPoints ?? 0)) / 10000,
+      const { total: grandTotalCents } = calculateTotals(
+        input.items,
+        input.taxRateBasisPoints ?? 0,
       );
-      const grandTotalCents = totalCents + taxAmount;
 
       const intentId = existing.stripePaymentIntentId;
       const retirePayment =

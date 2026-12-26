@@ -17,7 +17,6 @@ import {
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { gooeyToast } from "goey-toast";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
@@ -66,6 +65,8 @@ interface InvoiceRowData {
 interface InvoiceRowProps {
   invoice: InvoiceRowData;
   canManage: boolean;
+  onDuplicate: () => void;
+  isDuplicatePending: boolean;
   isSelected?: boolean;
   onSelectChange?: (selected: boolean) => void;
   onStatusUpdate?: () => void;
@@ -228,6 +229,8 @@ function PdfStatusBadge({
 export function InvoiceRow({
   invoice,
   canManage,
+  onDuplicate,
+  isDuplicatePending,
   isSelected,
   onSelectChange,
   onStatusUpdate,
@@ -464,7 +467,7 @@ export function InvoiceRow({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  className="hidden h-8 w-8 text-(--inv-text-secondary) hover:bg-[var(--inv-surface-elevated)] lg:inline-flex"
+                  className="h-8 w-8 text-(--inv-text-secondary) hover:bg-[var(--inv-surface-elevated)]"
                   aria-label={`Open actions for ${invoiceCode}`}
                 >
                   <MoreHorizontal className="h-4 w-4" />
@@ -486,10 +489,11 @@ export function InvoiceRow({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="cursor-pointer text-[var(--inv-text-primary)] focus:bg-[var(--inv-accent-subtle)] focus:text-(--inv-accent-primary)"
-                  onClick={() => gooeyToast.info("Duplicate coming soon")}
+                  disabled={isDuplicatePending}
+                  onSelect={onDuplicate}
                 >
                   <CopyPlus className="mr-2 h-4 w-4" />
-                  Duplicate
+                  {isDuplicatePending ? "Duplicating…" : "Duplicate invoice"}
                 </DropdownMenuItem>
                 {pdfState !== "hidden" && pdfState !== "unavailable" && (
                   <DropdownMenuItem

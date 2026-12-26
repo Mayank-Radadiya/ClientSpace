@@ -11,6 +11,7 @@ import {
   ArrowLeft,
   FileDownIcon,
   CheckCircle,
+  CopyPlus,
   Send,
   Loader2,
 } from "lucide-react";
@@ -34,6 +35,7 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useInvoicePdfPolling } from "../hooks/useInvoicePdfPolling";
+import { useDuplicateInvoice } from "../hooks/useDuplicateInvoice";
 
 interface InvoiceDetailPageClientProps {
   canManage: boolean;
@@ -66,6 +68,8 @@ export function InvoiceDetailPageClient({
   const router = useRouter();
   const utils = trpc.useUtils();
   const [isPending, startTransition] = useTransition();
+  const { duplicate, pendingIds } = useDuplicateInvoice();
+  const isDuplicatePending = pendingIds.has(invoiceId);
   const pdfState = getInvoicePdfState(invoice?.status, invoice?.pdfStatus);
   useInvoicePdfPolling(pdfState === "preparing", router.refresh);
 
@@ -296,12 +300,23 @@ export function InvoiceDetailPageClient({
         </Card>
       )}
 
-      {(pdfState !== "hidden" || canMarkSent || canMarkPaid) && (
+      {(pdfState !== "hidden" || canManage) && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Actions</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
+            {canManage && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void duplicate(invoiceId)}
+                disabled={isDuplicatePending}
+              >
+                <CopyPlus aria-hidden="true" />
+                {isDuplicatePending ? "Duplicating…" : "Duplicate invoice"}
+              </Button>
+            )}
             {pdfState === "ready" && (
               <Button
                 variant="outline"
