@@ -1,7 +1,5 @@
-import type { InvoiceStatus } from "../schemas";
-
 export function getInvoicePdfState(
-  status: InvoiceStatus | undefined,
+  status: string | undefined,
   pdfStatus: string | null | undefined,
 ) {
   if (!status || status === "draft") return "hidden";

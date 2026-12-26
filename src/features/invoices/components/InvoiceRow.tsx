@@ -35,6 +35,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { getInvoicePdfState } from "../lib/invoice-pdf-state";
 import { formatCents, type Currency } from "../schemas";
 import { deleteInvoices, updateInvoiceStatus } from "../server/actions";
 import { trpc } from "@/lib/trpc/client";
@@ -182,11 +183,12 @@ function StatusBadge({ status }: { status: InvoiceUiStatus }) {
 
 // ─── PDF Status Indicator (icon-only badge for the table row) ─────────────────
 
-type PdfStatus = "pending" | "generating" | "ready" | "failed" | null;
-
-function PdfStatusBadge({ pdfStatus }: { pdfStatus: PdfStatus }) {
-  if (pdfStatus === "ready") return null; // No badge when ready — the download button is the indicator
-  if (pdfStatus === "pending" || pdfStatus === "generating") {
+function PdfStatusBadge({
+  state,
+}: {
+  state: ReturnType<typeof getInvoicePdfState>;
+}) {
+  if (state === "preparing") {
     return (
       <TooltipProvider delayDuration={100}>
         <Tooltip>
@@ -203,7 +205,7 @@ function PdfStatusBadge({ pdfStatus }: { pdfStatus: PdfStatus }) {
       </TooltipProvider>
     );
   }
-  if (pdfStatus === "failed") {
+  if (state === "failed") {
     return (
       <TooltipProvider delayDuration={100}>
         <Tooltip>
@@ -324,6 +326,8 @@ export function InvoiceRow({
     }
   };
 
+  const pdfState = getInvoicePdfState(status, invoice.pdfStatus);
+
   return (
     <TableRow
       onClick={onClickRow}
@@ -426,9 +430,7 @@ export function InvoiceRow({
       <TableCell>
         <div className="flex items-center gap-2">
           <StatusBadge status={status} />
-          <PdfStatusBadge
-            pdfStatus={(invoice.pdfStatus as PdfStatus) ?? null}
-          />
+          <PdfStatusBadge state={pdfState} />
         </div>
       </TableCell>
 
@@ -489,51 +491,53 @@ export function InvoiceRow({
                   <CopyPlus className="mr-2 h-4 w-4" />
                   Duplicate
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  asChild
-                  className="cursor-pointer text-[var(--inv-text-primary)] focus:bg-[var(--inv-accent-subtle)] focus:text-(--inv-accent-primary)"
-                >
-                  {invoice.pdfStatus === "ready" ? (
-                    <a
-                      href={`/api/invoices/${invoice.id}/pdf`}
-                      download={`INV-${invoice.number}.pdf`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      id={`download-pdf-${invoice.id}`}
-                    >
-                      <FileDownIcon className="mr-2 h-4 w-4" />
-                      Download PDF
-                    </a>
-                  ) : invoice.pdfStatus === "failed" ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        regeneratePdfMutation.mutate({ id: invoice.id });
-                      }}
-                      disabled={regeneratePdfMutation.isPending}
-                      id={`retry-pdf-${invoice.id}`}
-                    >
-                      {regeneratePdfMutation.isPending ? (
+                {pdfState !== "hidden" && pdfState !== "unavailable" && (
+                  <DropdownMenuItem
+                    asChild
+                    className="cursor-pointer text-[var(--inv-text-primary)] focus:bg-[var(--inv-accent-subtle)] focus:text-(--inv-accent-primary)"
+                  >
+                    {pdfState === "ready" ? (
+                      <a
+                        href={`/api/invoices/${invoice.id}/pdf`}
+                        download={`INV-${invoice.number}.pdf`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        id={`download-pdf-${invoice.id}`}
+                      >
+                        <FileDownIcon className="mr-2 h-4 w-4" />
+                        Download PDF
+                      </a>
+                    ) : pdfState === "failed" ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          regeneratePdfMutation.mutate({ id: invoice.id });
+                        }}
+                        disabled={regeneratePdfMutation.isPending}
+                        id={`retry-pdf-${invoice.id}`}
+                      >
+                        {regeneratePdfMutation.isPending ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <RefreshCw className="mr-2 h-4 w-4" />
+                        )}
+                        Retry PDF
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        className="cursor-not-allowed opacity-50"
+                        id={`pdf-pending-${invoice.id}`}
+                      >
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      ) : (
-                        <RefreshCw className="mr-2 h-4 w-4" />
-                      )}
-                      Retry PDF
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled
-                      className="cursor-not-allowed opacity-50"
-                      id={`pdf-pending-${invoice.id}`}
-                    >
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Preparing PDF…
-                    </button>
-                  )}
-                </DropdownMenuItem>
+                        Preparing PDF…
+                      </button>
+                    )}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator className="bg-[var(--inv-border)]" />
                 <DropdownMenuItem
                   className="cursor-pointer text-red-500 focus:bg-red-500/10 focus:text-red-600 dark:text-red-400 dark:focus:text-red-300"

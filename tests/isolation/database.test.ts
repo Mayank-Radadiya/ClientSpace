@@ -9,6 +9,7 @@ import {
 } from "./fixtures";
 import {
   hasPostgres18,
+  installLegacyStoragePoliciesAndTrigger,
   installStorageLock,
   isolationPool as sql,
   startIsolationDatabase,
@@ -29,35 +30,53 @@ describe.runIf(hasPostgres18)("project-files policies in PostgreSQL", () => {
   }, 30_000);
   afterAll(stopIsolationDatabase);
 
-  it("closes existing direct insert permissions and preserves reads and service writes", async () => {
-    // Simulate an installation that still has both legacy policies.
-    await sql.unsafe(`
-      CREATE POLICY "Team can upload files" ON storage.objects
-        FOR INSERT TO authenticated WITH CHECK (bucket_id = 'project-files');
-      CREATE POLICY "Clients can upload to Client Uploads folder" ON storage.objects
-        FOR INSERT TO authenticated WITH CHECK (bucket_id = 'project-files');
-    `);
+  it("replaces legacy policies and triggers on first and repeated Phase 12 upgrades", async () => {
+    await installLegacyStoragePoliciesAndTrigger();
+    const uploadPath = (id: string) =>
+      `${a.id}/${a.project}/Client Uploads/${id}.pdf`;
     const upload = (id: string) =>
       asUser(id, async (tx) => {
         await tx`INSERT INTO storage.objects (bucket_id, name)
-        VALUES ('project-files', ${`${a.id}/${a.project}/Client Uploads/new.pdf`})`;
+        VALUES ('project-files', ${uploadPath(id)})`;
       });
+    const list = (id: string) =>
+      asUser(id, async (tx) => tx`SELECT name FROM storage.objects`);
+    const completeProject = () =>
+      asUser(
+        a.member,
+        async (tx) => tx`
+        UPDATE projects SET status = 'completed' WHERE id = ${a.project} RETURNING status
+      `,
+      );
     await upload(a.owner);
-    await sql`DELETE FROM storage.objects WHERE name LIKE '%/new.pdf'`;
+    await upload(a.clientUser);
+    await sql`DELETE FROM storage.objects WHERE name IN (${uploadPath(a.owner)}, ${uploadPath(a.clientUser)})`;
+    const mismatchedPath = `${b.id}/${a.project}/mismatched.pdf`;
     await sql`INSERT INTO storage.objects (bucket_id, name)
-      VALUES ('project-files', ${`${b.id}/${a.project}/mismatched.pdf`})`;
-    await installStorageLock();
-    await installStorageLock();
+      VALUES ('project-files', ${mismatchedPath})`;
+    await expect(list(a.owner)).resolves.toEqual(
+      expect.arrayContaining([
+        { name: storagePath(a) },
+        { name: mismatchedPath },
+      ]),
+    );
+    const [project] =
+      await sql`SELECT status FROM projects WHERE id = ${a.project}`;
+    await expect(completeProject()).resolves.toEqual([{ status: "completed" }]);
+    await sql`UPDATE projects SET status = ${project!.status} WHERE id = ${a.project}`;
 
-    for (const id of [a.owner, a.admin, a.member, a.clientUser]) {
-      await expect(upload(id)).rejects.toMatchObject({ code: "42501" });
-      await expect(
-        asUser(id, async (tx) => tx`SELECT name FROM storage.objects`),
-      ).resolves.toEqual([{ name: storagePath(a) }]);
+    for (let upgrade = 0; upgrade < 2; upgrade += 1) {
+      await installStorageLock();
+      await expect(completeProject()).rejects.toMatchObject({
+        code: "42501",
+        message: "Only owners and admins can complete or archive projects",
+      });
+      for (const id of [a.owner, a.admin, a.member, a.clientUser]) {
+        await expect(upload(id)).rejects.toMatchObject({ code: "42501" });
+        await expect(list(id)).resolves.toEqual([{ name: storagePath(a) }]);
+      }
+      await expect(list(b.owner)).resolves.toEqual([{ name: storagePath(b) }]);
     }
-    await expect(
-      asUser(b.owner, async (tx) => tx`SELECT name FROM storage.objects`),
-    ).resolves.toEqual([{ name: storagePath(b) }]);
 
     await sql.begin(async (tx) => {
       await tx`SET LOCAL ROLE service_role`;
