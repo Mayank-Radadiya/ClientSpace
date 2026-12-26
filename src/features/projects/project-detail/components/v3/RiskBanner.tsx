@@ -140,7 +140,7 @@ export function RiskBanner({
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors"
           style={{ color: risk.colors.text }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.background = `${risk.colors.border}20`;
+            e.currentTarget.style.background = `color-mix(in srgb, ${risk.colors.border} 12.55%, transparent)`;
           }}
           onMouseLeave={(e) => {
             e.currentTarget.style.background = "transparent";

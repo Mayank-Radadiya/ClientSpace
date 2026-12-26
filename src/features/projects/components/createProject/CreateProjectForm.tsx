@@ -634,7 +634,7 @@ export function CreateProjectForm({
         <Button
           type="submit"
           disabled={isSubmitting}
-          className="shadow-primary/20 h-11 w-full rounded-xl px-8 font-black tracking-widest text-white shadow-xl sm:w-auto"
+          className="shadow-primary/20 text-primary-foreground h-11 w-full rounded-xl px-8 font-black tracking-widest shadow-xl sm:w-auto"
         >
           {isSubmitting ? (
             <>

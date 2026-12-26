@@ -38,13 +38,19 @@ function InitialsAvatar({ name }: { name: string }) {
     .join("")
     .toUpperCase()
     .slice(0, 2);
-  const colors = ["#3B6FF0", "#3DAA72", "#C47F2A", "#E05C5C", "#8B5CF6"];
+  const colors = [
+    "var(--primary)",
+    "var(--success)",
+    "var(--warning)",
+    "var(--destructive)",
+    "var(--primary)",
+  ];
   return (
     <div
       className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full"
       style={{
         background: colors[name.length % colors.length],
-        color: "#fff",
+        color: "var(--primary-foreground)",
         fontFamily: "var(--font-data)",
         fontSize: 9,
         fontWeight: 600,
@@ -117,7 +123,7 @@ function InlineAddForm({
           style={{
             fontFamily: "var(--font-data)",
             background: "var(--pd-accent)",
-            color: "#fff",
+            color: "var(--primary-foreground)",
           }}
         >
           Add
@@ -150,10 +156,10 @@ function EmptyColumnCard({
         {emptyIcons[colId] || "✨"}
       </div>
       <div className="flex flex-col items-center gap-1">
-        <span className="text-[13px] font-medium text-gray-600 dark:text-gray-300">
+        <span className="text-muted-foreground text-[13px] font-medium dark:text-gray-300">
           No milestones
         </span>
-        <span className="flex items-center gap-1 text-[11px] font-medium text-gray-400 transition-colors group-hover:text-indigo-600 dark:text-gray-500 dark:group-hover:text-indigo-400">
+        <span className="text-muted-foreground flex items-center gap-1 text-[11px] font-medium transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
           <Plus size={12} /> Add milestone
         </span>
       </div>
@@ -209,7 +215,7 @@ function MilestoneCard({
       className="group focus-visible:outline-ring cursor-pointer transition-all focus-visible:outline-2"
       style={{
         background: "var(--pd-surface)",
-        border: `1px solid ${hov ? "rgba(59,111,240,0.4)" : "var(--pd-border)"}`,
+        border: `1px solid ${hov ? "color-mix(in srgb, var(--primary) 40%, transparent)" : "var(--pd-border)"}`,
         borderRadius: 12,
         boxShadow: hov ? "var(--pd-shadow-elevated)" : "var(--pd-shadow-card)",
         padding: "14px 16px",

@@ -63,7 +63,7 @@ function InlineApproveBtn({
       className="w-full rounded-full px-4 py-2 transition-all active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
       style={{
         background: "var(--pd-accent)",
-        color: "#fff",
+        color: "var(--primary-foreground)",
         fontFamily: "var(--font-data)",
         fontSize: 12,
         fontWeight: 500,
@@ -337,7 +337,7 @@ export function ClientApprovalCentre({
     <div
       className="w-full px-8 py-4"
       style={{
-        background: "rgba(139, 92, 246, 0.04)",
+        background: "color-mix(in srgb, var(--primary) 4%, transparent)",
         borderBottom: "1px solid var(--pd-divider)",
       }}
     >
@@ -349,7 +349,7 @@ export function ClientApprovalCentre({
           fontWeight: 600,
           textTransform: "uppercase",
           letterSpacing: "0.06em",
-          color: "#8B5CF6",
+          color: "var(--primary)",
         }}
       >
         ✅ Files awaiting your approval ({pendingAssets.length})

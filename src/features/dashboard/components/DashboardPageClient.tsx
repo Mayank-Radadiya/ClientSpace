@@ -120,12 +120,12 @@ function eventIcon(eventType: string) {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  in_progress: "#6C63FF",
-  not_started: "#8B85FF",
-  review: "#00F5D4",
-  completed: "#34d399",
-  on_hold: "#f59e0b",
-  archived: "#6b7280",
+  in_progress: "var(--primary)",
+  not_started: "var(--muted-foreground)",
+  review: "var(--success)",
+  completed: "var(--success)",
+  on_hold: "var(--warning)",
+  archived: "var(--muted-foreground)",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -215,7 +215,7 @@ function KpiCard({ label, value, sub, icon: Icon, delay = 0 }: KpiCardProps) {
         </div>
       </div>
       <div className="mt-4">
-        <p className="text-3xl font-bold tracking-tight text-neutral-900 tabular-nums dark:text-white">
+        <p className="text-foreground text-3xl font-bold tracking-tight tabular-nums">
           {value}
         </p>
         <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
@@ -341,7 +341,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
         className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between"
       >
         <div>
-          <h1 className="font-brand text-2xl font-bold tracking-tight text-neutral-900 md:text-3xl dark:text-white">
+          <h1 className="font-brand text-foreground text-2xl font-bold tracking-tight md:text-3xl">
             Welcome back, {firstName} 👋
           </h1>
           <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
@@ -398,7 +398,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
       >
         <Link
           href="/projects"
-          className="flex items-center gap-2 rounded-xl border border-[#6C63FF]/30 bg-[#6C63FF]/10 px-4 py-2.5 text-sm font-semibold text-[#6C63FF] transition-all duration-150 hover:bg-[#6C63FF]/20 hover:shadow-sm dark:border-[#6C63FF]/20 dark:bg-[#6C63FF]/10"
+          className="border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 dark:border-primary/20 dark:bg-primary/10 flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all duration-150 hover:shadow-sm"
         >
           <Plus className="h-4 w-4" />
           New Project
@@ -434,7 +434,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
             <ChartSkeleton height="h-72" />
           ) : (
             <div className="h-full rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-              <h2 className="text-base font-semibold text-neutral-900 dark:text-white">
+              <h2 className="text-foreground text-base font-semibold">
                 Paid invoice amounts (last 12 months)
               </h2>
               <p className="text-muted-foreground mt-1 mb-4 text-sm">
@@ -471,12 +471,12 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                         >
                           <stop
                             offset="5%"
-                            stopColor="#6C63FF"
+                            stopColor="var(--primary)"
                             stopOpacity={0.25}
                           />
                           <stop
                             offset="95%"
-                            stopColor="#6C63FF"
+                            stopColor="var(--primary)"
                             stopOpacity={0}
                           />
                         </linearGradient>
@@ -490,13 +490,13 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                         dataKey="month"
                         tickLine={false}
                         axisLine={false}
-                        tick={{ fontSize: 11, fill: "#9ca3af" }}
+                        tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
                         interval="preserveStartEnd"
                       />
                       <YAxis
                         tickLine={false}
                         axisLine={false}
-                        tick={{ fontSize: 11, fill: "#9ca3af" }}
+                        tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
                         tickFormatter={formatAggregateAxis}
                         width={48}
                       />
@@ -504,11 +504,15 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                       <Area
                         type="monotone"
                         dataKey="amountCents"
-                        stroke="#6C63FF"
+                        stroke="var(--primary)"
                         strokeWidth={2.5}
                         fill="url(#csRevGrad)"
                         dot={false}
-                        activeDot={{ r: 5, fill: "#6C63FF", strokeWidth: 0 }}
+                        activeDot={{
+                          r: 5,
+                          fill: "var(--primary)",
+                          strokeWidth: 0,
+                        }}
                       />
                     </AreaChart>
                   </ResponsiveContainer>
@@ -525,12 +529,12 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
           ) : (
             <div className="h-full rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
               <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-base font-semibold text-neutral-900 dark:text-white">
+                <h2 className="text-foreground text-base font-semibold">
                   Recent project status
                 </h2>
                 <Link
                   href="/projects"
-                  className="flex items-center gap-0.5 text-xs text-neutral-400 hover:text-[#6C63FF]"
+                  className="hover:text-primary flex items-center gap-0.5 text-xs text-neutral-400"
                 >
                   View all <ArrowUpRight className="h-3 w-3" />
                 </Link>
@@ -565,7 +569,10 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                           {donut.slices.map((entry) => (
                             <Cell
                               key={entry.name}
-                              fill={STATUS_COLORS[entry.name] ?? "#6b7280"}
+                              fill={
+                                STATUS_COLORS[entry.name] ??
+                                "var(--muted-foreground)"
+                              }
                             />
                           ))}
                         </Pie>
@@ -582,7 +589,9 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                         <div
                           className="h-2.5 w-2.5 rounded-full"
                           style={{
-                            background: STATUS_COLORS[entry.name] ?? "#6b7280",
+                            background:
+                              STATUS_COLORS[entry.name] ??
+                              "var(--muted-foreground)",
                           }}
                         />
                         <span className="text-xs text-neutral-500 dark:text-neutral-400">
@@ -609,7 +618,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
         {/* Recent Activity Feed — 2/5 width */}
         <div className="rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm lg:col-span-2 dark:border-neutral-800 dark:bg-neutral-900">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-neutral-900 dark:text-white">
+            <h2 className="text-foreground text-base font-semibold">
               Recent Activity
             </h2>
             <span className="text-xs text-neutral-400 dark:text-neutral-500">
@@ -667,12 +676,12 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
         {/* Top Projects Table — 3/5 width */}
         <div className="min-w-0 rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm lg:col-span-3 dark:border-neutral-800 dark:bg-neutral-900">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-neutral-900 dark:text-white">
+            <h2 className="text-foreground text-base font-semibold">
               Recent Projects
             </h2>
             <Link
               href="/projects"
-              className="flex items-center gap-0.5 text-xs font-medium text-[#6C63FF] hover:underline"
+              className="text-primary flex items-center gap-0.5 text-xs font-medium hover:underline"
             >
               All projects <ArrowUpRight className="h-3 w-3" />
             </Link>
@@ -737,7 +746,8 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                               className="h-2 w-2 shrink-0 rounded-full"
                               style={{
                                 background:
-                                  STATUS_COLORS[proj.status] ?? "#6b7280",
+                                  STATUS_COLORS[proj.status] ??
+                                  "var(--muted-foreground)",
                               }}
                             />
                             <span className="max-w-[160px] truncate font-medium text-neutral-800 dark:text-neutral-200">

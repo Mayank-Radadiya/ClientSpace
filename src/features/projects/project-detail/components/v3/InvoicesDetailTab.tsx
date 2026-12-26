@@ -90,7 +90,7 @@ export function InvoicesDetailTab({
                     className="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 transition-all disabled:cursor-not-allowed disabled:opacity-50"
                     style={{
                       background: "var(--pd-accent)",
-                      color: "#fff",
+                      color: "var(--primary-foreground)",
                       fontFamily: "var(--font-data)",
                       fontSize: 13,
                       fontWeight: 500,
@@ -183,7 +183,7 @@ export function InvoicesDetailTab({
                       className="rounded-full px-4 py-1.5 transition-all disabled:cursor-not-allowed disabled:opacity-50"
                       style={{
                         background: "var(--pd-accent)",
-                        color: "#fff",
+                        color: "var(--primary-foreground)",
                         fontFamily: "var(--font-data)",
                         fontSize: 13,
                       }}

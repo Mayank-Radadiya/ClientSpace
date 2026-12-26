@@ -25,10 +25,10 @@ export function StatusBadge({
   const displayStatus = isOverdue ? "OVERDUE" : STATUS_LABELS[status];
   const config = isOverdue
     ? {
-        text: "text-[#EF4444]",
-        border: "border-[rgba(239,68,68,0.20)]",
-        dot: "bg-[#EF4444]",
-        lightBg: "bg-[rgba(239,68,68,0.06)]",
+        text: "text-destructive",
+        border: "border-destructive/20",
+        dot: "bg-destructive",
+        lightBg: "bg-destructive/6",
       }
     : STATUS_CONFIG[status];
 
@@ -36,7 +36,7 @@ export function StatusBadge({
     <span
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1",
-        "font-(--font-data) text-[10px] tracking-widest uppercase",
+        "text-[10px] font-(--font-data) tracking-widest uppercase",
         "transition-colors duration-200",
         // Light: very faint tinted bg
         "lightBg" in config && config.lightBg,
@@ -46,7 +46,9 @@ export function StatusBadge({
         className,
       )}
     >
-      <span className={cn("h-[5px] w-[5px] shrink-0 rounded-full", config.dot)} />
+      <span
+        className={cn("h-[5px] w-[5px] shrink-0 rounded-full", config.dot)}
+      />
       {displayStatus}
     </span>
   );

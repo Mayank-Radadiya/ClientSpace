@@ -120,13 +120,13 @@ function ActionBtn({
       ? {
           color: "var(--pd-status-overdue)",
           bg: "var(--pd-status-overdue-bg)",
-          border: "rgba(224,92,92,0.3)",
+          border: "color-mix(in srgb, var(--destructive) 30%, transparent)",
         }
       : variant === "blue"
         ? {
             color: "var(--pd-accent)",
             bg: "var(--pd-accent-subtle)",
-            border: "rgba(59,111,240,0.3)",
+            border: "color-mix(in srgb, var(--primary) 30%, transparent)",
           }
         : {
             color: "var(--pd-text-secondary)",
@@ -227,10 +227,10 @@ export function ProjectRightPanel({
     >
       <div className="flex flex-col gap-4">
         {/* ── Card 1: PROJECT INFO ─────────────────────────── */}
-        <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0C0D14]">
+        <div className="bg-card rounded-2xl border border-black/5 p-5 shadow-sm dark:border-white/10">
           <div className="flex items-center justify-between pb-3">
             <span
-              className="text-[11px] font-semibold tracking-[0.06em] text-gray-500 uppercase dark:text-gray-400"
+              className="text-muted-foreground text-[11px] font-semibold tracking-[0.06em] uppercase"
               style={{ fontFamily: "var(--font-data, monospace)" }}
             >
               PROJECT INFO
@@ -261,8 +261,8 @@ export function ProjectRightPanel({
             label="Client"
             isLast={!project.tags || project.tags.length === 0}
           >
-            <span className="flex items-center gap-1.5 font-medium text-gray-900 dark:text-white">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gray-900 text-[10px] font-bold text-white dark:bg-white dark:text-gray-900">
+            <span className="text-foreground flex items-center gap-1.5 font-medium">
+              <span className="bg-primary text-primary-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold">
                 {clientName.charAt(0).toUpperCase()}
               </span>
               {clientName}
@@ -275,7 +275,7 @@ export function ProjectRightPanel({
                 {project.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-gray-600 dark:bg-white/10 dark:text-gray-300"
+                    className="text-muted-foreground rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-white/10 dark:text-gray-300"
                   >
                     {tag}
                   </span>
@@ -287,10 +287,10 @@ export function ProjectRightPanel({
 
         {/* ── Card 2: QUICK ACTIONS ───────────────────────── */}
         {onCreateInvoice && (
-          <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0C0D14]">
+          <div className="bg-card rounded-2xl border border-black/5 p-5 shadow-sm dark:border-white/10">
             <div className="pb-3">
               <span
-                className="text-[11px] font-semibold tracking-[0.06em] text-gray-500 uppercase dark:text-gray-400"
+                className="text-muted-foreground text-[11px] font-semibold tracking-[0.06em] uppercase"
                 style={{ fontFamily: "var(--font-data, monospace)" }}
               >
                 QUICK ACTIONS
@@ -310,10 +310,10 @@ export function ProjectRightPanel({
 
         {/* ── Card 3: TEAM ────────────────────────────────── */}
         {role !== "client" && (
-          <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0C0D14]">
+          <div className="bg-card rounded-2xl border border-black/5 p-5 shadow-sm dark:border-white/10">
             <div className="flex items-center justify-between pb-4">
               <span
-                className="text-[11px] font-semibold tracking-[0.06em] text-gray-500 uppercase dark:text-gray-400"
+                className="text-muted-foreground text-[11px] font-semibold tracking-[0.06em] uppercase"
                 style={{ fontFamily: "var(--font-data, monospace)" }}
               >
                 TEAM
@@ -364,11 +364,11 @@ export function ProjectRightPanel({
                     .toUpperCase()
                     .slice(0, 2);
                   const colors = [
-                    "#3B6FF0",
-                    "#3DAA72",
-                    "#C47F2A",
-                    "#E05C5C",
-                    "#8B5CF6",
+                    "var(--primary)",
+                    "var(--success)",
+                    "var(--warning)",
+                    "var(--destructive)",
+                    "var(--primary)",
                   ];
                   const bg = colors[name.length % colors.length];
                   return (
@@ -380,7 +380,7 @@ export function ProjectRightPanel({
                         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
                         style={{
                           background: bg,
-                          color: "#fff",
+                          color: "var(--primary-foreground)",
                           fontFamily: "var(--font-data)",
                           fontSize: 10,
                           fontWeight: 600,
@@ -423,10 +423,10 @@ export function ProjectRightPanel({
 
         {/* ── Card 4: TEAM NOTES (internal only) ──────────── */}
         {role !== "client" && (
-          <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0C0D14]">
+          <div className="bg-card rounded-2xl border border-black/5 p-5 shadow-sm dark:border-white/10">
             <div className="pb-3">
               <span
-                className="text-[11px] font-semibold tracking-[0.06em] text-gray-500 uppercase dark:text-gray-400"
+                className="text-muted-foreground text-[11px] font-semibold tracking-[0.06em] uppercase"
                 style={{ fontFamily: "var(--font-data, monospace)" }}
               >
                 TEAM NOTES

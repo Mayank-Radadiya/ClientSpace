@@ -42,9 +42,7 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
   const velocity = computeVelocityScore(input);
 
   // Weighted composite — 40% schedule, 30% budget, 30% velocity
-  const score = Math.round(
-    schedule * 0.4 + budget * 0.3 + velocity * 0.3,
-  );
+  const score = Math.round(schedule * 0.4 + budget * 0.3 + velocity * 0.3);
 
   const clampedScore = Math.max(0, Math.min(100, score));
 
@@ -53,13 +51,13 @@ export function computeHealthScore(input: HealthScoreInput): HealthScoreResult {
 
   if (clampedScore >= 70) {
     status = "On track";
-    color = "hsl(152, 68%, 45%)"; // green
+    color = "var(--success)";
   } else if (clampedScore >= 40) {
     status = "Needs attention";
-    color = "hsl(38, 92%, 50%)"; // amber
+    color = "var(--warning)";
   } else {
     status = "At risk";
-    color = "hsl(0, 72%, 58%)"; // red
+    color = "var(--destructive)";
   }
 
   return {

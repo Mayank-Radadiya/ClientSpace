@@ -87,7 +87,7 @@ function PresenceAvatar({ user, size, index }: PresenceAvatarProps) {
         className="relative h-full w-full overflow-hidden rounded-full select-none"
         style={{
           // Green online ring
-          boxShadow: `0 0 0 2px var(--pd-body, #fff), 0 0 0 4px #22c55e`,
+          boxShadow: `0 0 0 2px var(--pd-body), 0 0 0 4px var(--success)`,
           background: user.avatarUrl ? "transparent" : bgColor,
         }}
       >
@@ -101,7 +101,7 @@ function PresenceAvatar({ user, size, index }: PresenceAvatarProps) {
           />
         ) : (
           <span
-            className="absolute inset-0 flex items-center justify-center font-medium text-white"
+            className="text-primary-foreground absolute inset-0 flex items-center justify-center font-medium"
             style={{ fontSize }}
           >
             {initials}
@@ -113,9 +113,9 @@ function PresenceAvatar({ user, size, index }: PresenceAvatarProps) {
       <div
         className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap opacity-0 shadow-lg transition-opacity delay-300 group-hover:opacity-100"
         style={{
-          background: "var(--pd-surface, #fff)",
-          border: "1px solid var(--pd-border, #e5e7eb)",
-          color: "var(--pd-text-secondary, #374151)",
+          background: "var(--pd-surface)",
+          border: "1px solid var(--pd-border)",
+          color: "var(--pd-text-secondary)",
           maxWidth: "calc(100vw - 32px)",
         }}
         role="tooltip"
@@ -125,8 +125,8 @@ function PresenceAvatar({ user, size, index }: PresenceAvatarProps) {
           <span
             className="ml-1.5 rounded px-1 py-0.5 text-[10px] font-semibold tracking-wide uppercase"
             style={{
-              background: "var(--pd-accent-subtle, #ede9fe)",
-              color: "var(--pd-accent, #7c3aed)",
+              background: "var(--pd-accent-subtle)",
+              color: "var(--pd-accent)",
             }}
           >
             Client
@@ -135,7 +135,7 @@ function PresenceAvatar({ user, size, index }: PresenceAvatarProps) {
         {/* Tooltip caret */}
         <span
           className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent"
-          style={{ borderTopColor: "var(--pd-border, #e5e7eb)" }}
+          style={{ borderTopColor: "var(--pd-border)" }}
         />
       </div>
     </motion.div>
@@ -180,15 +180,15 @@ function OverflowDropdown({ users, size, onClose }: OverflowDropdownProps) {
       transition={{ type: "spring", stiffness: 400, damping: 25 }}
       className="absolute top-full right-0 z-50 mt-2 w-60 rounded-xl py-2 shadow-lg"
       style={{
-        background: "var(--pd-surface, #fff)",
-        border: "1px solid var(--pd-border, #e5e7eb)",
+        background: "var(--pd-surface)",
+        border: "1px solid var(--pd-border)",
       }}
       role="listbox"
       aria-label="All online users"
     >
       <p
         className="px-3 pb-2 text-[11px] font-semibold tracking-wider uppercase"
-        style={{ color: "var(--pd-text-muted, #9ca3af)" }}
+        style={{ color: "var(--pd-text-muted)" }}
       >
         Also viewing
       </p>
@@ -213,7 +213,7 @@ function OverflowDropdown({ users, size, onClose }: OverflowDropdownProps) {
                 height: 24,
                 background: user.avatarUrl ? "transparent" : bgColor,
                 boxShadow:
-                  "0 0 0 1.5px var(--pd-body, #fff), 0 0 0 3px #22c55e",
+                  "0 0 0 1.5px var(--pd-body), 0 0 0 3px var(--success)",
               }}
             >
               {user.avatarUrl ? (
@@ -224,7 +224,7 @@ function OverflowDropdown({ users, size, onClose }: OverflowDropdownProps) {
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <span className="flex h-full w-full items-center justify-center text-[9px] font-semibold text-white">
+                <span className="text-primary-foreground flex h-full w-full items-center justify-center text-[9px] font-semibold">
                   {initials}
                 </span>
               )}
@@ -234,15 +234,15 @@ function OverflowDropdown({ users, size, onClose }: OverflowDropdownProps) {
             <div className="min-w-0 flex-1">
               <div
                 className="flex items-center gap-1.5 truncate text-xs font-medium"
-                style={{ color: "var(--pd-text-primary, #111827)" }}
+                style={{ color: "var(--pd-text-primary)" }}
               >
                 {user.name}
                 {user.isClient && (
                   <span
                     className="shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold tracking-wide uppercase"
                     style={{
-                      background: "var(--pd-accent-subtle, #ede9fe)",
-                      color: "var(--pd-accent, #7c3aed)",
+                      background: "var(--pd-accent-subtle)",
+                      color: "var(--pd-accent)",
                     }}
                   >
                     Client
@@ -251,7 +251,7 @@ function OverflowDropdown({ users, size, onClose }: OverflowDropdownProps) {
               </div>
               <div
                 className="truncate text-[11px]"
-                style={{ color: "var(--pd-text-muted, #9ca3af)" }}
+                style={{ color: "var(--pd-text-muted)" }}
               >
                 viewing {tabLabel}
               </div>
@@ -260,7 +260,7 @@ function OverflowDropdown({ users, size, onClose }: OverflowDropdownProps) {
             {/* Online dot */}
             <div
               className="h-2 w-2 shrink-0 rounded-full"
-              style={{ background: "#22c55e" }}
+              style={{ background: "var(--success)" }}
               aria-label="Online"
             />
           </div>
@@ -311,13 +311,13 @@ export function PresenceAvatars({
         <span
           className="h-2 w-2 rounded-full"
           style={{
-            background: "#22c55e",
+            background: "var(--success)",
             animation: "live-dot-pulse 2s ease-in-out infinite",
           }}
         />
         <span
           className="text-xs font-medium"
-          style={{ color: "var(--pd-text-secondary, #6b7280)" }}
+          style={{ color: "var(--pd-text-secondary)" }}
         >
           {onlineUsers.length} online
         </span>
@@ -330,7 +330,7 @@ export function PresenceAvatars({
           <span
             className="h-2 w-2 rounded-full"
             style={{
-              background: "#22c55e",
+              background: "var(--success)",
               animation: "live-dot-pulse 2s ease-in-out infinite",
               flexShrink: 0,
             }}
@@ -339,7 +339,7 @@ export function PresenceAvatars({
           <span
             className="text-xs font-medium"
             style={{
-              color: "var(--pd-text-muted, #9ca3af)",
+              color: "var(--pd-text-muted)",
               fontFamily: "var(--font-data, sans-serif)",
             }}
           >
@@ -361,12 +361,12 @@ export function PresenceAvatars({
             >
               <button
                 onClick={() => setOverflowOpen((o) => !o)}
-                className="flex items-center justify-center rounded-full font-semibold text-white transition-transform hover:scale-105 active:scale-95"
+                className="text-accent-foreground flex items-center justify-center rounded-full font-semibold transition-transform hover:scale-105 active:scale-95"
                 style={{
                   width: px,
                   height: px,
-                  background: "var(--pd-surface-hover, #6366f1)",
-                  boxShadow: `0 0 0 2px var(--pd-body, #fff)`,
+                  background: "var(--accent)",
+                  boxShadow: `0 0 0 2px var(--pd-body)`,
                   fontSize,
                 }}
                 aria-label={`${overflowCount} more users online`}

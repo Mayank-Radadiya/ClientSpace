@@ -11,10 +11,10 @@ import type { ActivityEventMetadata } from "@/db/schema";
 
 const CATEGORY_STYLES = {
   project: { dot: "bg-primary", ring: "ring-primary/20" },
-  milestone: { dot: "bg-green-500", ring: "ring-green-500/20" },
-  file: { dot: "bg-purple-500", ring: "ring-purple-500/20" },
-  invoice: { dot: "bg-amber-500", ring: "ring-amber-500/20" },
-  comment: { dot: "bg-sky-500", ring: "ring-sky-500/20" },
+  milestone: { dot: "bg-success", ring: "ring-success/20" },
+  file: { dot: "bg-primary", ring: "ring-primary/20" },
+  invoice: { dot: "bg-warning", ring: "ring-warning/20" },
+  comment: { dot: "bg-primary", ring: "ring-primary/20" },
 } as const;
 
 function categoryFromEventType(
@@ -123,7 +123,7 @@ export function ActivityTab({ projectId }: ActivityTabProps) {
                 )}
                 aria-hidden
               >
-                <User size={11} className="text-white" />
+                <User size={11} className="text-primary-foreground" />
               </div>
 
               {/* Content */}

@@ -11,9 +11,9 @@ const RADIUS = 40;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 function scoreColor(score: number): string {
-  if (score >= 70) return "#22c55e"; // green-500
-  if (score >= 40) return "#f59e0b"; // amber-500
-  return "#ef4444"; // red-500
+  if (score >= 70) return "var(--success)";
+  if (score >= 40) return "var(--warning)";
+  return "var(--destructive)";
 }
 
 function scoreLabel(score: number): string {
@@ -28,7 +28,11 @@ interface HealthScoreRingProps {
   className?: string;
 }
 
-export function HealthScoreRing({ score, size = 96, className }: HealthScoreRingProps) {
+export function HealthScoreRing({
+  score,
+  size = 96,
+  className,
+}: HealthScoreRingProps) {
   const clampedScore = Math.max(0, Math.min(100, score));
   const color = scoreColor(clampedScore);
   const strokeDashoffset = CIRCUMFERENCE * (1 - clampedScore / 100);
@@ -76,7 +80,7 @@ export function HealthScoreRing({ score, size = 96, className }: HealthScoreRing
         {/* Score number — centered over ring */}
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <motion.span
-            className="text-xl font-bold tabular-nums leading-none"
+            className="text-xl leading-none font-bold tabular-nums"
             style={{ color }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -84,7 +88,7 @@ export function HealthScoreRing({ score, size = 96, className }: HealthScoreRing
           >
             {clampedScore}
           </motion.span>
-          <span className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
+          <span className="text-muted-foreground text-[9px] font-medium tracking-wide uppercase">
             /100
           </span>
         </div>

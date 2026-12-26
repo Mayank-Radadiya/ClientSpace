@@ -260,7 +260,7 @@ export function MilestoneSlideOver({
                   className="flex h-6 w-6 items-center justify-center rounded-full"
                   style={{
                     background: "var(--pd-accent)",
-                    color: "#fff",
+                    color: "var(--primary-foreground)",
                     fontFamily: "var(--font-data)",
                     fontSize: 10,
                     fontWeight: 600,
@@ -334,7 +334,11 @@ export function MilestoneSlideOver({
                     }}
                   >
                     {st.completed && (
-                      <Check size={10} color="#fff" strokeWidth={3} />
+                      <Check
+                        size={10}
+                        color="var(--primary-foreground)"
+                        strokeWidth={3}
+                      />
                     )}
                   </div>
                   <span
@@ -372,7 +376,10 @@ export function MilestoneSlideOver({
                 <button
                   onClick={addSubTask}
                   className="flex h-6 w-6 items-center justify-center rounded"
-                  style={{ background: "var(--pd-accent)", color: "#fff" }}
+                  style={{
+                    background: "var(--pd-accent)",
+                    color: "var(--primary-foreground)",
+                  }}
                 >
                   <Plus size={12} />
                 </button>
@@ -409,7 +416,7 @@ export function MilestoneSlideOver({
             className="rounded-full px-4 py-1.5 transition-all"
             style={{
               background: "var(--pd-accent)",
-              color: "#fff",
+              color: "var(--primary-foreground)",
               fontFamily: "var(--font-data)",
               fontSize: 13,
               fontWeight: 500,

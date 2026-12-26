@@ -479,7 +479,7 @@ export function ProjectDetailPage({
 
   const pageContent = (
     <>
-      <div className="flex min-h-screen flex-col bg-gray-50 text-gray-900 dark:bg-[#0A0A0A] dark:text-gray-100">
+      <div className="text-foreground dark:bg-background flex min-h-screen flex-col bg-gray-50 dark:text-gray-100">
         {/* ═══ Zone 0 — Guest Preview Bar ═══════════════════════ */}
         {isGuestPreview && <GuestPreviewBar onExitPreview={exitPreview} />}
 

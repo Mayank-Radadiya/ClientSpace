@@ -45,7 +45,7 @@ export type ProjectCardData = {
 /* ─── Industrial Antigravity Status Colors ──────────────────────────── */
 
 type StatusVisual = {
-  /** Hex color for dots, lines, fills */
+  /** CSS color token for dots, lines, fills */
   hex: string;
   /** Tailwind bg at 10% opacity */
   bg: string;
@@ -71,87 +71,87 @@ type PriorityVisual = {
 
 export const STATUS_CONFIG: Record<ProjectStatus, StatusVisual> = {
   not_started: {
-    hex: "#6B6B7E",
-    bg: "bg-[rgba(107,107,126,0.08)]",
-    text: "text-[#6B6B7E]",
-    border: "border-[rgba(107,107,126,0.20)]",
-    dot: "bg-[#6B6B7E]",
+    hex: "var(--muted-foreground)",
+    bg: "bg-muted-foreground/8",
+    text: "text-muted-foreground",
+    border: "border-muted-foreground/20",
+    dot: "bg-muted-foreground",
     icon: Circle,
-    lineColor: "#6B6B7E",
-    lightBg: "bg-[rgba(107,107,126,0.06)]",
+    lineColor: "var(--muted-foreground)",
+    lightBg: "bg-muted-foreground/6",
   },
   in_progress: {
-    hex: "#0090FF",
-    bg: "bg-[rgba(0,144,255,0.08)]",
-    text: "text-[#00C8FF]",
-    border: "border-[rgba(0,144,255,0.20)]",
-    dot: "bg-[#0090FF]",
+    hex: "var(--primary)",
+    bg: "bg-primary/8",
+    text: "text-primary",
+    border: "border-primary/20",
+    dot: "bg-primary",
     icon: RotateCcw,
-    lineColor: "#0090FF",
-    lightBg: "bg-[rgba(0,144,255,0.06)]",
+    lineColor: "var(--primary)",
+    lightBg: "bg-primary/6",
   },
   review: {
-    hex: "#F59E0B",
-    bg: "bg-[rgba(245,158,11,0.08)]",
-    text: "text-[#F59E0B]",
-    border: "border-[rgba(245,158,11,0.20)]",
-    dot: "bg-[#F59E0B]",
+    hex: "var(--warning)",
+    bg: "bg-warning/8",
+    text: "text-warning",
+    border: "border-warning/20",
+    dot: "bg-warning",
     icon: Clock,
-    lineColor: "#F59E0B",
-    lightBg: "bg-[rgba(245,158,11,0.06)]",
+    lineColor: "var(--warning)",
+    lightBg: "bg-warning/6",
   },
   completed: {
-    hex: "#34D399",
-    bg: "bg-[rgba(52,211,153,0.08)]",
-    text: "text-[#34D399]",
-    border: "border-[rgba(52,211,153,0.20)]",
-    dot: "bg-[#34D399]",
+    hex: "var(--success)",
+    bg: "bg-success/8",
+    text: "text-success",
+    border: "border-success/20",
+    dot: "bg-success",
     icon: CheckCircle2,
-    lineColor: "#34D399",
-    lightBg: "bg-[rgba(52,211,153,0.06)]",
+    lineColor: "var(--success)",
+    lightBg: "bg-success/6",
   },
   on_hold: {
-    hex: "#F59E0B",
-    bg: "bg-[rgba(245,158,11,0.08)]",
-    text: "text-[#F59E0B]",
-    border: "border-[rgba(245,158,11,0.20)]",
-    dot: "bg-[#F59E0B]",
+    hex: "var(--warning)",
+    bg: "bg-warning/8",
+    text: "text-warning",
+    border: "border-warning/20",
+    dot: "bg-warning",
     icon: PauseCircle,
-    lineColor: "#F59E0B",
-    lightBg: "bg-[rgba(245,158,11,0.06)]",
+    lineColor: "var(--warning)",
+    lightBg: "bg-warning/6",
   },
   archived: {
-    hex: "#6B6B7E",
-    bg: "bg-[rgba(107,107,126,0.08)]",
-    text: "text-[#6B6B7E]",
-    border: "border-[rgba(107,107,126,0.20)]",
-    dot: "bg-[#6B6B7E]",
+    hex: "var(--muted-foreground)",
+    bg: "bg-muted-foreground/8",
+    text: "text-muted-foreground",
+    border: "border-muted-foreground/20",
+    dot: "bg-muted-foreground",
     icon: Archive,
-    lineColor: "#6B6B7E",
-    lightBg: "bg-[rgba(107,107,126,0.06)]",
+    lineColor: "var(--muted-foreground)",
+    lightBg: "bg-muted-foreground/6",
   },
 };
 
 export const PRIORITY_CONFIG: Record<ProjectPriority, PriorityVisual> = {
   low: {
-    hex: "#34D399",
-    dot: "bg-[#34D399]",
-    text: "text-[#34D399]",
+    hex: "var(--success)",
+    dot: "bg-success",
+    text: "text-success",
   },
   medium: {
-    hex: "#F59E0B",
-    dot: "bg-[#F59E0B]",
-    text: "text-[#F59E0B]",
+    hex: "var(--warning)",
+    dot: "bg-warning",
+    text: "text-warning",
   },
   high: {
-    hex: "#EF4444",
-    dot: "bg-[#EF4444]",
-    text: "text-[#EF4444]",
+    hex: "var(--destructive)",
+    dot: "bg-destructive",
+    text: "text-destructive",
   },
   urgent: {
-    hex: "#EF4444",
-    dot: "bg-[#EF4444]",
-    text: "text-[#EF4444]",
+    hex: "var(--destructive)",
+    dot: "bg-destructive",
+    text: "text-destructive",
   },
 };
 
@@ -169,25 +169,25 @@ export const ANTIGRAVITY = {
   /** SVG noise overlay data URI */
   noise: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
   /** Deep Space background (dark) */
-  bg: "#0D0F16",
+  bg: "var(--background)",
   /** Light theme background */
-  bgLight: "#F0F0F5",
+  bgLight: "var(--background)",
   /** Panel surface translucent (dark) */
-  surface: "rgba(26,29,39,0.50)",
+  surface: "color-mix(in srgb, var(--card) 50%, transparent)",
   /** Light theme card surface */
-  surfaceLight: "#FFFFFF",
+  surfaceLight: "var(--card)",
   /** Light theme border */
-  borderLight: "#EBEBF0",
+  borderLight: "var(--border)",
   /** Light theme primary text */
-  textLight: "#0D0D14",
+  textLight: "var(--foreground)",
   /** Light theme secondary text */
-  textMutedLight: "#6B6B7E",
+  textMutedLight: "var(--muted-foreground)",
   /** Primary gradient */
-  gradient: "linear-gradient(90deg, #00F7FF, #0090FF)",
+  gradient: "var(--primary)",
   /** Cyan accent */
-  cyan: "#00F7FF",
+  cyan: "var(--primary)",
   /** Blue accent */
-  blue: "#0090FF",
+  blue: "var(--primary)",
 } as const;
 
 /** @deprecated Use ANTIGRAVITY instead */
