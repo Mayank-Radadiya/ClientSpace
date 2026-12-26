@@ -14,7 +14,7 @@ Orca item: `item:4`
   - `PLAN.md` — ordered Phases 2–6 respecting shared-path serialization
   - `IDEAS.md` — frozen out-of-scope items
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
-- **Phase 3 (Repair existing features):** In progress (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP` merged; `P3-PROJECTS-FILES` doing final 1-line Edit guard; `P3-SETTINGS-DOMAIN` `b18f8d1` in read-only review)
+- **Phase 3 (Repair existing features):** In progress (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES` merged — **7 of 8 done**; `P3-SETTINGS-DOMAIN` fixing final review findings)
 - **Phase 4 (New features):** Pending (frozen 11-feature roadmap from `.agents/ORCA_MASTER_PROMPT.md` commit `34261fb`)
 - **Phase 5 (Premium UI):** Pending
 - **Phase 6 (Release quality):** Pending
@@ -35,11 +35,12 @@ Orca item: `item:4`
 - Phase 3 **P3-INVOICES-UI** merged into `v2.0.0` (`8949e05` + `094243a` + `3ed50cc`; builder real drafts/prefills, fractional tax/quantity rounding, date filters & RFC-4180 CSV, 100-row cap labels, currency totals, authoritative fresh snapshots & PDF readiness polling, Connect return/callback routes; `REQUIRE_ISOLATION_DB=1` pass, 417 Vitest, 25/25 Playwright, lint baseline lowered `225 -> 213`)
 - Phase 3 **P3-CLIENTS-UI** merged into `v2.0.0` (`8ceda3c`; honest invite delivery outcomes separating sent/suppressed/unsent, separate-client-record guidance, RFC-4180 CSV selection pruning, bulk-delete partial-completion + always refetch, role-gated Create Invoice, 360px/1440px single-line balances, real project assets tab & overdue days; `REQUIRE_ISOLATION_DB=1` pass, 429 Vitest across 48 files, 27/27 Playwright, lint baseline lowered `213 -> 210`)
 - Phase 3 **P3-MOPUP** merged into `v2.0.0` (`3f472cc`; safe serialized login `?next=` return path, onboarding active-membership check + honest invite delivery warning, colleague client notes left join, draft invoice `Preparing PDF` badge gated on lifecycle, live RLS client financial & owner/admin project count aggregates, stale Phase 12 trigger function upgrade fixture; `REQUIRE_ISOLATION_DB=1` pass, 465 Vitest across 53 files, 29/29 Playwright, 210 lint errors at baseline)
+- Phase 3 **P3-PROJECTS-FILES** merged into `v2.0.0` (`370067b`; tenant-scoped project filters/pagination/CSV, milestone persistence & org-scoped progress, unified uploads & immediate committed Files approval refresh, report fresh tenant-scoped recipient join & recipient-only invoices, default-free patch schema & repeated-Edit guard, transaction-locked delete guarding cross-org legacy children & linked invoices/contracts, remount list refresh, confirmed `/invoices/create?projectId=` wiring; `REQUIRE_ISOLATION_DB=1` pass, 497 Vitest across 60 files, 30/30 Playwright, lint baseline lowered `210 -> 205`)
 
-## Running (2 of 3 worker slots active, rotated across distinct Codex Team accounts)
+## Running (rotated across distinct Codex Team accounts)
 
-- `p3-projects-files` (`fix/projects-milestones-and-files`, `ctx_df5c78bda7d7`): cleared 4 of 5 findings (`0` Blocker, `0` High, `0` Low); fixing final 1 tiny Medium (guard Edit button against resetting an already-open draft).
-- `review-p3-settings-domain` (`fix/settings-domain-activity-and-contracts` `b18f8d1`, `ctx_4ea83c9a6c3b`): structured read-only review running on a distinct Team account.
+- `p3-settings-domain` (`fix/settings-domain-activity-and-contracts`, `ctx_79640056ef3a`): fixing 9 review findings (1 Blocker team-only `activity.getActivityLogs`, 1 High domain-cache race, 5 Medium, 2 Low).
+- `p4-db-batch` (`feat/p4-schema-migrations-and-rls`): starting next from `v2.0.0` (`205` lint baseline; strictly disjoint from `p3-settings-domain`, new isolation tests go in `tests/isolation/phase4-rls.test.ts`).
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -67,7 +68,6 @@ Orca item: `item:4`
 ## Next
 
 - **Next:**
-  1. Re-review & merge `p3-projects-files` (verify `?projectId=` prefill wiring against `v2.0.0`).
-  2. Fix any review findings & merge `p3-settings-domain` (`b18f8d1`, watch overlap on `src/emails/send.ts` and `src/features/auth/server/actions.ts`).
-  3. Launch serialized Phase 4 DB batch (`spec-p4-db-batch.md`, includes `invitations.reserved_at`, `notification_preferences` `(user_id, org_id)` uniqueness, `contracts` per-recipient email timestamps, and all Phase 4 tables/RLS).
-  4. Execute Phase 4 features (11 frozen roadmap items) -> Phase 5 UI polish (`globals.css` -> `src/components/ui/` -> areas) -> Phase 6 lint `210 -> 0`, docs, CI, final review, `RELEASE.md` (never merge to `main`).
+  1. Re-review & merge `p3-settings-domain` (watch overlap on `src/emails/send.ts` and `src/features/auth/server/actions.ts`).
+  2. Approve, verify, review & merge serialized Phase 4 DB batch (`spec-p4-db-batch.md`, includes `activity_logs` team-only SELECT RLS, `invitations.reserved_at`, `notification_preferences` `(user_id, org_id)` uniqueness, `contracts` per-recipient email timestamps, and all Phase 4 tables/RLS).
+  3. Execute Phase 4 features (11 frozen roadmap items) -> Phase 5 UI polish (`globals.css` -> `src/components/ui/` -> areas) -> Phase 6 lint `205 -> 0`, docs, CI, final review, `RELEASE.md` (never merge to `main`).
