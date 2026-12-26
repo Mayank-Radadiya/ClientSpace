@@ -6,8 +6,8 @@ import { getSessionContext } from "@/lib/auth/session";
 import { InvoicePaidState } from "@/features/portal/invoice/InvoicePaidState";
 import { PaymentPanel } from "@/features/portal/invoice/PaymentPanel";
 import { InvoicePaymentSkeleton } from "@/features/portal/invoice/InvoicePaymentSkeleton";
+import { getPortalInvoice } from "@/features/portal/server/invoice-data";
 import { cn } from "@/lib/utils";
-import { getPortalInvoice } from "./invoice-data";
 
 export const dynamic = "force-dynamic";
 
@@ -65,7 +65,7 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
         {/* Status badge */}
         <span
           className={cn(
-            "mt-1 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide",
+            "mt-1 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold tracking-wide uppercase",
             isPaid
               ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
               : invoice.status === "overdue"
@@ -98,7 +98,7 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
               )}
             >
               {/* Invoice meta */}
-              <div className="flex flex-col gap-1 border-b border-neutral-100 px-6 py-5 dark:border-neutral-800 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-1 border-b border-neutral-100 px-6 py-5 sm:flex-row sm:items-center sm:justify-between dark:border-neutral-800">
                 <div className="text-sm text-neutral-500 dark:text-neutral-400">
                   {invoice.dueDate && (
                     <>
@@ -145,13 +145,16 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
                           <td className="px-6 py-4 text-neutral-800 dark:text-neutral-200">
                             {item.description}
                           </td>
-                          <td className="px-6 py-4 text-right tabular-nums text-neutral-600 dark:text-neutral-400">
+                          <td className="px-6 py-4 text-right text-neutral-600 tabular-nums dark:text-neutral-400">
                             {qty % 1 === 0 ? qty.toFixed(0) : qty.toFixed(2)}
                           </td>
-                          <td className="px-6 py-4 text-right tabular-nums text-neutral-600 dark:text-neutral-400">
-                            {formatAmount(item.unitPriceCents, invoice.currency)}
+                          <td className="px-6 py-4 text-right text-neutral-600 tabular-nums dark:text-neutral-400">
+                            {formatAmount(
+                              item.unitPriceCents,
+                              invoice.currency,
+                            )}
                           </td>
-                          <td className="px-6 py-4 text-right tabular-nums font-medium text-neutral-800 dark:text-neutral-200">
+                          <td className="px-6 py-4 text-right font-medium text-neutral-800 tabular-nums dark:text-neutral-200">
                             {formatAmount(lineTotal, invoice.currency)}
                           </td>
                         </tr>
@@ -172,7 +175,8 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
                 {(invoice.taxRateBasisPoints ?? 0) > 0 && (
                   <div className="flex justify-between text-sm text-neutral-500">
                     <span>
-                      Tax ({((invoice.taxRateBasisPoints ?? 0) / 100).toFixed(0)}%)
+                      Tax (
+                      {((invoice.taxRateBasisPoints ?? 0) / 100).toFixed(0)}%)
                     </span>
                     <span className="tabular-nums">
                       {formatAmount(taxCents, invoice.currency)}
@@ -183,7 +187,7 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
                   <span className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
                     Total due
                   </span>
-                  <span className="text-2xl font-bold tabular-nums tracking-tight text-neutral-900 dark:text-neutral-100">
+                  <span className="text-2xl font-bold tracking-tight text-neutral-900 tabular-nums dark:text-neutral-100">
                     {formatAmount(invoice.amountCents, invoice.currency)}
                   </span>
                 </div>
