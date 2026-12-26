@@ -3,13 +3,23 @@
 import { useEffect, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronLeft, ChevronRight, Maximize2, Loader2, Info } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  Loader2,
+  Info,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { trpc } from "@/lib/trpc/client";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { InlinePopover, ThreadSidePanel, AnnotationsSidebar } from "./AnnotationPopover";
+import {
+  InlinePopover,
+  ThreadSidePanel,
+  AnnotationsSidebar,
+} from "./AnnotationPopover";
 import type { Annotation } from "./types";
 
 // Standard react-pdf styles for annotations & text layer selection
@@ -19,7 +29,7 @@ import "react-pdf/dist/Page/TextLayer.css";
 // Configure local worker
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   "pdfjs-dist/build/pdf.worker.min.mjs",
-  import.meta.url
+  import.meta.url,
 ).toString();
 
 interface ProofingCanvasProps {
@@ -45,15 +55,22 @@ export function ProofingCanvas({
   currentUserAvatar,
   currentUserRole,
 }: ProofingCanvasProps) {
-  const [annotations, setAnnotations] = useState<Annotation[]>(initialAnnotations);
+  const [annotations, setAnnotations] =
+    useState<Annotation[]>(initialAnnotations);
   const [numPages, setNumPages] = useState<number | null>(null);
   const onDocumentLoadSuccess = ({ numPages }: { numPages: number }) => {
     setNumPages(numPages);
   };
   const [activePage, setActivePage] = useState<number>(1);
-  const [pendingPin, setPendingPin] = useState<{ x: number; y: number; page: number | null } | null>(null);
+  const [pendingPin, setPendingPin] = useState<{
+    x: number;
+    y: number;
+    page: number | null;
+  } | null>(null);
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
-  const [showPulsingHint, setShowPulsingHint] = useState(initialAnnotations.length === 0);
+  const [showPulsingHint, setShowPulsingHint] = useState(
+    initialAnnotations.length === 0,
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -62,7 +79,8 @@ export function ProofingCanvas({
 
   const createAnnotationMutation = trpc.comments.createAnnotation.useMutation();
   const createReplyMutation = trpc.comments.createReply.useMutation();
-  const resolveAnnotationMutation = trpc.comments.resolveAnnotation.useMutation();
+  const resolveAnnotationMutation =
+    trpc.comments.resolveAnnotation.useMutation();
 
   const isAgency = currentUserRole !== "client";
 
@@ -86,7 +104,8 @@ export function ProofingCanvas({
         setAnnotations((prev) => {
           if (prev.some((a) => a.id === comment.id)) return prev;
           return [...prev, comment].sort(
-            (a, b) => (a.metadata?.pinNumber ?? 0) - (b.metadata?.pinNumber ?? 0)
+            (a, b) =>
+              (a.metadata?.pinNumber ?? 0) - (b.metadata?.pinNumber ?? 0),
           );
         });
       })
@@ -100,12 +119,14 @@ export function ProofingCanvas({
               return {
                 ...a,
                 replies: [...a.replies, comment].sort(
-                  (x, y) => new Date(x.createdAt).getTime() - new Date(y.createdAt).getTime()
+                  (x, y) =>
+                    new Date(x.createdAt).getTime() -
+                    new Date(y.createdAt).getTime(),
                 ),
               };
             }
             return a;
-          })
+          }),
         );
       })
       .on("broadcast", { event: "annotation:resolved" }, (payload: any) => {
@@ -121,16 +142,30 @@ export function ProofingCanvas({
   }, [assetId]);
 
   // Click / Tap coordinate calculations
-  const calculateCoords = (e: React.MouseEvent<HTMLDivElement>, pageNum: number | null) => {
+  const calculateCoords = (
+    e: React.MouseEvent<HTMLDivElement>,
+    pageNum: number | null,
+  ) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = parseFloat((((e.clientX - rect.left) / rect.width) * 100).toFixed(2));
-    const y = parseFloat((((e.clientY - rect.top) / rect.height) * 100).toFixed(2));
-    return { x: Math.max(0, Math.min(x, 100)), y: Math.max(0, Math.min(y, 100)), page: pageNum };
+    const x = parseFloat(
+      (((e.clientX - rect.left) / rect.width) * 100).toFixed(2),
+    );
+    const y = parseFloat(
+      (((e.clientY - rect.top) / rect.height) * 100).toFixed(2),
+    );
+    return {
+      x: Math.max(0, Math.min(x, 100)),
+      y: Math.max(0, Math.min(y, 100)),
+      page: pageNum,
+    };
   };
 
-  const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>, pageNum: number | null) => {
+  const handleCanvasClick = (
+    e: React.MouseEvent<HTMLDivElement>,
+    pageNum: number | null,
+  ) => {
     if (!canAddAnnotations) return;
-    
+
     // Discard hints
     setShowPulsingHint(false);
 
@@ -145,7 +180,10 @@ export function ProofingCanvas({
   };
 
   // Mobile Long-press (500ms) support
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>, pageNum: number | null) => {
+  const handleTouchStart = (
+    e: React.TouchEvent<HTMLDivElement>,
+    pageNum: number | null,
+  ) => {
     if (!canAddAnnotations) return;
     const touch = e.touches[0];
     if (!touch) return;
@@ -153,9 +191,13 @@ export function ProofingCanvas({
     // Trigger long press after 500ms
     touchTimerRef.current = setTimeout(() => {
       const rect = e.currentTarget.getBoundingClientRect();
-      const x = parseFloat((((touch.clientX - rect.left) / rect.width) * 100).toFixed(2));
-      const y = parseFloat((((touch.clientY - rect.top) / rect.height) * 100).toFixed(2));
-      
+      const x = parseFloat(
+        (((touch.clientX - rect.left) / rect.width) * 100).toFixed(2),
+      );
+      const y = parseFloat(
+        (((touch.clientY - rect.top) / rect.height) * 100).toFixed(2),
+      );
+
       setPendingPin({
         x: Math.max(0, Math.min(x, 100)),
         y: Math.max(0, Math.min(y, 100)),
@@ -186,8 +228,8 @@ export function ProofingCanvas({
       });
       setAnnotations((prev) =>
         [...prev, comment].sort(
-          (a, b) => (a.metadata?.pinNumber ?? 0) - (b.metadata?.pinNumber ?? 0)
-        )
+          (a, b) => (a.metadata?.pinNumber ?? 0) - (b.metadata?.pinNumber ?? 0),
+        ),
       );
       setPendingPin(null);
       setSelectedPinId(comment.id); // Open comments thread
@@ -215,7 +257,7 @@ export function ProofingCanvas({
           };
         }
         return a;
-      })
+      }),
     );
   };
 
@@ -243,13 +285,16 @@ export function ProofingCanvas({
     }
   };
 
-  const selectedAnnotation = annotations.find((a) => a.id === selectedPinId) || null;
+  const selectedAnnotation =
+    annotations.find((a) => a.id === selectedPinId) || null;
 
   return (
     <div
       className={cn(
-        "flex bg-background border rounded-2xl shadow-xl overflow-hidden transition-all duration-300",
-        isFullscreen ? "fixed inset-4 z-50 h-[calc(100vh-32px)]" : "h-[750px] w-full"
+        "bg-background flex overflow-hidden rounded-2xl border shadow-xl transition-all duration-300",
+        isFullscreen
+          ? "fixed inset-4 z-50 h-[calc(100vh-32px)]"
+          : "h-[750px] w-full",
       )}
     >
       {/* 1. Sidebar Index Panel */}
@@ -261,17 +306,19 @@ export function ProofingCanvas({
       />
 
       {/* 2. Interactive Main Proofing Frame */}
-      <div className="flex-1 flex flex-col min-w-0 relative bg-muted/30">
+      <div className="bg-muted/30 relative flex min-w-0 flex-1 flex-col">
         {/* Top Control Bar */}
-        <div className="flex items-center justify-between border-b border-border bg-background px-4 py-2.5">
+        <div className="border-border bg-background flex items-center justify-between border-b px-4 py-2.5">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold tracking-tight">Review Canvas</span>
+            <span className="text-sm font-semibold tracking-tight">
+              Review Canvas
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
             {/* PDF Multi-page Jump Controls */}
             {assetType === "pdf" && numPages && numPages > 1 && (
-              <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-lg">
+              <div className="bg-muted/60 flex items-center gap-1 rounded-lg p-1">
                 <Button
                   variant="ghost"
                   size="icon-xs"
@@ -279,12 +326,14 @@ export function ProofingCanvas({
                   onClick={() => {
                     const next = Math.max(1, activePage - 1);
                     setActivePage(next);
-                    document.getElementById(`pdf-page-${next}`)?.scrollIntoView({ behavior: "smooth" });
+                    document
+                      .getElementById(`pdf-page-${next}`)
+                      ?.scrollIntoView({ behavior: "smooth" });
                   }}
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
-                <span className="text-xs px-2 font-medium">
+                <span className="px-2 text-xs font-medium">
                   Page {activePage} of {numPages}
                 </span>
                 <Button
@@ -294,7 +343,9 @@ export function ProofingCanvas({
                   onClick={() => {
                     const next = Math.min(numPages, activePage + 1);
                     setActivePage(next);
-                    document.getElementById(`pdf-page-${next}`)?.scrollIntoView({ behavior: "smooth" });
+                    document
+                      .getElementById(`pdf-page-${next}`)
+                      ?.scrollIntoView({ behavior: "smooth" });
                   }}
                 >
                   <ChevronRight className="h-4 w-4" />
@@ -316,7 +367,7 @@ export function ProofingCanvas({
         {/* Scrollable Workspace */}
         <div
           ref={containerRef}
-          className="flex-1 overflow-auto p-8 flex flex-col items-center justify-start relative select-none"
+          className="relative flex flex-1 flex-col items-center justify-start overflow-auto p-8 select-none"
         >
           {/* Pulsing overlay hint */}
           <AnimatePresence>
@@ -325,7 +376,7 @@ export function ProofingCanvas({
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
-                className="absolute top-4 z-30 flex items-center gap-2 bg-blue-600/90 text-white px-4 py-2.5 rounded-full text-xs font-semibold shadow-lg backdrop-blur-sm pointer-events-none animate-pulse"
+                className="pointer-events-none absolute top-4 z-30 flex animate-pulse items-center gap-2 rounded-full bg-blue-600/90 px-4 py-2.5 text-xs font-semibold text-white shadow-lg backdrop-blur-sm"
               >
                 <Info className="h-4 w-4 shrink-0" />
                 <span>Click anywhere to drop feedback pins!</span>
@@ -334,21 +385,21 @@ export function ProofingCanvas({
           </AnimatePresence>
 
           {/* Canvas Render Logic */}
-          <div className="relative shadow-2xl border border-border/80 rounded-xl overflow-hidden bg-background">
+          <div className="border-border/80 bg-background relative overflow-hidden rounded-xl border shadow-2xl">
             {assetType === "image" ? (
               <div className="relative inline-block max-w-full">
                 {/* Image underlay */}
                 <img
                   src={assetUrl}
                   alt="Asset Preview"
-                  className="max-h-[600px] w-auto object-contain block pointer-events-none"
+                  className="pointer-events-none block max-h-[600px] w-auto object-contain"
                 />
 
                 {/* Click / Touch overlay */}
                 <div
                   className={cn(
-                    "absolute inset-0 z-20 pointer-events-auto",
-                    canAddAnnotations ? "cursor-crosshair" : "cursor-default"
+                    "pointer-events-auto absolute inset-0 z-20",
+                    canAddAnnotations ? "cursor-crosshair" : "cursor-default",
                   )}
                   onClick={(e) => handleCanvasClick(e, null)}
                   onTouchStart={(e) => handleTouchStart(e, null)}
@@ -357,7 +408,10 @@ export function ProofingCanvas({
 
                 {/* Render pins */}
                 {annotations
-                  .filter((a) => !a.resolved && a.metadata && a.metadata.page === null)
+                  .filter(
+                    (a) =>
+                      !a.resolved && a.metadata && a.metadata.page === null,
+                  )
                   .map((ann) => (
                     <AnnotationPin
                       key={ann.id}
@@ -385,14 +439,16 @@ export function ProofingCanvas({
               </div>
             ) : (
               /* PDF Support (Phase E) */
-              <div className="relative bg-muted/10 p-4 space-y-8 max-w-full">
+              <div className="bg-muted/10 relative max-w-full space-y-8 p-4">
                 <Document
                   file={assetUrl}
                   onLoadSuccess={onDocumentLoadSuccess}
                   loading={
-                    <div className="flex flex-col items-center justify-center p-12 gap-2">
-                      <Loader2 className="h-8 w-8 text-blue-600 animate-spin" />
-                      <span className="text-sm font-medium">Opening PDF...</span>
+                    <div className="flex flex-col items-center justify-center gap-2 p-12">
+                      <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+                      <span className="text-sm font-medium">
+                        Opening PDF...
+                      </span>
                     </div>
                   }
                 >
@@ -402,15 +458,15 @@ export function ProofingCanvas({
                       <div
                         key={pageNum}
                         id={`pdf-page-${pageNum}`}
-                        className="relative mx-auto border rounded-lg overflow-hidden bg-background shadow-md"
+                        className="bg-background relative mx-auto overflow-hidden rounded-lg border shadow-md"
                         style={{ width: "fit-content" }}
                       >
                         <Page
                           pageNumber={pageNum}
                           width={650}
                           loading={
-                            <div className="h-[800px] w-[650px] flex items-center justify-center bg-background/50">
-                              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                            <div className="bg-background/50 flex h-[800px] w-[650px] items-center justify-center">
+                              <Loader2 className="text-muted-foreground h-6 w-6 animate-spin" />
                             </div>
                           }
                         />
@@ -418,8 +474,10 @@ export function ProofingCanvas({
                         {/* Page Click Capture Overlay */}
                         <div
                           className={cn(
-                            "absolute inset-0 z-20 pointer-events-auto",
-                            canAddAnnotations ? "cursor-crosshair" : "cursor-default"
+                            "pointer-events-auto absolute inset-0 z-20",
+                            canAddAnnotations
+                              ? "cursor-crosshair"
+                              : "cursor-default",
                           )}
                           onClick={(e) => handleCanvasClick(e, pageNum)}
                           onTouchStart={(e) => handleTouchStart(e, pageNum)}
@@ -428,12 +486,19 @@ export function ProofingCanvas({
 
                         {/* Render Page Pins */}
                         {annotations
-                          .filter((a) => !a.resolved && a.metadata && a.metadata.page === pageNum)
+                          .filter(
+                            (a) =>
+                              !a.resolved &&
+                              a.metadata &&
+                              a.metadata.page === pageNum,
+                          )
                           .map((ann) => (
                             <AnnotationPin
                               key={ann.id}
                               annotation={ann}
-                              onSelect={() => handleSelectSidebarPin(ann.id, pageNum)}
+                              onSelect={() =>
+                                handleSelectSidebarPin(ann.id, pageNum)
+                              }
                               active={selectedPinId === ann.id}
                             />
                           ))}
@@ -511,8 +576,10 @@ function AnnotationPin({ annotation, onSelect, active }: AnnotationPinProps) {
         animate={{ scale: 1 }}
         transition={{ type: "spring", stiffness: 350, damping: 15 }}
         className={cn(
-          "annotation-pin-bubble flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white shadow-md ring-2 ring-white select-none transition-all active:scale-95 duration-150",
-          active ? "bg-amber-500 hover:bg-amber-600 scale-110 z-40" : "bg-blue-500 hover:bg-blue-600"
+          "annotation-pin-bubble flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white shadow-md ring-2 ring-white transition-all duration-150 select-none active:scale-95",
+          active
+            ? "z-40 scale-110 bg-amber-500 hover:bg-amber-600"
+            : "bg-blue-500 hover:bg-blue-600",
         )}
       >
         {annotation.metadata.pinNumber}
@@ -526,12 +593,14 @@ function AnnotationPin({ annotation, onSelect, active }: AnnotationPinProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.15, delay: 0.2 }}
-            className="absolute left-1/2 bottom-8 z-50 w-48 -translate-x-1/2 rounded bg-slate-900/90 text-white px-2 py-1.5 text-[10px] shadow-lg backdrop-blur-sm pointer-events-none line-clamp-2 truncate"
+            className="pointer-events-none absolute bottom-8 left-1/2 z-50 line-clamp-2 w-48 -translate-x-1/2 truncate rounded bg-slate-900/90 px-2 py-1.5 text-[10px] text-white shadow-lg backdrop-blur-sm"
           >
-            <p className="font-semibold leading-none text-slate-300">
+            <p className="leading-none font-semibold text-slate-300">
               {annotation.author.name || annotation.author.email}
             </p>
-            <p className="mt-1 text-slate-100 line-clamp-2">{annotation.body}</p>
+            <p className="mt-1 line-clamp-2 text-slate-100">
+              {annotation.body}
+            </p>
           </motion.div>
         )}
       </AnimatePresence>

@@ -95,7 +95,13 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
     });
   };
 
-  const initials = name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase() || "?";
+  const initials =
+    name
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "?";
 
   return (
     <div className="space-y-6">
@@ -103,36 +109,39 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
         <h2 className="font-display text-lg font-bold text-[var(--inv-text-primary)]">
           Profile Settings
         </h2>
-        <p className="text-xs text-[var(--inv-text-muted)] mt-1">
+        <p className="mt-1 text-xs text-[var(--inv-text-muted)]">
           Manage your personal details and avatar.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6 max-w-xl">
+      <form onSubmit={handleSubmit} className="max-w-xl space-y-6">
         {/* Avatar Section */}
         <div className="space-y-2">
           <Label className="text-xs font-semibold text-[var(--inv-text-muted)] uppercase">
             Profile Photo
           </Label>
           <div className="flex items-center gap-6">
-            <div className="relative group cursor-pointer" onClick={handleTriggerFileSelect}>
+            <div
+              className="group relative cursor-pointer"
+              onClick={handleTriggerFileSelect}
+            >
               {user.avatarUrl ? (
                 <img
                   src={user.avatarUrl}
                   alt={user.name}
-                  className="h-20 w-20 rounded-2xl object-cover border border-[var(--inv-divider)] transition-opacity group-hover:opacity-75"
+                  className="h-20 w-20 rounded-2xl border border-[var(--inv-divider)] object-cover transition-opacity group-hover:opacity-75"
                 />
               ) : (
-                <div className="h-20 w-20 rounded-2xl bg-linear-to-br from-indigo-500 to-purple-600 text-white font-bold flex items-center justify-center text-2xl transition-opacity group-hover:opacity-75">
+                <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-linear-to-br from-indigo-500 to-purple-600 text-2xl font-bold text-white transition-opacity group-hover:opacity-75">
                   {initials}
                 </div>
               )}
               {isUploading ? (
-                <div className="absolute inset-0 bg-black/50 rounded-2xl flex items-center justify-center">
+                <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/50">
                   <Loader2 className="h-5 w-5 animate-spin text-white" />
                 </div>
               ) : (
-                <div className="absolute inset-0 bg-black/40 rounded-2xl opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
                   <Camera className="h-5 w-5 text-white" />
                 </div>
               )}
@@ -165,7 +174,7 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
                     disabled={isUploading}
                     className="h-8 rounded-lg text-xs text-red-500 hover:bg-red-500/10 hover:text-red-600"
                   >
-                    <Trash2 className="h-3.5 w-3.5 mr-1" />
+                    <Trash2 className="mr-1 h-3.5 w-3.5" />
                     Remove
                   </Button>
                 )}
@@ -181,14 +190,17 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
         <div className="space-y-4">
           {/* Email (Read-only) */}
           <div className="space-y-1.5">
-            <Label htmlFor="email" className="text-xs font-semibold text-[var(--inv-text-muted)]">
+            <Label
+              htmlFor="email"
+              className="text-xs font-semibold text-[var(--inv-text-muted)]"
+            >
               Email Address
             </Label>
             <Input
               id="email"
               value={user.email}
               disabled
-              className="inv-input-focus h-11 rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] opacity-60 text-sm text-[var(--inv-text-primary)] cursor-not-allowed"
+              className="inv-input-focus h-11 cursor-not-allowed rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)] opacity-60"
             />
             <p className="text-[10px] text-[var(--inv-text-muted)]">
               Email cannot be changed (synced with auth provider).
@@ -197,7 +209,10 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
 
           {/* Name */}
           <div className="space-y-1.5">
-            <Label htmlFor="name" className="text-xs font-semibold text-[var(--inv-text-muted)]">
+            <Label
+              htmlFor="name"
+              className="text-xs font-semibold text-[var(--inv-text-muted)]"
+            >
               Display Name *
             </Label>
             <Input
@@ -212,7 +227,10 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
 
           {/* Phone */}
           <div className="space-y-1.5">
-            <Label htmlFor="phone" className="text-xs font-semibold text-[var(--inv-text-muted)]">
+            <Label
+              htmlFor="phone"
+              className="text-xs font-semibold text-[var(--inv-text-muted)]"
+            >
               Phone Number
             </Label>
             <Input
@@ -226,13 +244,13 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
         </div>
 
         {/* Save Button */}
-        <div className="border-t border-[var(--inv-divider)] pt-4 flex justify-end">
+        <div className="flex justify-end border-t border-[var(--inv-divider)] pt-4">
           <Button
             type="submit"
             disabled={isUpdating}
-            className="h-10 rounded-xl px-6 text-sm font-bold bg-[var(--inv-accent-primary)] text-white hover:bg-[var(--inv-accent-hover)]"
+            className="h-10 rounded-xl bg-[var(--inv-accent-primary)] px-6 text-sm font-bold text-white hover:bg-[var(--inv-accent-hover)]"
           >
-            {isUpdating && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+            {isUpdating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Changes
           </Button>
         </div>

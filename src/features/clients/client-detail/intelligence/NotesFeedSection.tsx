@@ -52,7 +52,7 @@ function AuthorAvatar({
     );
   }
   return (
-    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary">
+    <span className="bg-primary/10 text-primary flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold">
       {initials}
     </span>
   );
@@ -126,8 +126,8 @@ function NoteCard({
             rows={3}
             className={cn(
               "text-foreground placeholder-muted-foreground w-full resize-none rounded-xl",
-              "border border-primary/30 bg-primary/[0.03] px-3 py-2.5 text-[13px]",
-              "outline-none focus:border-primary transition-colors",
+              "border-primary/30 bg-primary/[0.03] border px-3 py-2.5 text-[13px]",
+              "focus:border-primary transition-colors outline-none",
             )}
             value={editContent}
             onChange={(e) => setEditContent(e.target.value)}
@@ -140,7 +140,7 @@ function NoteCard({
             <button
               onClick={saveEdit}
               disabled={!editContent.trim() || isUpdating}
-              className="flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
+              className="bg-primary hover:bg-primary/90 flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold text-white transition-colors disabled:opacity-50"
             >
               <Check className="h-3 w-3" aria-hidden="true" /> Save
             </button>
@@ -331,9 +331,7 @@ export function NotesFeedSection({ clientId, role }: NotesFeedSectionProps) {
   );
 
   const isPending =
-    updateNote.isPending ||
-    deleteNote.isPending ||
-    togglePin.isPending;
+    updateNote.isPending || deleteNote.isPending || togglePin.isPending;
 
   // ─── Render ─────────────────────────────────────────────────────────────────
 
@@ -428,7 +426,7 @@ export function NotesFeedSection({ clientId, role }: NotesFeedSectionProps) {
 
       {/* Composer */}
       {composing ? (
-        <div className="bg-card rounded-2xl border border-primary/30 p-4 space-y-3">
+        <div className="bg-card border-primary/30 space-y-3 rounded-2xl border p-4">
           <div className="relative">
             <textarea
               ref={composerRef}
@@ -438,8 +436,8 @@ export function NotesFeedSection({ clientId, role }: NotesFeedSectionProps) {
               aria-multiline="true"
               className={cn(
                 "text-foreground placeholder-muted-foreground w-full resize-none rounded-xl",
-                "border border-border bg-muted/30 px-4 py-3 text-[13px]",
-                "outline-none focus:border-primary transition-colors",
+                "border-border bg-muted/30 border px-4 py-3 text-[13px]",
+                "focus:border-primary transition-colors outline-none",
               )}
               placeholder="Add an internal note..."
               value={draft}
@@ -471,7 +469,7 @@ export function NotesFeedSection({ clientId, role }: NotesFeedSectionProps) {
               <button
                 onClick={handleCreate}
                 disabled={!draft.trim() || createNote.isPending}
-                className="rounded-xl bg-primary px-4 py-1.5 text-[11px] font-bold tracking-wide text-white uppercase transition-colors hover:bg-primary/90 disabled:opacity-50"
+                className="bg-primary hover:bg-primary/90 rounded-xl px-4 py-1.5 text-[11px] font-bold tracking-wide text-white uppercase transition-colors disabled:opacity-50"
               >
                 {createNote.isPending ? "Saving…" : "Save Note"}
               </button>
@@ -484,7 +482,7 @@ export function NotesFeedSection({ clientId, role }: NotesFeedSectionProps) {
             setComposing(true);
             setTimeout(() => composerRef.current?.focus(), 50);
           }}
-          className="flex w-full items-center gap-2 rounded-2xl border border-dashed border-primary/30 px-5 py-4 text-[12px] font-semibold text-primary transition-all hover:border-primary hover:bg-primary/[0.03]"
+          className="border-primary/30 text-primary hover:border-primary hover:bg-primary/[0.03] flex w-full items-center gap-2 rounded-2xl border border-dashed px-5 py-4 text-[12px] font-semibold transition-all"
         >
           <Plus className="h-4 w-4" aria-hidden="true" /> Add Note
         </button>
