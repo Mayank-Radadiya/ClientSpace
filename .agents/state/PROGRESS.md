@@ -15,7 +15,7 @@ Orca item: `item:4`
   - `IDEAS.md` — frozen out-of-scope items
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
 - **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
-- **Phase 4 (New features):** **In progress** — `P4-DB-BATCH` (`20900a8`) + **Wave 4.1 COMPLETE** (`P4-01` `f952085`, `P4-02` `651bc54`, `P4-03` `29669ae` — **3 of 11 done**); **Wave 4.2 active** (`P4-04`, `P4-05`, `P4-06`)
+- **Phase 4 (New features):** **In progress** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1 COMPLETE** (`P4-01`, `P4-02`, `P4-03`), and **`P4-05` public share links (`10bdae5`)** merged (**4 of 11 done**); `P4-04`, `P4-06` (review), and `P4-07` active
 - **Phase 5 (Premium UI):** Pending
 - **Phase 6 (Release quality):** Pending
 
@@ -41,12 +41,13 @@ Orca item: `item:4`
 - Phase 4 **P4-02 Duplicate Invoice** merged into `v2.0.0` (`651bc54`; replaced `"coming soon"` across desktop/tablet/mobile/detail with owner/admin-only `withRLS` draft duplication, shared per-org advisory lock + durable `next_invoice_number` high-water claim restoring `authenticated` for both duplicate & ordinary `createInvoice`, preserved historical cent rounding matching Stripe `amountCents`, full payment/PDF reset, navigation-locked pending guard; `REQUIRE_ISOLATION_DB=1` pass, **676 Vitest across 75 files**, **47/47 Playwright**, `200` ESLint errors)
 - Phase 4 **P4-03 Time Tracking & 1-Click Billable Invoicing** merged into `v2.0.0` (`29669ae`; client-denied time tracking & project budget burn, honest member `"Your unbilled time"` view, atomic locked draft conversion with shared advisory lock & `<=50` positive lines, client-facing summaries, draft-invoice exclusion across portal list/detail/PDF/payments, atomic draft-delete `time_entries` unlinking, stale-selection conflict reconciliation; `REQUIRE_ISOLATION_DB=1` pass, **718 Vitest across 78 files**, **48/48 Playwright**, lint baseline lowered **`200 -> 199`**)
 - Phase 4 **P4-01 Real Client Messaging & Agency Inbox** merged into `v2.0.0` (`f952085`; replaced mock `/portal/messages` + added `/messages` agency inbox, Phase 4 RLS, per-user unread cursors, plain-text XSS safety, fail-closed messaging rate limiter, Enter-key search guard, agency & archived-lifecycle client checks on `/switch-org/open`; `REQUIRE_ISOLATION_DB=1` pass, **754 Vitest across 81 files**, **52/52 Playwright**, `199` ESLint errors)
+- Phase 4 **P4-05 Public Share Links** merged into `v2.0.0` (`10bdae5`; SHA-256 hashed CSPRNG tokens with unique `hashed:<UUID>` placeholder, zero authenticated secret projections, fail-closed HMAC cookies & download receipts, scrypt password gate, token-hash + IP budgets + opt-in `SHARE_TRUSTED_PROXY_IP_HEADER`, atomic `maxViews` + `FOR SHARE` joined download auth, `attachment`/`nosniff`/`no-store`/`no-referrer`/`noindex`; `REQUIRE_ISOLATION_DB=1` pass, **778 Vitest across 84 files**, **57/57 Playwright**, `199` ESLint errors)
 
-## Running (Wave 4.2 — 3 of 3 worker slots, rotated across distinct Team Codex accounts)
+## Running (3 of 3 worker slots, rotated across distinct paid Codex accounts)
 
 - `p4-04-recurring-reminders` (`feat/p4-recurring-invoices-and-reminders`, `ctx_8e1a1c6e38c4`): recurring schedules, atomic cron issuance & deduplicated payment reminders.
-- `p4-05-public-share-links` (`feat/p4-public-share-links`, `ctx_ef9a8b0eb811`): public share links, scrypt password gate, rate limiting, atomic `maxViews`, and `attachment`/`nosniff` signed downloads.
-- `p4-06-csat-surveys` (`feat/p4-csat-surveys`): starting next from `v2.0.0` (HMAC single-use CSAT surveys + team pulse analytics).
+- `review-p4-06` (`feat/p4-csat-surveys` `26a93ba`, `ctx_6cb1286eba4c`): structured read-only review of CSAT surveys & Pulse analytics.
+- `p4-07-contract-templates` (`feat/p4-contract-templates-and-clauses`): starting next from `v2.0.0` (contract templates, HTML-escaped merge variables & clause library).
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -74,6 +75,7 @@ Orca item: `item:4`
 ## Next
 
 - `supabase/migrations/phase12-lock-project-files-uploads.sql`: tighten direct-table `invoices` client SELECT RLS to add `AND status <> 'draft'` (queued for a tiny serialized SQL follow-up migration before Phase 6 release, matching `P4-03`'s portal app-layer draft exclusion).
+- `tests/isolation/share-links.test.ts:350-361`: `pg_stat_activity` snapshot poll inside writer transaction can miss cold-pool connection; tighten in Phase 6 if flaky (Low).
 - `src/lib/supabase/server.ts:16`: read-only expired-session auth check triggers Supabase SDK refresh log noise (2 expected `AuthApiError` traces per expired `GET`/`HEAD /switch-org/open`); clean up in Phase 6 so expired reads exit early before starting refresh.
 - **Deployment requirement (P4-11):** set server-only `WEBHOOK_ENCRYPTION_KEY` (base64-encoded 32 random bytes for AES-256-GCM encryption of `webhook_subscriptions.signing_secret_ciphertext`); document in `.env.example` & `RELEASE.md` in Phase 6.
 - **Next:**
