@@ -64,6 +64,7 @@ it.each(["GET", "HEAD"] as const)(
     const handler = route[method];
     const response = await handler(request(method));
     expect(response.status).toBe(200);
+    expect(getUser).toHaveBeenCalledExactlyOnceWith("read-only");
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(setActiveOrg).not.toHaveBeenCalled();
@@ -93,6 +94,7 @@ it.each([
 ])("rejects a workspace POST with origin %s", async (source) => {
   const response = await route.POST(request("POST", source));
   expect(response.status).toBe(403);
+  expect(getUser).not.toHaveBeenCalled();
   expect(setActiveOrg).not.toHaveBeenCalled();
 });
 
@@ -117,6 +119,7 @@ it("selects the workspace on the first-party app if the portal domain was revoke
   organizations.mockResolvedValue(null);
   const response = await route.POST(request("POST"));
   expect(response.status).toBe(303);
+  expect(getUser).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(response.headers.get("location")).toBe(`${origin}${next}`);
   expect(setActiveOrg).toHaveBeenCalledExactlyOnceWith(targetOrg);
 });

@@ -3,7 +3,7 @@ import { z } from "zod";
 
 const internalOrigin = "https://internal.invalid";
 const MAX_DESTINATION_LENGTH = 2048;
-const workspaceRoute = "/switch-org/open";
+export const PORTAL_WORKSPACE_PATH = "/switch-org/open";
 const orgIdSchema = z.string().uuid();
 
 function internalUrl(value: string | null) {
@@ -35,7 +35,7 @@ export function portalDestination(value: string | null): string | null {
 
 /** Build a first-party link that selects the target workspace before navigation. */
 export function workspacePortalPath(orgId: string, next: string): string {
-  return `${workspaceRoute}?${new URLSearchParams({ orgId, next })}`;
+  return `${PORTAL_WORKSPACE_PATH}?${new URLSearchParams({ orgId, next })}`;
 }
 
 /** Parse the workspace link before changing the active organization. */
@@ -54,7 +54,7 @@ export function portalLoginDestination(
 ): string | null {
   if (customHost) return portalDestination(value);
   const url = internalUrl(value);
-  if (url?.pathname !== workspaceRoute) return portalDestination(value);
+  if (url?.pathname !== PORTAL_WORKSPACE_PATH) return portalDestination(value);
   const target = readPortalWorkspace(url.searchParams);
   if (!target) return null;
   const destination = portalDestination(

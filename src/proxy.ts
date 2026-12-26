@@ -14,6 +14,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import { PORTAL_WORKSPACE_PATH } from "@/lib/auth/portal-destination";
 import { and, eq } from "drizzle-orm";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import { organizations } from "@/db/schema";
@@ -169,12 +170,20 @@ export async function proxy(request: NextRequest) {
   sanitizedHeaders.delete("x-custom-domain");
 
   const host = request.headers.get("host") ?? "";
+  const firstParty = isClientspaceDomain(host);
+  if (pathname === PORTAL_WORKSPACE_PATH) {
+    // The handoff reads auth on GET/HEAD. Only the route's origin-checked
+    // POST may refresh the session or write cookies.
+    if (!firstParty) return new NextResponse(null, { status: 404 });
+    return NextResponse.next({ request: { headers: sanitizedHeaders } });
+  }
+
   const domain = normalizeHostname(host);
   const isSignupPath =
     pathname.startsWith("/signup") || pathname.startsWith("/sign-up");
 
   // ── 0. Custom domain routing ──────────────────────────────────────────────
-  if (!isClientspaceDomain(host)) {
+  if (!firstParty) {
     if (pathname === "/forgot-password") {
       return NextResponse.redirect(getAppUrl("/forgot-password"));
     }

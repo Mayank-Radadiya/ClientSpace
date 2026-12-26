@@ -2,9 +2,10 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { TimeoutError, withTimeout } from "@/lib/auth/timeout";
 
-export const getUser = cache(async () => {
+/** Validate the current user, optionally using only the existing access token. */
+export const getUser = cache(async (mode?: "read-only") => {
   try {
-    const supabase = await createClient();
+    const supabase = await createClient({ readOnly: mode === "read-only" });
     const {
       data: { user },
     } = await withTimeout(

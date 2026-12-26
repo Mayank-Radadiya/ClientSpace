@@ -76,7 +76,16 @@ test("a portal notification keeps its workspace and destination through sign-in"
     orgId: "10000000-0000-4000-8000-000000000002",
     next,
   });
-  await page.goto(`/switch-org/open?${query}`);
+  const handoff = `/switch-org/open?${query}`;
+  for (const method of ["GET", "HEAD"]) {
+    const response = await page.request.fetch(handoff, {
+      method,
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(303);
+    expect(response.headers()["set-cookie"]).toBeUndefined();
+  }
+  await page.goto(handoff);
 
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   const login = new URL(page.url());

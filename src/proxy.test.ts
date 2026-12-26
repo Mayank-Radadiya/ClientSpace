@@ -84,8 +84,9 @@ describe("first-party domains", () => {
 
 const identityHeaders = ["x-org-id", "x-org-slug", "x-custom-domain"];
 
-function request(host: string, path = "/") {
+function request(host: string, path = "/", method = "GET") {
   return new NextRequest(`https://${host}${path}`, {
+    method,
     headers: {
       host,
       "x-org-id": "spoofed",
@@ -129,6 +130,32 @@ describe("proxy request headers", () => {
     expect(headers.get("cookie")).toContain("refreshed=1");
     expect(response.cookies.get("refreshed")?.value).toBe("1");
   });
+
+  it.each(["GET", "HEAD", "POST"])(
+    "leaves %s workspace handoff cookies to the route when the session has expired",
+    async (method) => {
+      const expiredSession = request(
+        "clientspace.qzz.io",
+        "/switch-org/open?next=%2Fportal",
+        method,
+      );
+      expiredSession.cookies.set("sb-fixture-auth-token", "expired-session");
+      getUser.mockImplementation(async (setAll) => {
+        setAll([{ name: "sb-fixture-auth-token", value: "rotated-session" }]);
+        return { data: { user: { id: "client" } } };
+      });
+
+      const response = await proxy(expiredSession);
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+      const headers = forwardedHeaders(response);
+      expect(headers.get("cookie")).toContain(
+        "sb-fixture-auth-token=expired-session",
+      );
+      for (const name of identityHeaders) expect(headers.has(name)).toBe(false);
+      expect(getUser).not.toHaveBeenCalled();
+    },
+  );
 
   it("forwards verified tenant identity upstream on custom domain rewrites", async () => {
     getUser.mockResolvedValueOnce({ data: { user: { id: "user" } } });

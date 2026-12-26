@@ -60,7 +60,7 @@ function sameOrigin(request: NextRequest): boolean {
   }
 }
 
-async function authorize(request: NextRequest) {
+async function authorize(request: NextRequest, authMode?: "read-only") {
   const target = readPortalWorkspace(request.nextUrl.searchParams);
   if (!target) {
     return {
@@ -71,7 +71,7 @@ async function authorize(request: NextRequest) {
     };
   }
 
-  const user = await getUser();
+  const user = await getUser(authMode);
   const path = workspacePortalPath(target.orgId, target.destination);
   if (!user) {
     const login = new URL(getAppUrl("/login"));
@@ -95,7 +95,7 @@ async function authorize(request: NextRequest) {
 
 /** Show confirmation without changing the active workspace. */
 export async function GET(request: NextRequest) {
-  const result = await authorize(request);
+  const result = await authorize(request, "read-only");
   if (result.response) return result.response;
 
   // This action is a fixed route with URLSearchParams-encoded values.
