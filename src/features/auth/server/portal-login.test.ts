@@ -76,3 +76,19 @@ it("continues to workspace selection after signing into the first-party app", as
   await expect(signIn(next)).rejects.toBe(redirectSignal);
   expect(auth.redirect).toHaveBeenCalledWith(next);
 });
+
+it("retains the path, search and fragment through Next's semicolon-delimited redirect", async () => {
+  auth.context.mockResolvedValue({ orgId, role: "client" });
+  await expect(signIn("/portal/invoices/a;b?from=c;d#e;f")).rejects.toBe(
+    redirectSignal,
+  );
+  expect(auth.redirect).toHaveBeenCalledWith(
+    "/portal/invoices/a%3Bb?from=c%3Bd#e%3Bf",
+  );
+});
+
+it("rejects a malformed custom-host return path", async () => {
+  auth.context.mockResolvedValue({ orgId, role: "client" });
+  await expect(signIn("/portal/%5c/private")).rejects.toBe(redirectSignal);
+  expect(auth.redirect).toHaveBeenCalledWith("/portal");
+});

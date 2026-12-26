@@ -1,6 +1,6 @@
 // src/lib/vercel/domains.ts
 // Server-side-only utility for managing custom domains via the Vercel Domains API.
-// NEVER import this module from client components or edge middleware without the Redis cache layer.
+// Do not import this module from client components.
 //
 // Required env vars:
 //   VERCEL_API_TOKEN  — Personal Access Token with project:read + domain:write scopes
@@ -66,13 +66,41 @@ export interface VercelDomainStatus {
 
 // ── Functions ────────────────────────────────────────────────────────────────
 
+async function isAttachedToProject(domain: string): Promise<boolean> {
+  try {
+    const response = await fetch(
+      getProjectUrlV9(`/domains/${encodeURIComponent(domain)}`),
+      {
+        method: "GET",
+        headers: getHeaders(),
+        cache: "no-store",
+        redirect: "error",
+      },
+    );
+    if (!response.ok) return false;
+    const binding: { name?: string; projectId?: string } | null =
+      await response.json();
+    return (
+      binding?.name === domain &&
+      binding.projectId === process.env.VERCEL_PROJECT_ID
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Adds a domain to the Vercel project.
  * Idempotent — 409 (already exists on this project) is treated as success.
  */
 export async function addDomainToVercel(
   domain: string,
-): Promise<{ success: boolean; created?: boolean; error?: string }> {
+): Promise<{
+  success: boolean;
+  created?: boolean;
+  conflict?: boolean;
+  error?: string;
+}> {
   const url = getProjectUrl("/domains");
 
   let res: Response;
@@ -91,7 +119,13 @@ export async function addDomainToVercel(
 
   // 409 = domain already exists on THIS project — idempotent success
   if (res.status === 409) {
-    return { success: true, created: false };
+    if (await isAttachedToProject(domain))
+      return { success: true, created: false };
+    return {
+      success: false,
+      conflict: true,
+      error: "The domain could not be confirmed on this project.",
+    };
   }
 
   if (res.status === 200 || res.status === 201) {

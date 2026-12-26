@@ -31,9 +31,11 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
 
   const ctx = await createTRPCContext();
   if (!ctx) redirect("/login");
+  if (ctx.role === "client")
+    redirect(`/portal/projects/${encodeURIComponent(projectId)}`);
 
   const orgId = ctx.orgId;
-  const role = ctx.role as "owner" | "admin" | "member" | "client";
+  const role = ctx.role as "owner" | "admin" | "member";
 
   try {
     const [project, milestones, members, assets, invoices, activity] =
@@ -42,9 +44,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
         getCachedMilestones(ctx, projectId),
         getCachedMembers(ctx, projectId),
         getProjectAssets(ctx, projectId),
-        role !== "client"
-          ? getProjectInvoices(ctx, projectId)
-          : Promise.resolve([]),
+        getProjectInvoices(ctx, projectId),
         getProjectActivity(ctx, projectId, 50),
       ]);
 
@@ -94,7 +94,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           avatarUrl: currentUserAvatarUrl,
           activeTab: "milestones",
           joinedAt: Date.now(),
-          isClient: role === "client",
+          isClient: false,
         }}
       />
     );

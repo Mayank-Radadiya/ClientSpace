@@ -56,27 +56,13 @@ export function notificationActionPath(
 export function notificationActionUrl(
   actionUrl: string | undefined,
   recipientRole: string,
-  workspace?: {
-    id: string;
-    customDomain?: string | null;
-    customDomainVerified?: boolean;
-    customDomainStatus?: string;
-  },
+  workspaceId?: string,
 ): string | undefined {
   const path = notificationActionPath(actionUrl, recipientRole);
   if (!path) return undefined;
-  if (recipientRole !== "client" || !workspace) return getAppUrl(path);
-
-  const hostname = workspace.customDomain;
-  if (
-    workspace.customDomainVerified &&
-    workspace.customDomainStatus === "active" &&
-    hostname &&
-    hostname.length <= 253 &&
-    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(hostname)
-  ) {
-    return `https://${hostname}${path}`;
-  }
-
-  return getAppUrl(workspacePortalPath(workspace.id, path));
+  return getAppUrl(
+    recipientRole === "client" && workspaceId
+      ? workspacePortalPath(workspaceId, path)
+      : path,
+  );
 }

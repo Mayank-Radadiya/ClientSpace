@@ -1,3 +1,4 @@
+import { parseReturnPath, withLoginFragment } from "./return-path";
 import { z } from "zod";
 
 const internalOrigin = "https://internal.invalid";
@@ -8,6 +9,7 @@ const orgIdSchema = z.string().uuid();
 function internalUrl(value: string | null) {
   if (
     !value?.startsWith("/") ||
+    /[\\\p{Cc}]/u.test(value) ||
     value.length > MAX_DESTINATION_LENGTH * 3 + 128
   )
     return null;
@@ -23,14 +25,12 @@ function internalUrl(value: string | null) {
 
 /** Accept a portal path and preserve its search parameters and fragment. */
 export function portalDestination(value: string | null): string | null {
-  if (value && value.length > MAX_DESTINATION_LENGTH) return null;
-  const url = internalUrl(value);
-  if (
-    !url ||
-    (url.pathname !== "/portal" && !url.pathname.startsWith("/portal/"))
-  )
-    return null;
-  return url.pathname + url.search + url.hash;
+  const path = parseReturnPath(value);
+  if (!path) return null;
+  const { pathname } = new URL(path, internalOrigin);
+  return pathname === "/portal" || pathname.startsWith("/portal/")
+    ? path
+    : null;
 }
 
 /** Build a first-party link that selects the target workspace before navigation. */
@@ -56,5 +56,9 @@ export function portalLoginDestination(
   const url = internalUrl(value);
   if (url?.pathname !== workspaceRoute) return portalDestination(value);
   const target = readPortalWorkspace(url.searchParams);
-  return target ? workspacePortalPath(target.orgId, target.destination) : null;
+  if (!target) return null;
+  const destination = portalDestination(
+    withLoginFragment(target.destination, url.hash),
+  );
+  return destination ? workspacePortalPath(target.orgId, destination) : null;
 }

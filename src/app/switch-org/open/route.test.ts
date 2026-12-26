@@ -1,74 +1,130 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { GET } from "./route";
+import * as route from "./route";
 
-const { getUser, memberships, setActiveOrg } = vi.hoisted(() => ({
-  getUser: vi.fn(),
-  memberships: vi.fn(),
-  setActiveOrg: vi.fn(),
-}));
+const { getUser, memberships, clientRecord, organizations, setActiveOrg } =
+  vi.hoisted(() => ({
+    getUser: vi.fn(),
+    memberships: vi.fn(),
+    clientRecord: vi.fn(),
+    organizations: vi.fn(),
+    setActiveOrg: vi.fn(),
+  }));
 
 vi.mock("@/lib/auth/getUser", () => ({ getUser }));
 vi.mock("@/lib/auth/getOrgMemberships", () => ({
   getOrgMemberships: memberships,
 }));
 vi.mock("@/lib/auth/orgSwitcher", () => ({ setActiveOrg }));
+vi.mock("@/db/createDrizzleClient", () => ({
+  withRLS: (_ctx: unknown, read: (tx: unknown) => unknown) =>
+    read({
+      query: {
+        orgMemberships: { findFirst: memberships },
+        clients: { findFirst: clientRecord },
+      },
+    }),
+  withSystemRLS: (read: (tx: unknown) => unknown) =>
+    read({
+      query: {
+        organizations: { findFirst: organizations, findMany: organizations },
+      },
+    }),
+}));
 
-const firstOrg = "10000000-0000-4000-8000-000000000001";
+const origin = "https://app.example.test";
 const targetOrg = "10000000-0000-4000-8000-000000000002";
-const next = "/portal/invoices/example?from=email#total";
-
-function request(destination = next) {
+const next = "/portal/invoices/example?from=e;mail#to;tal";
+function request(
+  method = "GET",
+  source: string | null = origin,
+  destination = next,
+) {
   const query = new URLSearchParams({ orgId: targetOrg, next: destination });
-  return new NextRequest(`https://app.example.test/switch-org/open?${query}`, {
-    headers: { cookie: `active_org_id=${firstOrg}` },
+  const headers = new Headers({ host: "app.example.test" });
+  if (source) headers.set("origin", source);
+  return new NextRequest(`${origin}/switch-org/open?${query}`, {
+    method,
+    headers,
   });
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
   getUser.mockResolvedValue({ id: "client" });
-  memberships.mockResolvedValue([
-    { orgId: firstOrg, role: "owner" },
-    { orgId: targetOrg, role: "client" },
-  ]);
+  memberships.mockResolvedValue({ role: "client" });
+  clientRecord.mockResolvedValue({ id: "active-client" });
 });
-
 afterEach(() => vi.unstubAllEnvs());
 
-describe("notification workspace links", () => {
-  it("selects the linked client workspace before opening the resource", async () => {
-    const response = await GET(request());
-    expect(setActiveOrg).toHaveBeenCalledExactlyOnceWith(targetOrg);
-    expect(response.headers.get("location")).toBe(
-      `https://app.example.test${next}`,
-    );
+it.each(["GET", "HEAD"] as const)(
+  "keeps %s cookie-free while awaiting confirmation",
+  async (method) => {
+    const handler = route[method];
+    const response = await handler(request(method));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toBeNull();
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-  });
-
-  it("preserves the selected workspace and destination through sign-in", async () => {
-    getUser.mockResolvedValue(null);
-    const original = request();
-    const response = await GET(original);
-    const login = new URL(response.headers.get("location")!);
-    expect(login.pathname).toBe("/login");
-    expect(login.searchParams.get("next")).toBe(
-      original.nextUrl.pathname + original.nextUrl.search,
+    expect(setActiveOrg).not.toHaveBeenCalled();
+    expect(await response.text()).toContain(
+      method === "GET" ? 'method="post"' : "",
     );
-    expect(setActiveOrg).not.toHaveBeenCalled();
-  });
+  },
+);
 
-  it("does not select a workspace after its client membership is revoked", async () => {
-    memberships.mockResolvedValue([{ orgId: firstOrg, role: "client" }]);
-    const response = await GET(request());
-    expect(response.status).toBe(404);
-    expect(setActiveOrg).not.toHaveBeenCalled();
-  });
+it("preserves the destination and workspace through sign-in", async () => {
+  getUser.mockResolvedValue(null);
+  const original = request();
+  const response = await route.GET(original);
+  const login = new URL(response.headers.get("location")!);
+  expect(login.pathname).toBe("/login");
+  expect(login.searchParams.get("next")).toBe(
+    original.nextUrl.pathname + original.nextUrl.search,
+  );
+  expect(setActiveOrg).not.toHaveBeenCalled();
+});
 
-  it("declines a foreign destination", async () => {
-    const response = await GET(request("//other.example/portal"));
-    expect(response.status).toBe(400);
-    expect(setActiveOrg).not.toHaveBeenCalled();
-  });
+it.each([
+  "https://foreign.example",
+  "https://preview.app.example.test",
+  "null",
+  null,
+])("rejects a workspace POST with origin %s", async (source) => {
+  const response = await route.POST(request("POST", source));
+  expect(response.status).toBe(403);
+  expect(setActiveOrg).not.toHaveBeenCalled();
+});
+
+it("does not open the workspace when the client was revoked but still has a membership", async () => {
+  clientRecord.mockResolvedValue(null);
+  expect((await route.POST(request("POST"))).status).toBe(404);
+  expect(setActiveOrg).not.toHaveBeenCalled();
+});
+
+it("uses the current verified portal when a notification is followed", async () => {
+  organizations
+    .mockResolvedValueOnce({ customDomain: "current.agency.test" })
+    .mockResolvedValueOnce([{ id: targetOrg }]);
+  const response = await route.POST(request("POST"));
+  expect(response.headers.get("location")).toBe(
+    `https://current.agency.test${next}`,
+  );
+  expect(setActiveOrg).not.toHaveBeenCalled();
+});
+
+it("selects the workspace on the first-party app if the portal domain was revoked", async () => {
+  organizations.mockResolvedValue(null);
+  const response = await route.POST(request("POST"));
+  expect(response.status).toBe(303);
+  expect(response.headers.get("location")).toBe(`${origin}${next}`);
+  expect(setActiveOrg).toHaveBeenCalledExactlyOnceWith(targetOrg);
+});
+
+it("declines a foreign destination", async () => {
+  const response = await route.GET(
+    request("GET", null, "//other.example/portal"),
+  );
+  expect(response.status).toBe(400);
+  expect(setActiveOrg).not.toHaveBeenCalled();
 });

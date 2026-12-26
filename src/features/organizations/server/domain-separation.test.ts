@@ -89,8 +89,9 @@ function caller(role = "owner") {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("RESEND_API_KEY", "re_fixture");
-  vi.stubEnv("UPSTASH_REDIS_REST_URL", undefined);
-  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", undefined);
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
+  mocks.reserve.mockResolvedValue(1);
   vi.stubGlobal("fetch", mocks.fetch);
   mocks.membership.mockResolvedValue({ userId: "signed-in-user" });
   mocks.org.mockResolvedValueOnce({ plan: "pro", customDomain: null });
@@ -204,3 +205,19 @@ it("preserves an existing Vercel registration the failed request did not create"
   ).rejects.toThrow();
   expect(mocks.removeVercelDomain).not.toHaveBeenCalled();
 });
+
+it.each([
+  [undefined, undefined],
+  ["https://redis.example", undefined],
+  [undefined, "fixture"],
+])(
+  "does not provision a hostname without complete Upstash configuration",
+  async (url, token) => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", url);
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", token);
+    await expect(
+      caller().customDomain.addCustomDomain({ domain: "portal.agency.test" }),
+    ).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    expect(mocks.addVercelDomain).not.toHaveBeenCalled();
+  },
+);

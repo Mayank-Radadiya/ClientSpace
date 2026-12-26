@@ -86,3 +86,32 @@ test("a portal notification keeps its workspace and destination through sign-in"
   expect(selection.searchParams.get("orgId")).toBe(query.get("orgId"));
   expect(selection.searchParams.get("next")).toBe(next);
 });
+
+test("includes an inherited portal fragment in the serialized login submission", async ({
+  page,
+}) => {
+  await page.goto("/portal/settings?from=email#profile;edit");
+  const login = new URL(page.url());
+  expect(login.pathname).toBe("/login");
+  expect(login.hash).toBe("#profile;edit");
+  await page.route(
+    (url) => url.pathname === "/login",
+    (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+
+  await page
+    .getByRole("textbox", { name: "Email address" })
+    .fill("client@example.test");
+  await page.getByLabel("Password", { exact: true }).fill("example-password");
+  const submission = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/login",
+  );
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  expect((await submission).postData()).toContain(
+    "/portal/settings?from=email#profile%3Bedit",
+  );
+});

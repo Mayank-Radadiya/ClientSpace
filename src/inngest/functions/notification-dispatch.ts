@@ -150,14 +150,7 @@ export const processNotification = inngest.createFunction(
         }),
         db.query.organizations.findFirst({
           where: eq(organizations.id, orgId),
-          columns: {
-            id: true,
-            name: true,
-            slackWebhookUrl: true,
-            customDomain: true,
-            customDomainVerified: true,
-            customDomainStatus: true,
-          },
+          columns: { id: true, name: true, slackWebhookUrl: true },
         }),
         db.query.notificationPreferences.findFirst({
           where: and(
@@ -278,7 +271,7 @@ export const processNotification = inngest.createFunction(
     await step.run("fan-out-channels", async () => {
       const outbound = {
         ...payload,
-        actionUrl: notificationActionUrl(payload.actionUrl, role, org),
+        actionUrl: notificationActionUrl(payload.actionUrl, role, orgId),
       };
       const tasks: Promise<{
         channel: string;
@@ -295,7 +288,7 @@ export const processNotification = inngest.createFunction(
               const emailContent = buildEmailHtml(
                 outbound,
                 role,
-                notificationActionUrl("/settings/notifications", role, org),
+                notificationActionUrl("/settings/notifications", role, orgId),
               );
 
               const fromEmail =

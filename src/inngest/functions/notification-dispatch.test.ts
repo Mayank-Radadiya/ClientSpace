@@ -236,7 +236,7 @@ it("delivers a portal CTA to a client for a queued dashboard link", async () => 
   );
 });
 
-it("delivers the resource and settings on the recipient's verified active portal", async () => {
+it("emits first-party email links when a replayed step contains a revoked hostname", async () => {
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
   mocks.loadMembership.mockResolvedValue({ role: "client" });
   mocks.loadOrg.mockResolvedValue({
@@ -254,7 +254,10 @@ it("delivers the resource and settings on the recipient's verified active portal
   });
   const html = mocks.sendEmail.mock.calls[0]?.[0].html;
   expect(html).toContain(
-    'href="https://portal.agency.test/portal/invoices/details?from=email#total"',
+    `href="https://app.example.test/switch-org/open?orgId=${orgId}&next=%2Fportal%2Finvoices%2Fdetails%3Ffrom%3Demail%23total"`,
   );
-  expect(html).toContain('href="https://portal.agency.test/portal/settings"');
+  expect(html).toContain(
+    `href="https://app.example.test/switch-org/open?orgId=${orgId}&next=%2Fportal%2Fsettings"`,
+  );
+  expect(html).not.toContain("portal.agency.test");
 });

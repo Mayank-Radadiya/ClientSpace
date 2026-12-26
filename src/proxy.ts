@@ -186,6 +186,16 @@ export async function proxy(request: NextRequest) {
       pathname.startsWith("/settings") ||
       isSignupPath
     ) {
+      // Next can relativize a cross-host target against its internal server
+      // URL and strip flight headers before calling this proxy. Fetches
+      // for dashboard content on a portal host have no local destination.
+      if (
+        request.headers.get("sec-fetch-dest") === "empty" ||
+        request.headers.get("purpose") === "prefetch" ||
+        request.headers.get("sec-purpose")?.includes("prefetch")
+      ) {
+        return new NextResponse(null, { status: 204 });
+      }
       return NextResponse.redirect(new URL("/dashboard", getAppOrigin()));
     }
 

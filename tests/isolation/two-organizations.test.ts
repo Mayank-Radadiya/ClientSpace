@@ -11,6 +11,9 @@ import {
   vi,
 } from "vitest";
 import { appRouter } from "@/lib/trpc/root";
+import { NextRequest } from "next/server";
+import { POST as openPortalWorkspace } from "@/app/switch-org/open/route";
+import { getProjectActivity } from "@/features/projects/server/cache";
 import {
   a,
   b,
@@ -238,8 +241,8 @@ describe.runIf(hasPostgres18)(
       become(a.admin, b.id);
       vi.stubEnv("VERCEL_API_TOKEN", "vercel_fixture");
       vi.stubEnv("VERCEL_PROJECT_ID", "project_fixture");
-      vi.stubEnv("UPSTASH_REDIS_REST_URL", undefined);
-      vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", undefined);
+      vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.invalid");
+      vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "redis_fixture");
       const domain = "portal-a.example.invalid";
       integrations.fetch.mockImplementation(async (_url, init) => {
         if (init?.method === "POST")
@@ -318,6 +321,31 @@ describe.runIf(hasPostgres18)(
       }
     });
 
+    it("rejects a workspace confirmation when a revoked client retains their membership", async () => {
+      vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
+      become(a.clientUser, a.id);
+      await sql`UPDATE clients SET status = 'revoked' WHERE id = ${a.client}`;
+      try {
+        expect(
+          await sql`SELECT role FROM org_memberships WHERE org_id = ${a.id} AND user_id = ${a.clientUser}`,
+        ).toEqual([{ role: "client" }]);
+        const query = new URLSearchParams({ orgId: a.id, next: "/portal" });
+        const response = await openPortalWorkspace(
+          new NextRequest(`https://app.example.test/switch-org/open?${query}`, {
+            method: "POST",
+            headers: {
+              host: "app.example.test",
+              origin: "https://app.example.test",
+            },
+          }),
+        );
+        expect(response.status).toBe(404);
+        expect(response.headers.get("set-cookie")).toBeNull();
+      } finally {
+        await sql`UPDATE clients SET status = 'active' WHERE id = ${a.client}`;
+      }
+    });
+
     it("keeps private activity out of the feeds of two clients in the same organization", async () => {
       const signed = "10000000-0000-4000-8000-000000000701";
       const draft = "10000000-0000-4000-8000-000000000702";
@@ -347,6 +375,9 @@ describe.runIf(hasPostgres18)(
           await expect(
             rpc.clients.getClientActivity({ clientId }),
           ).rejects.toMatchObject({ code: "FORBIDDEN" });
+          await expect(
+            getProjectActivity({ userId: user, orgId: b.id }, projectId),
+          ).resolves.toEqual([]);
           const visible = [
             ...(await rpc.portal.recentActivity()),
             ...(await rpc.activity.dashboard({})),

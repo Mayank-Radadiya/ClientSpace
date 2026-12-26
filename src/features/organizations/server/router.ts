@@ -49,22 +49,16 @@ const domainAdminMutation = rateLimitedProcedure.use(({ ctx, next }) => {
   return next();
 });
 
-function configuredRedis() {
-  if (
-    process.env.UPSTASH_REDIS_REST_URL &&
-    process.env.UPSTASH_REDIS_REST_TOKEN
-  ) {
-    return getRedis();
-  }
-}
-
 async function reserveDomainQuota(orgId: string) {
-  const redis = configuredRedis();
-  if (!redis) return;
-
   let reserved;
   try {
-    reserved = await redis.eval(
+    if (
+      !process.env.UPSTASH_REDIS_REST_URL ||
+      !process.env.UPSTASH_REDIS_REST_TOKEN
+    ) {
+      throw new Error("Domain quota storage is not configured");
+    }
+    reserved = await getRedis().eval(
       `local count = tonumber(redis.call('GET', KEYS[1]) or '0')
        if redis.call('TTL', KEYS[1]) == -1 then
          redis.call('EXPIRE', KEYS[1], ARGV[2])
@@ -223,6 +217,13 @@ export const customDomainRouter = createTRPCRouter({
 
           await reserveDomainQuota(ctx.orgId);
           const result = await addDomainToVercel(domain);
+          if (result.conflict) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message:
+                "The hosting provider could not confirm this hostname for your portal.",
+            });
+          }
           if (!result.success) {
             throw new TRPCError({
               code: "BAD_REQUEST",

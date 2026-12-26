@@ -160,6 +160,28 @@ describe("proxy request headers", () => {
     },
   );
 
+  it.each(["/portal", "/portal/projects/project/files"])(
+    "preserves the signed-in portal route %s",
+    async (path) => {
+      getUser.mockResolvedValueOnce({ data: { user: { id: "client" } } });
+      lookup.mockResolvedValueOnce([
+        { id: "verified-id", slug: "verified-slug" },
+      ]);
+      const response = await proxy(request("portal.example", path));
+      expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+      expect(forwardedHeaders(response).get("x-org-id")).toBe("verified-id");
+    },
+  );
+
+  it("does not redirect dashboard prefetches across hosts", async () => {
+    const prefetch = request("portal.example", "/dashboard?_rsc=fixture");
+    prefetch.headers.set("sec-fetch-dest", "empty");
+    const response = await proxy(prefetch);
+    expect(response.status).toBe(204);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
   it.each(["invoices", "contracts"])(
     "preserves private %s PDF routes on a verified custom domain",
     async (type) => {

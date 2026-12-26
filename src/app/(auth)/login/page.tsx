@@ -25,6 +25,7 @@ export default async function LoginPage({
           customHost,
         ) ?? (customHost ? "/portal" : getLoginReturnPath(next))
       }
+      signupUrl={customHost ? getAppUrl("/sign-up") : undefined}
       recoveryUrl={
         customHost ? getAppUrl("/forgot-password") : "/forgot-password"
       }
