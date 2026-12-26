@@ -39,13 +39,28 @@ function allowInMemory(kind: Budget, identity: string) {
   return true;
 }
 
+function trustedProxyHeader() {
+  const header =
+    process.env.SHARE_TRUSTED_PROXY_IP_HEADER?.trim().toLowerCase();
+  // Require a dedicated header set by the trusted proxy at the origin boundary.
+  if (
+    !header ||
+    !/^[a-z0-9][a-z0-9-]*$/.test(header) ||
+    ["forwarded", "x-forwarded-for", "x-vercel-forwarded-for"].includes(header)
+  ) {
+    return null;
+  }
+  return header;
+}
+
 /** Use the deployment-controlled identity or apply a shared untrusted-source budget. */
 export function shareRequestIdentity(headers: Pick<Headers, "get">) {
-  const ip =
+  const header =
     process.env.VERCEL === "1"
-      ? headers.get("x-vercel-forwarded-for")?.trim()
-      : null;
-  return ip && isIP(ip) ? ip : "unknown";
+      ? "x-vercel-forwarded-for"
+      : trustedProxyHeader();
+  const ip = header ? headers.get(header)?.trim() : null;
+  return ip && !ip.includes("%") && isIP(ip) ? ip : "unknown";
 }
 
 /** Enforce separate endpoint budgets and deny configured limiter failures. */
