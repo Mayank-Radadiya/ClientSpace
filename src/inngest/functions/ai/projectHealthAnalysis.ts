@@ -15,7 +15,6 @@ import { NonRetriableError } from "inngest";
 import { eq, inArray } from "drizzle-orm";
 import { inngest } from "@/inngest/client";
 import { db } from "@/db";
-import { requestGemini } from "@/lib/ai/gemini";
 import { projects, organizations, projectHealth } from "@/db/schema";
 import {
   compileHealthMetrics,
@@ -100,6 +99,8 @@ Last project activity: ${metrics.lastActivityDaysAgo} days ago`;
       responseMimeType: "application/json",
     },
   });
+
+  const { requestGemini } = await import("@/lib/ai/gemini");
 
   // First attempt
   let response = await requestGemini(apiKey, body);

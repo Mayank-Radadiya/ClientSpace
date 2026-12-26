@@ -9,22 +9,22 @@ const modelResponse = z.object({
   candidates: z
     .array(
       z.object({
-        finishReason: z.string().optional(),
+        finishReason: z.string().nullish(),
         content: z
           .object({
-            parts: z.array(z.object({ text: z.string().optional() })),
+            parts: z.array(z.object({ text: z.string().nullish() })).nullish(),
           })
-          .optional(),
+          .nullish(),
       }),
     )
-    .optional(),
+    .nullish(),
   usageMetadata: z
     .object({
-      promptTokenCount: z.number().optional(),
-      candidatesTokenCount: z.number().optional(),
-      totalTokenCount: z.number().optional(),
+      promptTokenCount: z.number().nullish(),
+      candidatesTokenCount: z.number().nullish(),
+      totalTokenCount: z.number().nullish(),
     })
-    .optional(),
+    .nullish(),
 });
 
 async function readModelResponse(response: Response) {
