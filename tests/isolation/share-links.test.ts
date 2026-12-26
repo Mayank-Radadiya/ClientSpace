@@ -2,6 +2,7 @@ import "./runtime";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
+import * as nextHeaders from "next/headers";
 import {
   afterAll,
   afterEach,
@@ -12,9 +13,12 @@ import {
   it,
   vi,
 } from "vitest";
+import PublicSharePage from "@/app/(public)/share/[token]/page";
 import { GET as download } from "@/app/api/share/[token]/download/route";
 import { POST as verifyPassword } from "@/app/api/share/[token]/password/route";
 import { readShare } from "@/features/share-links/server/public-share";
+import { SHARE_COOKIE_NAME } from "@/features/share-links/server/security";
+import { proxy } from "@/proxy";
 import { appRouter } from "@/lib/trpc/root";
 import {
   hasPostgres18,
@@ -301,6 +305,122 @@ describe.runIf(hasPostgres18)(
       await expect(readShare(token)).resolves.toEqual({ state: "unavailable" });
       await rpc.revokeLink({ id });
       expect((await download(new NextRequest(url), context)).status).toBe(404);
+    });
+
+    it.each(["revocation", "password change"] as const)(
+      "denies a download when a concurrent %s commits before authorization",
+      async (change) => {
+        vi.stubEnv("VERCEL", "1");
+        const { id, token } = await rpc.createLink(asset);
+        const view = await readShare(token);
+        if (
+          view.state !== "ready" ||
+          view.target.kind !== "asset" ||
+          !view.target.downloadReceipt
+        ) {
+          throw new Error("Missing authorized download receipt");
+        }
+        const url = new URL(
+          `http://localhost:3100/api/share/${token}/download`,
+        );
+        url.searchParams.set("receipt", view.target.downloadReceipt);
+        const request = new NextRequest(url, {
+          headers: { "x-vercel-forwarded-for": "203.0.113.71" },
+        });
+        integrations.fetch.mockResolvedValueOnce(
+          new Response("fixture download"),
+        );
+
+        let response: Promise<Response> | undefined;
+        let finished = false;
+        await sql.begin(async (writer) => {
+          if (change === "revocation") {
+            await writer`UPDATE share_links SET revoked_at = now() WHERE id = ${id}`;
+          } else {
+            await writer`UPDATE share_links SET password_hash = 'changed-fixture' WHERE id = ${id}`;
+          }
+          const [session] = await writer<
+            { pid: number }[]
+          >`SELECT pg_backend_pid() AS pid`;
+          response = download(request, {
+            params: Promise.resolve({ token }),
+          }).finally(() => {
+            finished = true;
+          });
+          await vi.waitFor(
+            async () => {
+              const [waiter] = await writer<{ blocked: boolean }[]>`
+              SELECT EXISTS (
+                SELECT 1 FROM pg_stat_activity
+                WHERE ${session!.pid} = ANY(pg_blocking_pids(pid))
+              ) AS blocked
+            `;
+              expect(waiter?.blocked || finished).toBe(true);
+            },
+            { timeout: 3000 },
+          );
+        });
+
+        expect((await response)?.status).toBe(404);
+        expect(integrations.signDownload).not.toHaveBeenCalled();
+      },
+    );
+
+    it("preserves the final unlocked view across HEAD and prefetch requests", async () => {
+      const { id, token } = await rpc.createLink({
+        ...project,
+        maxViews: 1,
+        password,
+      });
+      vi.stubEnv("VERCEL", "1");
+      const unlocked = await postPassword(
+        token,
+        password,
+        undefined,
+        "203.0.113.72",
+      );
+      expect(unlocked.status).toBe(200);
+      const unlock = unlocked.cookies.get(SHARE_COOKIE_NAME)?.value;
+      expect(unlock).toBeTruthy();
+
+      const url = `http://localhost:3100/share/${token}`;
+      const cookie = `${SHARE_COOKIE_NAME}=${unlock}`;
+      const speculative = [
+        new NextRequest(url, {
+          method: "HEAD",
+          headers: { host: "localhost:3100", cookie },
+        }),
+        new NextRequest(url, {
+          headers: { host: "localhost:3100", cookie, purpose: "prefetch" },
+        }),
+      ];
+      for (const request of speculative) {
+        const response = await proxy(request);
+        expect(response.status).toBe(204);
+      }
+      const headers = vi.spyOn(nextHeaders, "headers");
+      try {
+        for (const name of [
+          "next-router-prefetch",
+          "next-router-segment-prefetch",
+        ]) {
+          headers.mockResolvedValueOnce(new Headers({ cookie, [name]: "1" }));
+          await expect(
+            PublicSharePage({ params: Promise.resolve({ token }) }),
+          ).resolves.toBeNull();
+        }
+      } finally {
+        headers.mockRestore();
+      }
+      expect(
+        await sql`SELECT view_count FROM share_links WHERE id = ${id}`,
+      ).toEqual([{ view_count: 0 }]);
+      await expect(readShare(token, unlock)).resolves.toMatchObject({
+        state: "ready",
+      });
+      await expect(readShare(token, unlock)).resolves.toEqual({
+        state: "unavailable",
+      });
     });
 
     it("stops repeated password requests before a valid password can be tried", async () => {

@@ -39,15 +39,11 @@ function eligible(tokenHash: string, countedView = false) {
   );
 }
 
-async function findLink(
-  tx: TransactionScope,
-  tokenHash: string,
-  countedView = false,
-) {
+async function findLink(tx: TransactionScope, tokenHash: string) {
   const [link] = await tx
     .select(publicLinkColumns)
     .from(shareLinks)
-    .where(eligible(tokenHash, countedView))
+    .where(eligible(tokenHash))
     .limit(1);
   return link?.orgId &&
     (link.entityType === "project" || link.entityType === "asset")
@@ -57,29 +53,32 @@ async function findLink(
 
 type ActiveLink = NonNullable<Awaited<ReturnType<typeof findLink>>>;
 
+const assetDownloadColumns = {
+  name: assets.name,
+  projectId: assets.projectId,
+  versionId: fileVersions.id,
+  storagePath: fileVersions.storagePath,
+};
+const assetProject = and(
+  eq(projects.id, assets.projectId),
+  eq(projects.orgId, assets.orgId),
+);
+const currentAssetVersion = and(
+  eq(fileVersions.id, assets.currentVersionId),
+  eq(fileVersions.assetId, assets.id),
+  eq(fileVersions.orgId, assets.orgId),
+);
+
 async function findAsset(tx: TransactionScope, link: ActiveLink) {
   const [asset] = await tx
     .select({
-      name: assets.name,
+      ...assetDownloadColumns,
       status: assets.approvalStatus,
-      projectId: assets.projectId,
       updatedAt: assets.updatedAt,
-      versionId: fileVersions.id,
-      storagePath: fileVersions.storagePath,
     })
     .from(assets)
-    .innerJoin(
-      projects,
-      and(eq(projects.id, assets.projectId), eq(projects.orgId, assets.orgId)),
-    )
-    .leftJoin(
-      fileVersions,
-      and(
-        eq(fileVersions.id, assets.currentVersionId),
-        eq(fileVersions.assetId, assets.id),
-        eq(fileVersions.orgId, assets.orgId),
-      ),
-    )
+    .innerJoin(projects, assetProject)
+    .leftJoin(fileVersions, currentAssetVersion)
     .where(
       and(
         eq(assets.id, link.entityId),
@@ -92,7 +91,7 @@ async function findAsset(tx: TransactionScope, link: ActiveLink) {
 }
 
 function privateAssetObject(
-  asset: NonNullable<Awaited<ReturnType<typeof findAsset>>>,
+  asset: { projectId: string; storagePath: string | null },
   orgId: string,
 ) {
   const object =
@@ -206,22 +205,42 @@ export async function findShareDownload(token: string, receipt: string | null) {
   const tokenHash = hashShareToken(token);
 
   return withSystemRLS(async (tx) => {
-    const link = await findLink(tx, tokenHash, true);
-    if (!link || link.entityType !== "asset") return null;
-
-    const asset = await findAsset(tx, link);
-    if (
-      !asset?.versionId ||
-      !verifyShareProof(
-        "download",
-        { ...link, versionId: asset.versionId },
-        receipt,
+    // Resolve the link and current version together. Row locks make an in-flight
+    // revoke, password change, or version change visible before authorizing.
+    const [asset] = await tx
+      .select({
+        ...assetDownloadColumns,
+        id: shareLinks.id,
+        orgId: assets.orgId,
+        passwordHash: shareLinks.passwordHash,
+      })
+      .from(shareLinks)
+      .innerJoin(
+        assets,
+        and(
+          eq(assets.id, shareLinks.entityId),
+          eq(assets.orgId, shareLinks.orgId),
+        ),
       )
+      .innerJoin(projects, assetProject)
+      .innerJoin(fileVersions, currentAssetVersion)
+      .where(
+        and(
+          eligible(tokenHash, true),
+          eq(shareLinks.entityType, "asset"),
+          isNull(assets.deletedAt),
+        ),
+      )
+      .for("share", { of: [shareLinks, assets, fileVersions] });
+
+    if (
+      !asset ||
+      !verifyShareProof("download", { ...asset, tokenHash }, receipt)
     ) {
       return null;
     }
 
-    const object = privateAssetObject(asset, link.orgId);
+    const object = privateAssetObject(asset, asset.orgId);
     return object ? { object, name: asset.name } : null;
   });
 }
