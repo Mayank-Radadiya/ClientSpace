@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
+import type Lenis from "lenis";
 import { useReducedMotion } from "motion/react";
 import { Navbar } from "@/components/landing/Navbar";
 import { Footer } from "@/components/landing/Footer";
@@ -11,19 +12,18 @@ export default function MarketingLayout({
   children: React.ReactNode;
 }) {
   const reduced = useReducedMotion();
-  const initialized = useRef(false);
 
   useEffect(() => {
-    if (initialized.current || reduced === undefined) return;
-    initialized.current = true;
+    if (reduced !== false) return;
 
-    if (reduced) return;
-
-    let lenis: any = null;
+    let cancelled = false;
+    let lenis: Lenis | undefined;
+    let frame: number | undefined;
 
     import("lenis").then((mod) => {
-      const Lenis = mod.default;
-      lenis = new Lenis({
+      if (cancelled) return;
+
+      const instance = new mod.default({
         duration: 1.1,
         easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
         orientation: "vertical",
@@ -33,15 +33,18 @@ export default function MarketingLayout({
         touchMultiplier: 1.5,
       });
 
+      lenis = instance;
       function raf(time: number) {
-        lenis.raf(time);
-        requestAnimationFrame(raf);
+        instance.raf(time);
+        frame = requestAnimationFrame(raf);
       }
-      requestAnimationFrame(raf);
+      frame = requestAnimationFrame(raf);
     });
 
     return () => {
-      if (lenis) lenis.destroy();
+      cancelled = true;
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      lenis?.destroy();
     };
   }, [reduced]);
 
