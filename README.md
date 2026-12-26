@@ -101,7 +101,7 @@ Clients get their own **white-labeled portal** to view project status, approve a
 ### 🔐 Security
 
 - PostgreSQL enforces **Row Level Security (RLS)** using the user and organization context set by `withRLS`
-- JWT blocklist via Upstash Redis for instant token revocation
+- On successful logout, the app attempts to blocklist the JWT in Upstash Redis when both `jti` and `exp` are present. Blocklist checks fail open if the Redis lookup fails.
 - Rate limiting for authentication, authenticated API requests, and public share and survey links
 - Auth audit log
 
@@ -136,7 +136,7 @@ Clients get their own **white-labeled portal** to view project status, approve a
 ### Prerequisites
 
 - [Bun](https://bun.sh/) `>= 1.0`
-- [Node.js](https://nodejs.org/) `>= 20.9.0` (CI uses Node 24)
+- [Node.js](https://nodejs.org/) `>= 20.9.0` for Next.js. Node 24 is the supported version for the full local and CI suite. Vitest uses Vite 8, which requires `^20.19.0 || >=22.12.0`.
 - A [Supabase](https://supabase.com/) project with **Confirm Email = ON** in Auth. Client invite acceptance requires Supabase to set `email_confirmed_at` after the user confirms their address.
 - An [Upstash Redis](https://upstash.com/) database
 - A [Resend](https://resend.com/) account
@@ -162,7 +162,7 @@ bun install
 cp .env.example .env.local
 ```
 
-Set the app URL, database connection, and Supabase credentials in `.env.local`, then configure the integrations you enable using the [environment template](.env.example).
+Set the app URL, database connection, Supabase credentials, and the Upstash Redis credentials (`UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`) in `.env.local`. Both Redis variables are required for login rate limiting. Configure additional integrations using the [environment template](.env.example).
 
 - `WEBHOOK_ENCRYPTION_KEY` is a server-only base64 encoding of 32 random bytes. The app uses AES-256-GCM to encrypt outbound webhook signing secrets and newly saved Slack webhook URLs.
 - `STRIPE_WEBHOOK_SECRET` signs events on the platform endpoint at `/api/webhooks/stripe`.
