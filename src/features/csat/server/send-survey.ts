@@ -83,15 +83,3 @@ export async function sendSurveyForProject(
     });
   }
 }
-
-/** Send after completion has committed, without turning delivery failure into a project error. */
-export async function sendSurveyAfterCompletion(
-  actor: SurveyActor,
-  projectId: string,
-) {
-  try {
-    await sendSurveyForProject(actor, projectId, "completion");
-  } catch {
-    console.warn("[csat] Completion survey could not be sent.");
-  }
-}

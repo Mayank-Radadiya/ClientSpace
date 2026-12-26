@@ -11,6 +11,8 @@ import { getOrgMemberships } from "@/lib/auth/getOrgMemberships";
 export type TRPCContext = {
   userId: string;
   orgId: string;
+  /** Explicit request workspace, present only after a membership match. */
+  activeOrgId?: string;
   role: string;
   availableOrgs: Array<{
     orgId: string;
@@ -75,20 +77,19 @@ export const createTRPCContext = cache(
     const activeOrgId = hostOrgId ?? (await getActiveOrgId());
 
     // Find membership for active org (validate it belongs to user)
-    let activeMembership = activeOrgId
+    const selectedMembership = activeOrgId
       ? memberships.find((m) => m.orgId === activeOrgId)
       : undefined;
 
-    if (hostOrgId && activeMembership?.role !== "client") return null;
+    if (hostOrgId && selectedMembership?.role !== "client") return null;
 
-    // Fallback to first membership if cookie invalid/missing
-    if (!activeMembership) {
-      activeMembership = memberships[0]!; // Safe: we already checked memberships.length > 0
-    }
+    // Preserve the fallback for callers that do not require an explicit selection.
+    const activeMembership = selectedMembership ?? memberships[0]!;
 
     return {
       userId,
       orgId: activeMembership.orgId,
+      activeOrgId: selectedMembership?.orgId,
       role: activeMembership.role,
       availableOrgs: memberships.map((m) => ({
         orgId: m.orgId,

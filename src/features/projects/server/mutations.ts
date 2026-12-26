@@ -4,8 +4,6 @@ import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
 import { projects, projectMembers, orgMemberships, users } from "@/db/schema";
 import { revalidateProjectCache } from "./cache";
 import { assertProjectCanBeDeleted } from "./project-delete-guards";
-// eslint-disable-next-line boundaries/element-types -- Project completion triggers CSAT delivery after commit.
-import { sendSurveyAfterCompletion } from "@/features/csat/server/send-survey";
 
 /**
  * Inserts a new project into the database with explicit column mapping.
@@ -86,7 +84,7 @@ export class ProjectStatusForbidden extends Error {
 }
 
 /**
- * Updates an existing project in the database and returns the modified record.
+ * Updates a project and reports whether it transitioned to completed.
  */
 export async function updateProject(
   ctx: { orgId: string; userId: string; role: string },
@@ -189,8 +187,7 @@ export async function updateProject(
     return { updatedProject: updated, completed };
   });
   revalidateProjectCache(orgId, projectId);
-  if (completed) await sendSurveyAfterCompletion(ctx, projectId);
-  return updatedProject;
+  return { updatedProject, completed };
 }
 
 /** Delete the project and expire its list and detail snapshots after commit. */

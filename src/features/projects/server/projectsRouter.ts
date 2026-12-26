@@ -7,6 +7,7 @@ import {
 } from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
 import { getProjectList, getProjectDetail } from "./queries";
+import { updateProjectWithSurvey } from "@/trpc/project-updates";
 import { projectListInput } from "./projectPagination";
 import {
   createProject,
@@ -101,7 +102,12 @@ export const projectsRouter = createTRPCRouter({
         });
       }
       try {
-        return await updateProject(ctx, input.id, input.data);
+        const { updatedProject } = await updateProjectWithSurvey(
+          ctx,
+          input.id,
+          input.data,
+        );
+        return updatedProject;
       } catch (error) {
         if (error instanceof ProjectStatusForbidden) {
           throw new TRPCError({ code: "FORBIDDEN", message: error.message });
@@ -146,9 +152,13 @@ export const projectsRouter = createTRPCRouter({
         });
       }
       try {
-        const archived = await updateProject(ctx, input.projectId, {
-          status: "archived",
-        });
+        const { updatedProject: archived } = await updateProject(
+          ctx,
+          input.projectId,
+          {
+            status: "archived",
+          },
+        );
         return archived;
       } catch (error) {
         throw new TRPCError({

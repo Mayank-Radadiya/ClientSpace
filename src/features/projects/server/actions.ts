@@ -7,7 +7,8 @@ import { withRLS } from "@/db/createDrizzleClient";
 import { projects, clients } from "@/db/schema";
 import { projectSchema, updateProjectSchema } from "../schemas";
 import { ProjectDeleteConflict } from "./project-delete-guards";
-import { createProject, updateProject, deleteProject } from "./mutations";
+import { createProject, deleteProject } from "./mutations";
+import { updateProjectWithSurvey } from "@/trpc/project-updates";
 
 export type ActionState = {
   success?: boolean;
@@ -123,7 +124,7 @@ export async function updateProjectAction(
   }
 
   try {
-    await updateProject(ctx, projectId, parsed.data);
+    await updateProjectWithSurvey(ctx, projectId, parsed.data);
     return { success: true };
   } catch (error: any) {
     return { error: error.message || "Failed to update project." };

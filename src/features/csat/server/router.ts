@@ -4,9 +4,16 @@ import {
   createTRPCRouter,
   protectedProcedure,
   rateLimitedProcedure,
+  type TRPCContext,
 } from "@/lib/trpc/init";
 import { getPulseSummary } from "./pulse-summary";
 import { isSurveyTeamRole, sendSurveyForProject } from "./send-survey";
+
+function requireSurveyWorkspace(ctx: TRPCContext) {
+  if (ctx.activeOrgId !== ctx.orgId || !isSurveyTeamRole(ctx.role)) {
+    throw new TRPCError({ code: "FORBIDDEN" });
+  }
+}
 
 export const csatRouter = createTRPCRouter({
   getPulseSummary: protectedProcedure
@@ -20,16 +27,19 @@ export const csatRouter = createTRPCRouter({
         .default({ page: 1, pageSize: 10 }),
     )
     .query(({ ctx, input }) => {
+      requireSurveyWorkspace(ctx);
       const { workspace } = input;
       if (
-        !isSurveyTeamRole(ctx.role) ||
-        (workspace &&
-          (workspace.orgId !== ctx.orgId || workspace.userId !== ctx.userId))
+        workspace &&
+        (workspace.orgId !== ctx.activeOrgId || workspace.userId !== ctx.userId)
       )
         throw new TRPCError({ code: "FORBIDDEN" });
       return getPulseSummary(ctx, input);
     }),
   sendSurveyForProject: rateLimitedProcedure
     .input(z.object({ projectId: z.uuid() }))
-    .mutation(({ ctx, input }) => sendSurveyForProject(ctx, input.projectId)),
+    .mutation(({ ctx, input }) => {
+      requireSurveyWorkspace(ctx);
+      return sendSurveyForProject(ctx, input.projectId);
+    }),
 });

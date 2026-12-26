@@ -13,7 +13,10 @@ export default async function PulsePage() {
   const workspace = { orgId: ctx.orgId, userId: ctx.userId };
 
   return (
-    <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6">
+    <section
+      aria-labelledby="client-pulse-heading"
+      className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6"
+    >
       <div className="space-y-2">
         <Link
           href="/analytics"
@@ -21,9 +24,23 @@ export default async function PulsePage() {
         >
           Analytics
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">Client pulse</h1>
+        <h1
+          id="client-pulse-heading"
+          className="text-2xl font-semibold tracking-tight"
+        >
+          Client pulse
+        </h1>
       </div>
-      <CsatPulseCard key={`${ctx.orgId}:${ctx.userId}`} workspace={workspace} />
-    </main>
+      {ctx.activeOrgId === ctx.orgId ? (
+        <CsatPulseCard
+          key={`${ctx.orgId}:${ctx.userId}`}
+          workspace={workspace}
+        />
+      ) : (
+        <p className="text-muted-foreground text-sm">
+          Select a workspace to view its survey responses.
+        </p>
+      )}
+    </section>
   );
 }

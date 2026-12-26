@@ -52,7 +52,24 @@ export async function allowSurveyRequest(kind: RequestKind, source: string) {
   }
 }
 
-/** Use the request source supplied by the application proxy. */
+function trustedProxyHeader() {
+  const header =
+    process.env.SHARE_TRUSTED_PROXY_IP_HEADER?.trim().toLowerCase();
+  if (
+    !header ||
+    !/^[a-z0-9][a-z0-9-]*$/.test(header) ||
+    ["forwarded", "x-forwarded-for", "x-vercel-forwarded-for"].includes(header)
+  )
+    return null;
+  return header;
+}
+
+/** Use one proxy-verified address or share an untrusted-source budget. */
 export function surveyRequestSource(headers: Pick<Headers, "get">) {
-  return headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+  const header =
+    process.env.VERCEL === "1"
+      ? "x-vercel-forwarded-for"
+      : trustedProxyHeader();
+  const ip = header ? headers.get(header)?.trim() : null;
+  return ip && !ip.includes("%") && isIP(ip) ? ip : "unknown";
 }
