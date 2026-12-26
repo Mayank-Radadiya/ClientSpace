@@ -18,7 +18,7 @@ import {
   useState,
   type Ref,
 } from "react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { PLACEHOLDERS, resolvePlaceholders } from "../schemas";
 import type { PlaceholderKey } from "../schemas";
 import { Button } from "@/components/ui/button";

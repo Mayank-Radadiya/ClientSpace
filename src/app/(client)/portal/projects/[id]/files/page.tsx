@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { getServerCaller } from "@/lib/trpc/server";
+import { getServerCaller } from "@/trpc/server";
 import { getSessionContext } from "@/lib/auth/session";
 import { withRLS } from "@/db/createDrizzleClient";
 import { clients, folders, projects, users } from "@/db/schema";

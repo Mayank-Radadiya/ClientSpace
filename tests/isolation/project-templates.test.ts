@@ -10,7 +10,7 @@ import {
   vi,
 } from "vitest";
 import { become, integrations, resetRuntime } from "./runtime";
-import { appRouter } from "@/lib/trpc/root";
+import { appRouter } from "@/trpc/root";
 import {
   hasPostgres18,
   isolationPool as sql,

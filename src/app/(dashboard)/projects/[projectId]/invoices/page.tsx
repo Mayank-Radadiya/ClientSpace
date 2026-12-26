@@ -3,7 +3,7 @@
 
 import { notFound, redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { getServerCaller } from "@/lib/trpc/server";
+import { getServerCaller } from "@/trpc/server";
 import { withRLS } from "@/db/createDrizzleClient";
 import { clients, projects } from "@/db/schema";
 import { createTRPCContext } from "@/lib/trpc/init";

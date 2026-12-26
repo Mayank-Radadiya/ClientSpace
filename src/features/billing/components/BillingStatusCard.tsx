@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { cn } from "@/lib/utils";
 
 interface BillingStatusCardProps {

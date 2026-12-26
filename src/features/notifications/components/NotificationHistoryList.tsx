@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { trpc, type RouterOutputs } from "@/lib/trpc/client";
+import { trpc, type RouterOutputs } from "@/trpc/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { NotificationItem } from "./NotificationItem";

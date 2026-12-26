@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { playfair, geistSans, geistMono } from "@/lib/fonts";
 import "./globals.css";
 import Provider from "@/provider/Provider";
-import { TRPCProvider } from "@/lib/trpc/provider";
+import { TRPCProvider } from "@/trpc/provider";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 
 export async function generateMetadata(): Promise<Metadata> {

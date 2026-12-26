@@ -12,7 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { toast } from "sonner";
 
 type DeleteProjectDialogProps = {

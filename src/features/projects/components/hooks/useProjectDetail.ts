@@ -3,7 +3,7 @@
 // tRPC query hook for project detail. staleTime: Infinity — data served from
 // HydrationBoundary on first render, only re-fetched on explicit invalidation.
 
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 
 export function useProjectDetail(projectId: string) {
   const { data, isLoading, error } = trpc.projects.byId.useQuery(

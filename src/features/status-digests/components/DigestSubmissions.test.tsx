@@ -6,7 +6,7 @@ import { DigestEditor } from "./DigestEditor";
 import { DigestGenerationForm } from "./DigestGenerationForm";
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
-vi.mock("@/lib/trpc/client", () => {
+vi.mock("@/trpc/client", () => {
   const mutation = { useMutation: () => ({ mutate: send, mutateAsync: send }) };
   return {
     trpc: {

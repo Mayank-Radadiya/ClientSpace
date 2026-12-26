@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { createProjectAction } from "../../server/actions";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { toast } from "sonner";
 
 export function useCreateProject(onSuccess?: () => void) {

@@ -1,10 +1,10 @@
 "use client";
 
 import { memo, useActionState, useEffect, useState } from "react";
-import { SidebarUser } from "./SidebarUser";
+import { SidebarUser } from "@/components/global/sidebar/components/SidebarUser";
 import { createClient } from "@/lib/supabase/client";
 import type { User } from "@supabase/supabase-js";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { toast } from "sonner";
 
 export type LogoutAction = () => Promise<{ error: string }>;

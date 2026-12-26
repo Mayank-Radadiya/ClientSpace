@@ -12,7 +12,7 @@ import { ChevronLeft, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { cn } from "@/lib/utils";
 import { MAX_MESSAGE_LENGTH, type MessagingWorkspace } from "../schemas";
 import { MessageText } from "./MessageText";

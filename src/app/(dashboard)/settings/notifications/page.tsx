@@ -4,7 +4,7 @@
 
 import { redirect } from "next/navigation";
 import { createTRPCContext } from "@/lib/trpc/init";
-import { appRouter } from "@/lib/trpc/root";
+import { appRouter } from "@/trpc/root";
 import { canManageWebhooks } from "@/features/webhooks/server/router";
 import { NotificationPreferenceCentre } from "@/features/notifications/components/NotificationPreferenceCentre";
 

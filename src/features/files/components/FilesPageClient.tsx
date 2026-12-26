@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -19,7 +19,7 @@ import { useFileDelete } from "../hooks/useFileDelete";
 import { applyFilters } from "../utils/file-filtering";
 import { sortFiles } from "../utils/file-sorting";
 import { inferFileKind } from "../utils/file-helpers";
-import type { RouterOutputs } from "@/lib/trpc/client";
+import type { RouterOutputs } from "@/trpc/client";
 // Types
 import type { ProjectFile } from "../types";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import type { RouterOutputs } from "@/lib/trpc/client";
+import type { RouterOutputs } from "@/trpc/client";
 
 export type Schedule =
   RouterOutputs["recurringInvoices"]["listSchedules"]["schedules"][number];

@@ -40,7 +40,7 @@ import {
   type NotificationEventType,
   type ChannelPreference,
 } from "@/features/notifications/events";
-import type { NotificationPayload } from "@/lib/notifications/server";
+import type { NotificationPayload } from "@/inngest/notifications/server";
 
 // ─── Email templates mapping ──────────────────────────────────────────────────
 // Each event type maps to a React Email component factory.

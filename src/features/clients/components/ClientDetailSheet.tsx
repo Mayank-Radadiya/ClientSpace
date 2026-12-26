@@ -7,7 +7,7 @@ import type { ClientListItem } from "../client.types";
 import { STATUS_DOT, CUBIC_BEZIER } from "../constants";
 import { statusLabel, formatCents, formatRelative } from "../utils/formatters";
 import { AnimatedCounter } from "./AnimatedCounter";
-import { trpc, type RouterOutputs } from "@/lib/trpc/client";
+import { trpc, type RouterOutputs } from "@/trpc/client";
 
 export type ClientSheetTab = "overview" | "projects" | "invoices" | "activity";
 

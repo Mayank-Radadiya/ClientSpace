@@ -4,7 +4,7 @@
 // Calls revalidateProjectNotes() Server Action on success (Fix 7).
 
 import { useState, useRef, useCallback } from "react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { revalidateProjectNotes } from "@/features/projects/server/actions";
 import type { SaveStatus } from "../types";
 

@@ -11,7 +11,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { appRouter } from "@/lib/trpc/root";
+import { appRouter } from "@/trpc/root";
 import { NextRequest } from "next/server";
 import * as workspaceHandoff from "@/app/switch-org/open/route";
 import { getProjectActivity } from "@/features/projects/server/cache";

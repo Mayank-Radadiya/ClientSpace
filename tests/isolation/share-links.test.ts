@@ -19,7 +19,7 @@ import { POST as verifyPassword } from "@/app/api/share/[token]/password/route";
 import { readShare } from "@/features/share-links/server/public-share";
 import { SHARE_COOKIE_NAME } from "@/features/share-links/server/security";
 import { proxy } from "@/proxy";
-import { appRouter } from "@/lib/trpc/root";
+import { appRouter } from "@/trpc/root";
 import {
   hasPostgres18,
   installStorageLock,

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 
 const QUERY_INPUT = { limit: 10 } as const;
 
@@ -27,7 +27,8 @@ export function NotificationToastListener() {
     }
 
     if (currentUnread > prevUnread) {
-      const newest = data.notifications.find((n) => !n.read) ?? data.notifications[0];
+      const newest =
+        data.notifications.find((n) => !n.read) ?? data.notifications[0];
 
       if (newest) {
         toast(newest.title, {

@@ -16,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { MAX_INVOICE_LINE_ITEMS } from "@/features/invoices/schemas";
 import { ProjectBurn } from "./ProjectBurn";
 import {

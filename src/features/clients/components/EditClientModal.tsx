@@ -4,7 +4,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import type { ClientListItem } from "../client.types";
 
 type EditClientModalProps = {

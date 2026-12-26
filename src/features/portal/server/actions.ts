@@ -10,7 +10,7 @@ import { activityLogs, assets, clients, projects, users } from "@/db/schema";
 import {
   dispatchNotification,
   resolveNotificationRecipients,
-} from "@/lib/notifications/server";
+} from "@/inngest/notifications/server";
 import { NOTIFICATION_EVENTS } from "@/features/notifications/events";
 import { scheduleWebhookEvents } from "@/features/webhooks/server/events";
 import { updateAssetStatusSchema } from "../schemas";

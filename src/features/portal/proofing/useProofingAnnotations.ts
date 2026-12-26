@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import {
   annotationSchema,
   isProofingChangeFor,

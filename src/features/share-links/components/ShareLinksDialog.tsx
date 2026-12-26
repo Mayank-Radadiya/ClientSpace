@@ -14,7 +14,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { SHARE_LINK_PAGE_SIZE, type ShareTarget } from "../schemas";
 import { ShareLinkForm } from "./ShareLinkForm";
 

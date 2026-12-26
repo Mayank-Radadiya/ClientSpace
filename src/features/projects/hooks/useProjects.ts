@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { trpc, type RouterInputs, type RouterOutputs } from "@/lib/trpc/client";
+import { trpc, type RouterInputs, type RouterOutputs } from "@/trpc/client";
 import { projectKeys } from "./queryKeys";
 import { revalidateTagAction } from "@/lib/actions";
 

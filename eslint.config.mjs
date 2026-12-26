@@ -33,7 +33,15 @@ const eslintConfig = defineConfig([
           rules: [
             {
               from: "app",
-              allow: ["features", "lib", "db", "ui", "trpc", "config"],
+              allow: [
+                "features",
+                "lib",
+                "db",
+                "ui",
+                "trpc",
+                "inngest",
+                "config",
+              ],
             },
             {
               from: "features",

@@ -13,7 +13,7 @@ import {
   CURRENCIES,
   MAX_INVOICE_LINE_ITEMS,
 } from "@/features/invoices/schemas";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { cadences } from "../recurrence";
 import { createScheduleInput } from "../schemas";
 import type { Schedule } from "./ScheduleList";

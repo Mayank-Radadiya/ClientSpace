@@ -7,7 +7,7 @@ const { query, mutation } = vi.hoisted(() => ({
   mutation: vi.fn(),
 }));
 
-vi.mock("@/lib/trpc/client", () => ({
+vi.mock("@/trpc/client", () => ({
   trpc: {
     useUtils: () => ({
       projectTemplates: { myChecklist: { invalidate: vi.fn() } },

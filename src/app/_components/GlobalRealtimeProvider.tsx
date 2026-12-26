@@ -2,11 +2,11 @@
 
 import React, { useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { projectKeys } from "@/features/projects/hooks/queryKeys";
 import { fileKeys } from "@/features/files/hooks/queryKeys";
-import { subscribeToFileChanges } from "./realtime-file-subscription";
+import { subscribeToFileChanges } from "@/lib/realtime-file-subscription";
 import { invoiceKeys } from "@/features/invoices/hooks/queryKeys";
 
 type RealtimeProviderProps = {

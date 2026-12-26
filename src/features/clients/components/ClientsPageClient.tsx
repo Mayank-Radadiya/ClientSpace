@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { toast } from "sonner";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 
 import { useClients } from "../hooks/useClients";
 import { useClientSheet } from "../hooks/useClientSheet";

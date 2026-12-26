@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
-import { getServerCaller } from "@/lib/trpc/server";
+import { getServerCaller } from "@/trpc/server";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
 import { users } from "@/db/schema";

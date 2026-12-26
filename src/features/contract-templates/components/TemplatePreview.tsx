@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebounce } from "@/lib/hooks/useDebounce";
-import { trpc, type RouterInputs } from "@/lib/trpc/client";
+import { trpc, type RouterInputs } from "@/trpc/client";
 import { maxLibraryHtmlLength } from "../lib/variables";
 import { previewTemplateSource } from "../server/preview-action";
 

@@ -3,7 +3,7 @@
 import { useDeferredValue, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { instantiateInput, type WorkspaceView } from "../schemas";
 
 export function InstantiateTemplate({

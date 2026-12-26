@@ -10,7 +10,7 @@ const { send, queries } = vi.hoisted(() => ({
   queries: vi.fn(),
 }));
 vi.mock("@/lib/fonts", () => ({ geistSans: { className: "" } }));
-vi.mock("@/lib/trpc/client", () => ({
+vi.mock("@/trpc/client", () => ({
   trpc: {
     messages: {
       composeOptions: {

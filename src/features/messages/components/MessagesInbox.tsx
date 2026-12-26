@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { geistSans } from "@/lib/fonts";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import type { MessagingWorkspace } from "../schemas";
 import { NewThreadDialog } from "./NewThreadDialog";
 import { ThreadList } from "./ThreadList";

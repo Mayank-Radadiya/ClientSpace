@@ -1,4 +1,4 @@
-import type { trpc } from "@/lib/trpc/client";
+import type { trpc } from "@/trpc/client";
 
 export async function invalidateInvoiceQueries(
   utils: ReturnType<typeof trpc.useUtils>,

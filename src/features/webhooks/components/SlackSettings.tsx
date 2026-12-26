@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 
 export function SlackSettings({ workspaceOrgId }: { workspaceOrgId: string }) {
   const utils = trpc.useUtils();

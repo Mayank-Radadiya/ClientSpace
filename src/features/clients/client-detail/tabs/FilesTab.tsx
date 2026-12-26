@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { ClientQueryError } from "../../components/ClientQueryError";
 
 type ClientProject = { id: string; name: string };

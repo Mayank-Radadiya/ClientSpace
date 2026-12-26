@@ -12,25 +12,25 @@ import { processSignedContract } from "@/inngest/functions/contracts/processSign
 import { retryIncompleteSignedContracts } from "@/inngest/functions/contracts/retryIncompleteSignedContracts";
 // AI Project Health workers
 import { projectHealthNightlyAnalysis } from "@/inngest/functions/ai/projectHealthAnalysis";
-import { generateWeeklyStatusDigests } from "@/inngest/functions/ai/weeklyStatusDigest"; // eslint-disable-line boundaries/element-types -- This route mounts Inngest functions.
+import { generateWeeklyStatusDigests } from "@/inngest/functions/ai/weeklyStatusDigest";
 import { singleProjectHealthAnalysis } from "@/inngest/functions/ai/singleProjectHealthAnalysis";
 import {
   issueRecurringInvoice,
   processRecurringInvoices,
-} from "@/inngest/functions/billing/processRecurringInvoices"; // eslint-disable-line boundaries/element-types -- This route mounts Inngest functions.
+} from "@/inngest/functions/billing/processRecurringInvoices";
 import {
   deliverInvoicePaymentReminder,
   sendInvoicePaymentReminders,
-} from "@/inngest/functions/billing/sendInvoicePaymentReminders"; // eslint-disable-line boundaries/element-types -- This route mounts Inngest functions.
+} from "@/inngest/functions/billing/sendInvoicePaymentReminders";
 
 import {
   dispatchWebhook,
   emitContractSignedWebhook,
-} from "@/inngest/functions/webhooks/dispatch"; // eslint-disable-line boundaries/element-types -- This route mounts Inngest functions.
+} from "@/inngest/functions/webhooks/dispatch";
 import {
   deliverWebhook,
   retryDueWebhooks,
-} from "@/inngest/functions/webhooks/deliver"; // eslint-disable-line boundaries/element-types -- This route mounts Inngest functions.
+} from "@/inngest/functions/webhooks/deliver";
 
 export const { GET, POST, PUT } = serve({
   client: inngest,

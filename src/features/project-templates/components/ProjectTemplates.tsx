@@ -23,7 +23,7 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { trpc, type RouterOutputs } from "@/lib/trpc/client";
+import { trpc, type RouterOutputs } from "@/trpc/client";
 import { blueprintSchema, type WorkspaceView } from "../schemas";
 import { TemplateEditor } from "./TemplateEditor";
 import { InstantiateTemplate } from "./InstantiateTemplate";

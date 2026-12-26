@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import type { ClientListItem } from "../client.types";
 
 type DeleteClientModalProps = {

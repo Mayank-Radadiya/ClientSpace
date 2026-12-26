@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { MilestoneTimeline } from "@/features/portal-hub/components/MilestoneTimeline";
 import { RetryButton } from "@/features/portal-hub/components/RetryButton";
 import { timelineInput } from "@/features/portal-hub/server/timeline";
-import { getServerCaller } from "@/lib/trpc/server";
+import { getServerCaller } from "@/trpc/server";
 
 export const metadata = { title: "Milestone timeline" };
 

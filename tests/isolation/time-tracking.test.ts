@@ -18,7 +18,7 @@ import {
 } from "./database";
 import { a, b, seedIsolationFixtures } from "./fixtures";
 import { become, resetRuntime } from "./runtime";
-import { appRouter } from "@/lib/trpc/root";
+import { appRouter } from "@/trpc/root";
 import { getPortalInvoice } from "@/features/portal/server/invoice-data";
 import { GET as getInvoicePdf } from "@/app/api/invoices/[invoiceId]/pdf/route";
 import { NextRequest } from "next/server";

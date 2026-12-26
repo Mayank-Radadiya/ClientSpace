@@ -10,7 +10,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { formatDistanceToNow } from "date-fns";
 import { updateAssetStatusAction } from "@/features/portal/server/actions";
 import { createCommentAction } from "@/features/comments/server/actions";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { revalidateAssetApproval } from "@/features/projects/server/actions";
 import type { Asset } from "../../types";
 

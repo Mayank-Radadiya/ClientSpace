@@ -5,7 +5,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueryError } from "@/components/global/QueryError";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 
 const pageSize = 10;
 const lastPage = 1000;

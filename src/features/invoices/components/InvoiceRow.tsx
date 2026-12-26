@@ -37,7 +37,7 @@ import { cn } from "@/lib/utils";
 import { getInvoicePdfState } from "../lib/invoice-pdf-state";
 import { formatCents, type Currency } from "../schemas";
 import { deleteInvoices, updateInvoiceStatus } from "../server/actions";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 
 export type InvoiceUiStatus =
   | "draft"

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { cn } from "@/lib/utils";
 
 // ── Zap icon (inline SVG, no icon library dep) ───────────────────────────────
@@ -54,7 +54,10 @@ export function ConnectStripeCard() {
       router.push(url);
     },
     onError: (err) => {
-      console.error("[ConnectStripeCard] createConnectLink error:", err.message);
+      console.error(
+        "[ConnectStripeCard] createConnectLink error:",
+        err.message,
+      );
       toast.error("Failed to start Stripe onboarding. Please try again.");
       setIsLoading(false);
     },
@@ -76,7 +79,7 @@ export function ConnectStripeCard() {
       {/* Decorative gradient blob */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-violet-500/10 blur-3xl"
+        className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-violet-500/10 blur-3xl"
       />
 
       <div className="relative flex flex-col items-start gap-6 sm:flex-row sm:items-center">
@@ -114,7 +117,7 @@ export function ConnectStripeCard() {
             "hover:bg-violet-700 active:bg-violet-800",
             "disabled:cursor-not-allowed disabled:opacity-60",
             "transition-all duration-150",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2",
+            "focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 focus-visible:outline-none",
           )}
         >
           {isLoading ? (
@@ -135,17 +138,25 @@ export function ConnectStripeCard() {
       </div>
 
       {/* Feature list */}
-      <div className="relative mt-8 grid grid-cols-1 gap-3 border-t border-neutral-100 pt-6 dark:border-neutral-800 sm:grid-cols-3">
+      <div className="relative mt-8 grid grid-cols-1 gap-3 border-t border-neutral-100 pt-6 sm:grid-cols-3 dark:border-neutral-800">
         {[
           { label: "Instant setup", desc: "No bank forms to fill manually" },
-          { label: "Multiple payment methods", desc: "Card, Apple Pay, bank transfer" },
-          { label: "Automatic reconciliation", desc: "Invoice status updates automatically" },
+          {
+            label: "Multiple payment methods",
+            desc: "Card, Apple Pay, bank transfer",
+          },
+          {
+            label: "Automatic reconciliation",
+            desc: "Invoice status updates automatically",
+          },
         ].map(({ label, desc }) => (
           <div key={label} className="flex flex-col gap-0.5">
             <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
               {label}
             </span>
-            <span className="text-xs text-neutral-400 dark:text-neutral-500">{desc}</span>
+            <span className="text-xs text-neutral-400 dark:text-neutral-500">
+              {desc}
+            </span>
           </div>
         ))}
       </div>

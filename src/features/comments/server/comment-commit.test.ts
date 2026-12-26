@@ -19,7 +19,7 @@ vi.mock("@/db/createDrizzleClient", () => ({
   withRLS: mocks.withRLS,
   withSystemRLS: mocks.withSystemRLS,
 }));
-vi.mock("@/lib/notifications/server", () => ({
+vi.mock("@/inngest/notifications/server", () => ({
   dispatchNotification: mocks.dispatch,
 }));
 

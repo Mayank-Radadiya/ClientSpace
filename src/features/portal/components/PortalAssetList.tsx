@@ -24,7 +24,7 @@ import { X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { SlideToApprove } from "./SlideToApprove";
 import { updateAssetStatusAction } from "@/features/portal/server/actions";
 import { ProofingCanvas } from "../proofing/ProofingCanvas";

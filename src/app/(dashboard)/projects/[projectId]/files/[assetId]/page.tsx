@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getUser } from "@/lib/auth/getUser";
 import { getSessionContext } from "@/lib/auth/session";
-import { getServerCaller } from "@/lib/trpc/server";
+import { getServerCaller } from "@/trpc/server";
 import { AssetDetailView } from "@/features/files/components/AssetDetailView";
 import { ShareLinksDialog } from "@/features/share-links/components/ShareLinksDialog";
 

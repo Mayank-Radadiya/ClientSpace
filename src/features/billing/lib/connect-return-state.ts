@@ -1,4 +1,4 @@
-import type { RouterOutputs } from "@/lib/trpc/client";
+import type { RouterOutputs } from "@/trpc/client";
 
 type ConnectStatus = RouterOutputs["billing"]["getConnectStatus"];
 

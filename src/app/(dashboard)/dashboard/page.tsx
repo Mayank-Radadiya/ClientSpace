@@ -1,3 +1,4 @@
+import { PageLayout } from "@/app/(dashboard)/_components/PageLayout";
 import { redirect } from "next/navigation";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { getUser } from "@/lib/auth/getUser";
@@ -14,5 +15,9 @@ export default async function DashboardPage() {
   const user = await getUser();
   const userName = user?.user_metadata?.full_name ?? user?.email ?? "User";
 
-  return <DashboardPageClient userName={userName} />;
+  return (
+    <PageLayout bleed>
+      <DashboardPageClient userName={userName} />
+    </PageLayout>
+  );
 }

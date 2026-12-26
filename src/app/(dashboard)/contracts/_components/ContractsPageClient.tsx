@@ -6,7 +6,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { ContractStatusBadge } from "@/features/contracts/components/ContractStatusBadge";
 import { NewContractModal } from "@/features/contracts/components/NewContractModal";
 import { Button } from "@/components/ui/button";

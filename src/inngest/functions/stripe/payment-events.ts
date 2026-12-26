@@ -8,7 +8,7 @@ import {
   stripeWebhookEvents,
 } from "@/db/schema";
 import { NOTIFICATION_EVENTS } from "@/features/notifications/events";
-import type { NotificationPayload } from "@/lib/notifications/server";
+import type { NotificationPayload } from "@/inngest/notifications/server";
 import {
   canProcessStripeReceipt,
   finishStripeReceipt,

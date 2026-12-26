@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import type { DigestItem } from "../server/drafts";
 import { digestCopy, digestSummaryLimit } from "../schemas";
 import { DigestContent, DigestDates } from "./DigestContent";

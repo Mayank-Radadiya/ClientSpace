@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ChevronDown, ChevronUp, Shield, Info, Loader2 } from "lucide-react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { QueryError } from "@/components/global/QueryError";
 import { DashboardRiskBanner } from "./DashboardRiskBanner";
 

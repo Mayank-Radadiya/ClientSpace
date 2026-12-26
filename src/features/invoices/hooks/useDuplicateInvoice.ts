@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { trpc } from "@/lib/trpc/client";
+import { trpc } from "@/trpc/client";
 import { invalidateInvoiceQueries } from "../lib/invalidate-invoice-queries";
 
 export function useDuplicateInvoice() {

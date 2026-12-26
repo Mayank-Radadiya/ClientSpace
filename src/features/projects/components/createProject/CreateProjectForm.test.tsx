@@ -12,7 +12,7 @@ const { useMutation } = vi.hoisted(() => ({
   >(() => ({})),
 }));
 
-vi.mock("@/lib/trpc/client", () => ({
+vi.mock("@/trpc/client", () => ({
   trpc: {
     useUtils: () => ({}),
     project: { create: { useMutation } },
