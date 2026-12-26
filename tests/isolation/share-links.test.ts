@@ -349,6 +349,8 @@ describe.runIf(hasPostgres18)(
           });
           await vi.waitFor(
             async () => {
+              // A cold pool may connect after the transaction's first activity snapshot.
+              await writer`SELECT pg_stat_clear_snapshot()`;
               const [waiter] = await writer<{ blocked: boolean }[]>`
               SELECT EXISTS (
                 SELECT 1 FROM pg_stat_activity

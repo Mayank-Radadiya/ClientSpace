@@ -96,6 +96,36 @@ test("a portal notification keeps its workspace and destination through sign-in"
   expect(selection.searchParams.get("next")).toBe(next);
 });
 
+test("an expired session leaves workspace handoff reads cookie-free", async ({
+  page,
+}) => {
+  const authHost = new URL(
+    process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321",
+  ).hostname.split(".")[0];
+  const session = Buffer.from(
+    JSON.stringify({
+      access_token: "expired-fixture-token",
+      refresh_token: "fixture-refresh-token",
+      expires_at: 1,
+    }),
+  ).toString("base64url");
+  const query = new URLSearchParams({
+    orgId: "10000000-0000-4000-8000-000000000002",
+    next: "/portal/invoices",
+  });
+
+  for (const method of ["GET", "HEAD"]) {
+    const response = await page.request.fetch(`/switch-org/open?${query}`, {
+      method,
+      headers: { cookie: `sb-${authHost}-auth-token=base64-${session}` },
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(303);
+    expect(response.headers()["set-cookie"]).toBeUndefined();
+    expect(new URL(response.headers().location!).pathname).toBe("/login");
+  }
+});
+
 test("includes an inherited portal fragment in the serialized login submission", async ({
   page,
 }) => {

@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { headers } from "next/headers";
 import { withRLS } from "@/db/createDrizzleClient";
 import type { TransactionScope } from "@/db/rls";
 import { getActiveOrgRole } from "@/db/tenantReferences";
@@ -12,7 +13,11 @@ export async function canManageRecurringInvoices(ctx: ManagerContext) {
   if (!ctx.orgId || (ctx.role !== "owner" && ctx.role !== "admin"))
     return false;
   const activeOrgId = await getActiveOrgId();
-  return activeOrgId === undefined || activeOrgId === ctx.orgId;
+  if (activeOrgId !== undefined) return activeOrgId === ctx.orgId;
+
+  // Next's RequestCookies drops values it cannot percent-decode.
+  const cookie = (await headers()).get("cookie") ?? "";
+  return !/(?:^|;)\s*active_org_id\s*=/.test(cookie);
 }
 
 /** Disallow mutations from a tab that was rendered in a different workspace. */

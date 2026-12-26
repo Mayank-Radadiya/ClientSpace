@@ -152,7 +152,10 @@ export function CreateProjectForm({
       } else if (error.data?.code === "FORBIDDEN") {
         setError("root.serverError", {
           type: "manual",
-          message: "You do not have permission to create projects.",
+          message:
+            error.message === "This workspace has reached its project limit."
+              ? error.message
+              : "You do not have permission to create projects.",
         });
       } else {
         setError("root.serverError", {
