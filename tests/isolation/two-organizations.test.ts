@@ -98,6 +98,7 @@ const probes = {
   timeTracking: () => rpc.timeTracking.listEntries({}),
   recurringInvoices: () => rpc.recurringInvoices.listSchedules({}),
   webhooks: () => rpc.webhooks.list({ workspaceOrgId: a.id }),
+  statusDigests: () => rpc.statusDigests.listTeam({}),
 };
 
 it("keeps the router isolation inventory in step with the mounted root", () => {

@@ -12,6 +12,7 @@ import { processSignedContract } from "@/inngest/functions/contracts/processSign
 import { retryIncompleteSignedContracts } from "@/inngest/functions/contracts/retryIncompleteSignedContracts";
 // AI Project Health workers
 import { projectHealthNightlyAnalysis } from "@/inngest/functions/ai/projectHealthAnalysis";
+import { generateWeeklyStatusDigests } from "@/inngest/functions/ai/weeklyStatusDigest"; // eslint-disable-line boundaries/element-types -- This route mounts Inngest functions.
 import { singleProjectHealthAnalysis } from "@/inngest/functions/ai/singleProjectHealthAnalysis";
 import {
   issueRecurringInvoice,
@@ -55,5 +56,6 @@ export const { GET, POST, PUT } = serve({
     // AI project health analysis
     projectHealthNightlyAnalysis,
     singleProjectHealthAnalysis,
+    generateWeeklyStatusDigests,
   ],
 });
