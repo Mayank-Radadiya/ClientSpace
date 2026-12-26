@@ -13,6 +13,14 @@ import { retryIncompleteSignedContracts } from "@/inngest/functions/contracts/re
 // AI Project Health workers
 import { projectHealthNightlyAnalysis } from "@/inngest/functions/ai/projectHealthAnalysis";
 import { singleProjectHealthAnalysis } from "@/inngest/functions/ai/singleProjectHealthAnalysis";
+import {
+  issueRecurringInvoice,
+  processRecurringInvoices,
+} from "@/inngest/functions/billing/processRecurringInvoices"; // eslint-disable-line boundaries/element-types -- This route mounts Inngest functions.
+import {
+  deliverInvoicePaymentReminder,
+  sendInvoicePaymentReminders,
+} from "@/inngest/functions/billing/sendInvoicePaymentReminders"; // eslint-disable-line boundaries/element-types -- This route mounts Inngest functions.
 
 export const { GET, POST, PUT } = serve({
   client: inngest,
@@ -24,6 +32,10 @@ export const { GET, POST, PUT } = serve({
     // Invoice PDF async generation
     generateInvoicePdf,
     retryFailedPdfs,
+    processRecurringInvoices,
+    issueRecurringInvoice,
+    sendInvoicePaymentReminders,
+    deliverInvoicePaymentReminder,
     // Contract signing pipeline
     processSignedContract,
     retryIncompleteSignedContracts,
