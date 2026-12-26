@@ -58,11 +58,11 @@ export function Comparison() {
         location="PRICING, SCHEMA, INGEST, RETENTION · AND MORE · UPDATED · 2026.04"
       />
 
-      <div className="mt-16 mb-12 grid grid-cols-3 items-end gap-8">
-        <h3 className="font-display col-span-2 text-[clamp(36px,6vw,80px)] leading-[0.95] tracking-[-0.02em] text-cs-ink italic">
+      <div className="mt-16 mb-12 grid grid-cols-2 items-end gap-4 md:grid-cols-3 md:gap-8">
+        <h3 className="font-display text-cs-ink text-[28px] leading-[0.95] tracking-[-0.02em] italic sm:text-[clamp(36px,6vw,80px)] md:col-span-2">
           ClientSpace.
         </h3>
-        <h3 className="font-display col-span-1 text-right text-[clamp(36px,6vw,80px)] leading-[0.95] tracking-[-0.02em] text-cs-faint italic line-through">
+        <h3 className="font-display text-cs-faint col-span-1 text-right text-[28px] leading-[0.95] tracking-[-0.02em] italic line-through sm:text-[clamp(36px,6vw,80px)]">
           Legacy.
         </h3>
       </div>
@@ -75,20 +75,20 @@ export function Comparison() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.4, delay: i * 0.06 }}
-            className="-mx-3 grid cursor-default grid-cols-[60px_1fr_1fr] gap-6 border-b border-cs-hairline px-3 py-4 transition-all duration-200 hover:border-l-2 hover:border-l-cs-ink hover:bg-cs-bg-raised hover:pl-[10px]"
+            className="border-cs-hairline hover:border-l-cs-ink hover:bg-cs-bg-raised -mx-3 grid cursor-default grid-cols-[60px_1fr_1fr] gap-6 border-b px-3 py-4 transition-all duration-200 hover:border-l-2 hover:pl-[10px]"
           >
-            <span className="pt-0.5 font-data text-[11px] text-cs-faint">
+            <span className="font-data text-cs-faint pt-0.5 text-[11px]">
               {row.num}
             </span>
-            <span className="pt-0.5 font-data text-[10px] tracking-[0.1em] text-cs-faint uppercase">
+            <span className="font-data text-cs-faint pt-0.5 text-[10px] tracking-[0.1em] uppercase">
               {row.category}
             </span>
             <div>
-              <span className="font-sans text-[14px] text-cs-ink">
+              <span className="text-cs-ink font-sans text-[14px]">
                 {row.ours}
               </span>
               <br />
-              <span className="font-sans text-[13px] text-cs-faint">
+              <span className="text-cs-faint font-sans text-[13px]">
                 {row.theirs}
               </span>
             </div>

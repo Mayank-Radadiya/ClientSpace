@@ -14,6 +14,145 @@ function authNavigation(page: Page) {
   ];
 }
 
+function collectBrowserErrors(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" || /hydrat|#418\b/i.test(message.text())) {
+      errors.push(message.text());
+    }
+  });
+  return errors;
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  expect(
+    await page.evaluate(() => {
+      const { scrollWidth, clientWidth } = document.documentElement;
+      return scrollWidth - clientWidth;
+    }),
+  ).toBeLessThanOrEqual(0);
+}
+
+for (const width of [360, 1440]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test.describe(`Public shell at ${width}px in ${colorScheme} mode`, () => {
+      test.use({ viewport: { width, height: 900 }, colorScheme });
+
+      for (const reducedMotion of ["no-preference", "reduce"] as const) {
+        test.describe(`Login with motion ${reducedMotion}`, () => {
+          test.use({ reducedMotion });
+
+          test("hydrates without browser errors or horizontal overflow", async ({
+            page,
+          }, testInfo) => {
+            const errors = collectBrowserErrors(page);
+            expect((await page.goto("/login"))?.ok()).toBe(true);
+            await expect(page.locator("html")).toHaveClass(
+              new RegExp(`\\b${colorScheme}\\b`),
+            );
+
+            // Toggling the password proves the rendered form has hydrated.
+            await page.getByRole("button", { name: "Show password" }).click();
+            await expect(
+              page.getByLabel("Password", { exact: true }),
+            ).toHaveAttribute("type", "text");
+            await page.getByRole("button", { name: "Hide password" }).click();
+            await expectNoHorizontalOverflow(page);
+            expect(errors).toEqual([]);
+            await page.screenshot({
+              path: testInfo.outputPath(
+                `login-${width}-${colorScheme}-${reducedMotion}.png`,
+              ),
+            });
+          });
+        });
+      }
+
+      test.describe("With reduced motion", () => {
+        test.use({ reducedMotion: "reduce" });
+
+        test("renders the landing hero without browser errors or horizontal overflow", async ({
+          page,
+        }, testInfo) => {
+          const errors = collectBrowserErrors(page);
+          expect((await page.goto("/"))?.ok()).toBe(true);
+          await expect(page.locator("html")).toHaveClass(
+            new RegExp(`\\b${colorScheme}\\b`),
+          );
+          const hero = page.locator("#hero");
+          await expect(hero.getByRole("heading", { level: 1 })).toBeVisible();
+
+          // The desktop FAQ and mobile navigation both require hydration.
+          if (width === 360) {
+            await page.getByRole("button", { name: "Open menu" }).click();
+            const close = page.getByRole("button", { name: "Close menu" });
+            await close.click();
+            await expect(close).toBeHidden();
+          } else {
+            const question = page.getByRole("button", {
+              name: "Do my clients need to create an account?",
+            });
+            await question.click();
+            await expect(question).toHaveAttribute("aria-expanded", "true");
+            await question.click();
+            await page.evaluate(() => window.scrollTo(0, 0));
+          }
+
+          await expectNoHorizontalOverflow(page);
+          expect(errors).toEqual([]);
+          await page.screenshot({
+            path: testInfo.outputPath(`landing-${width}-${colorScheme}.png`),
+          });
+        });
+      });
+    });
+  }
+}
+
+test.describe("First paint of the reduced-motion hero", () => {
+  test.use({ javaScriptEnabled: false, reducedMotion: "reduce" });
+
+  test("serves visible hero copy before hydration", async ({ page }) => {
+    expect((await page.goto("/"))?.ok()).toBe(true);
+    const intro = page.getByText(/^Invoices, approvals, files and updates/);
+    await expect(intro).toBeAttached();
+    expect(
+      await intro.evaluate((element) => {
+        for (
+          let ancestor: Element | null = element;
+          ancestor && ancestor.id !== "hero";
+          ancestor = ancestor.parentElement
+        ) {
+          if (getComputedStyle(ancestor).opacity === "0") return false;
+        }
+        return true;
+      }),
+    ).toBe(true);
+  });
+});
+
+test("the hero responds to changes in the system motion preference", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect((await page.goto("/"))?.ok()).toBe(true);
+  const copy = page
+    .locator("#hero")
+    .getByRole("heading", { level: 1 })
+    .locator("..");
+  await page.evaluate(() => window.scrollTo(0, 180));
+  await expect(copy).toHaveCSS("opacity", "1");
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect
+    .poll(() => copy.evaluate((node) => Number(getComputedStyle(node).opacity)))
+    .toBeLessThan(1);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(copy).toHaveCSS("opacity", "1");
+});
+
 test("requires sign-in for onboarding with a stale workspace cookie", async ({
   context,
   page,
