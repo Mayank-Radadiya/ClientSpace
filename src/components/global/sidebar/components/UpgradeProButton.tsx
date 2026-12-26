@@ -1,8 +1,7 @@
 /**
  * UpgradeProButton Component
  * -------------------------
- * Renders a visually prominent call-to-action inside the sidebar
- * that encourages users to upgrade to the Pro plan.
+ * Links from the sidebar to the public pricing section.
  *
  * Responsibilities:
  *  - Display a premium-themed upgrade button
@@ -39,7 +38,7 @@ export const UpgradeProButton = memo(() => {
   const isExpanded = !animate || open;
 
   return (
-    <Link href="/#">
+    <Link href="/#pricing" aria-label="View pricing">
       <motion.div
         whileHover={{ scale: 1.02 }} // Subtle emphasis on hover
         whileTap={{ scale: 0.98 }} // Press feedback
@@ -68,10 +67,7 @@ export const UpgradeProButton = memo(() => {
               className="flex flex-col overflow-hidden"
             >
               <span className="text-sm font-semibold whitespace-nowrap text-amber-700 dark:text-purple-300">
-                Upgrade to Pro
-              </span>
-              <span className="text-[11px] whitespace-nowrap text-amber-600/70 dark:text-purple-300/70">
-                Unlock all features
+                View pricing
               </span>
             </motion.div>
           )}

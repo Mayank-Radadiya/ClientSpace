@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { become, integrations, resetRuntime } from "./runtime";
-import { getPortalInvoice } from "@/app/(client)/portal/invoices/[id]/invoice-data";
+import { getPortalInvoice } from "@/features/portal/server/invoice-data";
 import { contractsRouter } from "@/features/contracts/server/router";
 import { createOrganizationInDb } from "@/features/onboarding/server/mutations";
 import { deleteProject } from "@/features/projects/server/mutations";
