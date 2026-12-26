@@ -11,6 +11,7 @@ import {
   it,
   vi,
 } from "vitest";
+import * as databaseClient from "@/db/createDrizzleClient";
 import { appRouter } from "@/lib/trpc/root";
 import {
   hasPostgres18,
@@ -328,9 +329,15 @@ describe.runIf(hasPostgres18)(
       expect(await countDrafts()).toEqual(before);
     });
 
-    it("rejects privileges cached before the active membership was downgraded", async () => {
+    it("rejects a membership downgraded after draft preflight but before the insert transaction", async () => {
       const record = await rpcFixture(b.id, b.admin, template);
-      await sql`UPDATE org_memberships SET role = 'member' WHERE org_id = ${b.id} AND user_id = ${b.admin}`;
+      const { withSystemRLS } = databaseClient;
+      const enterInsertTransaction = vi
+        .spyOn(databaseClient, "withSystemRLS")
+        .mockImplementationOnce(async (callback) => {
+          await sql`UPDATE org_memberships SET role = 'member' WHERE org_id = ${b.id} AND user_id = ${b.admin}`;
+          return withSystemRLS(callback);
+        });
       try {
         await expect(
           rpc.createContractFromTemplate({
@@ -338,7 +345,9 @@ describe.runIf(hasPostgres18)(
             clientId: b.client,
           }),
         ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        expect(enterInsertTransaction).toHaveBeenCalledOnce();
       } finally {
+        enterInsertTransaction.mockRestore();
         await sql`UPDATE org_memberships SET role = 'admin' WHERE org_id = ${b.id} AND user_id = ${b.admin}`;
       }
     });

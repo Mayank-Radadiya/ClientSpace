@@ -13,6 +13,7 @@ import { contractPdfTextRuns } from "@/lib/contracts/contract-document";
 import { renderTemplate, type MergeValues } from "../lib/merge-variables";
 import type { Selection } from "./inputs";
 
+/** Keep library writes aligned with the template and clause RLS policies. */
 export const isLibraryManager = (role: string) =>
   role === "owner" || role === "admin";
 

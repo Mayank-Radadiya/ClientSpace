@@ -161,14 +161,14 @@ export function ContractsPageClient() {
               {deriveClientLabel(contract.client)}
             </div>
             <div className="truncate text-sm text-neutral-500">
-              {(contract.project as any)?.name ?? (
+              {contract.project?.name ?? (
                 <span className="text-neutral-300 dark:text-neutral-600">
                   —
                 </span>
               )}
             </div>
             <div>
-              <ContractStatusBadge status={contract.status as any} />
+              <ContractStatusBadge status={contract.status} />
             </div>
             <div className="text-sm text-neutral-500">
               {contract.status !== "draft"
