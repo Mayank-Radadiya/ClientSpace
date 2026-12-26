@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
 import { NonRetriableError } from "inngest";
+import { revalidateTag } from "next/cache";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import {
   invoiceLineItems,
@@ -37,6 +38,15 @@ function occurrenceInvoiceId(data: Occurrence) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+function expireInvoiceCaches(orgId: string, invoiceId: string) {
+  try {
+    revalidateTag(`org-${orgId}-invoices`, { expire: 0 });
+    revalidateTag(`org-${orgId}-invoice-${invoiceId}`, { expire: 0 });
+  } catch {
+    console.error("Could not refresh caches for a recurring invoice.");
+  }
+}
+
 /** Find one batch of due schedule references for the cron to dispatch. */
 export async function findDueOccurrences(now: Date, after?: string) {
   return withSystemRLS(async (tx) => {
@@ -70,7 +80,7 @@ export async function findDueOccurrences(now: Date, after?: string) {
 /** Lock the schedule and commit its invoice, lines, and advancement together. */
 export async function issueOccurrence(data: Occurrence, now: Date) {
   const invoiceId = occurrenceInvoiceId(data);
-  return withSystemRLS(async (tx) => {
+  const issued = await withSystemRLS(async (tx) => {
     const [row] = await tx
       .select()
       .from(schedules)
@@ -140,6 +150,8 @@ export async function issueOccurrence(data: Occurrence, now: Date) {
 
     return { invoiceId, autoSend: row.autoSend };
   });
+  if (issued) expireInvoiceCaches(data.orgId, issued.invoiceId);
+  return issued;
 }
 
 /** Recheck the current schedule and billable recipient before sending the committed draft. */
@@ -149,7 +161,7 @@ export async function sendRecurringInvoice(
 ) {
   if (!issued.autoSend || issued.invoiceId !== occurrenceInvoiceId(data))
     return false;
-  return withSystemRLS(async (tx) => {
+  const sent = await withSystemRLS(async (tx) => {
     const [schedule] = await tx
       .select({ autoSend: schedules.autoSend, active: schedules.active })
       .from(schedules)
@@ -202,4 +214,6 @@ export async function sendRecurringInvoice(
       .where(where);
     return true;
   });
+  if (sent) expireInvoiceCaches(data.orgId, issued.invoiceId);
+  return sent;
 }

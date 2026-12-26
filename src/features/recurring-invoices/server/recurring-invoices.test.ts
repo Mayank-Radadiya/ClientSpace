@@ -186,6 +186,10 @@ describe.runIf(hasPostgres18)("recurring invoices under PostgreSQL RLS", () => {
     expect(first).toMatchObject({ invoiceId: expect.any(String) });
     expect(second?.invoiceId).toBe(first?.invoiceId);
     expect(retry?.invoiceId).toBe(first?.invoiceId);
+    expect(integrations.revokeCache).toHaveBeenCalledWith(
+      `org-${a.id}-invoices`,
+      { expire: 0 },
+    );
     const rows =
       await sql`SELECT number, status, amount_cents, due_date FROM invoices WHERE org_id = ${a.id} AND id <> ${a.invoice}`;
     expect(rows).toEqual([
@@ -229,11 +233,16 @@ describe.runIf(hasPostgres18)("recurring invoices under PostgreSQL RLS", () => {
     };
     const issued = await issueOccurrence(occurrence, now);
     expect(issued).not.toBeNull();
+    integrations.revokeCache.mockClear();
     await Promise.all([
       sendRecurringInvoice(occurrence, issued!),
       sendRecurringInvoice(occurrence, issued!),
     ]);
     expect(integrations.send).toHaveBeenCalledOnce();
+    expect(integrations.revokeCache).toHaveBeenCalledWith(
+      `org-${a.id}-invoice-${issued!.invoiceId}`,
+      { expire: 0 },
+    );
     const [message] = integrations.send.mock.calls[0] ?? [];
     expect(message.text).toContain(
       `/switch-org/open?orgId=${a.id}&next=%2Fportal%2Finvoices%2F${issued!.invoiceId}`,
