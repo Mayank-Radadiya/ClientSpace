@@ -34,6 +34,7 @@ import { issueSurveyToken } from "./token";
 import { getSurveyStatus, submitSurvey } from "./public-survey";
 import { csatRouter } from "./router";
 import { projectsRouter } from "@/features/projects/server/projectsRouter";
+import { switchOrgAction } from "@/components/global/org-switcher/actions";
 
 const target = { orgId: a.id, projectId: a.project, clientId: a.client };
 const feedback = { score: "5", comment: "<strong>Review</strong>" };
@@ -81,20 +82,34 @@ describe.runIf(hasPostgres18)("CSAT on PostgreSQL 18", () => {
   }, 30_000);
   afterAll(stopIsolationDatabase);
 
-  it.each(["", "malformed-org-id", "10000000-0000-4000-8000-000000009999"])(
-    "rejects an explicit active workspace that cannot be validated (%s)",
-    async (selection) => {
+  it.each([
+    ["missing", ""],
+    ["malformed", "malformed-org-id"],
+    ["stale", b.id],
+  ])(
+    "requires confirmation before serving Pulse with a %s workspace cookie",
+    async (_scenario, selection) => {
       become(a.owner, selection);
-      await expect(
-        caller.getPulseSummary({
-          ...page,
-          workspace: { orgId: a.id, userId: a.owner },
-        }),
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      const request = {
+        ...page,
+        workspace: { orgId: a.id, userId: a.owner },
+      };
+      await expect(caller.getPulseSummary(request)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
       await expect(
         caller.sendSurveyForProject({ projectId: a.project }),
       ).rejects.toMatchObject({ code: "FORBIDDEN" });
       expect(integrations.send).not.toHaveBeenCalled();
+
+      await expect(
+        switchOrgAction(a.id, "/analytics/pulse"),
+      ).rejects.toMatchObject({
+        digest: expect.stringContaining(";/analytics/pulse;"),
+      });
+      await expect(caller.getPulseSummary(request)).resolves.toHaveProperty(
+        "responseCount",
+      );
     },
   );
 
