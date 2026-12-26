@@ -1,17 +1,12 @@
 import { revalidateTag } from "next/cache";
-import {
-  createDrizzleClient,
-  withRLS,
-  withSystemRLS,
-} from "@/db/createDrizzleClient";
+import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { sql, and, asc, eq, inArray } from "drizzle-orm";
+import { activityLogs, invoices, invoiceLineItems } from "@/db/schema";
 import {
-  activityLogs,
-  invoices,
-  invoiceLineItems,
-  orgMemberships,
-} from "@/db/schema";
-import { findOrgClient, findOrgProject } from "@/db/tenantReferences";
+  findOrgClient,
+  findOrgProject,
+  getActiveOrgRole,
+} from "@/db/tenantReferences";
 import { resolveRequestContext } from "@/db/requestContext";
 import type { TransactionScope } from "@/db/rls";
 import {
@@ -79,18 +74,11 @@ export async function createInvoiceInDb(
   }
 
   try {
-    // Numbering and the invoice insert share one transaction. The organization
-    // update is owner-only in RLS, so verify membership before the server write.
-    const created = await withSystemRLS(async (tx) => {
-      const membership = await tx.query.orgMemberships.findFirst({
-        where: and(
-          eq(orgMemberships.orgId, orgId),
-          eq(orgMemberships.userId, ctx.userId),
-          inArray(orgMemberships.role, ["owner", "admin"]),
-        ),
-        columns: { userId: true },
-      });
-      if (!membership)
+    const created = await withRLS(ctx, async (tx) => {
+      await lockInvoiceNumbering(tx, orgId);
+      // Membership can change while the transaction is waiting for its number.
+      const role = await getActiveOrgRole(tx, ctx);
+      if (role !== "owner" && role !== "admin")
         throw new Error("Only owners and admins can create invoices.");
       if (!(await findOrgClient(tx, orgId, input.clientId))) {
         throw new InvoiceMutationConflict(
@@ -106,8 +94,7 @@ export async function createInvoiceInDb(
         );
       }
 
-      await lockInvoiceNumbering(tx, orgId);
-      const claimedNumber = await claimInvoiceNumber(tx, orgId, "service_role");
+      const claimedNumber = await claimInvoiceNumber(tx, orgId);
 
       // 4. Calculate total cents basis
       const { total: grandTotalCents } = calculateTotals(
@@ -187,7 +174,7 @@ export async function createInvoiceInDb(
     }
     return created;
   } catch (error) {
-    console.error("[createInvoiceInDb] Database insert failed:", error);
+    console.error("[createInvoiceInDb] Invoice creation failed");
     throw error;
   }
 }

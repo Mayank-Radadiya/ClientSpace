@@ -124,7 +124,7 @@ export async function duplicateInvoice(
       });
     }
 
-    const number = await claimInvoiceNumber(tx, orgId, "authenticated");
+    const number = await claimInvoiceNumber(tx, orgId);
     const issuedAt = new Date();
     const [copy] = await tx
       .insert(invoices)

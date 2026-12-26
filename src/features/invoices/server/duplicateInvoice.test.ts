@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { TransactionSql } from "postgres";
 import {
   afterAll,
   beforeAll,
@@ -45,7 +46,24 @@ function duplicate(id = a.invoice): Promise<{ id: string }> {
   return rpc.duplicateInvoice({ id });
 }
 
-describe.runIf(hasPostgres18)("duplicateInvoice under PostgreSQL RLS", () => {
+function create() {
+  return createInvoiceInDb(a.id, {
+    clientId: a.client,
+    currency: "USD",
+    items: [{ description: "New work", quantity: 1, unitPriceCents: 100 }],
+  });
+}
+
+const numberingLockKey = `invoice_numbering_${a.id}`;
+
+async function countNumberingWaiters(tx: TransactionSql) {
+  const locks = await tx`SELECT pid FROM pg_locks
+    WHERE locktype = 'advisory' AND NOT granted
+      AND objid::bigint = (hashtext(${numberingLockKey})::bigint & 4294967295)`;
+  return locks.length;
+}
+
+describe.runIf(hasPostgres18)("invoice writes under PostgreSQL RLS", () => {
   beforeAll(async () => {
     await startIsolationDatabase();
     await installStorageLock();
@@ -265,45 +283,78 @@ describe.runIf(hasPostgres18)("duplicateInvoice under PostgreSQL RLS", () => {
     ).resolves.toEqual([{ number: 4102 }]);
     await deleteInvoicesInDb(a.id, [second.id]);
 
-    const created = await createInvoiceInDb(a.id, {
-      clientId: a.client,
-      currency: "USD",
-      items: [{ description: "New work", quantity: 1, unitPriceCents: 100 }],
-    });
+    const created = await create();
     expect(created.number).toBe(4103);
   });
 
-  it("advances the org counter as service_role and writes the draft as the authenticated admin", async () => {
-    become(a.admin);
-    await sql.unsafe(`
-      CREATE FUNCTION check_duplicate_write_role() RETURNS trigger LANGUAGE plpgsql AS $$
+  it.each([
+    ["duplication", a.admin, duplicate],
+    ["ordinary creation", a.owner, create],
+  ] as const)(
+    "%s elevates only the org counter and writes the draft as authenticated",
+    async (_flow, actor, write) => {
+      become(actor);
+      await sql.unsafe(`
+      CREATE FUNCTION check_invoice_write_role() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
         IF current_user::text <> TG_ARGV[0] OR auth.uid()::text IS DISTINCT FROM TG_ARGV[1]
           OR current_setting('app.current_org_id') IS DISTINCT FROM TG_ARGV[2] THEN
-          RAISE EXCEPTION 'Unexpected duplicate write role or tenant on %', TG_TABLE_NAME;
+          RAISE EXCEPTION 'Unexpected invoice write role or tenant on %', TG_TABLE_NAME;
         END IF;
         RETURN NEW;
       END;
       $$;
       CREATE TRIGGER assert_counter_role BEFORE UPDATE OF next_invoice_number ON organizations
-        FOR EACH ROW EXECUTE FUNCTION check_duplicate_write_role('service_role', '${a.admin}', '${a.id}');
+        FOR EACH ROW EXECUTE FUNCTION check_invoice_write_role('service_role', '${actor}', '${a.id}');
       CREATE TRIGGER assert_invoice_role BEFORE INSERT ON invoices
-        FOR EACH ROW EXECUTE FUNCTION check_duplicate_write_role('authenticated', '${a.admin}', '${a.id}');
+        FOR EACH ROW EXECUTE FUNCTION check_invoice_write_role('authenticated', '${actor}', '${a.id}');
       CREATE TRIGGER assert_line_item_role BEFORE INSERT ON invoice_line_items
-        FOR EACH ROW EXECUTE FUNCTION check_duplicate_write_role('authenticated', '${a.admin}', '${a.id}');
+        FOR EACH ROW EXECUTE FUNCTION check_invoice_write_role('authenticated', '${actor}', '${a.id}');
       CREATE TRIGGER assert_activity_role BEFORE INSERT ON activity_logs
-        FOR EACH ROW EXECUTE FUNCTION check_duplicate_write_role('authenticated', '${a.admin}', '${a.id}');
+        FOR EACH ROW EXECUTE FUNCTION check_invoice_write_role('authenticated', '${actor}', '${a.id}');
     `);
+      try {
+        await write();
+        await expect(
+          sql`SELECT id, next_invoice_number FROM organizations ORDER BY id`,
+        ).resolves.toEqual([
+          { id: a.id, next_invoice_number: 4102 },
+          { id: b.id, next_invoice_number: 1001 },
+        ]);
+      } finally {
+        await sql.unsafe("DROP FUNCTION check_invoice_write_role() CASCADE");
+      }
+    },
+  );
+
+  it("rejects ordinary creation when the owner loses membership while waiting for the number lock", async () => {
+    let write: Promise<PromiseSettledResult<{ id: string }>[]> | undefined;
     try {
-      await duplicate();
-      await expect(
-        sql`SELECT id, next_invoice_number FROM organizations ORDER BY id`,
-      ).resolves.toEqual([
-        { id: a.id, next_invoice_number: 4102 },
-        { id: b.id, next_invoice_number: 1001 },
+      await sql.begin(async (lock) => {
+        await lock`SELECT pg_advisory_xact_lock(hashtext(${numberingLockKey}))`;
+        write = Promise.allSettled([create()]);
+        await expect.poll(() => countNumberingWaiters(lock)).toBe(1);
+        await lock`DELETE FROM org_memberships WHERE org_id = ${a.id} AND user_id = ${a.owner}`;
+      });
+
+      expect(await write).toEqual([
+        {
+          status: "rejected",
+          reason: expect.objectContaining({
+            message: "Only owners and admins can create invoices.",
+          }),
+        },
       ]);
+      await expect(
+        sql`SELECT next_invoice_number FROM organizations WHERE id = ${a.id}`,
+      ).resolves.toEqual([{ next_invoice_number: 1001 }]);
+      await expect(
+        sql`SELECT number FROM invoices WHERE org_id = ${a.id}`,
+      ).resolves.toEqual([{ number: 4100 }]);
     } finally {
-      await sql.unsafe("DROP FUNCTION check_duplicate_write_role() CASCADE");
+      await write;
+      await sql`INSERT INTO org_memberships (org_id, user_id, role)
+        VALUES (${a.id}, ${a.owner}, 'owner') ON CONFLICT DO NOTHING`;
     }
   });
 
@@ -316,25 +367,9 @@ describe.runIf(hasPostgres18)("duplicateInvoice under PostgreSQL RLS", () => {
     let writes: Promise<PromiseSettledResult<{ id: string }>[]> | undefined;
     try {
       await sql.begin(async (lock) => {
-        await lock`SELECT pg_advisory_xact_lock(hashtext(${`invoice_numbering_${a.id}`}))`;
-        writes = Promise.allSettled([
-          duplicate(),
-          createInvoiceInDb(a.id, {
-            clientId: a.client,
-            currency: "USD",
-            items: [
-              { description: "New work", quantity: 1, unitPriceCents: 100 },
-            ],
-          }),
-        ]);
-        await expect
-          .poll(async () => {
-            const locks = await lock`SELECT pid FROM pg_locks
-            WHERE locktype = 'advisory' AND NOT granted
-              AND objid::bigint = (hashtext(${`invoice_numbering_${a.id}`})::bigint & 4294967295)`;
-            return locks.length;
-          })
-          .toBe(2);
+        await lock`SELECT pg_advisory_xact_lock(hashtext(${numberingLockKey}))`;
+        writes = Promise.allSettled([duplicate(), create()]);
+        await expect.poll(() => countNumberingWaiters(lock)).toBe(2);
       });
       const outcomes = await writes;
       expect(outcomes).toEqual([
