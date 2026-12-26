@@ -45,7 +45,7 @@ export const clientNotesRouter = createTRPCRouter({
             authorAvatarUrl: users.avatarUrl,
           })
           .from(clientNotes)
-          .innerJoin(users, eq(clientNotes.authorId, users.id))
+          .leftJoin(users, eq(clientNotes.authorId, users.id))
           .where(
             and(
               eq(clientNotes.orgId, ctx.orgId),
@@ -65,6 +65,7 @@ export const clientNotesRouter = createTRPCRouter({
         return {
           items: items.map((r) => ({
             ...r,
+            authorName: r.authorName ?? "Team member",
             createdAt: r.createdAt.toISOString(),
             updatedAt: r.updatedAt.toISOString(),
           })),

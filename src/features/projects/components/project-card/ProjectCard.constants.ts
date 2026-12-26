@@ -28,12 +28,18 @@ export type ProjectCardData = {
   deadline: string | null;
   startDate: string | null;
   isOverdue: boolean;
-  clientCompanyName: string | null;
-  clientEmail: string | null;
+  client?: {
+    companyName: string | null;
+    contactName: string | null;
+    email: string;
+  } | null;
+  clientCompanyName?: string | null;
+  clientEmail?: string | null;
+  milestoneProgress?: number | null;
   tags: string[] | null;
   description: string | null;
   budget: number | null;
-  createdAt: string;
+  createdAt: string | Date;
 };
 
 /* ─── Industrial Antigravity Status Colors ──────────────────────────── */
@@ -154,15 +160,6 @@ export const DEADLINE_ICONS = {
   soon: Clock,
   date: Calendar,
 } as const;
-
-export const STATUS_PROGRESS: Record<ProjectStatus, number> = {
-  not_started: 10,
-  in_progress: 55,
-  review: 85,
-  completed: 100,
-  on_hold: 45,
-  archived: 100,
-};
 
 /* ─── Shared Design Tokens (Industrial Antigravity) ─────────────────── */
 

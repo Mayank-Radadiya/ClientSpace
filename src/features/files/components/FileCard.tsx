@@ -25,6 +25,7 @@ type FileCardProps = {
   index: number;
   onDownload?: (storagePath: string, fileName: string) => void;
   onDelete?: (assetId: string, fileName: string) => void;
+  onReplace?: (assetId: string) => void;
 };
 
 export function FileCard({
@@ -33,6 +34,7 @@ export function FileCard({
   index,
   onDownload,
   onDelete,
+  onReplace,
 }: FileCardProps) {
   const kind = inferFileKind(file.mimeType);
   const uploadedAt = new Date(file.updatedAt);
@@ -56,7 +58,7 @@ export function FileCard({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
+              className="h-7 w-7 transition-opacity"
             >
               <MoreVertical className="h-3.5 w-3.5" />
               <span className="sr-only">File actions</span>
@@ -69,6 +71,11 @@ export function FileCard({
               >
                 <Download className="mr-2 h-4 w-4" />
                 Download
+              </DropdownMenuItem>
+            )}
+            {onReplace && (
+              <DropdownMenuItem onSelect={() => onReplace(file.id)}>
+                Upload new version
               </DropdownMenuItem>
             )}
             {onDelete && (

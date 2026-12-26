@@ -1,6 +1,8 @@
 import { LoginForm } from "@/features/auth/components/Login/LoginForm";
+import { getLoginReturnPath } from "@/features/auth/return-path";
 import { Metadata } from "next";
 import { headers } from "next/headers";
+import { portalLoginDestination } from "@/lib/auth/portal-destination";
 import { getAppUrl } from "@/lib/app-url";
 
 export const metadata: Metadata = {
@@ -17,7 +19,12 @@ export default async function LoginPage({
   const customHost = (await headers()).has("x-custom-domain");
   return (
     <LoginForm
-      next={typeof next === "string" ? next : undefined}
+      returnPath={
+        portalLoginDestination(
+          typeof next === "string" ? next : null,
+          customHost,
+        ) ?? (customHost ? "/portal" : getLoginReturnPath(next))
+      }
       recoveryUrl={
         customHost ? getAppUrl("/forgot-password") : "/forgot-password"
       }

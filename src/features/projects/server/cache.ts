@@ -1,4 +1,4 @@
-import { findOrgProject } from "@/db/tenantReferences";
+import { findOrgProject, getActiveOrgRole } from "@/db/tenantReferences";
 import { clientAccessCacheTag } from "@/lib/client-access-cache";
 import { unstable_cache, revalidateTag } from "next/cache";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
@@ -17,6 +17,8 @@ import {
   orgMemberships,
 } from "@/db/schema";
 import type { ActivityEventMetadata } from "@/db/schema";
+import type { Milestone } from "../project-detail/types";
+import { hydrateMilestone } from "../lib/milestone-record";
 
 type SessionCtx = {
   userId: string;
@@ -50,17 +52,6 @@ type ProjectDetailProject = {
   };
 };
 
-type ProjectMilestone = {
-  id: string;
-  org_id: string;
-  project_id: string;
-  title: string;
-  due_date: string | null;
-  completed: boolean;
-  completed_at: string | null;
-  order: number;
-};
-
 type ProjectMember = {
   user_id: string;
   project_id: string;
@@ -89,6 +80,7 @@ type ProjectAsset = {
   folder_id: string | null;
   name: string;
   type: string;
+  approval_status: typeof assets.$inferSelect.approvalStatus;
   created_at: string;
   updated_at: string;
 };
@@ -180,7 +172,13 @@ export async function getCachedProject(
             clientEmail: clients.email,
           })
           .from(projects)
-          .leftJoin(clients, eq(projects.clientId, clients.id))
+          .leftJoin(
+            clients,
+            and(
+              eq(projects.clientId, clients.id),
+              eq(clients.orgId, ctx.orgId),
+            ),
+          )
           .where(and(eq(projects.id, projectId), eq(projects.orgId, ctx.orgId)))
           .limit(1);
 
@@ -211,7 +209,7 @@ export async function getCachedProject(
         };
       });
     },
-    ["project-detail", ctx.orgId, projectId, ctx.userId],
+    ["project-detail-v2", ctx.orgId, projectId, ctx.userId],
     {
       revalidate: 60,
       tags: [
@@ -222,10 +220,46 @@ export async function getCachedProject(
   )();
 }
 
+/** Resolve the current active recipient and report fields from the same tenant. */
+export async function getProjectReportRecipient(
+  ctx: SessionCtx,
+  projectId: string,
+) {
+  return withRLS(ctx, async (tx) => {
+    const role = await getActiveOrgRole(tx, ctx);
+    if (!role || role === "client") return undefined;
+    const [row] = await tx
+      .select({
+        name: projects.name,
+        description: projects.description,
+        deadline: projects.deadline,
+        status: projects.status,
+        priority: projects.priority,
+        clientId: clients.id,
+        email: clients.email,
+        companyName: clients.companyName,
+        contactName: clients.contactName,
+      })
+      .from(projects)
+      .innerJoin(
+        clients,
+        and(
+          eq(clients.id, projects.clientId),
+          eq(clients.orgId, ctx.orgId),
+          eq(clients.status, "active"),
+        ),
+      )
+      .where(and(eq(projects.id, projectId), eq(projects.orgId, ctx.orgId)))
+      .limit(1);
+    return row;
+  });
+}
+
+/** Reads the project milestone snapshot after checking current project access. */
 export async function getCachedMilestones(
   ctx: SessionCtx,
   projectId: string,
-): Promise<ProjectMilestone[]> {
+): Promise<Milestone[]> {
   if (!(await withRLS(ctx, (tx) => findOrgProject(tx, ctx.orgId, projectId))))
     return [];
   return unstable_cache(
@@ -237,6 +271,10 @@ export async function getCachedMilestones(
             orgId: milestones.orgId,
             projectId: milestones.projectId,
             title: milestones.title,
+            status: milestones.status,
+            priority: milestones.priority,
+            description: milestones.description,
+            subTasks: milestones.subTasks,
             dueDate: milestones.dueDate,
             completed: milestones.completed,
             completedAt: milestones.completedAt,
@@ -251,19 +289,10 @@ export async function getCachedMilestones(
           )
           .orderBy(asc(milestones.order));
 
-        return rows.map((row) => ({
-          id: row.id,
-          org_id: row.orgId,
-          project_id: row.projectId,
-          title: row.title,
-          due_date: row.dueDate,
-          completed: row.completed,
-          completed_at: toIso(row.completedAt),
-          order: row.order,
-        }));
+        return rows.map(hydrateMilestone);
       });
     },
-    ["project-milestones", ctx.orgId, projectId, ctx.userId],
+    ["project-milestones-v2", ctx.orgId, projectId, ctx.userId],
     {
       revalidate: 30,
       tags: [
@@ -370,6 +399,7 @@ export async function getProjectAssets(
         folderId: assets.folderId,
         name: assets.name,
         type: assets.type,
+        approvalStatus: assets.approvalStatus,
         createdAt: assets.createdAt,
         updatedAt: assets.updatedAt,
       })
@@ -390,6 +420,7 @@ export async function getProjectAssets(
       folder_id: row.folderId,
       name: row.name,
       type: row.type,
+      approval_status: row.approvalStatus,
       created_at: toIso(row.createdAt) ?? "",
       updated_at: toIso(row.updatedAt) ?? "",
     }));
@@ -446,9 +477,11 @@ export async function getProjectComments(
   });
 }
 
+/** Read project invoices, optionally limited to a particular recipient. */
 export async function getProjectInvoices(
   ctx: SessionCtx,
   projectId: string,
+  clientId?: string,
 ): Promise<ProjectInvoice[]> {
   return withRLS(ctx, async (tx) => {
     const rows = await tx
@@ -467,7 +500,11 @@ export async function getProjectInvoices(
       })
       .from(invoices)
       .where(
-        and(eq(invoices.orgId, ctx.orgId), eq(invoices.projectId, projectId)),
+        and(
+          eq(invoices.orgId, ctx.orgId),
+          eq(invoices.projectId, projectId),
+          clientId ? eq(invoices.clientId, clientId) : undefined,
+        ),
       )
       .orderBy(desc(invoices.createdAt));
 
@@ -555,11 +592,13 @@ export function revalidateProjectCache(orgId: string, projectId: string): void {
   revalidateTag(cacheTag("project", orgId, projectId), { expire: 0 });
 }
 
+/** Expires the detail snapshot and cards that display milestone progress. */
 export function revalidateMilestonesCache(
   orgId: string,
   projectId: string,
 ): void {
-  revalidateTag(cacheTag("milestones", orgId, projectId), "max");
+  revalidateTag(cacheTag("milestones", orgId, projectId), { expire: 0 });
+  revalidateTag(`org-${orgId}-projects`, { expire: 0 });
 }
 
 export function revalidateMembersCache(orgId: string, projectId: string): void {

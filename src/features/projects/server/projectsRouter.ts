@@ -1,8 +1,13 @@
 import { findOrgProject } from "@/db/tenantReferences";
 import { z } from "zod";
-import { createTRPCRouter, protectedProcedure, rateLimitedProcedure } from "@/lib/trpc/init";
+import {
+  createTRPCRouter,
+  protectedProcedure,
+  rateLimitedProcedure,
+} from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
 import { getProjectList, getProjectDetail } from "./queries";
+import { projectListInput } from "./projectPagination";
 import {
   createProject,
   updateProject,
@@ -15,29 +20,15 @@ import { withRLS } from "@/db/createDrizzleClient";
 import { projectHealth, projects, clients } from "@/db/schema";
 import { eq, and, desc, inArray, gte, sql } from "drizzle-orm";
 import { inngest } from "@/inngest/client";
+import { ProjectDeleteConflict } from "./project-delete-guards";
+import { revalidateProjectCache } from "./cache";
 
 export const projectsRouter = createTRPCRouter({
   list: protectedProcedure
-    .input(
-      z.object({
-        cursor: z.string().uuid().optional(),
-        limit: z.coerce.number().int().positive().default(50),
-      })
-    )
+    .input(projectListInput)
     .query(async ({ ctx, input }) => {
       try {
-        const items = await getProjectList(ctx.orgId, ctx.userId, input.cursor);
-        
-        const hasMore = items.length > input.limit;
-        const resultItems = hasMore ? items.slice(0, input.limit) : items;
-        const nextCursor = hasMore && resultItems.length > 0
-          ? resultItems[resultItems.length - 1]!.id
-          : undefined;
-
-        return {
-          items: resultItems,
-          nextCursor,
-        };
+        return await getProjectList(ctx.orgId, ctx.userId, input);
       } catch (error) {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
@@ -86,7 +77,7 @@ export const projectsRouter = createTRPCRouter({
         });
       }
       try {
-        return await createProject(ctx.orgId, input);
+        return await createProject(ctx, input);
       } catch (error) {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
@@ -100,7 +91,7 @@ export const projectsRouter = createTRPCRouter({
       z.object({
         id: z.string().uuid("Invalid project ID"),
         data: updateProjectSchema,
-      })
+      }),
     )
     .mutation(async ({ ctx, input }) => {
       if (ctx.role === "client") {
@@ -132,8 +123,11 @@ export const projectsRouter = createTRPCRouter({
         });
       }
       try {
-        return await deleteProject(ctx.orgId, input.id);
+        return await deleteProject(ctx, input.id);
       } catch (error) {
+        if (error instanceof ProjectDeleteConflict) {
+          throw new TRPCError({ code: "CONFLICT", message: error.message });
+        }
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to delete project.",
@@ -142,7 +136,7 @@ export const projectsRouter = createTRPCRouter({
     }),
 
   /** Archive a project — sets status to "archived" and hides it from active listings. */
-  archive: protectedProcedure
+  archive: rateLimitedProcedure
     .input(z.object({ projectId: z.string().uuid("Invalid project ID") }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.role === "client" || ctx.role === "member") {
@@ -164,13 +158,45 @@ export const projectsRouter = createTRPCRouter({
       }
     }),
 
+  /** Return an archived project to the active list. */
+  restore: rateLimitedProcedure
+    .input(z.object({ projectId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.role !== "owner" && ctx.role !== "admin") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only owners and admins can restore projects.",
+        });
+      }
+      const [restored] = await withRLS(ctx, (tx) =>
+        tx
+          .update(projects)
+          .set({ status: "in_progress", updatedAt: new Date() })
+          .where(
+            and(
+              eq(projects.id, input.projectId),
+              eq(projects.orgId, ctx.orgId),
+              eq(projects.status, "archived"),
+            ),
+          )
+          .returning({ id: projects.id }),
+      );
+      if (!restored)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Archived project not found.",
+        });
+      revalidateProjectCache(ctx.orgId, restored.id);
+      return restored;
+    }),
+
   /** Add an existing org member to this project by email address. */
-  inviteMember: protectedProcedure
+  inviteMember: rateLimitedProcedure
     .input(
       z.object({
         projectId: z.string().uuid("Invalid project ID"),
         email: z.string().email("Please enter a valid email address"),
-      })
+      }),
     )
     .mutation(async ({ ctx, input }) => {
       if (ctx.role === "client" || ctx.role === "member") {
@@ -253,7 +279,10 @@ export const projectsRouter = createTRPCRouter({
         projectId: row.projectId,
         riskScore: row.riskScore as "medium" | "high" | "critical",
         summary: row.summary,
-        velocityTrend: row.velocityTrend as "improving" | "stable" | "declining",
+        velocityTrend: row.velocityTrend as
+          | "improving"
+          | "stable"
+          | "declining",
         overdueCount: row.overdueCount,
         unresolvedAnnotations: row.unresolvedAnnotations,
         openChangeRequests: row.openChangeRequests,

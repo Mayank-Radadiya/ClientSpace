@@ -62,6 +62,39 @@ export const isolationPool = postgres({
   onnotice: () => {},
 });
 
+/** Observe committed rows from a second connection at a synchronous test boundary. */
+export function projectExistsOnSeparateConnection(projectId: string) {
+  if (!bin || !directory)
+    throw new Error("The local isolation database is unavailable.");
+  return (
+    execFileSync(
+      join(bin, "psql"),
+      [
+        "-X",
+        "-At",
+        "-h",
+        directory,
+        "-p",
+        String(port),
+        "-U",
+        "isolation",
+        "-d",
+        "postgres",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-v",
+        `project_id=${projectId}`,
+      ],
+      {
+        input:
+          "SELECT EXISTS (SELECT 1 FROM projects WHERE id = :'project_id');",
+        encoding: "utf8",
+        timeout: 3000,
+      },
+    ).trim() === "t"
+  );
+}
+
 function sqlFile(path: string) {
   return readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 }
@@ -163,6 +196,56 @@ export async function startIsolationDatabase() {
 
 export async function installStorageLock() {
   await applySql("supabase/migrations/phase12-lock-project-files-uploads.sql");
+}
+
+/** Restore the older upload and read policies and a stale project trigger. */
+export async function installLegacyStoragePoliciesAndTrigger() {
+  await isolationPool.unsafe(`
+    DROP POLICY "Project members can read files" ON storage.objects;
+    CREATE POLICY "Project members can read files" ON storage.objects
+      FOR SELECT USING (
+        bucket_id = 'project-files' AND EXISTS (
+          SELECT 1 FROM public.projects
+          WHERE projects.id::text = (storage.foldername(storage.objects.name))[2]
+        )
+      );
+    CREATE POLICY "Team can upload files" ON storage.objects FOR INSERT TO authenticated
+      WITH CHECK (bucket_id = 'project-files' AND EXISTS (
+        SELECT 1 FROM public.org_memberships
+        WHERE org_memberships.org_id::text = (storage.foldername(storage.objects.name))[1]
+          AND org_memberships.user_id = auth.uid()
+          AND org_memberships.role IN ('owner', 'admin', 'member')
+      ));
+    CREATE POLICY "Clients can upload to Client Uploads folder" ON storage.objects
+      FOR INSERT TO authenticated WITH CHECK (
+        bucket_id = 'project-files'
+        AND (storage.foldername(storage.objects.name))[3] = 'Client Uploads'
+        AND EXISTS (
+          SELECT 1 FROM public.org_memberships
+          WHERE org_memberships.org_id::text = (storage.foldername(storage.objects.name))[1]
+            AND org_memberships.user_id = auth.uid()
+            AND org_memberships.role = 'client'
+        )
+      );
+
+    -- The stale body guards archiving but permits completing projects.
+    CREATE OR REPLACE FUNCTION public.guard_project_terminal_status()
+    RETURNS trigger
+    LANGUAGE plpgsql SET search_path = ''
+    AS $$
+    BEGIN
+      IF current_user = 'authenticated' AND NEW.status = 'archived'
+        AND NEW.status IS DISTINCT FROM OLD.status THEN
+        RAISE EXCEPTION 'Legacy archive guard' USING ERRCODE = '42501';
+      END IF;
+      RETURN NEW;
+    END;
+    $$;
+
+    DROP TRIGGER guard_project_terminal_status ON public.projects;
+    CREATE TRIGGER guard_project_terminal_status BEFORE UPDATE OF name ON public.projects
+      FOR EACH ROW EXECUTE FUNCTION public.guard_project_terminal_status();
+  `);
 }
 
 export async function stopIsolationDatabase() {

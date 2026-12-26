@@ -208,9 +208,15 @@ export function testRouterReads(rpc: IsolationCaller) {
     await expect(rpc.projects.list({})).resolves.toMatchObject({
       items: [expect.objectContaining({ id: b.project })],
     });
+    await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+      activeProjects: 1,
+    });
     become(dualClient, b.id);
     await expect(rpc.projects.list({})).resolves.toMatchObject({
       items: [expect.objectContaining({ id: secondaryProject })],
+    });
+    await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+      activeProjects: 1,
     });
 
     become(b.owner, b.id);
@@ -229,13 +235,109 @@ export function testRouterReads(rpc: IsolationCaller) {
       // The test deliberately keeps cached entries after invalidation.
       become(b.clientUser, b.id);
       await expect(rpc.projects.list({})).resolves.toMatchObject({ items: [] });
+      await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+        activeProjects: 0,
+      });
       become(dualClient, b.id);
       const { items } = await rpc.projects.list({});
       expect(items.map(({ id }) => id).sort()).toEqual(
         [b.project, secondaryProject].sort(),
       );
+      await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+        activeProjects: 2,
+      });
     } finally {
       await sql`UPDATE projects SET client_id = ${b.client} WHERE id = ${b.project}`;
+    }
+  });
+
+  it("drops invoices for an archived client record when the user retains another active client record", async () => {
+    const [unassigned] = await sql<{ id: string }[]>`
+      INSERT INTO clients (org_id, user_id, email, company_name)
+      VALUES (${a.id}, ${a.clientUser}, 'unassigned@example.invalid', 'Client without projects')
+      RETURNING id
+    `;
+    const clientId = unassigned!.id;
+
+    try {
+      await sql`UPDATE invoices SET status = 'paid', paid_at = now() WHERE id = ${a.invoice}`;
+      await sql`INSERT INTO invoices (org_id, client_id, number, status, amount_cents, paid_at)
+        VALUES (${a.id}, ${clientId}, 901, 'paid', 1700, now()),
+               (${a.id}, ${clientId}, 902, 'sent', 800, NULL)`;
+
+      become(a.clientUser, a.id);
+      await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+        activeProjects: 1,
+        activeClients: 2,
+        revenueTotalCents: 2900,
+        outstandingCents: 800,
+      });
+      await expect(rpc.analytics.getRevenueChart()).resolves.toMatchObject([
+        { amountCents: 2900 },
+      ]);
+
+      become(a.owner, a.id);
+      await rpc.clients.archiveClient({ clientId });
+      become(a.clientUser, a.id);
+      await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+        activeProjects: 1,
+        activeClients: 1,
+        revenueTotalCents: 1200,
+        outstandingCents: 0,
+      });
+      await expect(rpc.analytics.getRevenueChart()).resolves.toMatchObject([
+        { amountCents: 1200 },
+      ]);
+    } finally {
+      await sql`DELETE FROM invoices WHERE client_id = ${clientId}`;
+      await sql`DELETE FROM clients WHERE id = ${clientId}`;
+      await sql`UPDATE invoices SET status = 'sent', paid_at = NULL WHERE id = ${a.invoice}`;
+    }
+  });
+
+  it("updates owner and admin project counts after project creation, archiving and deletion", async () => {
+    const expectActiveProjects = async (activeProjects: number) => {
+      for (const userId of [a.owner, a.admin]) {
+        become(userId, a.id);
+        await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+          activeProjects,
+        });
+      }
+    };
+    await expectActiveProjects(1);
+    const [project] = await sql<{ id: string; status: string }[]>`
+      INSERT INTO projects (org_id, client_id, name, description, deadline)
+      VALUES (${a.id}, ${a.client}, 'Extra project', 'Analytics count fixture', '2030-01-01')
+      RETURNING id, status
+    `;
+    const { id, status } = project!;
+
+    try {
+      await expectActiveProjects(2);
+      await sql`UPDATE projects SET status = 'archived' WHERE id = ${id}`;
+      await expectActiveProjects(1);
+      await sql`UPDATE projects SET status = ${status} WHERE id = ${id}`;
+      await expectActiveProjects(2);
+      await sql`DELETE FROM projects WHERE id = ${id}`;
+      await expectActiveProjects(1);
+    } finally {
+      await sql`DELETE FROM projects WHERE id = ${id}`;
+    }
+  });
+
+  it("updates warm dashboard totals when a member loses a project assignment", async () => {
+    become(a.member, a.id);
+    await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+      activeProjects: 1,
+    });
+
+    await sql`DELETE FROM project_members WHERE project_id = ${a.project} AND user_id = ${a.member}`;
+    try {
+      await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
+        activeProjects: 0,
+      });
+    } finally {
+      await sql`INSERT INTO project_members (project_id, user_id) VALUES (${a.project}, ${a.member})`;
     }
   });
 
@@ -340,6 +442,22 @@ export function testRouterReads(rpc: IsolationCaller) {
       expect.objectContaining({ id: a.invoice }),
     ]);
     expect(integrations.signDownload).not.toHaveBeenCalled();
+  });
+
+  it("returns a colleague's client note with a fallback when RLS hides their profile", async () => {
+    become(a.member, a.id);
+    await expect(
+      rpc.clientNotes.list({ clientId: a.client }),
+    ).resolves.toMatchObject({
+      items: [
+        {
+          id: a.note,
+          authorId: dualMember,
+          authorName: "Team member",
+          authorAvatarUrl: null,
+        },
+      ],
+    });
   });
 
   it("returns only the active organization's notes, contacts, comments and milestones", async () => {

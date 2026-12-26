@@ -9,7 +9,10 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X, FileDown, Mail, Check, Loader2, AlertTriangle } from "lucide-react";
 import Link from "next/link";
-import { generateProjectPdf, sendReportToClient } from "@/features/projects/server/reportActions";
+import {
+  generateProjectPdf,
+  sendReportToClient,
+} from "@/features/projects/server/reportActions";
 
 type ReportSectionKey =
   | "overview"
@@ -31,12 +34,8 @@ interface ReportBuilderPanelProps {
   onClose: () => void;
   projectId: string;
   projectName: string;
-  clientName: string;
   clientEmail: string | null;
   clientId: string | null;
-  milestonesSummary?: { total: number; done: number; inProgress: number; overdue: number };
-  invoicesSummary?: { totalCents: number; paidCents: number; pendingCents: number };
-  filesCount?: number;
 }
 
 export function ReportBuilderPanel({
@@ -44,21 +43,17 @@ export function ReportBuilderPanel({
   onClose,
   projectId,
   projectName,
-  clientName,
   clientEmail,
   clientId,
-  milestonesSummary,
-  invoicesSummary,
-  filesCount,
 }: ReportBuilderPanelProps) {
   const [selectedSections, setSelectedSections] = useState<
     Set<ReportSectionKey>
   >(new Set(["overview", "milestones", "invoices"]));
   const [generating, setGenerating] = useState(false);
   const [sending, setSending] = useState(false);
-  const [lastAction, setLastAction] = useState<
-    "none" | "downloaded" | "sent"
-  >("none");
+  const [lastAction, setLastAction] = useState<"none" | "downloaded" | "sent">(
+    "none",
+  );
   const [error, setError] = useState<string | null>(null);
 
   const toggleSection = (key: ReportSectionKey) => {
@@ -73,20 +68,11 @@ export function ReportBuilderPanel({
   const handleDownload = async () => {
     setGenerating(true);
     setError(null);
+    setLastAction("none");
     try {
       const result = await generateProjectPdf({
-        projectName,
-        clientName: clientName || "Client",
-        dateRange: {
-          from: new Date(Date.now() - 30 * 86400000)
-            .toISOString()
-            .slice(0, 10),
-          to: new Date().toISOString().slice(0, 10),
-        },
+        projectId,
         sections: Array.from(selectedSections),
-        milestonesSummary: selectedSections.has("milestones") ? milestonesSummary : undefined,
-        invoicesSummary: selectedSections.has("invoices") ? invoicesSummary : undefined,
-        filesCount: selectedSections.has("files") ? filesCount : undefined,
       });
       if (!result.success || !result.buffer) {
         setError(result.error ?? "Generation failed.");
@@ -113,26 +99,12 @@ export function ReportBuilderPanel({
     if (!clientEmail) return;
     setSending(true);
     setError(null);
+    setLastAction("none");
     try {
-      const result = await sendReportToClient(
+      const result = await sendReportToClient({
         projectId,
-        clientEmail,
-        projectName,
-        {
-          projectName,
-          clientName: clientName || "Client",
-          dateRange: {
-            from: new Date(Date.now() - 30 * 86400000)
-              .toISOString()
-              .slice(0, 10),
-            to: new Date().toISOString().slice(0, 10),
-          },
-          sections: Array.from(selectedSections),
-          milestonesSummary: selectedSections.has("milestones") ? milestonesSummary : undefined,
-          invoicesSummary: selectedSections.has("invoices") ? invoicesSummary : undefined,
-          filesCount: selectedSections.has("files") ? filesCount : undefined,
-        },
-      );
+        sections: Array.from(selectedSections),
+      });
       if (!result.success) {
         setError(result.error ?? "Send failed.");
         return;
@@ -155,7 +127,7 @@ export function ReportBuilderPanel({
           transition={{ type: "spring", stiffness: 380, damping: 38 }}
           className="pd-scroll absolute top-0 right-0 z-30 flex h-full flex-col"
           style={{
-            width: 380,
+            width: "min(380px, 100%)",
             background: "var(--pd-surface)",
             borderLeft: "1px solid var(--pd-border)",
             boxShadow: "var(--pd-shadow-slide)",
@@ -187,7 +159,7 @@ export function ReportBuilderPanel({
                   color: "var(--pd-text-muted)",
                 }}
               >
-                Generate a PDF report for {projectName}
+                Current project data for {projectName}
               </p>
             </div>
             <button
@@ -324,11 +296,13 @@ export function ReportBuilderPanel({
               )}
             </button>
 
-            <div className="flex flex-col gap-1 w-full">
+            <div className="flex w-full flex-col gap-1">
               <button
                 id="report-send-btn"
                 onClick={handleSendToClient}
-                disabled={sending || selectedSections.size === 0 || !clientEmail}
+                disabled={
+                  sending || selectedSections.size === 0 || !clientEmail
+                }
                 className="flex w-full items-center justify-center gap-2 rounded-full border px-4 py-2.5 transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                 style={{
                   borderColor: "var(--pd-border)",
@@ -339,7 +313,8 @@ export function ReportBuilderPanel({
                 }}
                 onMouseEnter={(e) => {
                   if (!e.currentTarget.disabled)
-                    e.currentTarget.style.background = "var(--pd-accent-subtle)";
+                    e.currentTarget.style.background =
+                      "var(--pd-accent-subtle)";
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.background = "transparent";
@@ -353,15 +328,21 @@ export function ReportBuilderPanel({
                 ) : (
                   <>
                     <Mail size={14} />
-                    {clientEmail ? `Send to ${clientEmail.split("@")[0]}` : "Send to Client"}
+                    {clientEmail
+                      ? `Send to ${clientEmail.split("@")[0]}`
+                      : "Send to Client"}
                   </>
                 )}
               </button>
               {!clientEmail && clientId && (
-                <Link href={`/clients/${clientId}`} className="hover:underline mt-1">
-                  <p className="text-xs text-amber-600 flex items-center gap-1">
+                <Link
+                  href={`/clients/${clientId}`}
+                  className="mt-1 hover:underline"
+                >
+                  <p className="flex items-center gap-1 text-xs text-amber-600">
                     <AlertTriangle className="h-3 w-3" />
-                    No client email on file. Add one in Client Settings before sending.
+                    No client email on file. Add one in Client Settings before
+                    sending.
                   </p>
                 </Link>
               )}

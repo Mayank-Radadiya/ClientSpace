@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { headers } from "next/headers";
 import { and, eq, isNull } from "drizzle-orm";
 import { getSessionContext } from "@/lib/auth/session";
@@ -25,7 +25,7 @@ export async function updateAssetStatusAction(
 
   const { assetId, projectId, status, previewMode } = parsed.data;
 
-  return withRLS(ctx, async (tx) => {
+  const result = await withRLS(ctx, async (tx) => {
     const { orgId } = ctx;
     let clientId: string | undefined;
     let contactName: string | null = null;
@@ -154,10 +154,14 @@ export async function updateAssetStatusAction(
       );
     }
 
-    revalidatePath(`/portal/projects/${projectId}/files`);
-    revalidatePath(`/projects/${projectId}`);
-    revalidatePath(`/dashboard`);
-
-    return { success: true };
+    return { success: true } as const;
   });
+  if ("success" in result) {
+    revalidateTag(`org-${ctx.orgId}-files`, { expire: 0 });
+    revalidatePath(`/portal/projects/${projectId}/files`);
+    revalidatePath(`/projects/${projectId}/files`);
+    revalidatePath(`/projects/${projectId}`);
+    revalidatePath("/dashboard");
+  }
+  return result;
 }

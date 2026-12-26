@@ -1,6 +1,7 @@
 "use client";
 
 import { formatCents, formatRelative } from "../../utils/formatters";
+import { ClientQueryError } from "../../components/ClientQueryError";
 import { cn } from "@/lib/utils";
 import { FolderOpen, Receipt, Activity } from "lucide-react";
 
@@ -30,6 +31,14 @@ type Activity = {
 
 type Tab = "overview" | "work" | "billing" | "intelligence";
 
+type PreviewQuery<T> = {
+  data?: T[] | null;
+  isLoading: boolean;
+  isError: boolean;
+  isFetching: boolean;
+  refetch: () => unknown;
+};
+
 type OverviewTabProps = {
   client: {
     id: string;
@@ -44,9 +53,9 @@ type OverviewTabProps = {
     invitedAt: string | null;
     pendingInvite: boolean;
   };
-  projectsQuery: { data?: Project[] | null; isLoading?: boolean };
-  invoicesQuery: { data?: Invoice[] | null; isLoading?: boolean };
-  activityQuery: { data?: Activity[] | null; isLoading?: boolean };
+  projectsQuery: PreviewQuery<Project>;
+  invoicesQuery: PreviewQuery<Invoice>;
+  activityQuery: PreviewQuery<Activity>;
   /** Switch the parent to a different tab programmatically. */
   onTabSwitch?: (tab: Tab) => void;
 };
@@ -108,7 +117,10 @@ function SectionHeader({
   return (
     <div className="mb-4 flex items-center justify-between">
       <div className="flex items-center gap-2">
-        <Icon className="text-muted-foreground h-3.5 w-3.5" aria-hidden="true" />
+        <Icon
+          className="text-muted-foreground h-3.5 w-3.5"
+          aria-hidden="true"
+        />
         <h3 className="text-muted-foreground text-[10px] font-bold tracking-[0.2em] uppercase">
           {title}
         </h3>
@@ -116,7 +128,7 @@ function SectionHeader({
       {action && (
         <button
           onClick={action.onClick}
-          className="text-[10px] font-semibold tracking-wide text-primary hover:text-primary/80 transition-colors"
+          className="text-primary hover:text-primary/80 text-[10px] font-semibold tracking-wide transition-colors"
         >
           {action.label}
         </button>
@@ -162,7 +174,9 @@ export function OverviewTab({
             },
             {
               label: "Status",
-              value: client.pendingInvite ? "Invitation pending" : client.displayStatus,
+              value: client.pendingInvite
+                ? "Invitation pending"
+                : client.displayStatus,
             },
           ].map(({ label, value }) => (
             <div key={label}>
@@ -185,11 +199,20 @@ export function OverviewTab({
             icon={FolderOpen}
             action={
               onTabSwitch
-                ? { label: "All projects →", onClick: () => onTabSwitch("work") }
+                ? {
+                    label: "All projects →",
+                    onClick: () => onTabSwitch("work"),
+                  }
                 : undefined
             }
           />
-          {projectsQuery.isLoading ? (
+          {projectsQuery.isError ? (
+            <ClientQueryError
+              message="Could not load recent projects."
+              retry={() => void projectsQuery.refetch()}
+              retrying={projectsQuery.isFetching}
+            />
+          ) : projectsQuery.isLoading ? (
             <div className="space-y-2">
               {[1, 2].map((i) => (
                 <div
@@ -205,7 +228,7 @@ export function OverviewTab({
               {recentProjects.map((p) => (
                 <div
                   key={p.id}
-                  className="border-border flex items-center justify-between rounded-xl border px-3 py-2.5 hover:bg-muted/30 transition-colors"
+                  className="border-border hover:bg-muted/30 flex items-center justify-between rounded-xl border px-3 py-2.5 transition-colors"
                 >
                   <div className="flex items-center gap-2">
                     <span
@@ -240,11 +263,20 @@ export function OverviewTab({
             icon={Receipt}
             action={
               onTabSwitch
-                ? { label: "All invoices →", onClick: () => onTabSwitch("billing") }
+                ? {
+                    label: "All invoices →",
+                    onClick: () => onTabSwitch("billing"),
+                  }
                 : undefined
             }
           />
-          {invoicesQuery.isLoading ? (
+          {invoicesQuery.isError ? (
+            <ClientQueryError
+              message="Could not load recent invoices."
+              retry={() => void invoicesQuery.refetch()}
+              retrying={invoicesQuery.isFetching}
+            />
+          ) : invoicesQuery.isLoading ? (
             <div className="space-y-2">
               {[1, 2].map((i) => (
                 <div
@@ -260,7 +292,7 @@ export function OverviewTab({
               {recentInvoices.map((inv) => (
                 <div
                   key={inv.id}
-                  className="border-border flex items-center justify-between rounded-xl border px-3 py-2.5 hover:bg-muted/30 transition-colors"
+                  className="border-border hover:bg-muted/30 flex items-center justify-between rounded-xl border px-3 py-2.5 transition-colors"
                 >
                   <div>
                     <span className="text-foreground text-[13px]">
@@ -286,42 +318,50 @@ export function OverviewTab({
       </div>
 
       {/* Activity preview */}
-      {(activityQuery.data ?? []).length > 0 && (
-        <div className="border-border bg-card rounded-2xl border p-5">
-          <SectionHeader
-            title="Recent Activity"
-            icon={Activity}
-            action={
-              onTabSwitch
-                ? {
-                    label: "Full history →",
-                    onClick: () => onTabSwitch("intelligence"),
-                  }
-                : undefined
-            }
-          />
-          <div className="space-y-3">
-            {recentActivity.map((a) => (
-              <div key={a.id} className="flex items-start gap-3">
-                <div
-                  className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
-                  aria-hidden="true"
-                />
-                <div className="flex flex-1 items-center justify-between gap-4">
-                  <p className="text-foreground text-[12px]">
-                    {formatActivityLabel(
-                      a.eventType,
-                      a.metadata as Record<string, unknown>,
-                    )}
-                  </p>
-                  <span className="text-muted-foreground shrink-0 text-[10px]">
-                    {formatRelative(a.createdAt.toISOString())}
-                  </span>
+      {activityQuery.isError ? (
+        <ClientQueryError
+          message="Could not load recent activity."
+          retry={() => void activityQuery.refetch()}
+          retrying={activityQuery.isFetching}
+        />
+      ) : (
+        recentActivity.length > 0 && (
+          <div className="border-border bg-card rounded-2xl border p-5">
+            <SectionHeader
+              title="Recent Activity"
+              icon={Activity}
+              action={
+                onTabSwitch
+                  ? {
+                      label: "Full history →",
+                      onClick: () => onTabSwitch("intelligence"),
+                    }
+                  : undefined
+              }
+            />
+            <div className="space-y-3">
+              {recentActivity.map((a) => (
+                <div key={a.id} className="flex items-start gap-3">
+                  <div
+                    className="bg-primary mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                    aria-hidden="true"
+                  />
+                  <div className="flex flex-1 items-center justify-between gap-4">
+                    <p className="text-foreground text-[12px]">
+                      {formatActivityLabel(
+                        a.eventType,
+                        a.metadata as Record<string, unknown>,
+                      )}
+                    </p>
+                    <span className="text-muted-foreground shrink-0 text-[10px]">
+                      {formatRelative(a.createdAt.toISOString())}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
+        )
       )}
     </div>
   );

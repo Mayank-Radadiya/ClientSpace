@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { projectListRefetchOptions } from "../lib/project-list-query";
+import { useState, useMemo, useEffect, useDeferredValue } from "react";
 import { motion } from "motion/react";
-import { trpc } from "@/lib/trpc/client";
+import { trpc, type RouterOutputs } from "@/lib/trpc/client";
 import { ProjectCard } from "@/features/projects/components/project-card/ProjectCard";
 import {
   ProjectsHeader,
@@ -18,58 +19,37 @@ import { PlanLimitBanner } from "@/features/projects/components/PlanLimitBanner"
 import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { formatProjectsCsv } from "../lib/projects-csv";
 import { ProjectCardSkeleton } from "./project-card/ProjectCardSkeleton";
 
 // ─── Types ────────────────────────────────────────────────────────────
 
 type ViewMode = "grid" | "list";
 
-type Client = { id: string; companyName: string | null; email: string };
-
-type ProjectData = {
-  id: string;
-  orgId: string;
-  name: string;
-  description: string;
-  status:
-    | "not_started"
-    | "in_progress"
-    | "review"
-    | "completed"
-    | "on_hold"
-    | "archived";
-  priority: "low" | "medium" | "high" | "urgent";
-  deadline: string;
-  startDate: string | null;
-  budget: number | null;
-  tags: string[];
-  createdAt: string;
-  updatedAt: string;
-  clientId: string;
-  clientCompanyName: string | null;
-  clientEmail: string | null;
-  isOverdue: boolean;
+type ProjectListProps = {
+  bootstrap?: RouterOutputs["project"]["getBootstrap"];
+  userRole?: string;
 };
 
-type ProjectListProps = {
-  clients: Client[];
-  userRole?: string;
-  initialProjects?: any;
+const emptyFilters: FilterState = {
+  search: "",
+  status: [],
+  priority: [],
+  overdue: false,
 };
 
 // ─── Main Component ───────────────────────────────────────────────────
 
-export function ProjectList({ clients, userRole, initialProjects }: ProjectListProps) {
-  const [filters, setFilters] = useState<FilterState>({
-    search: "",
-    status: [],
-    priority: [],
-  });
+export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
+  const [filters, setFilters] = useState<FilterState>(emptyFilters);
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
 
   // Hydrate from localStorage after mount to avoid SSR/client mismatch
   useEffect(() => {
-    const stored = localStorage.getItem("projects-view-mode") as ViewMode | null;
+    const stored = localStorage.getItem(
+      "projects-view-mode",
+    ) as ViewMode | null;
     if (stored === "list" || stored === "grid") setViewMode(stored);
   }, []);
 
@@ -83,52 +63,79 @@ export function ProjectList({ clients, userRole, initialProjects }: ProjectListP
   };
   const [createOpen, setCreateOpen] = useState(false);
 
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } =
-    trpc.project.getAll.useInfiniteQuery(
-      {
-        search: filters.search.trim().length >= 2 ? filters.search.trim() : "",
-        status: filters.status,
-        priority: filters.priority,
-        limit: 50,
-      },
-      {
-        getNextPageParam: (lastPage) => lastPage.nextCursor,
-        placeholderData: (previousData) => previousData,
-        initialData: initialProjects,
-      },
-    );
+  const [exporting, setExporting] = useState(false);
+  const utils = trpc.useUtils();
+  const search = useDeferredValue(filters.search.trim());
+  const input = { ...filters, search, limit: 50 };
+  const isFiltering = Boolean(
+    search ||
+    filters.status.length ||
+    filters.priority.length ||
+    filters.overdue,
+  );
+  const clientQuery = trpc.project.getBootstrap.useQuery(
+    {},
+    { ...projectListRefetchOptions, initialData: bootstrap },
+  );
+  const {
+    data,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    isLoading,
+    isError,
+    refetch,
+  } = trpc.project.getAll.useInfiniteQuery(input, {
+    ...projectListRefetchOptions,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    initialData:
+      !isFiltering && bootstrap
+        ? { pages: [bootstrap.firstPage], pageParams: [undefined] }
+        : undefined,
+  });
 
-  const projects = (data?.pages.flatMap((page) => page.projects) ??
-    []) as unknown as ProjectData[];
-
-  const stats = useMemo(
-    () => ({
-      total: projects.length,
-      inProgress: projects.filter((p) => p.status === "in_progress").length,
-      completed: projects.filter((p) => p.status === "completed").length,
-      overdue: projects.filter((p) => p.isOverdue).length,
-    }),
-    [projects],
+  const projects = useMemo(
+    () => data?.pages.flatMap((page) => page.projects) ?? [],
+    [data],
   );
 
-  const activeCount = useMemo(
-    () =>
-      projects.filter(
-        (p) => p.status === "in_progress" || p.status === "review",
-      ).length,
-    [projects],
-  );
-
-  const statusCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const p of projects) {
-      counts[p.status] = (counts[p.status] ?? 0) + 1;
+  async function exportProjects() {
+    setExporting(true);
+    try {
+      const rows: typeof projects = [];
+      let cursor: string | undefined;
+      do {
+        const page = await utils.project.getAll.fetch({
+          ...filters,
+          limit: 100,
+          cursor,
+        });
+        rows.push(...page.projects);
+        cursor = page.nextCursor;
+      } while (cursor);
+      const url = URL.createObjectURL(
+        new Blob([formatProjectsCsv(rows)], { type: "text/csv;charset=utf-8" }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "projects.csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch {
+      toast.error("Could not export projects. Try again.");
+    } finally {
+      setExporting(false);
     }
-    return counts;
-  }, [projects]);
+  }
 
-  const isFiltering =
-    filters.search || filters.status.length > 0 || filters.priority.length > 0;
+  const counts = clientQuery.data?.counts;
+  const stats = counts && {
+    total: counts.total,
+    inProgress: counts.statusCounts.in_progress ?? 0,
+    completed: counts.statusCounts.completed ?? 0,
+    overdue: counts.overdue,
+  };
 
   return (
     <div className="space-y-6">
@@ -138,34 +145,59 @@ export function ProjectList({ clients, userRole, initialProjects }: ProjectListP
         onFiltersChange={setFilters}
         viewMode={viewMode}
         onViewModeChange={handleViewModeChange}
-        totalCount={projects.length}
-        filteredCount={projects.length}
-        activeCount={activeCount}
-        overdueCount={stats.overdue}
-        statusCounts={statusCounts}
-        onCreateClick={() => setCreateOpen(true)}
+        totalCount={counts?.total}
+        activeCount={
+          counts
+            ? (counts.statusCounts.in_progress ?? 0) +
+              (counts.statusCounts.review ?? 0)
+            : undefined
+        }
+        overdueCount={counts?.overdue}
+        statusCounts={counts?.statusCounts}
+        onExportClick={exportProjects}
+        exportDisabled={exporting || projects.length === 0 || isError}
+        onCreateClick={
+          userRole === "client" || clientQuery.isError
+            ? undefined
+            : () => setCreateOpen(true)
+        }
       />
 
-      {/* Plan limit banner — shows at ≥80% of free-tier project limit */}
-      <PlanLimitBanner
-        current={projects.length}
-        limit={3}
-        feature="Projects"
-        className="mb-4"
-      />
+      {clientQuery.isError && projects.length > 0 && (
+        <div role="alert" className="flex items-center gap-3 text-sm">
+          Could not load project clients.
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void clientQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {counts?.planLimit != null && counts.planLimit > 0 && (
+        <PlanLimitBanner
+          current={counts.total}
+          limit={counts.planLimit}
+          feature="Projects"
+          className="mb-4"
+        />
+      )}
 
       {/* Create dialog */}
       <CreateProjectDialog
-        clients={clients}
+        clients={clientQuery.data?.clients ?? []}
         open={createOpen}
         onOpenChange={setCreateOpen}
       />
 
       {/* Stats */}
-      {isLoading ? (
+      {clientQuery.isPending ? (
         <ProjectsStatsSkeleton />
       ) : (
-        projects.length > 0 && (
+        stats &&
+        stats.total > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
@@ -188,13 +220,20 @@ export function ProjectList({ clients, userRole, initialProjects }: ProjectListP
           className={cn(
             "grid w-full gap-4",
             viewMode === "grid"
-              ? "grid-cols-[repeat(auto-fill,minmax(340px,1fr))]"
+              ? "grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))]"
               : "grid-cols-1",
           )}
         >
           {Array.from({ length: 4 }).map((_: unknown, i: number) => (
             <ProjectCardSkeleton key={i} viewMode={viewMode} />
           ))}
+        </div>
+      ) : isError && !projects.length ? (
+        <div role="alert" className="space-y-3 rounded-xl border p-5">
+          <p>Could not load projects.</p>
+          <Button variant="outline" onClick={() => void refetch()}>
+            Retry
+          </Button>
         </div>
       ) : projects.length > 0 ? (
         <>
@@ -203,7 +242,7 @@ export function ProjectList({ clients, userRole, initialProjects }: ProjectListP
             className={cn(
               "grid w-full gap-4",
               viewMode === "grid"
-                ? "grid-cols-[repeat(auto-fill,minmax(340px,1fr))]"
+                ? "grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))]"
                 : "grid-cols-1",
             )}
           >
@@ -219,14 +258,24 @@ export function ProjectList({ clients, userRole, initialProjects }: ProjectListP
                   delay: 0.06 + idx * 0.04,
                 }}
               >
-                <ProjectCard project={project} viewMode={viewMode} />
+                <ProjectCard
+                  project={project}
+                  viewMode={viewMode}
+                  canManage={userRole !== "client"}
+                  canInvoice={userRole === "owner" || userRole === "admin"}
+                />
               </motion.div>
             ))}
           </div>
 
           {/* Load more */}
           {hasNextPage && (
-            <div className="flex justify-center pt-2">
+            <div className="flex flex-col items-center gap-2 pt-2">
+              {isFetchNextPageError && (
+                <p role="alert" className="text-sm">
+                  Could not load more projects.
+                </p>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -238,6 +287,8 @@ export function ProjectList({ clients, userRole, initialProjects }: ProjectListP
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Loading…
                   </>
+                ) : isFetchNextPageError ? (
+                  "Retry"
                 ) : (
                   "Load more"
                 )}
@@ -249,11 +300,15 @@ export function ProjectList({ clients, userRole, initialProjects }: ProjectListP
         /* Empty state */
         <EmptyProjects
           isFiltered={!!isFiltering}
-          onCreateClick={!isFiltering ? () => setCreateOpen(true) : undefined}
+          onCreateClick={
+            !isFiltering && userRole !== "client" && !clientQuery.isError
+              ? () => setCreateOpen(true)
+              : undefined
+          }
           onClearFilters={
             isFiltering
               ? () => {
-                  setFilters({ search: "", status: [], priority: [] });
+                  setFilters(emptyFilters);
                 }
               : undefined
           }

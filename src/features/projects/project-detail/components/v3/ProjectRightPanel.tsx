@@ -181,11 +181,11 @@ interface ProjectRightPanelProps {
   project: Project;
   members: ProjectMember[];
   role: OrgRole;
-  onCreateInvoice: () => void;
-  onArchive: () => void;
-  onDelete: () => void;
-  onEdit: () => void;
-  onAddMember: () => void;
+  onCreateInvoice?: () => void;
+  onArchive?: () => void;
+  onDelete?: () => void;
+  onEdit?: () => void;
+  onAddMember?: () => void;
 }
 
 export function ProjectRightPanel({
@@ -216,14 +216,13 @@ export function ProjectRightPanel({
   }, [project.deadline]);
 
   const isOverdue = useMemo(
-    () =>
-      project.deadline ? new Date(project.deadline) < new Date() : false,
+    () => (project.deadline ? new Date(project.deadline) < new Date() : false),
     [project.deadline],
   );
 
   return (
     <aside
-      className="pd-scroll pd-animate-fade-up shrink-0 w-72 sticky top-6 self-start max-h-[calc(100vh-64px)] overflow-y-auto"
+      className="pd-scroll pd-animate-fade-up sticky top-6 max-h-[calc(100vh-64px)] w-72 shrink-0 self-start overflow-y-auto"
       style={{ animationDelay: "100ms" }}
     >
       <div className="flex flex-col gap-4">
@@ -231,35 +230,39 @@ export function ProjectRightPanel({
         <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0C0D14]">
           <div className="flex items-center justify-between pb-3">
             <span
-              className="text-[11px] font-semibold tracking-[0.06em] uppercase text-gray-500 dark:text-gray-400"
+              className="text-[11px] font-semibold tracking-[0.06em] text-gray-500 uppercase dark:text-gray-400"
               style={{ fontFamily: "var(--font-data, monospace)" }}
             >
               PROJECT INFO
             </span>
-            <button
-              onClick={onEdit}
-              className="transition-colors"
-              style={{
-                fontFamily: "var(--font-data)",
-                fontSize: 12,
-                color: "var(--pd-accent)",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.opacity = "0.7";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.opacity = "1";
-              }}
-            >
-              Edit
-            </button>
+            {onEdit && (
+              <button
+                onClick={onEdit}
+                className="transition-colors"
+                style={{
+                  fontFamily: "var(--font-data)",
+                  fontSize: 12,
+                  color: "var(--pd-accent)",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.opacity = "0.7";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.opacity = "1";
+                }}
+              >
+                Edit
+              </button>
+            )}
           </div>
 
-          <InfoRow icon={User2} label="Client" isLast={!project.tags || project.tags.length === 0}>
+          <InfoRow
+            icon={User2}
+            label="Client"
+            isLast={!project.tags || project.tags.length === 0}
+          >
             <span className="flex items-center gap-1.5 font-medium text-gray-900 dark:text-white">
-              <span
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white bg-gray-900 dark:bg-white dark:text-gray-900"
-              >
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gray-900 text-[10px] font-bold text-white dark:bg-white dark:text-gray-900">
                 {clientName.charAt(0).toUpperCase()}
               </span>
               {clientName}
@@ -272,7 +275,7 @@ export function ProjectRightPanel({
                 {project.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-md px-1.5 py-0.5 bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300 font-mono text-[11px]"
+                    className="rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-gray-600 dark:bg-white/10 dark:text-gray-300"
                   >
                     {tag}
                   </span>
@@ -283,52 +286,60 @@ export function ProjectRightPanel({
         </div>
 
         {/* ── Card 2: QUICK ACTIONS ───────────────────────── */}
-        <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0C0D14]">
-          <div className="pb-3">
-            <span
-              className="text-[11px] font-semibold tracking-[0.06em] uppercase text-gray-500 dark:text-gray-400"
-              style={{ fontFamily: "var(--font-data, monospace)" }}
-            >
-              QUICK ACTIONS
-            </span>
-          </div>
+        {onCreateInvoice && (
+          <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0C0D14]">
+            <div className="pb-3">
+              <span
+                className="text-[11px] font-semibold tracking-[0.06em] text-gray-500 uppercase dark:text-gray-400"
+                style={{ fontFamily: "var(--font-data, monospace)" }}
+              >
+                QUICK ACTIONS
+              </span>
+            </div>
 
-          <div className="flex flex-col gap-1">
-            <ActionBtn
-              icon={FileText}
-              label="+ Create Invoice"
-              variant="neutral"
-              onClick={onCreateInvoice}
-            />
+            <div className="flex flex-col gap-1">
+              <ActionBtn
+                icon={FileText}
+                label="+ Create Invoice"
+                variant="neutral"
+                onClick={onCreateInvoice}
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         {/* ── Card 3: TEAM ────────────────────────────────── */}
         {role !== "client" && (
           <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0C0D14]">
             <div className="flex items-center justify-between pb-4">
               <span
-                className="text-[11px] font-semibold tracking-[0.06em] uppercase text-gray-500 dark:text-gray-400"
+                className="text-[11px] font-semibold tracking-[0.06em] text-gray-500 uppercase dark:text-gray-400"
                 style={{ fontFamily: "var(--font-data, monospace)" }}
               >
                 TEAM
               </span>
-              <button
-                type="button"
-                onClick={onAddMember}
-                className="flex items-center gap-1 transition-colors"
-                style={{
-                  fontFamily: "var(--font-data)",
-                  fontSize: 12,
-                  color: "var(--pd-accent)",
-                }}
-                onMouseEnter={(e) => { e.currentTarget.style.opacity = "0.7"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.opacity = "1"; }}
-                aria-label="Add team member"
-              >
-                <Plus size={12} />
-                Add
-              </button>
+              {onAddMember && (
+                <button
+                  type="button"
+                  onClick={onAddMember}
+                  className="flex items-center gap-1 transition-colors"
+                  style={{
+                    fontFamily: "var(--font-data)",
+                    fontSize: 12,
+                    color: "var(--pd-accent)",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.opacity = "0.7";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.opacity = "1";
+                  }}
+                  aria-label="Add team member"
+                >
+                  <Plus size={12} />
+                  Add
+                </button>
+              )}
             </div>
 
             {members.length === 0 ? (
@@ -344,14 +355,21 @@ export function ProjectRightPanel({
             ) : (
               <div className="flex flex-col gap-2">
                 {members.map((member) => {
-                  const name = member.user?.name ?? member.user?.email ?? "Unknown";
+                  const name =
+                    member.user?.name ?? member.user?.email ?? "Unknown";
                   const initials = name
                     .split(" ")
                     .map((w) => w[0])
                     .join("")
                     .toUpperCase()
                     .slice(0, 2);
-                  const colors = ["#3B6FF0", "#3DAA72", "#C47F2A", "#E05C5C", "#8B5CF6"];
+                  const colors = [
+                    "#3B6FF0",
+                    "#3DAA72",
+                    "#C47F2A",
+                    "#E05C5C",
+                    "#8B5CF6",
+                  ];
                   const bg = colors[name.length % colors.length];
                   return (
                     <div
@@ -408,7 +426,7 @@ export function ProjectRightPanel({
           <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0C0D14]">
             <div className="pb-3">
               <span
-                className="text-[11px] font-semibold tracking-[0.06em] uppercase text-gray-500 dark:text-gray-400"
+                className="text-[11px] font-semibold tracking-[0.06em] text-gray-500 uppercase dark:text-gray-400"
                 style={{ fontFamily: "var(--font-data, monospace)" }}
               >
                 TEAM NOTES
@@ -419,32 +437,34 @@ export function ProjectRightPanel({
         )}
 
         {/* ── Card 5: DANGER ZONE ─────────────────────────── */}
-        <div className="rounded-xl border border-red-200 bg-red-50/50 p-4 dark:border-red-900/50 dark:bg-red-950/20">
-          <div className="pb-2">
-            <span
-              className="text-[10px] font-medium tracking-widest text-red-600 dark:text-red-400"
-            >
-              DANGER ZONE
-            </span>
-          </div>
+        {onArchive && onDelete && (
+          <div className="rounded-xl border border-red-200 bg-red-50/50 p-4 dark:border-red-900/50 dark:bg-red-950/20">
+            <div className="pb-2">
+              <span className="text-[10px] font-medium tracking-widest text-red-600 dark:text-red-400">
+                DANGER ZONE
+              </span>
+            </div>
 
-          <div className="flex flex-col gap-1">
-            <button
-              onClick={onArchive}
-              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-red-700 transition-colors hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/40"
-            >
-              <Archive size={14} />
-              Archive Project
-            </button>
-            <button
-              onClick={onDelete}
-              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-red-700 transition-colors hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/40"
-            >
-              <Trash2 size={14} />
-              Delete Project
-            </button>
+            <div className="flex flex-col gap-1">
+              <button
+                onClick={onArchive}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-red-700 transition-colors hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/40"
+              >
+                <Archive size={14} />
+                {project.status === "archived"
+                  ? "Restore project"
+                  : "Archive project"}
+              </button>
+              <button
+                onClick={onDelete}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-red-700 transition-colors hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/40"
+              >
+                <Trash2 size={14} />
+                Delete Project
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </aside>
   );

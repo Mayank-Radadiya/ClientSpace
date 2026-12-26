@@ -33,6 +33,7 @@ import {
 import { blockToken } from "@/lib/redis";
 import { portalLoginDestination } from "@/lib/auth/portal-destination";
 import { logAuthEvent } from "@/lib/authAudit";
+import { getLoginReturnPath, serializeReturnPath } from "../return-path";
 
 async function getClientIp(): Promise<string> {
   const headersList = await headers();
@@ -49,6 +50,7 @@ export type AuthState<T> = {
   success?: boolean;
 };
 
+/** Sign in with the existing account controls and resolve the local destination. */
 export async function loginAction(
   _prevState: AuthState<LoginFormType>,
   formData: FormData,
@@ -120,14 +122,16 @@ export async function loginAction(
       };
     }
     await setActiveOrg(ctx.orgId);
-    return redirect(destination ?? "/portal");
+    return redirect(serializeReturnPath(destination ?? "/portal"));
   }
 
   // If user has org membership, set active org cookie and route
   if (ctx) {
     await setActiveOrg(ctx.orgId);
     return redirect(
-      destination ?? (ctx.role === "client" ? "/portal" : "/dashboard"),
+      destination
+        ? serializeReturnPath(destination)
+        : getLoginReturnPath(value),
     );
   }
 

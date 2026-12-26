@@ -195,6 +195,7 @@ export function useClients({ clients }: UseClientsParams) {
       ...byStatusCounts,
     },
     totalFiltered: sorted.length,
+    filteredClients: sorted,
     visibleClients,
     canLoadMore,
     loadMore,

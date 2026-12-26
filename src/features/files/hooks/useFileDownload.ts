@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import { gooeyToast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc/client";
 
 export function useFileDownload() {
@@ -10,30 +10,17 @@ export function useFileDownload() {
 
   const downloadFile = useCallback(
     async (storagePath: string, fileName?: string) => {
-      const doDownload = async () => {
+      try {
         const { url } = await getSignedUrl({ storagePath, fileName });
-
-        // Trigger browser download via hidden link
         const link = document.createElement("a");
         link.href = url;
-        // The server now sends Content-Disposition: attachment; filename="..."
-        // so the browser will respect the exact fileName.
-        link.download = fileName ?? storagePath.split("/").pop() ?? "download";
-
+        link.download = fileName ?? "download";
         document.body.appendChild(link);
         link.click();
-        document.body.removeChild(link);
-      };
-
-      return gooeyToast.promise(doDownload(), {
-        loading: "Preparing download...",
-        success: fileName ? `Downloading ${fileName}` : "Download started",
-        error: "Failed to download file",
-        description: {
-          success: "Your file download will begin shortly.",
-          error: "The file may have been moved, deleted, or is unavailable.",
-        },
-      });
+        link.remove();
+      } catch {
+        toast.error("Could not download the file. Try again.");
+      }
     },
     [getSignedUrl],
   );

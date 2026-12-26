@@ -104,6 +104,9 @@ it("refreshes the collection after marking an invoice sent and stops polling onc
   refresh.mockImplementationOnce(() => renderCollection(sent));
 
   await act(() => renderCollection(draft));
+  expect(
+    container.querySelector('[aria-label="PDF being prepared"]'),
+  ).toBeNull();
   await act(() => vi.advanceTimersByTime(3000));
   expect(refresh).not.toHaveBeenCalled();
 

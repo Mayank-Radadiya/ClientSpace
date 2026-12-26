@@ -5,7 +5,7 @@ import { LoginFormType, loginSchema } from "../../schemas";
 import { useActionState, useEffect, startTransition } from "react";
 import { loginAction } from "../../server/actions";
 
-export default function useLoginForm(next?: string) {
+export default function useLoginForm(returnPath: string) {
   const { handleSubmit, register, formState, setError } =
     useForm<LoginFormType>({
       resolver: zodResolver(loginSchema),
@@ -37,7 +37,7 @@ export default function useLoginForm(next?: string) {
       const formData = new FormData();
       formData.append("email", data.email);
       formData.append("password", data.password);
-      if (next) formData.set("next", next);
+      formData.append("next", returnPath);
       formAction(formData);
     });
   };

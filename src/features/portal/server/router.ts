@@ -10,7 +10,7 @@ import { withRLS } from "@/db/createDrizzleClient";
 import { CLIENT_VISIBLE_ACTIVITY_EVENTS } from "@/lib/activity/visibility";
 import { createClient } from "@/lib/supabase/server";
 import { pool } from "@/db/pool";
-import { inngest } from "@/inngest/client";
+import { revalidateTag } from "next/cache";
 import type { CommentMetadata } from "@/features/comments/types";
 import {
   activityLogs,
@@ -19,7 +19,6 @@ import {
   fileVersions,
   folders,
   invoices,
-  milestones,
   organizations,
   projects,
 } from "@/db/schema";
@@ -451,34 +450,22 @@ export const portalRouter = createTRPCRouter({
       });
     }),
 
-  /**
-   * Bulk-approves all eligible assets for a project (pending_review + changes_requested).
-   * Also marks the first active milestone as completed and fires the
-   * 'project/milestone.completed' Inngest event for downstream invoice triggering.
-   *
-   * Security:
-   *   - Resolves the calling client via resolveClient() — throws FORBIDDEN if not active
-   *   - Verifies projectId belongs to that client within RLS scope
-   *   - idempotent: re-approving already-approved assets is a no-op (filtered out)
-   */
-  bulkApproveForProject: protectedProcedure
+  /** Approve eligible files owned by the current portal client. */
+  bulkApproveForProject: rateLimitedProcedure
     .input(z.object({ projectId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       const client = await resolveClient(ctx);
-
-      return withRLS(
+      const approvedCount = await withRLS(
         { userId: ctx.userId, orgId: client.orgId },
         async (tx) => {
-          // 1. Verify project belongs to this client
           const project = await tx.query.projects.findFirst({
             where: and(
               eq(projects.id, input.projectId),
               eq(projects.clientId, client.id),
               eq(projects.orgId, client.orgId),
             ),
-            columns: { id: true, name: true, orgId: true },
+            columns: { id: true },
           });
-
           if (!project) {
             throw new TRPCError({
               code: "FORBIDDEN",
@@ -486,38 +473,13 @@ export const portalRouter = createTRPCRouter({
             });
           }
 
-          // 2. Fetch all non-deleted assets for the project
-          const projectAssets = await tx.query.assets.findMany({
-            where: and(
-              eq(assets.projectId, input.projectId),
-              eq(assets.orgId, client.orgId),
-              isNull(assets.deletedAt),
-            ),
-            columns: { id: true, name: true, approvalStatus: true },
-          });
-
-          // Guard: must have at least one approvable asset
-          const approvable = projectAssets.filter(
-            (a) =>
-              a.approvalStatus === "pending_review" ||
-              a.approvalStatus === "changes_requested",
-          );
-
-          if (approvable.length === 0) {
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: "No assets are pending approval.",
-            });
-          }
-
-          // 3. Bulk-update eligible assets → approved
-          await tx.transaction(async (trx) => {
-            await trx
+          return tx.transaction(async (trx) => {
+            const approved = await trx
               .update(assets)
               .set({ approvalStatus: "approved", updatedAt: new Date() })
               .where(
                 and(
-                  eq(assets.projectId, input.projectId),
+                  eq(assets.projectId, project.id),
                   eq(assets.orgId, client.orgId),
                   isNull(assets.deletedAt),
                   inArray(assets.approvalStatus, [
@@ -525,74 +487,35 @@ export const portalRouter = createTRPCRouter({
                     "changes_requested",
                   ]),
                 ),
-              );
+              )
+              .returning({ id: assets.id, name: assets.name });
 
-            // 4. Write activity log
-            const actor = await trx.query.clients.findFirst({
-              where: eq(clients.id, client.id),
-              columns: { contactName: true, email: true },
-            });
+            if (!approved.length) {
+              throw new TRPCError({
+                code: "BAD_REQUEST",
+                message: "No assets are pending approval.",
+              });
+            }
 
             await trx.insert(activityLogs).values({
               orgId: client.orgId,
-              projectId: input.projectId,
+              projectId: project.id,
               actorId: ctx.userId,
-              eventType: "milestone_completed",
+              eventType: "file_approved",
               metadata: {
-                event: "milestone.completed",
-                title: `All assets approved by client`,
+                event: "asset.approved",
+                assetName:
+                  approved.length === 1
+                    ? approved[0]!.name
+                    : `${approved.length} files`,
+                actorName: client.contactName || "Client",
               },
             });
-
-            // 5. Find the first incomplete milestone and mark it done
-            const nextMilestone = await trx.query.milestones.findFirst({
-              where: and(
-                eq(milestones.projectId, input.projectId),
-                eq(milestones.orgId, client.orgId),
-                eq(milestones.completed, false),
-              ),
-              orderBy: [milestones.order],
-              columns: { id: true, title: true },
-            });
-
-            if (nextMilestone) {
-              await trx
-                .update(milestones)
-                .set({
-                  completed: true,
-                  status: "done",
-                  completedAt: new Date(),
-                })
-                .where(
-                  and(
-                    eq(milestones.id, nextMilestone.id),
-                    eq(milestones.orgId, client.orgId),
-                  ),
-                );
-            }
+            return approved.length;
           });
-
-          // 6. Fire Inngest event for downstream invoice triggering (outside the DB tx)
-          try {
-            await inngest.send({
-              name: "project/milestone.completed",
-              data: {
-                projectId: input.projectId,
-                orgId: client.orgId,
-                clientId: client.id,
-                approvedAssetCount: approvable.length,
-              },
-            });
-          } catch (err) {
-            // Inngest is best-effort — don't fail the mutation if event send fails
-            console.error(
-              "[bulkApproveForProject] Inngest event send failed:",
-              err,
-            );
-          }
-
-          return { success: true, approvedCount: approvable.length };
         },
       );
+      revalidateTag(`org-${client.orgId}-files`, { expire: 0 });
+      return { success: true, approvedCount };
     }),
 });

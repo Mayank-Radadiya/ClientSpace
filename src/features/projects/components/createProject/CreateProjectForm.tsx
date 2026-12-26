@@ -25,7 +25,7 @@ import {
 import { DialogFooter } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { trpc } from "@/lib/trpc/client";
-import { gooeyToast as toast } from "@/components/ui/goey-toaster";
+import { toast } from "sonner";
 import { projectSchema, type ProjectInput } from "../../schemas";
 import { ACTIVE_STATUS_OPTIONS, PRIORITY_OPTIONS } from "./project.constants";
 import { cn } from "@/lib/utils";
@@ -36,6 +36,7 @@ type Client = { id: string; companyName: string | null; email: string };
 
 interface CreateProjectFormProps {
   clients: Client[];
+  defaultClientId?: string;
   onSuccess?: () => void;
 }
 
@@ -57,6 +58,7 @@ function parseTags(value: string): string[] {
 
 export function CreateProjectForm({
   clients,
+  defaultClientId = "",
   onSuccess,
 }: CreateProjectFormProps) {
   const utils = trpc.useUtils();
@@ -81,7 +83,7 @@ export function CreateProjectForm({
     defaultValues: {
       name: "",
       description: "",
-      clientId: "",
+      clientId: defaultClientId,
       status: "not_started",
       priority: "medium",
       startDate: null,
@@ -398,7 +400,9 @@ export function CreateProjectForm({
             <Select
               value={status || "not_started"}
               onValueChange={(value) => {
-                setValue("status", value as FormValues["status"], { shouldValidate: true });
+                setValue("status", value as FormValues["status"], {
+                  shouldValidate: true,
+                });
                 handleFieldChange("status");
               }}
               disabled={isSubmitting}
@@ -434,7 +438,9 @@ export function CreateProjectForm({
             <Select
               value={priority || "medium"}
               onValueChange={(value) => {
-                setValue("priority", value as FormValues["priority"], { shouldValidate: true });
+                setValue("priority", value as FormValues["priority"], {
+                  shouldValidate: true,
+                });
                 handleFieldChange("priority");
               }}
               disabled={isSubmitting}

@@ -15,12 +15,16 @@ type Client = { id: string; companyName: string | null; email: string };
 
 type CreateProjectDialogProps = {
   clients: Client[];
+  defaultClientId?: string;
+  onCreated?: () => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 };
 
 export function CreateProjectDialog({
   clients,
+  defaultClientId,
+  onCreated,
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
 }: CreateProjectDialogProps) {
@@ -33,7 +37,8 @@ export function CreateProjectDialog({
 
   const handleSuccess = useCallback(() => {
     setOpen(false);
-  }, [setOpen]);
+    onCreated?.();
+  }, [onCreated, setOpen]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -55,7 +60,11 @@ export function CreateProjectDialog({
           </div>
         </div>
 
-        <CreateProjectForm clients={clients} onSuccess={handleSuccess} />
+        <CreateProjectForm
+          clients={clients}
+          defaultClientId={defaultClientId}
+          onSuccess={handleSuccess}
+        />
       </DialogContent>
     </Dialog>
   );

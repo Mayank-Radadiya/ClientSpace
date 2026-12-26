@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Search,
   SlidersHorizontal,
@@ -24,6 +24,7 @@ export type FilterState = {
   search: string;
   status: (typeof PROJECT_STATUSES)[number][];
   priority: (typeof PROJECT_PRIORITIES)[number][];
+  overdue: boolean;
 };
 
 type StatusCounts = Record<string, number>;
@@ -33,12 +34,13 @@ type ProjectsHeaderProps = {
   onFiltersChange: (filters: FilterState) => void;
   viewMode: "grid" | "list";
   onViewModeChange: (mode: "grid" | "list") => void;
-  totalCount: number;
-  filteredCount: number;
-  activeCount: number;
-  overdueCount: number;
-  statusCounts: StatusCounts;
-  onCreateClick: () => void;
+  totalCount?: number;
+  activeCount?: number;
+  overdueCount?: number;
+  statusCounts?: StatusCounts;
+  onCreateClick?: () => void;
+  onExportClick: () => void;
+  exportDisabled: boolean;
 };
 
 /* ─── Filter Tab config ──────────────────────────────────────────────── */
@@ -52,6 +54,7 @@ const FILTER_TABS: FilterTab[] = [
   { key: "on_hold", label: "On Hold", color: "#F59E0B" },
   { key: "completed", label: "Done", color: "#34D399" },
   { key: "overdue", label: "Overdue", color: "#FF4D6D" },
+  { key: "archived", label: "Archived" },
 ];
 
 const PRIORITY_COLORS: Record<string, string> = {
@@ -69,36 +72,19 @@ export function ProjectsHeader({
   viewMode,
   onViewModeChange,
   totalCount,
-  filteredCount,
   activeCount,
   overdueCount,
   statusCounts,
   onCreateClick,
+  onExportClick,
+  exportDisabled,
 }: ProjectsHeaderProps) {
-  const [localSearch, setLocalSearch] = useState(filters.search);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [ctaHovered, setCtaHovered] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const activeTab = useMemo(() => {
-    if (filters.status.length === 1) return filters.status[0];
-    return "all";
-  }, [filters.status]);
-
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      if (localSearch !== filters.search) {
-        onFiltersChange({ ...filters, search: localSearch });
-      }
-    }, 400);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localSearch]);
+  const activeTab = filters.overdue ? "overdue" : (filters.status[0] ?? "all");
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -117,16 +103,23 @@ export function ProjectsHeader({
 
   const handleTabClick = (tabKey: string) => {
     if (tabKey === "all" || tabKey === "overdue") {
-      onFiltersChange({ ...filters, status: [] });
+      onFiltersChange({
+        ...filters,
+        overdue: tabKey === "overdue",
+        status: [],
+      });
     } else {
       onFiltersChange({
         ...filters,
+        overdue: false,
         status: [tabKey as (typeof PROJECT_STATUSES)[number]],
       });
     }
   };
 
-  const handlePriorityToggle = (priority: (typeof PROJECT_PRIORITIES)[number]) => {
+  const handlePriorityToggle = (
+    priority: (typeof PROJECT_PRIORITIES)[number],
+  ) => {
     const newPriorities = filters.priority.includes(priority)
       ? filters.priority.filter((p) => p !== priority)
       : [...filters.priority, priority];
@@ -134,16 +127,16 @@ export function ProjectsHeader({
   };
 
   const clearFilters = () => {
-    onFiltersChange({ search: "", status: [], priority: [] });
-    setLocalSearch("");
+    onFiltersChange({ search: "", status: [], priority: [], overdue: false });
   };
 
-  const activeFilterCount = filters.status.length + filters.priority.length;
+  const activeFilterCount =
+    filters.status.length + filters.priority.length + Number(filters.overdue);
 
-  const getTabCount = (tabKey: string): number => {
+  const getTabCount = (tabKey: string) => {
     if (tabKey === "all") return totalCount;
     if (tabKey === "overdue") return overdueCount;
-    return statusCounts[tabKey] ?? 0;
+    return statusCounts ? (statusCounts[tabKey] ?? 0) : undefined;
   };
 
   return (
@@ -158,7 +151,7 @@ export function ProjectsHeader({
         <div>
           {/* Title with gradient */}
           <h1
-            className="leading-none font-black tracking-tight text-gray-900 dark:text-transparent dark:bg-clip-text"
+            className="leading-none font-black tracking-tight text-gray-900 dark:bg-clip-text dark:text-transparent"
             style={{
               fontSize: "clamp(36px, 5vw, 52px)",
               backgroundImage: "var(--title-gradient)",
@@ -172,49 +165,51 @@ export function ProjectsHeader({
           </h1>
 
           {/* Live stats line */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.15, duration: 0.4 }}
-            className="mt-2.5 flex items-center gap-3"
-          >
-            <span
-              className="text-[11px] tracking-[0.08em] uppercase text-gray-500 dark:text-white/45"
-              style={{
-                fontFamily: "var(--font-data, monospace)",
-              }}
-            >
-              {totalCount} {totalCount === 1 ? "project" : "projects"}
-            </span>
-            <span className="text-gray-400 dark:text-white/15">·</span>
-            <span
-              className="flex items-center gap-1.5 text-[11px] tracking-[0.08em] uppercase"
-              style={{
-                color: "#6C63FF",
-                fontFamily: "var(--font-data, monospace)",
-              }}
+          {totalCount !== undefined && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.15, duration: 0.4 }}
+              className="mt-2.5 flex items-center gap-3"
             >
               <span
-                className="h-1.5 w-1.5 rounded-full animate-pulse"
-                style={{ background: "#6C63FF" }}
-              />
-              {activeCount} active
-            </span>
-            {overdueCount > 0 && (
-              <>
-                <span className="text-gray-400 dark:text-white/15">·</span>
+                className="text-[11px] tracking-[0.08em] text-gray-500 uppercase dark:text-white/45"
+                style={{
+                  fontFamily: "var(--font-data, monospace)",
+                }}
+              >
+                {totalCount} {totalCount === 1 ? "project" : "projects"}
+              </span>
+              <span className="text-gray-400 dark:text-white/15">·</span>
+              <span
+                className="flex items-center gap-1.5 text-[11px] tracking-[0.08em] uppercase"
+                style={{
+                  color: "#6C63FF",
+                  fontFamily: "var(--font-data, monospace)",
+                }}
+              >
                 <span
-                  className="text-[11px] tracking-[0.08em] uppercase"
-                  style={{
-                    color: "#FF4D6D",
-                    fontFamily: "var(--font-data, monospace)",
-                  }}
-                >
-                  {overdueCount} overdue
-                </span>
-              </>
-            )}
-          </motion.div>
+                  className="h-1.5 w-1.5 animate-pulse rounded-full"
+                  style={{ background: "#6C63FF" }}
+                />
+                {activeCount} active
+              </span>
+              {(overdueCount ?? 0) > 0 && (
+                <>
+                  <span className="text-gray-400 dark:text-white/15">·</span>
+                  <span
+                    className="text-[11px] tracking-[0.08em] uppercase"
+                    style={{
+                      color: "#FF4D6D",
+                      fontFamily: "var(--font-data, monospace)",
+                    }}
+                  >
+                    {overdueCount} overdue
+                  </span>
+                </>
+              )}
+            </motion.div>
+          )}
         </div>
 
         {/* Action group */}
@@ -222,7 +217,9 @@ export function ProjectsHeader({
           {/* Export button */}
           <button
             type="button"
-            className="flex h-[40px] items-center gap-2 rounded-xl px-4 text-[11px] tracking-[0.08em] uppercase transition-all duration-200 border border-black/10 dark:border-white/[0.08] bg-black/5 dark:bg-white/[0.04] text-gray-500 dark:text-white/45 hover:border-black/20 hover:text-gray-900 hover:bg-black/10 dark:hover:border-white/15 dark:hover:text-white dark:hover:bg-white/[0.07]"
+            onClick={onExportClick}
+            disabled={exportDisabled}
+            className="flex h-[40px] items-center gap-2 rounded-xl border border-black/10 bg-black/5 px-4 text-[11px] tracking-[0.08em] text-gray-500 uppercase transition-all duration-200 hover:border-black/20 hover:bg-black/10 hover:text-gray-900 disabled:opacity-50 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-white/45 dark:hover:border-white/15 dark:hover:bg-white/[0.07] dark:hover:text-white"
             style={{
               fontFamily: "var(--font-data, monospace)",
             }}
@@ -236,6 +233,7 @@ export function ProjectsHeader({
             type="button"
             id="new-project-btn"
             onClick={onCreateClick}
+            hidden={!onCreateClick}
             onMouseEnter={() => setCtaHovered(true)}
             onMouseLeave={() => setCtaHovered(false)}
             className="group relative flex h-[40px] items-center gap-2 overflow-hidden rounded-xl px-5 text-[12px] font-bold tracking-wide transition-all duration-300"
@@ -254,8 +252,11 @@ export function ProjectsHeader({
             <span
               className="pointer-events-none absolute inset-0 -translate-x-full skew-x-[-20deg] transition-transform duration-700"
               style={{
-                background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent)",
-                transform: ctaHovered ? "translateX(200%) skewX(-20deg)" : "translateX(-100%) skewX(-20deg)",
+                background:
+                  "linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent)",
+                transform: ctaHovered
+                  ? "translateX(200%) skewX(-20deg)"
+                  : "translateX(-100%) skewX(-20deg)",
                 transition: "transform 600ms ease",
               }}
             />
@@ -263,7 +264,9 @@ export function ProjectsHeader({
             New Project
             <ArrowRight
               className="h-3.5 w-3.5 transition-transform duration-200"
-              style={{ transform: ctaHovered ? "translateX(3px)" : "translateX(0)" }}
+              style={{
+                transform: ctaHovered ? "translateX(3px)" : "translateX(0)",
+              }}
             />
           </button>
         </div>
@@ -273,47 +276,62 @@ export function ProjectsHeader({
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ type: "spring", stiffness: 200, damping: 24, delay: 0.07 }}
+        transition={{
+          type: "spring",
+          stiffness: 200,
+          damping: 24,
+          delay: 0.07,
+        }}
         className="flex flex-col gap-3 sm:flex-row sm:items-center"
       >
         {/* Search bar */}
         <div className="relative flex-1">
           <Search
-            className={cn("pointer-events-none absolute top-1/2 left-4 z-20 h-4 w-4 -translate-y-1/2 transition-colors duration-200", searchFocused ? "text-[#6C63FF]" : "text-gray-400 dark:text-white/30")}
+            className={cn(
+              "pointer-events-none absolute top-1/2 left-4 z-20 h-4 w-4 -translate-y-1/2 transition-colors duration-200",
+              searchFocused
+                ? "text-[#6C63FF]"
+                : "text-gray-400 dark:text-white/30",
+            )}
           />
           <input
             ref={searchRef}
             id="projects-search"
             type="text"
             placeholder="Search by name, client, or tag..."
-            value={localSearch}
-            onChange={(e) => setLocalSearch(e.target.value)}
+            value={filters.search}
+            maxLength={200}
+            onChange={(e) =>
+              onFiltersChange({ ...filters, search: e.target.value })
+            }
             onFocus={() => setSearchFocused(true)}
             onBlur={() => setSearchFocused(false)}
             className={cn(
-              "h-[44px] w-full rounded-xl pr-16 pl-11 text-[12px] outline-none transition-all duration-200 bg-black/[0.02] border-black/5 text-gray-900 shadow-inner dark:bg-white/[0.04] dark:text-[#F4F4FF]",
-              searchFocused ? "border-[#6C63FF]/50 shadow-[0_0_0_3px_rgba(108,99,255,0.12),0_4px_16px_rgba(0,0,0,0.1)]" : "border-black/10 dark:border-white/[0.08]"
+              "h-[44px] w-full rounded-xl border-black/5 bg-black/[0.02] pr-16 pl-11 text-[12px] text-gray-900 shadow-inner transition-all duration-200 outline-none dark:bg-white/[0.04] dark:text-[#F4F4FF]",
+              searchFocused
+                ? "border-[#6C63FF]/50 shadow-[0_0_0_3px_rgba(108,99,255,0.12),0_4px_16px_rgba(0,0,0,0.1)]"
+                : "border-black/10 dark:border-white/[0.08]",
             )}
             style={{
               fontFamily: "var(--font-data, monospace)",
             }}
           />
           <div className="absolute top-1/2 right-3 -translate-y-1/2">
-            {localSearch ? (
+            {filters.search ? (
               <button
                 type="button"
                 onClick={() => {
-                  setLocalSearch("");
+                  onFiltersChange({ ...filters, search: "" });
                   onFiltersChange({ ...filters, search: "" });
                 }}
-                className="rounded-lg p-1 transition-colors text-gray-400 hover:text-gray-900 dark:text-white/40 dark:hover:text-white"
+                className="rounded-lg p-1 text-gray-400 transition-colors hover:text-gray-900 dark:text-white/40 dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             ) : (
               !searchFocused && (
                 <span
-                  className="rounded-md border border-black/10 dark:border-white/[0.08] text-gray-400 dark:text-white/30 px-1.5 py-0.5 text-[10px] tracking-widest"
+                  className="rounded-md border border-black/10 px-1.5 py-0.5 text-[10px] tracking-widest text-gray-400 dark:border-white/[0.08] dark:text-white/30"
                   style={{
                     fontFamily: "var(--font-data, monospace)",
                   }}
@@ -333,10 +351,10 @@ export function ProjectsHeader({
             id="filters-btn"
             onClick={() => setFiltersOpen(!filtersOpen)}
             className={cn(
-              "flex h-[44px] items-center gap-2 rounded-xl px-4 text-[11px] tracking-[0.08em] uppercase transition-all duration-200 border",
+              "flex h-[44px] items-center gap-2 rounded-xl border px-4 text-[11px] tracking-[0.08em] uppercase transition-all duration-200",
               filtersOpen || activeFilterCount > 0
-                ? "bg-[#6C63FF]/10 border-[#6C63FF]/40 text-[#6C63FF]"
-                : "bg-black/5 border-black/10 text-gray-500 hover:border-black/20 hover:text-gray-900 dark:bg-white/[0.04] dark:border-white/[0.08] dark:text-white/45 dark:hover:border-white/15 dark:hover:text-white"
+                ? "border-[#6C63FF]/40 bg-[#6C63FF]/10 text-[#6C63FF]"
+                : "border-black/10 bg-black/5 text-gray-500 hover:border-black/20 hover:text-gray-900 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-white/45 dark:hover:border-white/15 dark:hover:text-white",
             )}
             style={{
               fontFamily: "var(--font-data, monospace)",
@@ -355,9 +373,7 @@ export function ProjectsHeader({
           </button>
 
           {/* View mode toggle */}
-          <div
-            className="flex overflow-hidden rounded-xl border border-black/10 bg-black/5 dark:border-white/[0.08] dark:bg-white/[0.03]"
-          >
+          <div className="flex overflow-hidden rounded-xl border border-black/10 bg-black/5 dark:border-white/[0.08] dark:bg-white/[0.03]">
             {(["grid", "list"] as const).map((mode) => (
               <button
                 key={mode}
@@ -367,8 +383,10 @@ export function ProjectsHeader({
                 aria-label={`${mode} view`}
                 aria-pressed={viewMode === mode}
                 className={cn(
-                  "flex h-[44px] w-[44px] items-center justify-center transition-all duration-200 hover:bg-black/10 dark:hover:bg-white/[0.06] hover:text-gray-900 dark:hover:text-white",
-                  viewMode === mode ? "bg-[#6C63FF]/20 text-[#6C63FF]" : "bg-transparent text-gray-500 dark:text-white/35"
+                  "flex h-[44px] w-[44px] items-center justify-center transition-all duration-200 hover:bg-black/10 hover:text-gray-900 dark:hover:bg-white/[0.06] dark:hover:text-white",
+                  viewMode === mode
+                    ? "bg-[#6C63FF]/20 text-[#6C63FF]"
+                    : "bg-transparent text-gray-500 dark:text-white/35",
                 )}
               >
                 {mode === "grid" ? (
@@ -386,11 +404,17 @@ export function ProjectsHeader({
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ type: "spring", stiffness: 200, damping: 24, delay: 0.12 }}
+        transition={{
+          type: "spring",
+          stiffness: 200,
+          damping: 24,
+          delay: 0.12,
+        }}
         className="flex flex-wrap gap-1.5"
       >
         {FILTER_TABS.map((tab) => {
-          const isActive = activeTab === tab.key || (tab.key === "all" && activeTab === "all");
+          const isActive =
+            activeTab === tab.key || (tab.key === "all" && activeTab === "all");
           const count = getTabCount(tab.key);
           const accentColor = tab.color ?? "#F4F4FF";
 
@@ -400,17 +424,21 @@ export function ProjectsHeader({
               type="button"
               onClick={() => handleTabClick(tab.key)}
               className={cn(
-                "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] tracking-[0.06em] uppercase transition-all duration-200 border",
-                isActive ? (tab.key === "all" ? "text-gray-900 dark:text-[#F4F4FF]" : "") : "bg-black/5 border-black/10 text-gray-500 hover:border-black/20 hover:bg-black/10 hover:text-gray-900 dark:bg-white/[0.04] dark:border-white/[0.07] dark:text-white/45 dark:hover:border-white/15 dark:hover:bg-white/[0.06] dark:hover:text-white"
+                "flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] tracking-[0.06em] uppercase transition-all duration-200",
+                isActive
+                  ? tab.key === "all"
+                    ? "text-gray-900 dark:text-[#F4F4FF]"
+                    : ""
+                  : "border-black/10 bg-black/5 text-gray-500 hover:border-black/20 hover:bg-black/10 hover:text-gray-900 dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-white/45 dark:hover:border-white/15 dark:hover:bg-white/[0.06] dark:hover:text-white",
               )}
               style={{
                 fontFamily: "var(--font-data, monospace)",
                 ...(isActive && {
                   background: `${accentColor}15`,
                   borderColor: `${accentColor}40`,
-                  color: tab.key === "all" ? undefined : accentColor, 
-                  boxShadow: `0 0 12px ${accentColor}10`
-                })
+                  color: tab.key === "all" ? undefined : accentColor,
+                  boxShadow: `0 0 12px ${accentColor}10`,
+                }),
               }}
             >
               {tab.color && isActive && (
@@ -421,7 +449,10 @@ export function ProjectsHeader({
               )}
               {tab.label}
               <span
-                className={cn("text-[10px]", isActive ? "" : "text-gray-400 dark:text-white/25")}
+                className={cn(
+                  "text-[10px]",
+                  isActive ? "" : "text-gray-400 dark:text-white/25",
+                )}
                 style={{
                   color: isActive ? accentColor : undefined,
                   fontFamily: "var(--font-data, monospace)",
@@ -445,7 +476,7 @@ export function ProjectsHeader({
             className="overflow-hidden"
           >
             <div
-              className="rounded-2xl border p-5 bg-white border-black/10 shadow-lg dark:bg-white/[0.03] dark:border-white/[0.08]"
+              className="rounded-2xl border border-black/10 bg-white p-5 shadow-lg dark:border-white/[0.08] dark:bg-white/[0.03]"
               style={{
                 backdropFilter: "blur(12px)",
               }}
@@ -453,7 +484,7 @@ export function ProjectsHeader({
               <div className="space-y-4">
                 <div>
                   <p
-                    className="mb-3 text-[10px] tracking-[0.1em] uppercase text-gray-500 dark:text-white/35"
+                    className="mb-3 text-[10px] tracking-[0.1em] text-gray-500 uppercase dark:text-white/35"
                     style={{
                       fontFamily: "var(--font-data, monospace)",
                     }}
@@ -470,8 +501,10 @@ export function ProjectsHeader({
                           type="button"
                           onClick={() => handlePriorityToggle(priority)}
                           className={cn(
-                            "rounded-lg px-3 py-1.5 text-[11px] tracking-[0.08em] uppercase transition-all duration-200 border",
-                            isSelected ? "" : "bg-black/5 border-black/10 text-gray-500 dark:bg-white/[0.04] dark:border-white/[0.08] dark:text-white/45"
+                            "rounded-lg border px-3 py-1.5 text-[11px] tracking-[0.08em] uppercase transition-all duration-200",
+                            isSelected
+                              ? ""
+                              : "border-black/10 bg-black/5 text-gray-500 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-white/45",
                           )}
                           style={{
                             fontFamily: "var(--font-data, monospace)",
@@ -480,7 +513,7 @@ export function ProjectsHeader({
                               borderColor: color + "50",
                               color: color,
                               fontWeight: 600,
-                            })
+                            }),
                           }}
                         >
                           {PRIORITY_LABELS[priority]}
@@ -491,16 +524,15 @@ export function ProjectsHeader({
                 </div>
 
                 {activeFilterCount > 0 && (
-                  <div
-                    className="flex items-center justify-between border-t border-black/10 dark:border-white/[0.06] pt-3"
-                  >
+                  <div className="flex items-center justify-between border-t border-black/10 pt-3 dark:border-white/[0.06]">
                     <span
-                      className="text-[10px] tracking-[0.08em] uppercase text-gray-500 dark:text-white/35"
+                      className="text-[10px] tracking-[0.08em] text-gray-500 uppercase dark:text-white/35"
                       style={{
                         fontFamily: "var(--font-data, monospace)",
                       }}
                     >
-                      {activeFilterCount} filter{activeFilterCount > 1 ? "s" : ""} active
+                      {activeFilterCount} filter
+                      {activeFilterCount > 1 ? "s" : ""} active
                     </span>
                     <button
                       type="button"
@@ -510,8 +542,12 @@ export function ProjectsHeader({
                         color: "#FF4D6D",
                         fontFamily: "var(--font-data, monospace)",
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.7")}
-                      onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
+                      onMouseEnter={(e) =>
+                        (e.currentTarget.style.opacity = "0.7")
+                      }
+                      onMouseLeave={(e) =>
+                        (e.currentTarget.style.opacity = "1")
+                      }
                     >
                       Clear all
                     </button>

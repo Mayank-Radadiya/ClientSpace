@@ -11,6 +11,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 const initialState: OnboardClientState = {};
@@ -63,6 +64,19 @@ const itemVariants: Variants = {
 export function AddClientForm() {
   const [state, formAction] = useActionState(onboardClientAction, initialState);
   const router = useRouter();
+
+  if (state.warning) {
+    return (
+      <section className="bg-background w-full max-w-[480px] space-y-4 rounded-xl border p-6">
+        <p role="alert" className="text-sm text-amber-800 dark:text-amber-300">
+          {state.warning}
+        </p>
+        <Button asChild>
+          <Link href="/dashboard">Continue to dashboard</Link>
+        </Button>
+      </section>
+    );
+  }
 
   return (
     <motion.div

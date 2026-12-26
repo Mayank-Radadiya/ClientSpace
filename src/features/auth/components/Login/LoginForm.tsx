@@ -5,10 +5,10 @@ import AuthCard from "../AuthCard";
 import LoginFormFields from "./LoginFormFields";
 
 export function LoginForm({
-  next,
+  returnPath,
   recoveryUrl,
 }: {
-  next?: string;
+  returnPath: string;
   recoveryUrl: string;
 }) {
   return (
@@ -23,7 +23,7 @@ export function LoginForm({
         {/* AuthCard switches UI copy and links for login */}
         <AuthCard formType="login">
           {/* Login form inputs and submission logic */}
-          <LoginFormFields next={next} recoveryUrl={recoveryUrl} />
+          <LoginFormFields returnPath={returnPath} recoveryUrl={recoveryUrl} />
         </AuthCard>
       </motion.div>
     </div>

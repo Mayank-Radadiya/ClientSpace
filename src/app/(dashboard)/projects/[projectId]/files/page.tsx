@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { TRPCError } from "@trpc/server";
 import { notFound } from "next/navigation";
 import { Building2 } from "lucide-react";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
@@ -31,8 +32,11 @@ export default async function FilesPage({ params }: FilesPageProps) {
   if (!caller) notFound();
 
   const [project, initialFiles] = await Promise.all([
-    caller.project.getById({ id: projectId }).catch(() => null),
-    caller.file.getAssets({ projectId }),
+    caller.project.getById({ id: projectId }).catch((error: unknown) => {
+      if (error instanceof TRPCError && error.code === "NOT_FOUND") return null;
+      throw error;
+    }),
+    caller.file.list({ projectId }),
   ]);
   // const project = await caller.project
   //   .getById({ id: projectId })
@@ -78,7 +82,9 @@ export default async function FilesPage({ params }: FilesPageProps) {
               {project.client?.companyName && (
                 <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
                   <Building2 className="h-4 w-4 shrink-0 opacity-70" />
-                  <span className="font-sans">{project.client.companyName}</span>
+                  <span className="font-sans">
+                    {project.client.companyName}
+                  </span>
                 </div>
               )}
             </div>
