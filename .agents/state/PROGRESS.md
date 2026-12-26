@@ -1,6 +1,6 @@
 # ClientSpace v2.0.0 Progress
 
-Last updated: 2026-12-27 (00:10 IST)
+Last updated: 2026-12-27 (00:55 IST — overnight checkpoint)
 Branch: `v2.0.0` (branched from `main` at `11549ab`; dirty `main` working tree left untouched)
 Orchestration run: `run_8ca585615943`
 Orca item: `item:4`
@@ -16,8 +16,8 @@ Orca item: `item:4`
 - **Phase 2 (Security and money):** **COMPLETE** (`P2-SEC-EDGE`, `P2-DB`, `P2-PAYMENTS`, `P2-STORAGE-SIGNING`, `P2-ISOLATION` all merged & verified!)
 - **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
 - **Phase 4 (New features):** **COMPLETE (11 of 11 + `phase14` RLS polish merged!)** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1** (`P4-01`, `P4-02`, `P4-03`), **Wave 4.2** (`P4-04`, `P4-05`, `P4-06`), **`P4-07` (`46ca97c`)**, **`P4-08` (`ecc25a2`)**, **`P4-09` (`3961c8c`)**, **`P4-10` (`ef937ec`)**, **`P4-11` (`33aea3c`)**, and **`phase14` RLS security polish (`9f2437d`)** all merged & verified on `v2.0.0` (**1,167/1,167 Vitest**, **74/74 Playwright**, **`197` ESLint errors**)
-- **Phase 5 (Premium UI):** **COMPLETE (Tasks 1–3 + shell fixes merged!)** — only the `2px` collapsed landing `Testimonials.tsx` card fix remains before release!
-- **Phase 6 (Release quality):** **In final gate** — **`0` ESLint errors**, `1,255/1,255` Vitest, `98/98` Playwright, build passed; running `Testimonials.tsx` fix + final blind read-only full-branch review before writing `RELEASE.md`!
+- **Phase 5 (Premium UI):** **COMPLETE** — Tasks 1–3, shell fixes, and `Testimonials.tsx` collapsed-card fix (`39be759`) all merged & verified!
+- **Phase 6 (Release quality):** **Overnight checkpoint (99% done!)** — **`0` ESLint errors / `129` warnings**, `H1`+`M2`+`M4`+`phase15` RLS (`c213e18`) merged, reviewed **`MERGE`**, and pushed to `origin/v2.0.0`; `phase6-m1-m3` (`M1`+`M3`) is finishing its final 2-line invitation outage catch (`ctx_aa8358cc9838`, 16/16 focused tests green, running `verify.sh`). Morning: 1-min re-review of `M1/M3` -> merge -> final `verify.sh` -> update `FEATURES.md` & write `RELEASE.md` -> push `origin/v2.0.0` (never touch `main`)!
 
 ## Done
 
@@ -62,10 +62,12 @@ Orca item: `item:4`
 - Phase 6 **Zero ESLint Errors (`271 -> 0`)** merged into `v2.0.0` (`a1292b8`; `inngest` added to `app` allowlist, `src/trpc/{root,client,provider,server}` + 4 sidebar composition files + `GlobalRealtimeProvider` moved cleanly, `src/inngest/notifications/server.tsx` moved cleanly, `dashboard` & `reports` `PageLayout` composed at routes, `UpgradeProButton` named memo, `14` obsolete suppressions removed, zero `any`/new suppressions, all `32` tRPC router mounts preserved; `REQUIRE_ISOLATION_DB=1` pass, **1,241 Vitest across 133 files**, **94/94 Playwright**, **`0` ESLint errors** / `129` warnings)
 - Phase 5 **Task 3B Semantic Hex Token Migration** merged into `v2.0.0` (`b4dfabf`; `projects` TSX `197 -> 0`, `dashboard` `23 -> 0`, `components` `19 -> 6` WebGL uniforms only, 1 PDF `#4b5563` retained; distinct 6-state donut palette reserving `success` strictly for `completed`, `review` aligned to `warning`, subdued `border` `HeroStatsBand` track; minimum `6.04:1` light / `6.60:1` dark contrast)
 - Phase 5 **Task 3A UI Polish** merged into `v2.0.0` (`0d100ec`; removed `@radix-ui/react-icons`, migrated 39 white-ink occurrences & deleted all 6 `globals.css:276` compat selectors, adopted `LifecycleRail` on all 4 detail views — invoice, portal invoice, contract, file — with 14 render tests + 4 portal E2E cases, captured settled `360px` dark webhook dialog shot; primary contrast `6.41:1`/`7.77:1`, destructive `6.56:1`/`7.14:1`, rail minima `5.98:1`/`6.72:1`; `REQUIRE_ISOLATION_DB=1` pass, **1,255 Vitest across 134 files**, **98/98 Playwright**, **`0` ESLint errors** / `129` warnings)
+- Phase 5 **Testimonials Collapsed-Card Fix** merged into `v2.0.0` (`39be759`; fixed `2px` collapsed landing testimonial cards, reduced-motion safe, verified `360/1440` light/dark screenshots with `14.36:1`/`13.12:1` quote contrast & zero overflow; `REQUIRE_ISOLATION_DB=1` pass, **1,255 Vitest across 134 files**, **106/106 Playwright**, `0` ESLint errors / `129` warnings)
+- Phase 6 **H1/M2/M4 Release Security Hardening + `phase15` RLS** merged into `v2.0.0` (`c213e18`, reviewed `MERGE`; `phase15-release-security-hardening.sql` revokes authenticated writes to provider-managed `organizations` columns & reads of `stripe_account_id`/`stripe_customer_id`, narrow onboarding insert, verified Stripe `metadata.orgId` on all billing RPCs AND `settings/billing/page.tsx`, locked admin Connect binding requiring 1 row, immutable paid invoices under `FOR UPDATE` + edit-page notice; 33 Phase 15 PG18 regressions + 9 billing page tests + 4 paid-invoice E2E + 4 billing-status E2E; branch verified at **1,299 Vitest across 137 files**, **107/107 Playwright**, `0` ESLint errors / `129` warnings; pushed to `origin/v2.0.0`, final combined `verify.sh` queued after `M1/M3` merges tomorrow morning!)
 
-## Active / Paused
+## Active / Paused (Overnight Checkpoint)
 
-- Running in parallel on distinct Codex workspaces: `phase5-testimonials-fix` (`Testimonials.tsx` collapsed `2px` card fix + E2E check) and **final blind read-only full-branch review** of `v2.0.0` (`11549ab..HEAD`).
+- `phase6-m1-m3` (`feat/phase6-m1-m3`, `ctx_aa8358cc9838`): wrapping up final 2-line `AcceptInviteResult` outage catch in `clients/server/actions.{ts,test.ts}` (on top of reviewed `ab58740` M3 + `3586458` M1 all-caller fix, 16/16 focused tests green, running `verify.sh`). Do NOT launch new tasks tonight.
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -98,5 +100,6 @@ Orca item: `item:4`
 - `src/lib/supabase/server.ts:16`: read-only expired-session auth check triggers Supabase SDK refresh log noise (2 expected `AuthApiError` traces per expired `GET`/`HEAD /switch-org/open`); clean up in Phase 6 so expired reads exit early before starting refresh.
 - **Deployment requirements (Phase 4):** set server-only `WEBHOOK_ENCRYPTION_KEY` (base64-encoded 32 random bytes for AES-256-GCM encryption of `webhook_subscriptions.signing_secret_ciphertext` & `slack_webhook_url` — P4-11) and `STATUS_DIGEST_DELIVERY_SECRET` (dedicated stable secret for HMAC delivery journal verification — P4-10); document in `.env.example` & `RELEASE.md` in Phase 6.
 - **Next:**
-  1. Merge `phase5-testimonials-fix` and resolve any High/Medium finding from the final blind read-only review.
-  2. Update `FEATURES.md` & `PROGRESS.md`, write `RELEASE.md`, run final `verify.sh`, push `origin/v2.0.0`, mark `item:4` done, stop (never merge to `main`).
+  1. Quick final read-only check of `phase6-m1-m3` tip (`3586458..HEAD`, 2 files) -> `MERGE` -> merge `--no-ff` into `v2.0.0`.
+  2. Run final combined `REQUIRE_ISOLATION_DB=1 scripts/agent/heavy.sh scripts/agent/verify.sh` on `v2.0.0` (expect `0` ESLint errors, `123` warnings, `1,360+` Vitest, `110+` Playwright, build pass).
+  3. Update `.agents/state/FEATURES.md` & `PROGRESS.md`, write `RELEASE.md` (incl. app-first Phase 11–15 deploy order!), push `origin/v2.0.0`, mark `item:4` done, stop (never merge to `main`).
