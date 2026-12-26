@@ -1,4 +1,6 @@
 import { createTRPCRouter } from "./init";
+// eslint-disable-next-line boundaries/element-types -- The tRPC root composes feature routers.
+import { messagesRouter } from "@/features/messages/server/router";
 import { projectRouter } from "@/features/projects/server/router";
 import { authRouter } from "@/features/auth/server/router";
 import { fileRouter } from "@/features/files/server/router";
@@ -58,6 +60,7 @@ export const appRouter = createTRPCRouter({
   customDomain: customDomainRouter,
   notifications: notificationsRouter,
   contacts: contactsRouter,
+  messages: messagesRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -1,0 +1,33 @@
+.inbox,
+.dialog {
+  --message-default-accent: #2a52d6;
+  --message-accent-text: #fff;
+}
+
+:global(.dark) .inbox,
+:global(.dark) .dialog {
+  --message-default-accent: #93a2ff;
+  --message-accent-text: #141414;
+}
+
+.accent {
+  background-color: var(--message-brand-accent, var(--message-default-accent));
+  color: var(--message-accent-text);
+}
+
+button.accent:hover:not(:disabled) {
+  background-color: var(--message-brand-accent, var(--message-default-accent));
+  text-decoration: underline;
+}
+
+.accent:focus-visible {
+  outline: 2px solid var(--message-brand-accent, var(--message-default-accent));
+  outline-offset: 2px;
+}
+
+.selection {
+  border-inline-start-color: var(
+    --message-brand-accent,
+    var(--message-default-accent)
+  );
+}

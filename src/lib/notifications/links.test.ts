@@ -45,3 +45,27 @@ it("maps stored links from the original app to the current portal host", () => {
   expect(notificationActionPath(stored, "client")).toBe("/portal/invoices/inv");
   expect(notificationActionPath(stored, "owner")).toBe("/invoices/inv");
 });
+
+it.each([
+  ["client", "/portal/messages", "member"],
+  ["member", "/messages", "client"],
+])(
+  "keeps a workspace handoff for %s exactly once and rejects a mismatched role",
+  (role, path, otherRole) => {
+    const orgId = "10000000-0000-4000-8000-000000000002";
+    const next = `${path}?thread=10000000-0000-4000-8000-000000000003`;
+    const handoff = `/switch-org/open?${new URLSearchParams({ orgId, next })}`;
+    expect(notificationActionPath(handoff, role)).toBe(handoff);
+    expect(notificationActionUrl(handoff, role, orgId)).toBe(
+      `${origin}${handoff}`,
+    );
+    expect(notificationActionPath(handoff, otherRole)).toBeUndefined();
+    expect(
+      notificationActionUrl(
+        handoff,
+        role,
+        "10000000-0000-4000-8000-000000000008",
+      ),
+    ).toBeUndefined();
+  },
+);
