@@ -77,9 +77,9 @@ it.each([true, false])(
     const handler = register.mock.calls.find(
       ([, trigger]) => trigger.event === "notifications/dispatch",
     )?.[2] as NotificationHandler;
-    const post = vi.fn(
-      async (_url: URL, _init: RequestInit) => new Response("ok"),
-    );
+    const post = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => new Response("ok"));
     vi.stubGlobal("fetch", post);
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     let approvalStatus = "pending_review";

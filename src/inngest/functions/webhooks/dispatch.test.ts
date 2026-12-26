@@ -54,7 +54,9 @@ const ref = { id: "10000000-0000-4000-8000-000000000003", orgId };
 
 function workerStep() {
   return {
-    run: vi.fn(async (_name, run) => run()),
+    run: vi
+      .fn()
+      .mockImplementation((_name, run: () => Promise<unknown>) => run()),
     sendEvent: vi.fn(),
   };
 }

@@ -290,7 +290,9 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
           occurredAt: new Date(Date.now() + 100).toISOString(),
         });
         const step = {
-          run: vi.fn(async (_name, run) => run()),
+          run: vi
+            .fn()
+            .mockImplementation((_name, run: () => Promise<unknown>) => run()),
           sendEvent: vi.fn(),
         };
         await expect(
