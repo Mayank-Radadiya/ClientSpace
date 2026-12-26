@@ -1,5 +1,11 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { redis } from "./redis";
+import {
+  checkSharedRateLimit,
+  hasRedisRateLimitConfig,
+  usesLocalRateLimitFallback,
+  RATE_LIMIT_UNAVAILABLE,
+} from "./rate-limit-availability";
 
 export const authRateLimit = new Ratelimit({
   redis,
@@ -30,16 +36,20 @@ export const contractSignRateLimit = new Ratelimit({
 });
 
 export async function checkAccountLockout(email: string): Promise<boolean> {
+  if (usesLocalRateLimitFallback()) return false;
+  if (!hasRedisRateLimitConfig()) throw new Error(RATE_LIMIT_UNAVAILABLE);
   const lockedKey = `lockout:locked:${email.toLowerCase()}`;
   try {
     const result = await redis.get(lockedKey);
     return result === "1";
   } catch {
-    return false;
+    throw new Error(RATE_LIMIT_UNAVAILABLE);
   }
 }
 
 export async function recordFailedLogin(email: string): Promise<boolean> {
+  if (usesLocalRateLimitFallback()) return false;
+  if (!hasRedisRateLimitConfig()) throw new Error(RATE_LIMIT_UNAVAILABLE);
   const normalizedEmail = email.toLowerCase();
   const counterKey = `lockout:counter:${normalizedEmail}`;
   const lockedKey = `lockout:locked:${normalizedEmail}`;
@@ -55,7 +65,7 @@ export async function recordFailedLogin(email: string): Promise<boolean> {
     }
     return false;
   } catch {
-    return false;
+    throw new Error(RATE_LIMIT_UNAVAILABLE);
   }
 }
 
@@ -70,7 +80,8 @@ export async function clearAccountLockout(email: string): Promise<void> {
 }
 
 export const RATE_LIMIT_ERROR = "Too many attempts. Please try again later.";
-export const ACCOUNT_LOCKED_ERROR = "Your account has been temporarily locked. Please try again later.";
+export const ACCOUNT_LOCKED_ERROR =
+  "Your account has been temporarily locked. Please try again later.";
 
 export async function inviteRateLimitRedis(email: string): Promise<boolean> {
   const limiter = new Ratelimit({
@@ -78,16 +89,16 @@ export async function inviteRateLimitRedis(email: string): Promise<boolean> {
     limiter: Ratelimit.slidingWindow(5, "3600 s"),
     prefix: "ratelimit:invite",
   });
-  const { success } = await limiter.limit(`invite:${email.toLowerCase()}`);
-  return success;
+  return checkSharedRateLimit(limiter, `invite:${email.toLowerCase()}`);
 }
 
-export async function tokenValidationRateLimitRedis(ip: string): Promise<boolean> {
+export async function tokenValidationRateLimitRedis(
+  ip: string,
+): Promise<boolean> {
   const limiter = new Ratelimit({
     redis,
     limiter: Ratelimit.slidingWindow(10, "3600 s"),
     prefix: "ratelimit:token",
   });
-  const { success } = await limiter.limit(`token:${ip}`);
-  return success;
+  return checkSharedRateLimit(limiter, `token:${ip}`);
 }

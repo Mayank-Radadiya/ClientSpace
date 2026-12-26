@@ -1,4 +1,8 @@
 import { initTRPC, TRPCError } from "@trpc/server";
+import {
+  checkSharedRateLimit,
+  RATE_LIMIT_UNAVAILABLE,
+} from "@/lib/rate-limit-availability";
 import superjson from "superjson";
 import { cache } from "react";
 import { headers } from "next/headers";
@@ -143,19 +147,19 @@ export const rateLimitedProcedure = protectedProcedure.use(
   async ({ ctx, next }) => {
     try {
       const { mutationRateLimiter } = await import("@/lib/redis");
-      if (mutationRateLimiter) {
-        const { success } = await mutationRateLimiter.limit(ctx.userId);
-        if (!success) {
-          throw new TRPCError({
-            code: "TOO_MANY_REQUESTS",
-            message:
-              "You have exceeded the rate limit of 30 writes per minute. Please try again later.",
-          });
-        }
+      if (!(await checkSharedRateLimit(mutationRateLimiter, ctx.userId))) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message:
+            "You have exceeded the rate limit of 30 writes per minute. Please try again later.",
+        });
       }
     } catch (error) {
       if (error instanceof TRPCError) throw error;
-      console.error("[rateLimitedProcedure] Rate limiting check error:", error);
+      throw new TRPCError({
+        code: "SERVICE_UNAVAILABLE",
+        message: RATE_LIMIT_UNAVAILABLE,
+      });
     }
     return next();
   },

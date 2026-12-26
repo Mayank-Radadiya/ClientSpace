@@ -24,6 +24,12 @@ import {
   getAppUrl,
   parseAppOrigin,
 } from "@/lib/app-url";
+import {
+  checkSharedRateLimit,
+  hasRedisRateLimitConfig,
+  RATE_LIMIT_UNAVAILABLE,
+  type SharedRateLimiter,
+} from "@/lib/rate-limit-availability";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { SHARE_PRIVATE_HEADERS } from "@/features/share-links/server/security";
@@ -34,16 +40,11 @@ import { SHARE_PRIVATE_HEADERS } from "@/features/share-links/server/security";
 // Lazy-initialized: only created if env vars exist.
 // This allows local dev without Upstash credentials.
 
-let authRateLimit: {
-  limit: (key: string) => Promise<{ success: boolean }>;
-} | null = null;
-let apiRateLimit: {
-  limit: (key: string) => Promise<{ success: boolean }>;
-} | null = null;
-let isInitialized = false;
+let authRateLimit: SharedRateLimiter | null = null;
+let apiRateLimit: SharedRateLimiter | null = null;
 
 function getRateLimiters() {
-  if (isInitialized) return { authRateLimit, apiRateLimit };
+  if (authRateLimit && apiRateLimit) return { authRateLimit, apiRateLimit };
 
   if (
     process.env.UPSTASH_REDIS_REST_URL &&
@@ -67,8 +68,29 @@ function getRateLimiters() {
     });
   }
 
-  isInitialized = true;
   return { authRateLimit, apiRateLimit };
+}
+
+/** Keep public auth forms renderable without credentials; submissions still fail closed. */
+async function quotaResponse(
+  kind: "authRateLimit" | "apiRateLimit",
+  key: string,
+  request: NextRequest,
+) {
+  if (
+    kind === "authRateLimit" &&
+    !hasRedisRateLimitConfig() &&
+    ["GET", "HEAD"].includes(request.method) &&
+    !request.nextUrl.pathname.startsWith("/api/")
+  )
+    return null;
+  try {
+    const limiter = getRateLimiters()[kind];
+    if (await checkSharedRateLimit(limiter, key)) return null;
+    return new NextResponse("Too Many Requests", { status: 429 });
+  } catch {
+    return new NextResponse(RATE_LIMIT_UNAVAILABLE, { status: 503 });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -258,18 +280,22 @@ export async function proxy(request: NextRequest) {
 
     const isLogin = pathname === "/login";
     if (isLogin) {
-      const { authRateLimit: limiter } = getRateLimiters();
-      if (limiter && !(await limiter.limit(`auth_${ip}`)).success) {
-        return new NextResponse("Too Many Requests", { status: 429 });
-      }
+      const limited = await quotaResponse(
+        "authRateLimit",
+        `auth_${ip}`,
+        request,
+      );
+      if (limited) return limited;
     }
 
     const { response, user } = await updateSession(request, sanitizedHeaders);
     if (user && !isLogin) {
-      const { apiRateLimit: limiter } = getRateLimiters();
-      if (limiter && !(await limiter.limit(`user_${user.id}`)).success) {
-        return new NextResponse("Too Many Requests", { status: 429 });
-      }
+      const limited = await quotaResponse(
+        "apiRateLimit",
+        `user_${user.id}`,
+        request,
+      );
+      if (limited) return limited;
     }
 
     if (isLogin || /^\/api\/trpc(?:\/|$)/.test(pathname)) return response;
@@ -309,13 +335,8 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/api/auth");
 
   if (isAuthEndpoint) {
-    const { authRateLimit: limiter } = getRateLimiters();
-    if (limiter) {
-      const { success } = await limiter.limit(`auth_${ip}`);
-      if (!success) {
-        return new NextResponse("Too Many Requests", { status: 429 });
-      }
-    }
+    const limited = await quotaResponse("authRateLimit", `auth_${ip}`, request);
+    if (limited) return limited;
   }
 
   // ── 2. Refresh session + route guards ────────────────────────────────────
@@ -333,23 +354,21 @@ export async function proxy(request: NextRequest) {
     user &&
     (pathname.startsWith("/dashboard") || pathname.startsWith("/api/trpc"))
   ) {
-    const { apiRateLimit: limiter } = getRateLimiters();
-    if (limiter) {
-      const { success } = await limiter.limit(`user_${user.id}`);
-      if (!success) {
-        return new NextResponse("Too Many Requests", { status: 429 });
-      }
-    }
+    const limited = await quotaResponse(
+      "apiRateLimit",
+      `user_${user.id}`,
+      request,
+    );
+    if (limited) return limited;
   }
 
   if (user && pathname.startsWith("/portal")) {
-    const { apiRateLimit: limiter } = getRateLimiters();
-    if (limiter) {
-      const { success } = await limiter.limit(`user_${user.id}`);
-      if (!success) {
-        return new NextResponse("Too Many Requests", { status: 429 });
-      }
-    }
+    const limited = await quotaResponse(
+      "apiRateLimit",
+      `user_${user.id}`,
+      request,
+    );
+    if (limited) return limited;
   }
 
   return response;

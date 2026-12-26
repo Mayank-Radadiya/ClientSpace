@@ -2,11 +2,12 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isClientspaceDomain, normalizeHostname, proxy } from "./proxy";
 
-const { getUser, lookup, redisGet, redisSet } = vi.hoisted(() => ({
+const { getUser, lookup, redisGet, redisSet, limit } = vi.hoisted(() => ({
   getUser: vi.fn(),
   lookup: vi.fn(),
   redisGet: vi.fn(),
   redisSet: vi.fn(),
+  limit: vi.fn(),
 }));
 
 vi.mock("@supabase/ssr", () => ({
@@ -34,6 +35,12 @@ vi.mock("@upstash/redis", () => ({
     set = redisSet;
   },
 }));
+vi.mock("@upstash/ratelimit", () => ({
+  Ratelimit: class {
+    static slidingWindow = vi.fn();
+    limit = limit;
+  },
+}));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -44,9 +51,62 @@ beforeEach(() => {
   getUser.mockResolvedValue({ data: { user: null } });
   lookup.mockResolvedValue([]);
   redisGet.mockResolvedValue(null);
+  limit.mockResolvedValue({ success: true });
 });
 
 afterEach(() => vi.unstubAllEnvs());
+
+it.each(["/dashboard", "/portal", "/api/trpc/example.write"])(
+  "blocks authenticated %s during a configured limiter outage",
+  async (path) => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.invalid");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
+    getUser.mockResolvedValue({ data: { user: { id: "user" } } });
+    limit.mockResolvedValue({ success: true, reason: "timeout" });
+    const response = await proxy(request("clientspace.qzz.io", path));
+    expect(response.status).toBe(503);
+  },
+);
+
+it("blocks custom-host sign-in during a configured limiter outage", async () => {
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.invalid");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
+  lookup.mockResolvedValue([{ id: "org", slug: "portal" }]);
+  limit.mockRejectedValue(new Error("secret Redis URL"));
+  const response = await proxy(request("portal.example", "/login", "POST"));
+  expect(response.status).toBe(503);
+  expect(await response.text()).not.toContain("secret");
+});
+
+it("keeps public auth forms readable without Redis in production", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  const response = await proxy(request("clientspace.qzz.io", "/login"));
+  expect(response.status).toBe(200);
+});
+
+it.each(["timeout", "exception", "production unconfigured"])(
+  "rejects auth requests on %s with safe HTTP 503",
+  async (failure) => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.invalid");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
+    if (failure === "timeout")
+      limit.mockResolvedValue({ success: true, reason: "timeout" });
+    if (failure === "exception")
+      limit.mockRejectedValue(new Error("secret Redis URL"));
+    if (failure === "production unconfigured") {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+      vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+    }
+    const response = await proxy(
+      request("clientspace.qzz.io", "/login", "POST"),
+    );
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe(
+      "Service temporarily unavailable. Please try again shortly.",
+    );
+  },
+);
 
 describe("first-party domains", () => {
   it.each([

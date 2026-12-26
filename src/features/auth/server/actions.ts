@@ -30,6 +30,10 @@ import {
   RATE_LIMIT_ERROR,
   ACCOUNT_LOCKED_ERROR,
 } from "@/lib/rateLimit";
+import {
+  checkSharedRateLimit,
+  RATE_LIMIT_UNAVAILABLE,
+} from "@/lib/rate-limit-availability";
 import { blockToken } from "@/lib/redis";
 import { portalLoginDestination } from "@/lib/auth/portal-destination";
 import { logAuthEvent } from "@/lib/authAudit";
@@ -67,15 +71,14 @@ export async function loginAction(
   const ip = await getClientIp();
   const email = parsed.data.email;
 
-  const isLocked = await checkAccountLockout(email);
-  if (isLocked) {
-    return { error: ACCOUNT_LOCKED_ERROR };
-  }
-
-  const compositeKey = `${email}:${ip}`;
-  const { success } = await authRateLimit.limit(compositeKey);
-  if (!success) {
-    return { error: RATE_LIMIT_ERROR };
+  try {
+    if (await checkAccountLockout(email))
+      return { error: ACCOUNT_LOCKED_ERROR };
+    if (!(await checkSharedRateLimit(authRateLimit, `${email}:${ip}`))) {
+      return { error: RATE_LIMIT_ERROR };
+    }
+  } catch {
+    return { error: RATE_LIMIT_UNAVAILABLE };
   }
 
   const supabase = await createClient();
@@ -85,7 +88,12 @@ export async function loginAction(
   });
 
   if (error) {
-    const justLocked = await recordFailedLogin(email);
+    let justLocked: boolean;
+    try {
+      justLocked = await recordFailedLogin(email);
+    } catch {
+      return { error: RATE_LIMIT_UNAVAILABLE };
+    }
     await logAuthEvent({
       event: "login_failure",
       ip,
@@ -153,9 +161,11 @@ export async function signupAction(
   }
 
   const ip = await getClientIp();
-  const { success } = await signupRateLimit.limit(ip);
-  if (!success) {
-    return { error: RATE_LIMIT_ERROR };
+  try {
+    if (!(await checkSharedRateLimit(signupRateLimit, ip)))
+      return { error: RATE_LIMIT_ERROR };
+  } catch {
+    return { error: RATE_LIMIT_UNAVAILABLE };
   }
 
   const supabase = await createClient();
@@ -198,9 +208,13 @@ export async function resetPasswordAction(
     };
   }
 
-  const { success } = await passwordResetRateLimit.limit(parsed.data.email);
-  if (!success) {
-    return { error: RATE_LIMIT_ERROR };
+  try {
+    if (
+      !(await checkSharedRateLimit(passwordResetRateLimit, parsed.data.email))
+    )
+      return { error: RATE_LIMIT_ERROR };
+  } catch {
+    return { error: RATE_LIMIT_UNAVAILABLE };
   }
 
   const ip = await getClientIp();
@@ -288,9 +302,13 @@ export async function verifyOtpAction(
   }
 
   const ip = await getClientIp();
-  const { success } = await authRateLimit.limit(`${parsed.data.email}:${ip}`);
-  if (!success) {
-    return { error: RATE_LIMIT_ERROR };
+  try {
+    if (
+      !(await checkSharedRateLimit(authRateLimit, `${parsed.data.email}:${ip}`))
+    )
+      return { error: RATE_LIMIT_ERROR };
+  } catch {
+    return { error: RATE_LIMIT_UNAVAILABLE };
   }
 
   const supabase = await createClient();
@@ -325,9 +343,13 @@ export async function resendOtpAction(
   }
 
   const ip = await getClientIp();
-  const { success } = await authRateLimit.limit(`${parsed.data.email}:${ip}`);
-  if (!success) {
-    return { error: RATE_LIMIT_ERROR };
+  try {
+    if (
+      !(await checkSharedRateLimit(authRateLimit, `${parsed.data.email}:${ip}`))
+    )
+      return { error: RATE_LIMIT_ERROR };
+  } catch {
+    return { error: RATE_LIMIT_UNAVAILABLE };
   }
 
   const supabase = await createClient();
