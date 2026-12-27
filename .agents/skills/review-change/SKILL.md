@@ -4,7 +4,7 @@ description: Independent code review of a task branch. Use when reviewing anothe
 ---
 # Review a change
 
-Read only. Compare the branch with `v2.0.0`: `git diff v2.0.0...HEAD`.
+Read only. Compare the branch with `v2.1.0`: `git diff v2.1.0...HEAD`.
 
 Check in this order:
 1. Does it meet the acceptance checks, and does the evidence show that?
