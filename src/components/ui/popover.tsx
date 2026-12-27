@@ -92,7 +92,10 @@ export function PopoverTitle({
 }: PopoverPrimitive.Title.Props): React.ReactElement {
   return (
     <PopoverPrimitive.Title
-      className={cn("text-lg leading-none font-semibold", className)}
+      className={cn(
+        "text-lg leading-snug font-semibold tracking-tight",
+        className,
+      )}
       data-slot="popover-title"
       {...props}
     />
@@ -105,7 +108,7 @@ export function PopoverDescription({
 }: PopoverPrimitive.Description.Props): React.ReactElement {
   return (
     <PopoverPrimitive.Description
-      className={cn("text-muted-foreground text-sm", className)}
+      className={cn("text-muted-foreground text-sm leading-relaxed", className)}
       data-slot="popover-description"
       {...props}
     />

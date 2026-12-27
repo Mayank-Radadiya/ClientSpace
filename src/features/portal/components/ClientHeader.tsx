@@ -37,6 +37,10 @@ export function ClientHeader({
       <span className="text-muted-foreground hidden max-w-[28%] truncate text-sm sm:block">
         {clientName}
       </span>
+      <span
+        aria-hidden="true"
+        className="bg-border hidden h-4 w-px shrink-0 sm:block"
+      />
       <ThemeToggleButton />
       <PortalLogoutForm />
     </header>

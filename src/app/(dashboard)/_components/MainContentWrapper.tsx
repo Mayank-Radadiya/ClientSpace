@@ -33,29 +33,29 @@ export default function MainContentWrapper({
         <Button
           variant="ghost"
           size="icon"
-          className="hidden md:inline-flex pointer-coarse:size-11"
+          className="text-muted-foreground hover:text-foreground hidden md:inline-flex pointer-coarse:size-11"
           aria-controls="workspace-navigation"
           aria-expanded={open}
           aria-label={open ? "Collapse sidebar" : "Expand sidebar"}
           onClick={() => setOpen(!open)}
         >
-          <PanelLeft />
+          <PanelLeft aria-hidden="true" />
         </Button>
         <span className="mr-auto truncate text-sm font-medium tracking-tight md:ml-2 md:border-l md:pl-4">
           {current?.label ?? "Workspaces"}
         </span>
         <Button
           variant="ghost"
-          className="text-muted-foreground sm:bg-card sm:hover:border-accent-blue/45 sm:hover:bg-muted justify-start px-2 sm:w-52 sm:border sm:shadow-(--shadow-control) pointer-coarse:h-11 max-sm:pointer-coarse:w-11"
+          className="text-muted-foreground hover:text-foreground sm:bg-card sm:hover:border-accent-blue/45 sm:hover:bg-muted justify-start px-2 sm:w-52 sm:border sm:shadow-(--shadow-control) pointer-coarse:h-11 max-sm:pointer-coarse:w-11"
           aria-label="Search pages"
           aria-keyshortcuts="Meta+k Control+k"
           onClick={() =>
             window.dispatchEvent(new Event("open-command-palette"))
           }
         >
-          <Search />
+          <Search aria-hidden="true" />
           <span className="hidden sm:inline">Search…</span>
-          <kbd className="bg-muted ml-auto hidden rounded border px-1.5 py-0.5 font-mono text-xs sm:inline">
+          <kbd className="bg-muted ml-auto hidden rounded border px-1.5 py-0.5 font-mono text-xs shadow-(--shadow-control) sm:inline">
             ⌘K
           </kbd>
         </Button>

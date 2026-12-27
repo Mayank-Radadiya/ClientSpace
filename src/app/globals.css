@@ -6,6 +6,7 @@ html,
 body {
   scrollbar-width: thin;
   scrollbar-gutter: stable;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 @theme inline {
@@ -73,6 +74,7 @@ body {
   --color-lp-accent-secondary: var(--lp-accent-secondary);
   --color-lp-danger: var(--lp-danger);
 
+  --radius-xs: 0.25rem;
   --radius-sm: var(--radius);
   --radius-md: var(--radius);
   --radius-lg: var(--radius);
@@ -306,10 +308,14 @@ body {
   --pd-ease: var(--ease-interaction);
 }
 
+@utility rounded-inherit {
+  border-radius: inherit;
+}
+
 @utility transition-control {
   transition-property:
-    background-color, border-color, box-shadow, opacity, transform, scale,
-    translate;
+    color, background-color, border-color, box-shadow, opacity, transform,
+    scale, translate;
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ease-out-quart);
 }
@@ -365,11 +371,11 @@ body {
   body {
     @apply bg-background text-foreground tabular-nums;
   }
-}
 
-:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
 /* Existing feature links share a utility with button fills. Keep ink legible in dark mode. */

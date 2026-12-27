@@ -15,11 +15,14 @@ export function ThemeToggleButton({ className }: { className?: string }) {
       size="icon"
       aria-label="Switch theme"
       disabled={!mounted}
-      className={cn("pointer-coarse:size-11", className)}
+      className={cn(
+        "text-muted-foreground hover:text-foreground pointer-coarse:size-11",
+        className,
+      )}
       onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
     >
-      <Moon className="dark:hidden" />
-      <Sun className="hidden dark:block" />
+      <Moon aria-hidden="true" className="dark:hidden" />
+      <Sun aria-hidden="true" className="hidden dark:block" />
     </Button>
   );
 }

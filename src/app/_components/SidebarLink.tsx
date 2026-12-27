@@ -61,7 +61,7 @@ export const SidebarLink = memo(function SidebarLink({
       title={open ? undefined : label}
       onMouseEnter={handleMouseEnter}
       className={cn(
-        "transition-control relative flex h-8 items-center gap-2.5 rounded-md ps-4 pe-2 text-sm pointer-coarse:h-11 [&>svg]:shrink-0",
+        "transition-control focus-visible:ring-ring focus-visible:ring-offset-sidebar relative flex h-8 items-center gap-2.5 rounded-md ps-4 pe-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-offset-1 motion-safe:active:scale-[0.99] pointer-coarse:h-11 [&>svg]:shrink-0",
         isActive
           ? "bg-accent-blue-soft text-sidebar-accent-foreground [&>svg]:text-accent-blue font-medium"
           : "text-muted-foreground hover:bg-muted hover:text-foreground",

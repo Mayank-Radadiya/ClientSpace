@@ -60,16 +60,20 @@ export function CommandPalette() {
           shouldFilter={false}
         >
           {/* Search input */}
-          <div className="border-border flex items-center gap-3 border-b px-4">
-            <Search size={16} className="text-muted-foreground shrink-0" />
+          <div className="border-border flex items-center gap-2.5 border-b px-3.5 py-2">
+            <Search
+              size={16}
+              aria-hidden="true"
+              className="text-muted-foreground shrink-0"
+            />
             <Command.Input
               value={search}
               onValueChange={setSearch}
               placeholder="Search pages…"
-              className="placeholder:text-muted-foreground my-1.5 h-9 min-w-0 flex-1 rounded-sm bg-transparent px-1 text-sm pointer-coarse:h-11"
+              className="placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/25 transition-control h-8 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 text-sm outline-none focus-visible:ring-2 pointer-coarse:h-11"
               autoFocus
             />
-            <kbd className="border-border bg-muted text-muted-foreground hidden rounded border px-1.5 py-0.5 font-mono text-xs sm:inline-flex">
+            <kbd className="border-border bg-muted text-muted-foreground hidden rounded border px-1.5 py-0.5 font-mono text-xs shadow-(--shadow-control) sm:inline-flex">
               ESC
             </kbd>
           </div>
@@ -91,18 +95,18 @@ export function CommandPalette() {
                   key={page.href}
                   value={page.label}
                   onSelect={() => navigate(page.href)}
-                  className="group data-[selected=true]:bg-accent-blue-soft data-[selected=true]:text-accent-foreground transition-control flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm"
+                  className="group data-[selected=true]:bg-accent-blue-soft data-[selected=true]:text-accent-foreground transition-control flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm motion-safe:active:scale-[0.99] pointer-coarse:min-h-11"
                 >
-                  <div className="bg-muted flex h-7 w-7 items-center justify-center rounded-md">
+                  <div className="bg-muted group-data-[selected=true]:bg-accent-blue-soft/60 transition-control flex h-7 w-7 items-center justify-center rounded-md">
                     <page.icon
                       size={14}
-                      className="text-muted-foreground group-data-[selected=true]:text-accent-blue"
+                      className="text-muted-foreground group-data-[selected=true]:text-accent-blue transition-control"
                     />
                   </div>
                   <span className="flex-1">{page.label}</span>
                   <ArrowRight
                     size={14}
-                    className="text-accent-blue transition-control opacity-0 group-data-[selected=true]:opacity-100"
+                    className="text-accent-blue transition-control opacity-0 group-data-[selected=true]:translate-x-0.5 group-data-[selected=true]:opacity-100"
                   />
                 </Command.Item>
               ))}
@@ -112,13 +116,13 @@ export function CommandPalette() {
           {/* Footer */}
           <div className="border-border flex items-center justify-between border-t px-4 py-2.5">
             <span className="text-muted-foreground text-xs">
-              <kbd className="border-border bg-muted rounded border px-1 py-0.5 text-xs">
+              <kbd className="border-border bg-muted rounded border px-1 py-0.5 font-mono text-xs shadow-(--shadow-control)">
                 ↑↓
               </kbd>{" "}
               navigate
             </span>
             <span className="text-muted-foreground text-xs">
-              <kbd className="border-border bg-muted rounded border px-1 py-0.5 text-xs">
+              <kbd className="border-border bg-muted rounded border px-1 py-0.5 font-mono text-xs shadow-(--shadow-control)">
                 ↵
               </kbd>{" "}
               open

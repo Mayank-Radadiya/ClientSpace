@@ -7,7 +7,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "relative inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-current/10 font-medium outline-none transition-control focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-3.5 sm:[&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 [button&,a&]:cursor-pointer [button&,a&]:pointer-coarse:after:absolute [button&,a&]:pointer-coarse:after:size-full [button&,a&]:pointer-coarse:after:min-h-11 [button&,a&]:pointer-coarse:after:min-w-11",
+  "relative inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-current/10 font-medium outline-none transition-control focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-3.5 sm:[&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 [button&,a&]:cursor-pointer [button&,a&]:motion-safe:active:scale-[0.98] [button&,a&]:pointer-coarse:after:absolute [button&,a&]:pointer-coarse:after:inset-0 [button&,a&]:pointer-coarse:after:m-auto [button&,a&]:pointer-coarse:after:size-full [button&,a&]:pointer-coarse:after:min-h-11 [button&,a&]:pointer-coarse:after:min-w-11",
   {
     defaultVariants: {
       size: "default",
@@ -20,12 +20,12 @@ const badgeVariants = cva(
       size: {
         default: "min-h-5 min-w-5 px-2 text-xs leading-4",
         lg: "h-6.5 min-w-6.5 px-[calc(--spacing(1.5)-1px)] text-base sm:h-5.5 sm:min-w-5.5 sm:text-sm",
-        sm: "min-h-4 min-w-4 px-1.5 text-[11px]",
+        sm: "min-h-4 min-w-4 px-1.5 text-xs leading-4",
       },
       variant: {
         default: "bg-muted text-foreground",
         destructive:
-          "bg-destructive text-destructive-foreground [button&,a&]:hover:underline",
+          "bg-destructive text-destructive-foreground [button&,a&]:hover:opacity-90",
         error: "bg-danger-soft text-danger",
         info: "bg-muted text-info",
         outline:

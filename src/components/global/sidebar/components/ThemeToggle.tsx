@@ -15,7 +15,10 @@ export function ThemeToggle({ className }: { className?: string }) {
       <Button
         variant="ghost"
         size="icon"
-        className={cn("text-muted-foreground h-8 w-8", className)}
+        className={cn(
+          "text-muted-foreground h-8 w-8 pointer-coarse:size-11",
+          className,
+        )}
         disabled
       >
         <div className="h-4 w-4" />
@@ -29,15 +32,15 @@ export function ThemeToggle({ className }: { className?: string }) {
       variant="ghost"
       size="icon"
       className={cn(
-        "text-muted-foreground hover:text-foreground h-8 w-8",
+        "text-muted-foreground hover:text-foreground h-8 w-8 pointer-coarse:size-11",
         className,
       )}
       onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
     >
       {theme === "dark" ? (
-        <Sun className="h-4 w-4" />
+        <Sun aria-hidden="true" className="h-4 w-4" />
       ) : (
-        <Moon className="h-4 w-4" />
+        <Moon aria-hidden="true" className="h-4 w-4" />
       )}
       <span className="sr-only">Toggle theme</span>
     </Button>

@@ -108,8 +108,8 @@ export function LifecycleRail(props: LifecycleRailProps) {
             <span
               aria-hidden="true"
               className={cn(
-                "transition-control border-border inline-flex size-5 shrink-0 items-center justify-center rounded-full border text-[10px]",
-                compact && "size-4",
+                "transition-control border-border inline-flex size-5 shrink-0 items-center justify-center rounded-full border text-xs leading-none font-medium",
+                compact && "size-4.5",
                 completed && "bg-muted",
                 current && "border-current bg-current/5",
               )}

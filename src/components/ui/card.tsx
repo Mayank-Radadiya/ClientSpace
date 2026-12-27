@@ -12,7 +12,7 @@ function Card({
 }: useRender.ComponentProps<"div">) {
   const defaultProps = {
     className: cn(
-      "relative flex flex-col rounded-xl border bg-card text-card-foreground shadow-(--shadow-panel) data-[interactive=true]:transition-control data-[interactive=true]:hover:border-border-strong data-[interactive=true]:hover:shadow-(--shadow-lift)",
+      "relative flex flex-col rounded-xl border bg-card text-card-foreground shadow-(--shadow-panel) data-[interactive=true]:cursor-pointer data-[interactive=true]:transition-control data-[interactive=true]:hover:border-border-strong data-[interactive=true]:hover:shadow-(--shadow-lift) data-[interactive=true]:motion-safe:active:scale-[0.995] data-[interactive=true]:focus-visible:outline-none data-[interactive=true]:focus-visible:ring-2 data-[interactive=true]:focus-visible:ring-ring data-[interactive=true]:focus-visible:ring-offset-2 data-[interactive=true]:focus-visible:ring-offset-background",
       className,
     ),
     "data-slot": "card",
@@ -162,7 +162,10 @@ function CardTitle({
   ...props
 }: useRender.ComponentProps<"div">) {
   const defaultProps = {
-    className: cn("font-semibold text-lg leading-none", className),
+    className: cn(
+      "font-semibold text-lg leading-snug tracking-tight",
+      className,
+    ),
     "data-slot": "card-title",
   };
 
