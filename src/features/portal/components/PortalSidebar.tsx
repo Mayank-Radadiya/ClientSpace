@@ -63,20 +63,20 @@ function NavigationSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetTrigger
         aria-label="Open menu"
-        className="hover:bg-muted fixed top-2.5 left-2 z-40 flex size-11 items-center justify-center rounded-md md:hidden"
+        className="transition-control hover:bg-muted fixed top-2.5 left-2 z-40 flex size-11 items-center justify-center rounded-md motion-safe:active:scale-95 md:hidden"
       >
         <Menu className="size-5" />
       </SheetTrigger>
       <SheetContent
         side="left"
         showCloseButton={false}
-        className="bg-sidebar max-w-80 overflow-y-auto"
+        className="portal-drawer obsidian-scroll bg-sidebar max-w-80 overflow-y-auto"
       >
         <div className="flex items-start gap-2 border-b px-2 py-2.5">
           <SheetClose
             aria-label="Close menu"
             aria-expanded={open}
-            className="hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-md"
+            className="transition-control hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-md motion-safe:active:scale-95"
           >
             <X size={18} />
           </SheetClose>
@@ -117,7 +117,7 @@ export function PortalSidebar({ orgName, logoMarkUrl }: Brand) {
             aria-current={isActive ? "page" : undefined}
             onClick={() => setOpen(false)}
             className={cn(
-              "focus-visible:outline-ring flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 pointer-coarse:min-h-11",
+              "focus-visible:outline-ring transition-control flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 pointer-coarse:min-h-11",
               isActive
                 ? "portal-nav-active"
                 : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -142,7 +142,7 @@ export function PortalSidebar({ orgName, logoMarkUrl }: Brand) {
         {nav}
       </NavigationSheet>
       <aside className="bg-sidebar hidden w-60 shrink-0 border-r md:block">
-        <div className="sticky top-16 max-h-[calc(100dvh-4rem)] overflow-y-auto">
+        <div className="obsidian-scroll sticky top-16 max-h-[calc(100dvh-4rem)] overflow-y-auto">
           <div className="text-muted-foreground flex items-center gap-2 px-6 pt-5 text-xs font-medium">
             {logoMarkUrl && (
               <Image

@@ -1,6 +1,7 @@
 "use client";
 
 import { motion, AnimatePresence } from "motion/react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { usePathname } from "next/navigation";
 
 interface PageTransitionProps {
@@ -9,19 +10,19 @@ interface PageTransitionProps {
 
 export function PageTransition({ children }: PageTransitionProps) {
   const pathname = usePathname();
+  const reduced = useReducedMotion();
 
   return (
-    <AnimatePresence mode="wait">
+    <AnimatePresence initial={false} mode="wait">
       <motion.div
         key={pathname}
-        initial={{ opacity: 0, y: 12 }}
+        initial={reduced ? false : { opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -8 }}
+        exit={reduced ? undefined : { opacity: 0 }}
         transition={{
-          duration: 0.2,
-          ease: [0.25, 0.46, 0.45, 0.94],
+          duration: reduced ? 0 : 0.14,
+          ease: [0.25, 1, 0.5, 1],
         }}
-        style={{ willChange: "opacity, transform" }}
       >
         {children}
       </motion.div>

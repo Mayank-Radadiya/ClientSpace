@@ -22,7 +22,7 @@ function Textarea({
       className={
         cn(
           !unstyled &&
-            "border-control bg-background text-foreground has-focus-visible:ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-destructive relative inline-flex w-full rounded-md border text-base has-focus-visible:ring-2 has-disabled:opacity-64 sm:text-sm",
+            "border-control bg-background text-foreground has-focus-visible:ring-ring/25 has-focus-visible:border-ring has-aria-invalid:border-destructive has-aria-invalid:ring-destructive/25 has-aria-invalid:has-focus-visible:border-destructive transition-control not-has-disabled:not-has-aria-invalid:not-has-focus-visible:hover:border-accent-blue relative inline-flex w-full rounded-md border text-base has-focus-visible:ring-2 has-disabled:opacity-64 sm:text-sm",
           className,
         ) || undefined
       }
@@ -33,7 +33,7 @@ function Textarea({
         render={(defaultProps) => (
           <textarea
             className={cn(
-              "field-sizing-content min-h-17.5 w-full rounded-[inherit] px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1.5)-1px)] outline-none max-sm:min-h-20.5",
+              "placeholder:text-muted-foreground field-sizing-content min-h-17.5 w-full rounded-[inherit] px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1.5)-1px)] outline-none max-sm:min-h-20.5",
               size === "sm" &&
                 "min-h-16.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] max-sm:min-h-19.5",
               size === "lg" &&

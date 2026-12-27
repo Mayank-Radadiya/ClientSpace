@@ -11,14 +11,14 @@ export function Checkbox({
   return (
     <CheckboxPrimitive.Root
       className={cn(
-        "border-control bg-background focus-visible:ring-ring focus-visible:ring-offset-background aria-invalid:border-destructive relative inline-flex size-4.5 shrink-0 items-center justify-center rounded-[4px] border outline-none focus-visible:ring-2 focus-visible:ring-offset-2 data-disabled:cursor-not-allowed data-disabled:opacity-64 sm:size-4 pointer-coarse:after:absolute pointer-coarse:after:size-11 pointer-coarse:after:content-['']",
+        "border-control bg-background transition-control data-checked:bg-primary data-checked:border-primary not-data-disabled:hover:border-accent-blue aria-invalid:border-destructive relative inline-flex size-4.5 shrink-0 items-center justify-center rounded-[4px] border data-disabled:cursor-not-allowed data-disabled:opacity-64 sm:size-4 pointer-coarse:after:absolute pointer-coarse:after:size-11 pointer-coarse:after:content-['']",
         className,
       )}
       data-slot="checkbox"
       {...props}
     >
       <CheckboxPrimitive.Indicator
-        className="data-checked:bg-primary data-checked:text-primary-foreground data-indeterminate:text-foreground absolute -inset-px flex items-center justify-center rounded-[4px] data-unchecked:hidden"
+        className="data-checked:text-primary-foreground transition-control data-indeterminate:text-foreground absolute -inset-px flex items-center justify-center rounded-[4px] data-ending-style:opacity-0 data-starting-style:scale-75 data-starting-style:opacity-0"
         data-slot="checkbox-indicator"
         render={(
           props: React.ComponentProps<"span">,

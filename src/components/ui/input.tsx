@@ -38,7 +38,7 @@ function Input({
       className={
         cn(
           !unstyled &&
-            "border-control bg-background text-foreground ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-destructive has-autofill:bg-foreground/4 dark:has-autofill:bg-foreground/8 relative inline-flex w-full items-center rounded-md border text-base has-focus-visible:ring-2 has-disabled:opacity-64 sm:text-sm",
+            "border-control bg-background text-foreground ring-ring/25 has-focus-visible:border-ring has-aria-invalid:border-destructive has-aria-invalid:ring-destructive/25 has-aria-invalid:has-focus-visible:border-destructive transition-control not-has-disabled:not-has-aria-invalid:not-has-focus-visible:hover:border-accent-blue has-autofill:bg-foreground/4 dark:has-autofill:bg-foreground/8 relative inline-flex w-full items-center rounded-md border text-base has-focus-visible:ring-2 has-disabled:opacity-64 sm:text-sm",
           className,
         ) || undefined
       }

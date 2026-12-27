@@ -85,7 +85,7 @@ export function LifecycleRail(props: LifecycleRailProps) {
       role="list"
       aria-label={railLabels[kind]}
       className={cn(
-        "flex flex-col items-start gap-y-2 text-xs tabular-nums sm:flex-row sm:flex-wrap sm:items-center",
+        "flex flex-col items-start gap-y-2.5 text-xs leading-5 tabular-nums sm:flex-row sm:flex-wrap sm:items-center",
         className,
       )}
     >
@@ -108,9 +108,10 @@ export function LifecycleRail(props: LifecycleRailProps) {
             <span
               aria-hidden="true"
               className={cn(
-                "border-border inline-flex size-5 shrink-0 items-center justify-center rounded-full border text-[10px]",
+                "transition-control border-border inline-flex size-5 shrink-0 items-center justify-center rounded-full border text-[10px]",
                 compact && "size-4",
-                current && "border-current",
+                completed && "bg-muted",
+                current && "border-current bg-current/5",
               )}
             >
               {completed ? <CheckIcon className="size-3" /> : index + 1}

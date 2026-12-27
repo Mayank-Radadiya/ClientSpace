@@ -13,7 +13,7 @@ export function DesktopSidebar({
       {...props}
       id="workspace-navigation"
       className={cn(
-        "bg-sidebar text-sidebar-foreground fixed inset-y-0 left-0 z-40 hidden flex-col border-r md:flex",
+        "bg-sidebar text-sidebar-foreground md:ease-out-quart fixed inset-y-0 left-0 z-40 hidden flex-col border-r md:flex md:transition-[width] md:duration-(--duration-base)",
         open ? "w-60" : "w-16",
         className,
       )}

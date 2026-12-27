@@ -61,22 +61,27 @@ export const SidebarLink = memo(function SidebarLink({
       title={open ? undefined : label}
       onMouseEnter={handleMouseEnter}
       className={cn(
-        "relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors pointer-coarse:h-11",
-        !open && "justify-center",
+        "transition-control relative flex h-8 items-center gap-2.5 rounded-md ps-4 pe-2 text-sm pointer-coarse:h-11 [&>svg]:shrink-0",
         isActive
-          ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+          ? "bg-accent-blue-soft text-sidebar-accent-foreground [&>svg]:text-accent-blue font-medium"
           : "text-muted-foreground hover:bg-muted hover:text-foreground",
         className,
       )}
     >
-      {isActive && (
-        <span
-          aria-hidden
-          className="bg-sidebar-ring absolute left-0 h-4 w-0.5 rounded-full"
-        />
-      )}
+      <span
+        aria-hidden
+        className={cn(
+          "bg-accent-blue transition-control absolute left-0 h-4 w-0.5 rounded-full",
+          !isActive && "scale-y-50 opacity-0",
+        )}
+      />
       {icon}
-      {open && <span className="truncate">{label}</span>}
+      <span
+        aria-hidden
+        className={cn("transition-control truncate", !open && "opacity-0")}
+      >
+        {label}
+      </span>
     </Link>
   );
 });

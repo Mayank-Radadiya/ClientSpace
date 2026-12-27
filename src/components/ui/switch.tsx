@@ -32,7 +32,7 @@ const Switch = React.forwardRef<HTMLInputElement, SwitchProps>(
       <label
         htmlFor={id}
         className={cn(
-          "focus-within:ring-ring focus-within:ring-offset-background relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-within:ring-2 focus-within:ring-offset-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1.5 pointer-coarse:after:h-11",
+          "focus-within:ring-ring focus-within:ring-offset-background transition-control relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent focus-within:ring-2 focus-within:ring-offset-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1.5 pointer-coarse:after:h-11",
           checked ? "bg-primary" : "bg-control",
           disabled && "cursor-not-allowed opacity-50",
           className,
@@ -51,7 +51,7 @@ const Switch = React.forwardRef<HTMLInputElement, SwitchProps>(
         />
         <span
           className={cn(
-            "bg-primary-foreground pointer-events-none inline-block h-4 w-4 rounded-full ring-0 transition-transform",
+            "bg-primary-foreground ease-spring-snappy pointer-events-none inline-block h-4 w-4 rounded-full shadow-(--shadow-control) transition-transform duration-(--duration-base)",
             checked ? "translate-x-4" : "translate-x-0",
           )}
         />

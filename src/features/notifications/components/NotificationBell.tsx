@@ -86,21 +86,21 @@ export function NotificationBell() {
       <PopoverTrigger
         id="notification-bell-trigger"
         aria-label={label}
-        className="text-foreground hover:bg-muted relative inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors pointer-coarse:size-11"
+        className="text-foreground hover:bg-accent-blue-soft data-popup-open:bg-muted transition-control relative inline-flex h-9 w-9 items-center justify-center rounded-md motion-safe:active:scale-95 pointer-coarse:size-11"
       >
         <Bell className="h-4 w-4" />
         {unread > 0 ? (
           <Badge
             variant="secondary"
             size="sm"
-            className="bg-foreground text-background absolute top-0 right-0 h-4 min-w-4 px-1 text-[10px] tabular-nums"
+            className="bg-accent-blue text-background ring-background absolute top-0 right-0 h-4 min-w-4 px-1 text-[10px] tabular-nums ring-2"
           >
             {displayCount}
           </Badge>
         ) : null}
       </PopoverTrigger>
 
-      <PopoverContent align="end" className="p-2">
+      <PopoverContent align="end" className="max-w-[calc(100vw-1rem)] p-2">
         <NotificationList />
       </PopoverContent>
     </Popover>
