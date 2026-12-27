@@ -62,28 +62,21 @@ type OverviewTabProps = {
 
 // ─── Status color maps ────────────────────────────────────────────────────────
 
-const PROJ_STATUS_COLOR: Record<string, string> = {
-  not_started: "text-muted-foreground",
-  in_progress: "text-primary",
-  review: "text-amber-500",
-  completed: "text-emerald-500",
-  archived: "text-muted-foreground/40",
+const PROJ_STATUS_PILL: Record<string, string> = {
+  not_started: "bg-muted text-muted-foreground",
+  in_progress: "bg-muted text-info",
+  review: "bg-warning-soft text-warning",
+  completed: "bg-success-soft text-success",
+  on_hold: "bg-muted text-info",
+  archived: "bg-muted text-muted-foreground",
 };
 
-const PROJ_STATUS_DOT: Record<string, string> = {
-  not_started: "bg-muted-foreground/40",
-  in_progress: "bg-primary",
-  review: "bg-amber-500",
-  completed: "bg-emerald-500",
-  archived: "bg-muted-foreground/20",
-};
-
-const INV_STATUS_COLOR: Record<string, string> = {
-  draft: "text-muted-foreground",
-  sent: "text-primary",
-  paid: "text-emerald-500",
-  overdue: "text-destructive",
-  cancelled: "text-muted-foreground/40",
+const INV_STATUS_PILL: Record<string, string> = {
+  draft: "bg-muted text-muted-foreground",
+  sent: "bg-warning-soft text-warning",
+  paid: "bg-success-soft text-success",
+  overdue: "bg-danger-soft text-danger",
+  cancelled: "bg-muted text-muted-foreground",
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -115,20 +108,16 @@ function SectionHeader({
   action?: { label: string; onClick: () => void };
 }) {
   return (
-    <div className="mb-4 flex items-center justify-between">
+    <div className="mb-4 flex items-center justify-between gap-2">
       <div className="flex items-center gap-2">
-        <Icon
-          className="text-muted-foreground h-3.5 w-3.5"
-          aria-hidden="true"
-        />
-        <h3 className="text-muted-foreground text-[10px] font-bold tracking-[0.2em] uppercase">
-          {title}
-        </h3>
+        <Icon className="text-muted-foreground size-4" aria-hidden="true" />
+        <h3 className="text-foreground text-sm font-semibold">{title}</h3>
       </div>
       {action && (
         <button
+          type="button"
           onClick={action.onClick}
-          className="text-primary hover:text-primary/80 text-[10px] font-semibold tracking-wide transition-colors"
+          className="text-link hover:text-link/80 transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-md px-1.5 py-0.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:min-h-11"
         >
           {action.label}
         </button>
@@ -153,9 +142,9 @@ export function OverviewTab({
   return (
     <div className="space-y-6">
       {/* Client details grid */}
-      <div className="border-border bg-card rounded-2xl border p-5">
-        <h3 className="text-muted-foreground mb-4 text-[10px] font-bold tracking-[0.2em] uppercase">
-          Client Details
+      <div className="border-border bg-card rounded-(--radius-panel) border p-5 shadow-(--shadow-panel)">
+        <h3 className="text-foreground mb-4 text-sm font-semibold">
+          Client details
         </h3>
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           {[
@@ -177,14 +166,25 @@ export function OverviewTab({
               value: client.pendingInvite
                 ? "Invitation pending"
                 : client.displayStatus,
+              isStatus: true,
             },
-          ].map(({ label, value }) => (
+          ].map(({ label, value, isStatus }) => (
             <div key={label}>
-              <dt className="text-muted-foreground text-[10px] font-bold tracking-[0.15em] uppercase">
+              <dt className="text-muted-foreground text-xs font-medium">
                 {label}
               </dt>
-              <dd className="text-foreground mt-1 text-[13px] font-medium capitalize">
-                {value}
+              <dd className="text-foreground mt-1 text-sm font-medium tabular-nums">
+                {isStatus ? (
+                  <span className="bg-muted text-muted-foreground inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap capitalize">
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 shrink-0 rounded-full bg-current"
+                    />
+                    {value}
+                  </span>
+                ) : (
+                  value
+                )}
               </dd>
             </div>
           ))}
@@ -193,9 +193,9 @@ export function OverviewTab({
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Recent Projects */}
-        <div className="border-border bg-card rounded-2xl border p-5">
+        <div className="border-border bg-card rounded-(--radius-panel) border p-5 shadow-(--shadow-panel)">
           <SectionHeader
-            title="Recent Projects"
+            title="Recent projects"
             icon={FolderOpen}
             action={
               onTabSwitch
@@ -217,37 +217,33 @@ export function OverviewTab({
               {[1, 2].map((i) => (
                 <div
                   key={i}
-                  className="bg-muted h-10 animate-pulse rounded-xl"
+                  className="bg-muted h-10 animate-pulse rounded-lg"
                 />
               ))}
             </div>
           ) : recentProjects.length === 0 ? (
-            <p className="text-muted-foreground text-[12px]">No projects yet</p>
+            <p className="text-muted-foreground text-xs">No projects yet</p>
           ) : (
             <div className="space-y-2">
               {recentProjects.map((p) => (
                 <div
                   key={p.id}
-                  className="border-border hover:bg-muted/30 flex items-center justify-between rounded-xl border px-3 py-2.5 transition-colors"
+                  className="border-border transition-control hover:bg-muted/40 flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5"
                 >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={cn(
-                        "h-1.5 w-1.5 shrink-0 rounded-full",
-                        PROJ_STATUS_DOT[p.status] ?? "bg-muted-foreground/40",
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span className="text-foreground truncate text-[13px]">
-                      {p.name}
-                    </span>
-                  </div>
+                  <span className="text-foreground min-w-0 truncate text-sm font-medium">
+                    {p.name}
+                  </span>
                   <span
                     className={cn(
-                      "text-[10px] font-bold tracking-[0.12em] uppercase",
-                      PROJ_STATUS_COLOR[p.status] ?? "text-muted-foreground",
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap capitalize",
+                      PROJ_STATUS_PILL[p.status] ??
+                        "bg-muted text-muted-foreground",
                     )}
                   >
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 shrink-0 rounded-full bg-current"
+                    />
                     {p.status.replace(/_/g, " ")}
                   </span>
                 </div>
@@ -257,9 +253,9 @@ export function OverviewTab({
         </div>
 
         {/* Recent Invoices */}
-        <div className="border-border bg-card rounded-2xl border p-5">
+        <div className="border-border bg-card rounded-(--radius-panel) border p-5 shadow-(--shadow-panel)">
           <SectionHeader
-            title="Recent Invoices"
+            title="Recent invoices"
             icon={Receipt}
             action={
               onTabSwitch
@@ -281,33 +277,38 @@ export function OverviewTab({
               {[1, 2].map((i) => (
                 <div
                   key={i}
-                  className="bg-muted h-10 animate-pulse rounded-xl"
+                  className="bg-muted h-10 animate-pulse rounded-lg"
                 />
               ))}
             </div>
           ) : recentInvoices.length === 0 ? (
-            <p className="text-muted-foreground text-[12px]">No invoices yet</p>
+            <p className="text-muted-foreground text-xs">No invoices yet</p>
           ) : (
             <div className="space-y-2">
               {recentInvoices.map((inv) => (
                 <div
                   key={inv.id}
-                  className="border-border hover:bg-muted/30 flex items-center justify-between rounded-xl border px-3 py-2.5 transition-colors"
+                  className="border-border transition-control hover:bg-muted/40 flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5"
                 >
-                  <div>
-                    <span className="text-foreground text-[13px]">
+                  <div className="min-w-0">
+                    <span className="text-foreground font-mono text-xs font-medium tabular-nums">
                       INV-{String(inv.number).padStart(4, "0")}
                     </span>
-                    <span className="text-muted-foreground ml-2 text-[11px] font-(--font-metrics) tabular-nums">
+                    <span className="text-muted-foreground ml-2 text-xs tabular-nums">
                       {formatCents(inv.amountCents)}
                     </span>
                   </div>
                   <span
                     className={cn(
-                      "text-[10px] font-bold tracking-[0.12em] uppercase",
-                      INV_STATUS_COLOR[inv.status] ?? "text-muted-foreground",
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap capitalize",
+                      INV_STATUS_PILL[inv.status] ??
+                        "bg-muted text-muted-foreground",
                     )}
                   >
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 shrink-0 rounded-full bg-current"
+                    />
                     {inv.status}
                   </span>
                 </div>
@@ -326,9 +327,9 @@ export function OverviewTab({
         />
       ) : (
         recentActivity.length > 0 && (
-          <div className="border-border bg-card rounded-2xl border p-5">
+          <div className="border-border bg-card rounded-(--radius-panel) border p-5 shadow-(--shadow-panel)">
             <SectionHeader
-              title="Recent Activity"
+              title="Recent activity"
               icon={Activity}
               action={
                 onTabSwitch
@@ -343,17 +344,17 @@ export function OverviewTab({
               {recentActivity.map((a) => (
                 <div key={a.id} className="flex items-start gap-3">
                   <div
-                    className="bg-primary mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                    className="bg-accent-blue mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
                     aria-hidden="true"
                   />
-                  <div className="flex flex-1 items-center justify-between gap-4">
-                    <p className="text-foreground text-[12px]">
+                  <div className="flex min-w-0 flex-1 items-center justify-between gap-4">
+                    <p className="text-foreground text-sm">
                       {formatActivityLabel(
                         a.eventType,
                         a.metadata as Record<string, unknown>,
                       )}
                     </p>
-                    <span className="text-muted-foreground shrink-0 text-[10px]">
+                    <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
                       {formatRelative(a.createdAt.toISOString())}
                     </span>
                   </div>
