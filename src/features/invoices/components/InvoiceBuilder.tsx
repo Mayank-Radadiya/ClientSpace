@@ -207,7 +207,7 @@ export function InvoiceBuilder({
     register,
     control,
     handleSubmit,
-    watch,
+    getValues,
     reset,
     setValue,
     setError,
@@ -249,11 +249,26 @@ export function InvoiceBuilder({
 
   // ── Live Preview Data ─────────────────────────────────────────────
 
-  const watchedItems = useWatch({ control, name: "items" });
-  const watchedTax = useWatch({ control, name: "taxRateBasisPoints" });
-  const watchedCurrency = useWatch({ control, name: "currency" }) as Currency;
-  const watchedClientId = watch("clientId");
-  const formValues = watch();
+  const [
+    watchedItems,
+    watchedTax,
+    watchedCurrency,
+    watchedClientId,
+    watchedProjectId,
+    watchedDueDate,
+    watchedNotes,
+  ] = useWatch({
+    control,
+    name: [
+      "items",
+      "taxRateBasisPoints",
+      "currency",
+      "clientId",
+      "projectId",
+      "dueDate",
+      "notes",
+    ] as const,
+  });
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
@@ -285,7 +300,6 @@ export function InvoiceBuilder({
     );
   }, [clients, watchedClientId]);
 
-  const watchedProjectId = watch("projectId");
   const selectedProjectLabel = useMemo(() => {
     if (!watchedProjectId) return "";
     return (
@@ -370,7 +384,7 @@ export function InvoiceBuilder({
                       <Select
                         onValueChange={(value) => {
                           field.onChange(value);
-                          const currentProject = watch("projectId");
+                          const currentProject = getValues("projectId");
                           if (
                             currentProject &&
                             !projects.some(
@@ -854,7 +868,7 @@ export function InvoiceBuilder({
                     {...register("notes")}
                   />
                   <span className="text-muted-foreground absolute right-4 bottom-3 text-xs tabular-nums">
-                    {watch("notes")?.length || 0} / 500
+                    {watchedNotes?.length || 0} / 500
                   </span>
                 </div>
               </div>
@@ -913,7 +927,17 @@ export function InvoiceBuilder({
               : "hidden md:block md:w-2/5 md:shrink-0 md:border-l",
           )}
         >
-          <InvoicePreview data={formValues} clients={clients} />
+          <InvoicePreview
+            data={{
+              items: safeItems,
+              taxRateBasisPoints: watchedTax,
+              currency: watchedCurrency,
+              clientId: watchedClientId,
+              dueDate: watchedDueDate,
+              notes: watchedNotes,
+            }}
+            clients={clients}
+          />
         </div>
       )}
     </>

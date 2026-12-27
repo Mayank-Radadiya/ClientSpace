@@ -166,16 +166,16 @@ export function InvoiceDetailPageClient({
             {STATUS_LABELS[status] ?? status}
           </Badge>
         </CardHeader>
-        <CardContent className="space-y-4 px-4 sm:px-6">
+        <CardContent className="@container space-y-4 px-4 sm:px-6">
           <div className="border-border bg-background rounded-lg border p-3 sm:p-4">
             <LifecycleRail kind="invoice" status={status} />
           </div>
-          <div className="border-border grid grid-cols-2 gap-3 rounded-lg border p-3 tabular-nums sm:grid-cols-4 sm:p-4">
+          <div className="border-border grid grid-cols-[minmax(0,5fr)_minmax(0,4fr)] gap-3 rounded-lg border p-3 tabular-nums sm:p-4 @min-[480px]:grid-cols-[minmax(9rem,1.25fr)_repeat(3,minmax(0,1fr))]">
             <div>
               <p className="text-muted-foreground text-xs font-medium">
                 Amount
               </p>
-              <p className="text-lg font-semibold break-words sm:text-xl">
+              <p className="text-lg font-semibold whitespace-nowrap sm:text-xl">
                 {formatCents(invoice.amountCents, currency)}
               </p>
             </div>
