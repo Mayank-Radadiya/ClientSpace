@@ -5,7 +5,6 @@
 // Displayed inside ProjectHealthSection on the agency dashboard.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { motion, AnimatePresence } from "motion/react";
 import {
   AlertTriangle,
   AlertCircle,
@@ -14,10 +13,11 @@ import {
   Clock,
   MessageSquare,
   RotateCcw,
-  ExternalLink,
   RefreshCw,
 } from "lucide-react";
 import Link from "next/link";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -140,95 +140,90 @@ function RiskBanner({
   };
 
   return (
-    <AnimatePresence>
-      <motion.div
-        key={id}
-        initial={{ opacity: 0, y: -6 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -6 }}
-        transition={{ duration: 0.2, ease: "easeOut" }}
-        className="bg-card text-card-foreground relative rounded-xl border p-4"
-        role="alert"
-        aria-live="polite"
-        id={`health-banner-${projectId}`}
-      >
-        {/* ── Top row: Badge + Project link + Dismiss ──────────────── */}
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 wrap-anywhere">
-            {/* Risk badge */}
-            <Badge variant={config.variant} dot={false}>
-              <Icon size={12} />
-              {config.label}
-            </Badge>
+    <div
+      className={cn(
+        "bg-card text-card-foreground relative rounded-lg border p-3 pl-4 before:absolute before:inset-y-3 before:left-1 before:w-0.5 before:rounded-full",
+        riskScore === "medium" ? "before:bg-warning" : "before:bg-danger",
+      )}
+      role="alert"
+      aria-live="polite"
+      id={`health-banner-${projectId}`}
+    >
+      {/* ── Top row: Badge + Project link + Dismiss ──────────────── */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 wrap-anywhere">
+          {/* Risk badge */}
+          <Badge variant={config.variant} dot={false}>
+            <Icon size={12} />
+            {config.label}
+          </Badge>
 
-            {/* Project link */}
-            <Link
-              href={`/projects/${projectId}`}
-              className="group flex items-center gap-1 text-sm font-medium hover:underline"
-            >
-              {projectName}
-              <ExternalLink
-                size={12}
-                className="opacity-0 transition-opacity group-hover:opacity-70"
-              />
-            </Link>
-
-            <span className="text-muted-foreground text-xs">{clientName}</span>
-          </div>
-
-          <button
-            onClick={handleDismiss}
-            className="text-muted-foreground hover:text-foreground rounded p-0.5 focus-visible:ring-2 focus-visible:ring-current focus-visible:outline-none"
-            aria-label="Dismiss health warning for 24 hours"
+          {/* Project link */}
+          <Link
+            href={`/projects/${projectId}`}
+            className="w-full text-sm font-medium wrap-anywhere hover:underline"
           >
-            <X size={14} />
-          </button>
+            {projectName}
+          </Link>
+
+          <span className="text-muted-foreground text-xs">{clientName}</span>
         </div>
 
-        {/* ── AI Summary ──────────────────────────────────────────── */}
-        <p className="mt-2 text-sm leading-relaxed wrap-anywhere">{summary}</p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={handleDismiss}
+          className="text-muted-foreground shrink-0 pointer-coarse:size-11"
+          aria-label="Dismiss health warning for 24 hours"
+        >
+          <X aria-hidden="true" size={14} />
+        </Button>
+      </div>
 
-        {/* ── Micro stats + Last updated ──────────────────────────── */}
-        <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-4 text-xs">
-          {overdueCount > 0 && (
-            <span className="text-danger flex items-center gap-1">
-              <Clock size={12} />
-              {overdueCount} overdue
-            </span>
-          )}
-          {unresolvedAnnotations > 0 && (
-            <span className="flex items-center gap-1">
-              <MessageSquare size={12} />
-              {unresolvedAnnotations} unresolved
-            </span>
-          )}
-          {openChangeRequests > 0 && (
-            <span className="flex items-center gap-1">
-              <RotateCcw size={12} />
-              {openChangeRequests} changes requested
-            </span>
-          )}
+      {/* ── AI Summary ──────────────────────────────────────────── */}
+      <p className="mt-2 text-sm leading-relaxed wrap-anywhere">{summary}</p>
 
-          <span className="ml-auto flex items-center gap-1">
-            Updated {relativeTime(generatedAt)}
+      {/* ── Micro stats + Last updated ──────────────────────────── */}
+      <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-4 text-xs">
+        {overdueCount > 0 && (
+          <span className="text-danger flex items-center gap-1">
+            <Clock size={12} />
+            {overdueCount} overdue
           </span>
+        )}
+        {unresolvedAnnotations > 0 && (
+          <span className="flex items-center gap-1">
+            <MessageSquare size={12} />
+            {unresolvedAnnotations} unresolved
+          </span>
+        )}
+        {openChangeRequests > 0 && (
+          <span className="flex items-center gap-1">
+            <RotateCcw size={12} />
+            {openChangeRequests} changes requested
+          </span>
+        )}
 
-          {onRefresh && (
-            <button
-              onClick={() => onRefresh(projectId)}
-              disabled={isRefreshing}
-              className="text-muted-foreground hover:text-foreground flex items-center gap-1 rounded px-1.5 py-0.5 disabled:opacity-30"
-              aria-label={`Refresh health analysis for ${projectName}`}
-            >
-              <RefreshCw
-                size={12}
-                className={isRefreshing ? "animate-spin" : ""}
-              />
-              Refresh
-            </button>
-          )}
-        </div>
-      </motion.div>
-    </AnimatePresence>
+        <time dateTime={generatedAt.toISOString()}>
+          Updated {relativeTime(generatedAt)}
+        </time>
+
+        {onRefresh && (
+          <button
+            onClick={() => onRefresh(projectId)}
+            disabled={isRefreshing}
+            className="text-muted-foreground hover:text-foreground flex items-center gap-1 rounded px-1.5 py-0.5 disabled:opacity-30"
+            aria-label={`Refresh health analysis for ${projectName}`}
+          >
+            <RefreshCw
+              size={12}
+              className={isRefreshing ? "animate-spin" : ""}
+            />
+            Refresh
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
