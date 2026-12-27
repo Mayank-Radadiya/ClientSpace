@@ -18,9 +18,9 @@ export function PortalLogoutForm() {
         size="sm"
         type="submit"
         disabled={pending}
-        className="portal-accent-ring pointer-coarse:min-h-11"
+        className="portal-accent-ring text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
       >
-        <LogOut className="size-4" />
+        <LogOut aria-hidden="true" className="size-4" />
         {pending ? "Signing out…" : "Sign out"}
       </Button>
       {state?.error && (

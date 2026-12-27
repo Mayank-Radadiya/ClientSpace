@@ -119,7 +119,7 @@ export default async function ClientLayout({
               href={new URL("/?ref=powered-by", getAppOrigin()).href}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-foreground rounded-sm underline-offset-4 hover:underline"
+              className="transition-control hover:text-foreground focus-visible:ring-ring focus-visible:ring-offset-sidebar rounded-xs underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-offset-2"
             >
               Powered by ClientSpace
             </a>

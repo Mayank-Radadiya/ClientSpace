@@ -46,11 +46,11 @@ export function OrgSwitcherGrid({
             disabled={isActive || isPending}
             aria-current={isActive ? "true" : undefined}
             className={cn(
-              "group bg-card text-card-foreground transition-control relative flex min-h-40 flex-col justify-between rounded-xl border p-5 text-left shadow-(--shadow-panel)",
+              "group bg-card text-card-foreground transition-control focus-visible:ring-ring focus-visible:ring-offset-background relative flex min-h-40 flex-col justify-between rounded-xl border p-5 text-left shadow-(--shadow-panel) outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
               isActive
                 ? "border-accent-blue/50 bg-accent-blue-soft/35 ring-accent-blue/25 cursor-default ring-1"
-                : "border-border hover:border-border-strong cursor-pointer hover:shadow-(--shadow-lift)",
-              isPending && !isSwitching && "pointer-events-none opacity-55",
+                : "border-border hover:border-border-strong cursor-pointer hover:shadow-(--shadow-lift) motion-safe:active:scale-[0.99]",
+              isPending && !isSwitching && "pointer-events-none opacity-50",
               isSwitching && "opacity-80",
             )}
           >
@@ -98,11 +98,11 @@ export function OrgSwitcherGrid({
                 </span>
               ) : (
                 <>
-                  <span className="text-muted-foreground group-hover:text-foreground font-medium transition-colors">
+                  <span className="text-muted-foreground group-hover:text-foreground transition-control font-medium">
                     Switch workspace
                   </span>
                   <ArrowRight
-                    className="text-muted-foreground group-hover:text-accent-blue size-3.5 transition-transform group-hover:translate-x-0.5"
+                    className="text-muted-foreground group-hover:text-accent-blue transition-control size-3.5 group-hover:translate-x-0.5"
                     aria-hidden="true"
                   />
                 </>

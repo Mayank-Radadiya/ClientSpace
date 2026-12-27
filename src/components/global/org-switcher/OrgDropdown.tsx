@@ -67,12 +67,12 @@ export function OrgDropdown({
         disabled={isPending}
         className={cn(
           trigger,
-          "transition-control hover:bg-muted data-[state=open]:bg-muted disabled:opacity-60",
+          "group transition-control hover:bg-muted data-[state=open]:bg-muted focus-visible:ring-ring focus-visible:ring-offset-sidebar cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 motion-safe:active:scale-[0.99]",
         )}
       >
         {identity}
         {open && (
-          <ChevronsUpDown className="text-muted-foreground size-4 shrink-0" />
+          <ChevronsUpDown className="text-muted-foreground group-hover:text-foreground transition-control size-4 shrink-0" />
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-60">

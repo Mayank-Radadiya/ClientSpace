@@ -13,6 +13,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useSidebar } from "./SidebarContext";
@@ -39,7 +40,7 @@ export const SidebarUser = function SidebarUser({
       <DropdownMenuTrigger
         aria-label="Account menu"
         aria-busy={logoutPending}
-        className="hover:bg-muted data-[state=open]:bg-muted transition-control flex min-h-13 w-full items-center gap-2.5 overflow-hidden rounded-md p-2 text-left"
+        className="group hover:bg-muted data-[state=open]:bg-muted focus-visible:ring-ring focus-visible:ring-offset-sidebar transition-control flex min-h-13 w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-md p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-offset-1 motion-safe:active:scale-[0.99]"
       >
         <Avatar className="border shadow-(--shadow-control)">
           {image && <AvatarImage src={image} alt="" />}
@@ -57,7 +58,7 @@ export const SidebarUser = function SidebarUser({
                 {email}
               </span>
             </span>
-            <ChevronsUpDown className="text-muted-foreground size-4 shrink-0" />
+            <ChevronsUpDown className="text-muted-foreground group-hover:text-foreground transition-control size-4 shrink-0" />
           </>
         )}
       </DropdownMenuTrigger>
@@ -80,6 +81,7 @@ export const SidebarUser = function SidebarUser({
             View plans
           </Link>
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem
           disabled={logoutPending}
           onSelect={() => startTransition(logoutAction)}

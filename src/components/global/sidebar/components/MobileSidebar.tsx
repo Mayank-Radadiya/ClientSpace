@@ -17,7 +17,7 @@ export function MobileSidebar({ children }: { children: React.ReactNode }) {
     <Sheet open={isOpen} onOpenChange={setIsOpen}>
       <SheetTrigger
         aria-label="Open menu"
-        className="transition-control hover:bg-accent-blue-soft fixed top-1.5 left-2 z-40 flex size-11 items-center justify-center rounded-md motion-safe:active:scale-95 md:hidden"
+        className="transition-control hover:bg-accent-blue-soft focus-visible:ring-ring focus-visible:ring-offset-background fixed top-1.5 left-2 z-40 flex size-11 cursor-pointer items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-offset-2 motion-safe:active:scale-95 md:hidden"
       >
         <Menu size={18} />
       </SheetTrigger>

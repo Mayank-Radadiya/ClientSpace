@@ -63,9 +63,9 @@ function NavigationSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetTrigger
         aria-label="Open menu"
-        className="transition-control hover:bg-muted fixed top-2.5 left-2 z-40 flex size-11 items-center justify-center rounded-md motion-safe:active:scale-95 md:hidden"
+        className="transition-control hover:bg-muted focus-visible:ring-ring focus-visible:ring-offset-background fixed top-2.5 left-2 z-40 flex size-11 cursor-pointer items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-offset-2 motion-safe:active:scale-95 md:hidden"
       >
-        <Menu className="size-5" />
+        <Menu className="size-5" aria-hidden="true" />
       </SheetTrigger>
       <SheetContent
         side="left"
@@ -76,9 +76,9 @@ function NavigationSheet({
           <SheetClose
             aria-label="Close menu"
             aria-expanded={open}
-            className="transition-control hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-md motion-safe:active:scale-95"
+            className="transition-control hover:bg-muted focus-visible:ring-ring focus-visible:ring-offset-sidebar flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-offset-1 motion-safe:active:scale-95"
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </SheetClose>
           {logoMarkUrl && (
             <Image
@@ -117,10 +117,10 @@ export function PortalSidebar({ orgName, logoMarkUrl }: Brand) {
             aria-current={isActive ? "page" : undefined}
             onClick={() => setOpen(false)}
             className={cn(
-              "focus-visible:outline-ring transition-control flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 pointer-coarse:min-h-11",
+              "focus-visible:ring-ring focus-visible:ring-offset-sidebar transition-control flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-offset-1 motion-safe:active:scale-[0.99] pointer-coarse:min-h-11",
               isActive
                 ? "portal-nav-active"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
             <item.icon className="h-4 w-4 shrink-0" />
