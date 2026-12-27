@@ -80,7 +80,7 @@ export function TeamNotes({ projectId }: TeamNotesProps) {
         <button
           type="button"
           onClick={() => setIsRevealed(true)}
-          className="hover:bg-muted focus-visible:outline-ring flex h-20 w-full items-center justify-center rounded-lg border border-dashed border-(--control) outline-offset-2 duration-(--duration-fast) hover:border-(--accent-blue) focus-visible:outline-2 motion-safe:transition-[background-color,border-color]"
+          className="hover:bg-muted focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-20 w-full cursor-pointer items-center justify-center rounded-lg border border-dashed border-(--control) duration-(--duration-fast) hover:border-(--accent-blue) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-[background-color,border-color]"
         >
           <span className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
             <Lock className="size-4 shrink-0" aria-hidden="true" />

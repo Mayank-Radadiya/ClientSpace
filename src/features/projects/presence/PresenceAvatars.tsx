@@ -111,7 +111,7 @@ function PresenceAvatar({ user, size, index }: PresenceAvatarProps) {
 
       {/* Tooltip — CSS only for performance, no JS delay needed */}
       <div
-        className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap opacity-0 shadow-lg transition-opacity delay-300 group-hover:opacity-100"
+        className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap opacity-0 shadow-(--shadow-popover) transition-opacity delay-300 group-hover:opacity-100"
         style={{
           background: "var(--pd-surface)",
           border: "1px solid var(--pd-border)",
@@ -123,7 +123,7 @@ function PresenceAvatar({ user, size, index }: PresenceAvatarProps) {
         {tooltipText}
         {user.isClient && (
           <span
-            className="ml-1.5 rounded px-1 py-0.5 text-[10px] font-semibold tracking-wide uppercase"
+            className="ml-1.5 rounded px-1.5 py-0.5 text-xs font-medium"
             style={{
               background: "var(--pd-accent-subtle)",
               color: "var(--pd-accent)",
@@ -145,13 +145,11 @@ function PresenceAvatar({ user, size, index }: PresenceAvatarProps) {
 /* ── Overflow Dropdown ───────────────────────────────────────── */
 interface OverflowDropdownProps {
   users: PresenceUser[];
-  size: "sm" | "md";
   onClose: () => void;
 }
 
-function OverflowDropdown({ users, size, onClose }: OverflowDropdownProps) {
+function OverflowDropdown({ users, onClose }: OverflowDropdownProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const { px } = SIZE_CONFIG[size];
 
   // Close on Escape key
   useEffect(() => {
@@ -178,7 +176,7 @@ function OverflowDropdown({ users, size, onClose }: OverflowDropdownProps) {
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -4, scale: 0.95 }}
       transition={{ type: "spring", stiffness: 400, damping: 25 }}
-      className="absolute top-full right-0 z-50 mt-2 w-60 rounded-xl py-2 shadow-lg"
+      className="absolute top-full right-0 z-50 mt-2 w-60 rounded-xl py-2 shadow-(--shadow-popover)"
       style={{
         background: "var(--pd-surface)",
         border: "1px solid var(--pd-border)",
@@ -187,7 +185,7 @@ function OverflowDropdown({ users, size, onClose }: OverflowDropdownProps) {
       aria-label="All online users"
     >
       <p
-        className="px-3 pb-2 text-[11px] font-semibold tracking-wider uppercase"
+        className="px-3 pb-2 text-xs font-medium"
         style={{ color: "var(--pd-text-muted)" }}
       >
         Also viewing
@@ -224,7 +222,7 @@ function OverflowDropdown({ users, size, onClose }: OverflowDropdownProps) {
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <span className="text-primary-foreground flex h-full w-full items-center justify-center text-[9px] font-semibold">
+                <span className="text-primary-foreground flex h-full w-full items-center justify-center text-xs font-semibold">
                   {initials}
                 </span>
               )}
@@ -239,7 +237,7 @@ function OverflowDropdown({ users, size, onClose }: OverflowDropdownProps) {
                 {user.name}
                 {user.isClient && (
                   <span
-                    className="shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold tracking-wide uppercase"
+                    className="shrink-0 rounded px-1.5 py-0.5 text-xs font-medium"
                     style={{
                       background: "var(--pd-accent-subtle)",
                       color: "var(--pd-accent)",
@@ -250,7 +248,7 @@ function OverflowDropdown({ users, size, onClose }: OverflowDropdownProps) {
                 )}
               </div>
               <div
-                className="truncate text-[11px]"
+                className="truncate text-xs"
                 style={{ color: "var(--pd-text-muted)" }}
               >
                 viewing {tabLabel}
@@ -360,8 +358,9 @@ export function PresenceAvatars({
               style={{ marginLeft: SIZE_CONFIG[size].marginLeft, zIndex: 0 }}
             >
               <button
+                type="button"
                 onClick={() => setOverflowOpen((o) => !o)}
-                className="text-accent-foreground flex items-center justify-center rounded-full font-semibold transition-transform hover:scale-105 active:scale-95"
+                className="text-accent-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center justify-center rounded-full font-semibold hover:scale-105 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:active:scale-95"
                 style={{
                   width: px,
                   height: px,
@@ -380,7 +379,6 @@ export function PresenceAvatars({
                 {overflowOpen && (
                   <OverflowDropdown
                     users={overflowUsers}
-                    size={size}
                     onClose={handleOverflowClose}
                   />
                 )}

@@ -41,7 +41,7 @@ export function ProjectTabNav({
                 aria-current={active ? "true" : undefined}
                 onClick={() => onTabChange(id)}
                 className={cn(
-                  "relative flex min-h-10 items-center gap-1.5 rounded-t-md px-2 text-sm font-medium outline-offset-[-2px] duration-(--duration-fast) motion-safe:transition-colors sm:px-3 pointer-coarse:min-h-11",
+                  "focus-visible:ring-ring/70 focus-visible:ring-offset-background relative flex min-h-10 cursor-pointer items-center gap-1.5 rounded-t-md px-2 text-sm font-medium duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-colors sm:px-3 pointer-coarse:min-h-11",
                   active
                     ? "bg-(--accent-blue-soft) text-(--link)"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",

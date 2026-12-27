@@ -79,7 +79,7 @@ function InlineAddForm({
   const [v, setV] = useState("");
   return (
     <div
-      className="rounded-[10px] p-3"
+      className="rounded-xl p-3"
       style={{
         background: "var(--pd-surface)",
         border: "1px solid var(--accent-blue)",
@@ -110,8 +110,9 @@ function InlineAddForm({
       />
       <div className="mt-2 flex items-center justify-end gap-2">
         <button
+          type="button"
           onClick={onCancel}
-          className="rounded-[8px] px-2.5 py-1 text-xs"
+          className="hover:bg-muted transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-lg px-2.5 py-1 text-xs focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
           style={{
             color: "var(--pd-text-secondary)",
           }}
@@ -126,7 +127,7 @@ function InlineAddForm({
               setV("");
             }
           }}
-          className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-ring rounded-[8px] px-2.5 py-1 text-xs font-medium outline-offset-2 focus-visible:outline-2"
+          className="bg-primary text-primary-foreground hover:bg-primary-hover transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
         >
           Add
         </button>
@@ -149,7 +150,7 @@ function EmptyColumnCard({
     <button
       type="button"
       onClick={onClick}
-      className="group hover:bg-card focus-visible:outline-ring flex w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-(--control) p-4 outline-offset-2 duration-(--duration-fast) hover:border-(--accent-blue) focus-visible:outline-2 motion-safe:transition-[background-color,border-color]"
+      className="group hover:bg-card focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-(--control) p-4 duration-(--duration-fast) hover:border-(--accent-blue) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-[background-color,border-color]"
       style={{ minHeight: 160 }}
     >
       <div className="bg-card text-muted-foreground flex size-9 items-center justify-center rounded-md border">
@@ -159,7 +160,7 @@ function EmptyColumnCard({
         <span className="text-muted-foreground text-[13px] font-medium">
           No milestones
         </span>
-        <span className="text-muted-foreground flex items-center gap-1 text-[11px] font-medium transition-colors group-hover:text-(--link)">
+        <span className="text-muted-foreground flex items-center gap-1 text-xs font-medium transition-colors group-hover:text-(--link)">
           <Plus size={12} /> Add milestone
         </span>
       </div>
@@ -210,7 +211,7 @@ function MilestoneCard({
         }
       }}
       data-interactive="true"
-      className="group bg-card focus-visible:outline-ring cursor-pointer rounded-(--radius-panel) border px-3 py-3 shadow-(--shadow-panel) duration-(--duration-fast) ease-(--ease-out-quart) hover:border-(--accent-blue) hover:shadow-(--shadow-lift) focus-visible:outline-2 motion-safe:transition-[transform,border-color,box-shadow] motion-safe:hover:-translate-y-0.5"
+      className="group bg-card focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-(--radius-panel) border px-3 py-3 shadow-(--shadow-panel) duration-(--duration-fast) ease-(--ease-out-quart) hover:border-(--accent-blue) hover:shadow-(--shadow-lift) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-[transform,border-color,box-shadow] motion-safe:hover:-translate-y-0.5"
     >
       <div className="flex items-start gap-2">
         <span
@@ -348,7 +349,7 @@ export function MilestonesKanban({
               aria-label="Board view"
               aria-pressed={view === "board"}
               onClick={() => setView("board")}
-              className="p-2 aria-pressed:bg-(--accent-blue-soft) aria-pressed:text-(--link) pointer-coarse:size-11"
+              className="hover:bg-muted transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer p-2 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none aria-pressed:bg-(--accent-blue-soft) aria-pressed:text-(--link) pointer-coarse:size-11"
             >
               <LayoutGrid size={14} />
             </button>
@@ -357,7 +358,7 @@ export function MilestonesKanban({
               aria-label="List view"
               aria-pressed={view === "list"}
               onClick={() => setView("list")}
-              className="p-2 aria-pressed:bg-(--accent-blue-soft) aria-pressed:text-(--link) pointer-coarse:size-11"
+              className="hover:bg-muted transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer p-2 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none aria-pressed:bg-(--accent-blue-soft) aria-pressed:text-(--link) pointer-coarse:size-11"
             >
               <List size={14} />
             </button>
@@ -452,7 +453,7 @@ export function MilestonesKanban({
                     <button
                       type="button"
                       onClick={() => setAddingTo(col.id)}
-                      className="text-muted-foreground hover:bg-muted flex size-8 items-center justify-center rounded-md pointer-coarse:size-11"
+                      className="text-muted-foreground hover:bg-muted hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:size-11"
                       aria-label={`Add milestone to ${col.label}`}
                     >
                       <Plus size={14} />

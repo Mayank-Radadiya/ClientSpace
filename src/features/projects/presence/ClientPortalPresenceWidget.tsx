@@ -46,11 +46,7 @@ export function ClientPortalPresenceWidget({
 
   return (
     <div
-      className="flex items-center gap-2.5 rounded-xl px-3 py-2.5"
-      style={{
-        background: "color-mix(in srgb, var(--success) 8%, transparent)",
-        border: "1px solid color-mix(in srgb, var(--success) 20%, transparent)",
-      }}
+      className="bg-success-soft border-success/20 flex items-center gap-2.5 rounded-xl border px-3 py-2.5"
       role="status"
       aria-live="polite"
       aria-label="Account manager online status"
@@ -73,7 +69,7 @@ export function ClientPortalPresenceWidget({
             className="h-full w-full object-cover"
           />
         ) : (
-          <span className="text-primary-foreground flex h-full w-full items-center justify-center text-[11px] font-semibold">
+          <span className="text-primary-foreground flex h-full w-full items-center justify-center text-xs font-semibold">
             {initials}
           </span>
         )}
@@ -91,10 +87,10 @@ export function ClientPortalPresenceWidget({
 
       {/* Text */}
       <div>
-        <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+        <p className="text-success text-sm font-medium">
           {primaryMember.name} is online
         </p>
-        <p className="text-xs text-emerald-600/70 dark:text-emerald-500/70">
+        <p className="text-success/80 text-xs">
           Your account manager is available
         </p>
       </div>
@@ -102,7 +98,7 @@ export function ClientPortalPresenceWidget({
       {/* Live indicator */}
       <div className="ml-auto">
         <span
-          className="block h-2 w-2 rounded-full bg-emerald-500"
+          className="bg-success block size-2 rounded-full"
           style={{ animation: "live-dot-pulse 2s ease-in-out infinite" }}
           aria-hidden="true"
         />

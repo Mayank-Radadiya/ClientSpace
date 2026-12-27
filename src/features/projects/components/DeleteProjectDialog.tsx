@@ -54,66 +54,66 @@ export function DeleteProjectDialog({
         <Button
           variant="ghost"
           size="icon"
-          className="text-muted-foreground h-8 w-8 rounded-lg ring-1 ring-transparent transition-all hover:bg-red-500/10 hover:text-red-500 hover:ring-red-500/20"
+          className="text-muted-foreground transition-control hover:bg-danger-soft hover:text-danger hover:ring-danger/20 h-8 w-8 rounded-lg ring-1 ring-transparent"
           title="Delete project"
           aria-label="Delete project"
           onClick={(e) => {
             e.stopPropagation();
           }}
         >
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="size-4" />
         </Button>
       </DialogTrigger>
 
-      <DialogContent className="bg-popover/80 overflow-hidden rounded-3xl border-white/10 p-0 shadow-2xl backdrop-blur-2xl sm:max-w-md">
-        <div className="bg-linear-to-b from-red-500/10 to-transparent p-6 pb-2">
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-500/20 ring-1 ring-red-500/40">
-              <AlertTriangle className="h-6 w-6 text-red-500" />
+      <DialogContent className="bg-popover border-border overflow-hidden rounded-xl border p-0 shadow-(--shadow-popover) sm:max-w-md">
+        <div className="border-border bg-card border-b p-6 pb-4">
+          <div className="flex items-center gap-3.5">
+            <div className="bg-danger-soft text-danger border-danger/20 flex size-10 shrink-0 items-center justify-center rounded-lg border">
+              <AlertTriangle className="size-5" aria-hidden="true" />
             </div>
             <DialogHeader className="p-0">
-              <DialogTitle className="p-0 text-xl font-black tracking-tighter uppercase">
-                Delete Project
+              <DialogTitle className="p-0 text-lg font-semibold tracking-tight">
+                Delete project
               </DialogTitle>
-              <DialogDescription className="text-[10px] font-bold tracking-widest uppercase opacity-60">
-                Data De-provisioning Protocol
+              <DialogDescription className="text-muted-foreground text-xs">
+                Permanent removal
               </DialogDescription>
             </DialogHeader>
           </div>
         </div>
 
-        <div className="p-6 pt-2">
-          <p className="text-sm leading-relaxed font-medium opacity-80">
-            You are about to permanently purge{" "}
-            <span className="text-foreground font-black tracking-tight underline decoration-red-500/30">
+        <div className="p-6">
+          <p className="text-muted-foreground text-sm leading-relaxed">
+            You are about to permanently delete{" "}
+            <span className="text-foreground font-semibold">
               &ldquo;{projectName}&rdquo;
-            </span>{" "}
-            from the system. This action is terminal and cannot be reversed.
+            </span>
+            . This action cannot be undone.
           </p>
         </div>
 
-        <DialogFooter className="gap-3 border-t border-white/5 bg-white/5 p-6 pt-4">
+        <DialogFooter className="border-border bg-muted/30 gap-2 border-t px-6 py-4">
           <Button
             variant="outline"
             disabled={deleteMutation.isPending}
             onClick={() => setOpen(false)}
-            className="h-11 rounded-xl border-white/10 bg-white/5 px-6 font-bold transition-all hover:bg-white/10"
+            className="transition-control h-9 rounded-lg px-4 text-sm font-medium"
           >
-            CANCEL
+            Cancel
           </Button>
           <Button
             variant="destructive"
             disabled={deleteMutation.isPending}
             onClick={() => deleteMutation.mutate({ id: projectId })}
-            className="h-11 rounded-xl bg-red-600 px-6 font-black tracking-widest shadow-lg shadow-red-900/20 transition-all hover:bg-red-700 active:scale-95"
+            className="transition-control h-9 rounded-lg px-4 text-sm font-medium motion-safe:active:scale-[0.98]"
           >
             {deleteMutation.isPending ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                PURGING…
+                <Loader2 className="mr-2 size-4 animate-spin" />
+                Deleting…
               </>
             ) : (
-              "CONFIRM DELETE"
+              "Delete project"
             )}
           </Button>
         </DialogFooter>
