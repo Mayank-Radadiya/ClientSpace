@@ -15,12 +15,14 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "bg-card text-card-foreground rounded-xl border px-4 py-8 text-center wrap-anywhere",
+        "bg-card text-card-foreground rounded-xl border px-4 py-8 text-center wrap-anywhere shadow-(--shadow-panel) sm:px-6",
         className,
       )}
     >
-      <h2 className="text-foreground text-base font-semibold">{title}</h2>
-      <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-sm">
+      <h2 className="text-foreground text-base font-semibold tracking-tight">
+        {title}
+      </h2>
+      <p className="text-muted-foreground mx-auto mt-1.5 max-w-sm text-sm leading-6">
         {description}
       </p>
       {action && <div className="mt-4">{action}</div>}

@@ -12,7 +12,7 @@ function Card({
 }: useRender.ComponentProps<"div">) {
   const defaultProps = {
     className: cn(
-      "relative flex flex-col rounded-xl border bg-card text-card-foreground",
+      "relative flex flex-col rounded-xl border bg-card text-card-foreground shadow-(--shadow-panel) data-[interactive=true]:transition-control data-[interactive=true]:hover:border-border-strong data-[interactive=true]:hover:shadow-(--shadow-lift)",
       className,
     ),
     "data-slot": "card",

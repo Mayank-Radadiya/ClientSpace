@@ -9,6 +9,13 @@ export function Progress({
   children,
   ...props
 }: ProgressPrimitive.Root.Props): React.ReactElement {
+  const { value, min = 0, max = 100 } = props;
+  // Keep the track width stable while Base UI reports the original value to assistive tech.
+  const fraction =
+    value != null && Number.isFinite(value) && max > min
+      ? Math.min(1, Math.max(0, (value - min) / (max - min)))
+      : null;
+
   return (
     <ProgressPrimitive.Root
       className={cn("flex w-full flex-col gap-2", className)}
@@ -19,7 +26,13 @@ export function Progress({
         children
       ) : (
         <ProgressTrack>
-          <ProgressIndicator />
+          <ProgressIndicator
+            style={
+              fraction === null
+                ? undefined
+                : { width: "100%", transform: `scaleX(${fraction})` }
+            }
+          />
         </ProgressTrack>
       )}
     </ProgressPrimitive.Root>
@@ -62,7 +75,7 @@ export function ProgressIndicator({
   return (
     <ProgressPrimitive.Indicator
       className={cn(
-        "bg-foreground duration-500 motion-safe:transition-all",
+        "bg-foreground ease-out-quart origin-left transition-transform duration-(--duration-slow) rtl:origin-right",
         className,
       )}
       data-slot="progress-indicator"

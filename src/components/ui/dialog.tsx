@@ -27,7 +27,7 @@ function DialogBackdrop({
   return (
     <DialogPrimitive.Backdrop
       className={cn(
-        "fixed inset-0 z-50 bg-(--inv-backdrop) data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:transition-opacity motion-safe:duration-180",
+        "transition-backdrop fixed inset-0 z-50 bg-(--inv-backdrop)",
         className,
       )}
       data-slot="dialog-backdrop"
@@ -75,7 +75,7 @@ function DialogPopup({
       >
         <DialogPrimitive.Popup
           className={cn(
-            "bg-popover text-popover-foreground relative row-start-2 flex max-h-full min-h-0 w-full max-w-lg min-w-0 origin-center flex-col rounded-xl border opacity-[calc(1-var(--nested-dialogs))] shadow-lg data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:transition-[scale,opacity,translate] motion-safe:duration-180 motion-safe:ease-[cubic-bezier(0.2,0.8,0.2,1)] sm:scale-[calc(1-0.1*var(--nested-dialogs))] sm:data-ending-style:scale-98 sm:data-starting-style:scale-98",
+            "bg-popover text-popover-foreground transition-popup relative row-start-2 flex max-h-full min-h-0 w-full max-w-lg min-w-0 origin-center flex-col rounded-xl border opacity-[calc(1-var(--nested-dialogs))] shadow-(--shadow-popover) sm:scale-[calc(1-0.1*var(--nested-dialogs))]",
             bottomStickOnMobile &&
               "max-sm:max-w-none max-sm:origin-bottom max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-t max-sm:border-b-0 max-sm:data-ending-style:translate-y-4 max-sm:data-starting-style:translate-y-4",
             className,

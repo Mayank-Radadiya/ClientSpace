@@ -36,13 +36,15 @@ export function StatCard({
   if (loading) return <StatCardSkeleton className={className} />;
   const Trend = { up: TrendingUp, down: TrendingDown, neutral: Minus }[trend];
   return (
-    <Card className={cn("min-w-0 gap-3 p-5", className)}>
+    <Card className={cn("min-w-0 gap-3 p-4 sm:p-5", className)}>
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-medium">{title}</p>
+        <p className="text-muted-foreground text-sm font-medium wrap-anywhere">
+          {title}
+        </p>
         {Icon && (
           <Icon
             aria-hidden
-            className="bg-muted text-muted-foreground size-7 shrink-0 rounded-md p-1.5"
+            className="bg-muted text-muted-foreground size-7 shrink-0 rounded-md border p-1.5"
           />
         )}
       </div>
@@ -67,7 +69,9 @@ export function StatCard({
         )}
       </div>
       {description && (
-        <p className="text-muted-foreground text-xs">{description}</p>
+        <p className="text-muted-foreground text-xs leading-5 wrap-anywhere">
+          {description}
+        </p>
       )}
     </Card>
   );
@@ -75,7 +79,10 @@ export function StatCard({
 
 export function StatCardSkeleton({ className }: { className?: string }) {
   return (
-    <Card className={cn("gap-3 p-5", className)} aria-busy="true">
+    <Card
+      className={cn("min-w-0 gap-3 p-4 sm:p-5", className)}
+      aria-busy="true"
+    >
       <Skeleton className="h-5 w-20" />
       <Skeleton className="h-8 w-28" />
       <Skeleton className="h-4 w-2/3" />
