@@ -14,7 +14,7 @@ export function ClientHeader({
   clientName,
 }: ClientHeaderProps) {
   return (
-    <header className="bg-background sticky top-0 z-30 flex h-16 items-center gap-2 border-b pr-2 pl-14 md:px-5">
+    <header className="bg-background sticky top-0 z-30 flex h-16 items-center gap-2 border-b pr-2 pl-14 shadow-(--shadow-control) md:px-5">
       <div className="mr-auto flex min-w-0 items-center">
         {orgLogoUrl ? (
           <Image
@@ -27,7 +27,7 @@ export function ClientHeader({
           />
         ) : (
           <span
-            className="truncate text-sm font-semibold md:text-base"
+            className="truncate text-sm font-semibold tracking-tight md:text-base"
             title={orgName}
           >
             {orgName}

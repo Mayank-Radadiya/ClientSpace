@@ -18,7 +18,9 @@
 
 .portal-accent-bg:hover,
 .portal-shell [data-slot="button"][data-variant="default"]:hover {
+  box-shadow: var(--shadow-lift);
   text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .portal-accent-border {
@@ -47,5 +49,18 @@
 
 .portal-nav-active {
   color: var(--foreground);
-  box-shadow: inset 2px 0 var(--portal-accent);
+  box-shadow:
+    inset 2px 0 var(--portal-accent, var(--primary)),
+    var(--shadow-control);
+}
+
+/* The mobile sheet is portalled outside the shell and inherits the root brand values. */
+.dark .portal-drawer .portal-nav-active {
+  --portal-accent: var(--portal-accent-dark, var(--primary));
+}
+
+@layer components {
+  .portal-shell :where(.bg-card.rounded-xl.border) {
+    box-shadow: var(--shadow-panel);
+  }
 }

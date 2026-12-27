@@ -103,7 +103,7 @@ export default async function ClientLayout({
           orgLogoUrl={org.logoUrl ?? undefined}
           clientName={client.contactName ?? client.email}
         />
-        <div className="flex flex-1">
+        <div className="flex min-w-0 flex-1">
           <PortalSidebar
             orgName={effectiveBrandName}
             logoMarkUrl={org.logoMarkUrl}
@@ -114,12 +114,12 @@ export default async function ClientLayout({
         </div>
 
         {showPoweredBy ? (
-          <footer className="text-muted-foreground border-t py-6 text-center text-xs">
+          <footer className="bg-sidebar text-muted-foreground border-t px-4 py-6 text-center text-xs">
             <a
               href={new URL("/?ref=powered-by", getAppOrigin()).href}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:underline"
+              className="hover:text-foreground rounded-sm underline-offset-4 hover:underline"
             >
               Powered by ClientSpace
             </a>

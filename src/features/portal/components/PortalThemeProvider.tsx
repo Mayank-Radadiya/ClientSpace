@@ -100,7 +100,7 @@ export function PortalThemeProvider({
   } as CSSProperties;
   return (
     <div
-      className="portal-shell bg-background flex min-h-screen flex-col"
+      className="portal-shell bg-background text-foreground flex min-h-dvh min-w-0 flex-col"
       style={style}
     >
       {children}
