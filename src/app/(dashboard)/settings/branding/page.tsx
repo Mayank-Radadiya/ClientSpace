@@ -47,13 +47,15 @@ export default async function BrandingPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Branding</h1>
-        <p className="text-muted-foreground mt-2 text-sm">
+      <header className="border-border border-b pb-5">
+        <h1 className="text-foreground text-2xl font-semibold tracking-tight">
+          Branding
+        </h1>
+        <p className="text-muted-foreground mt-1 text-sm">
           Customize your agency&apos;s brand for the client portal. Changes are
           applied immediately when clients refresh their portal.
         </p>
-      </div>
+      </header>
 
       <BrandingSettings
         org={{
