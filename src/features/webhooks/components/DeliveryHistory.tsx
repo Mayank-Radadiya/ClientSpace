@@ -121,7 +121,7 @@ export function DeliveryHistory({
                             : "Failed"}
                     </Badge>
                     {row.responseStatus !== null && (
-                      <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
+                      <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-xs tabular-nums">
                         HTTP {row.responseStatus}
                       </span>
                     )}

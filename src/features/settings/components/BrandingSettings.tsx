@@ -185,7 +185,7 @@ function UploadZone({
         <button
           type="button"
           className={cn(
-            "transition-control flex min-h-24 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-5 text-center",
+            "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-24 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-5 text-center focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.99]",
             isDragging
               ? "border-accent-blue bg-accent-blue-soft text-accent-blue"
               : "border-border-strong bg-muted/20 text-muted-foreground hover:border-accent-blue/60 hover:bg-accent-blue-soft/40 hover:text-foreground",

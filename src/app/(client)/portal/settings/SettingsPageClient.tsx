@@ -269,7 +269,7 @@ export function SettingsPageClient({ profile }: { profile: Profile }) {
               aria-pressed={section === key}
               onClick={() => setSection(key)}
               className={cn(
-                "transition-control focus-visible:ring-ring flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium focus-visible:ring-2 pointer-coarse:min-h-11",
+                "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.99] pointer-coarse:min-h-11",
                 section === key
                   ? "portal-nav-active"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",

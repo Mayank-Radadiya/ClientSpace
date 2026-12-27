@@ -24,10 +24,17 @@ type ConfettiFn = (opts: {
   particleCount: number;
   spread: number;
   origin: { x: number; y: number };
-  colors: string[];
+  colors?: string[];
   gravity: number;
   scalar: number;
 }) => void;
+
+const CONFETTI_COLOR_TOKENS = [
+  "--success",
+  "--portal-accent",
+  "--accent-blue",
+  "--warning",
+] as const;
 
 let confettiFn: ConfettiFn | null = null;
 
@@ -38,14 +45,56 @@ async function loadConfetti(): Promise<ConfettiFn> {
   return confettiFn;
 }
 
-function fireConfetti() {
+/**
+ * Resolve semantic CSS custom properties (including oklch / brand tokens) into
+ * 6-digit hex strings required by canvas-confetti without hardcoding hex values.
+ */
+function resolveConfettiColors(sourceEl: HTMLElement | null): string[] {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return [];
+  }
+  const target = sourceEl ?? document.documentElement;
+  const styles = window.getComputedStyle(target);
+  const rootStyles = window.getComputedStyle(document.documentElement);
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const resolved: string[] = [];
+
+  for (const token of CONFETTI_COLOR_TOKENS) {
+    const raw = (
+      styles.getPropertyValue(token) || rootStyles.getPropertyValue(token)
+    ).trim();
+    if (!raw) continue;
+    if (/^#[0-9a-f]{6}$/i.test(raw)) {
+      resolved.push(raw);
+      continue;
+    }
+    if (!ctx) continue;
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = raw;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0, a = 0] = ctx.getImageData(0, 0, 1, 1).data;
+    if (a > 0) {
+      resolved.push(
+        "#" + [r, g, b].map((c) => c.toString(16).padStart(2, "0")).join(""),
+      );
+    }
+  }
+
+  return Array.from(new Set(resolved));
+}
+
+function fireConfetti(sourceEl: HTMLElement | null) {
+  const colors = resolveConfettiColors(sourceEl);
   loadConfetti()
     .then((fire) => {
       const opts = {
         particleCount: 80,
         spread: 60,
         origin: { x: 0.5, y: 0.8 },
-        colors: ["#10b981", "#3b82f6", "#8b5cf6", "#f59e0b"],
+        ...(colors.length > 0 ? { colors } : {}),
         gravity: 1.2,
         scalar: 0.9,
       };
@@ -254,7 +303,7 @@ export function SlideToApprove({
       // Confetti only fires on confirmed server success, once per session
       if (!confettiFiredRef.current) {
         confettiFiredRef.current = true;
-        fireConfetti();
+        fireConfetti(trackRef.current);
       }
 
       setPhase("success");
@@ -320,13 +369,13 @@ export function SlideToApprove({
   const trackStyle: React.CSSProperties =
     phase === "success"
       ? {
-          background: "oklch(0.872 0.107 152.814)", // green-300 oklch approx
-          borderColor: "oklch(0.696 0.17 162.48)",
+          background: "var(--success-soft)",
+          borderColor: "var(--success)",
         }
       : phase === "error"
         ? {
-            background: "oklch(0.936 0.032 17.717)", // red-100
-            borderColor: "oklch(0.704 0.191 22.216)",
+            background: "var(--danger-soft)",
+            borderColor: "var(--danger)",
           }
         : variant === "destructive"
           ? {
@@ -341,26 +390,26 @@ export function SlideToApprove({
   const thumbStyle: React.CSSProperties =
     phase === "success"
       ? {
-          background: "oklch(0.527 0.154 162.48)", // emerald-600
-          color: "white",
-          borderColor: "oklch(0.432 0.132 162.48)",
+          background: "var(--success)",
+          color: "var(--success-foreground)",
+          borderColor: "var(--success)",
         }
       : phase === "error"
         ? {
-            background: "oklch(0.704 0.191 22.216)",
-            color: "white",
-            borderColor: "oklch(0.577 0.175 24.461)",
+            background: "var(--danger)",
+            color: "var(--destructive-foreground)",
+            borderColor: "var(--danger)",
           }
         : variant === "destructive"
           ? {
               background: "var(--destructive)",
-              color: "oklch(1 0 0)",
+              color: "var(--destructive-foreground)",
               borderColor: "var(--destructive)",
             }
           : {
-              background: "var(--card)",
-              color: "var(--foreground)",
-              borderColor: "var(--border)",
+              background: "var(--portal-accent, var(--primary))",
+              color: "var(--portal-accent-text, var(--primary-foreground))",
+              borderColor: "transparent",
             };
 
   // ── Reduced-motion fallback ───────────────────────────────────────────────
@@ -375,16 +424,15 @@ export function SlideToApprove({
           onClick={() => void executeApproval()}
           disabled={isEffectivelyDisabled}
           className={cn(
-            "flex h-14 w-full items-center justify-center gap-2 rounded-full border text-sm font-semibold transition-all",
-            "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
+            "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-14 w-full items-center justify-center gap-2 rounded-full border text-sm font-semibold focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.99]",
             phase === "success"
-              ? "border-emerald-500 bg-emerald-100 text-emerald-700"
+              ? "border-success/50 bg-success-soft text-success"
               : phase === "loading"
-                ? "cursor-wait opacity-75"
+                ? "border-border bg-muted text-muted-foreground cursor-wait opacity-75"
                 : variant === "destructive"
-                  ? "border-destructive bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                  : "border-border bg-muted hover:bg-muted/80",
-            isEffectivelyDisabled && "cursor-not-allowed opacity-50",
+                  ? "border-destructive bg-danger-soft text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                  : "portal-accent-bg border-transparent shadow-(--shadow-control)",
+            isEffectivelyDisabled && "cursor-not-allowed opacity-55",
           )}
           aria-label={
             phase === "success" ? "Assets approved" : "Confirm approval"
@@ -435,16 +483,17 @@ export function SlideToApprove({
           position: "relative",
           height: 56,
           borderRadius: 28,
-          border: "0.5px solid",
+          border: "1px solid",
           overflow: "hidden",
           userSelect: "none",
           WebkitUserSelect: "none",
-          transition: "background 0.4s, border-color 0.4s",
+          transition:
+            "background-color var(--duration-base) var(--ease-out-quart), border-color var(--duration-base) var(--ease-out-quart)",
           cursor: isEffectivelyDisabled ? "not-allowed" : "default",
           opacity: disabled ? 0.55 : 1,
           ...trackStyle,
         }}
-        className="focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
+        className="focus-visible:ring-ring/70 focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
       >
         {/* Label */}
         <motion.span
@@ -457,9 +506,9 @@ export function SlideToApprove({
             style={{
               color:
                 phase === "success"
-                  ? "oklch(0.265 0.09 162.48)"
+                  ? "var(--success)"
                   : "var(--muted-foreground)",
-              transition: "color 0.3s",
+              transition: "color var(--duration-fast) var(--ease-out-quart)",
               marginLeft: THUMB_SIZE + TRACK_PADDING * 2,
             }}
           >
@@ -502,12 +551,12 @@ export function SlideToApprove({
                 : "default",
             flexShrink: 0,
             zIndex: 10,
-            boxShadow:
-              "0 1px 4px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06)",
-            transition: "background 0.3s, border-color 0.3s",
+            boxShadow: "var(--shadow-control)",
+            transition:
+              "background-color var(--duration-fast) var(--ease-out-quart), border-color var(--duration-fast) var(--ease-out-quart)",
             ...thumbStyle,
           }}
-          whileDrag={{ scale: 1.06, boxShadow: "0 4px 16px rgba(0,0,0,0.18)" }}
+          whileDrag={{ scale: 1.04, boxShadow: "var(--shadow-lift)" }}
         >
           {phase === "loading" ? (
             <Spinner />
@@ -525,7 +574,7 @@ export function SlideToApprove({
               transition={{
                 repeat: Infinity,
                 repeatDelay: 2,
-                duration: 0.6,
+                duration: 0.28,
                 ease: "easeInOut",
               }}
             >

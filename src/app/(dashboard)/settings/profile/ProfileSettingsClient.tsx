@@ -132,7 +132,7 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
               onClick={handleTriggerFileSelect}
               disabled={isUploading}
               aria-label="Change profile photo"
-              className="group border-border bg-muted transition-control hover:border-border-strong relative size-20 shrink-0 overflow-hidden rounded-xl border shadow-(--shadow-control)"
+              className="group border-border bg-muted transition-control hover:border-border-strong focus-visible:ring-ring/70 focus-visible:ring-offset-background relative size-20 shrink-0 cursor-pointer overflow-hidden rounded-xl border shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {user.avatarUrl ? (
                 <Image

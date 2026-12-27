@@ -254,16 +254,21 @@ function SuccessOverlay({ onDismiss }: { onDismiss: () => void }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      onClick={onDismiss}
       className="bg-background/70 fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 px-6 backdrop-blur-xs"
     >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Dismiss approval"
+        onClick={onDismiss}
+        className="focus-visible:ring-ring absolute inset-0 cursor-default focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      />
       <motion.div
         initial={{ scale: 0.94, y: 12, opacity: 0 }}
         animate={{ scale: 1, y: 0, opacity: 1 }}
         exit={{ scale: 0.96, opacity: 0 }}
         transition={{ duration: 0.2 }}
-        className="bg-popover border-border flex max-w-sm flex-col items-center gap-4 rounded-xl border p-8 text-center shadow-(--shadow-popover)"
-        onClick={(e) => e.stopPropagation()}
+        className="bg-popover border-border relative flex max-w-sm flex-col items-center gap-4 rounded-xl border p-8 text-center shadow-(--shadow-popover)"
       >
         <div className="bg-success-soft text-success flex size-14 items-center justify-center rounded-full">
           <Check className="size-7" aria-hidden="true" />
@@ -431,18 +436,20 @@ export function PortalAssetList({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-(--inv-backdrop) p-4 backdrop-blur-[2px]"
           >
             <motion.div
-              initial={{ scale: 0.95, y: 15 }}
+              initial={{ scale: 0.97, y: 8 }}
               animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 15 }}
-              className="bg-background border-border relative flex h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
+              exit={{ scale: 0.97, y: 8 }}
+              transition={{ duration: 0.2 }}
+              className="bg-background border-border relative flex h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border shadow-(--shadow-popover)"
             >
               {/* Modal header */}
-              <div className="border-border bg-muted/10 flex items-center justify-between border-b px-6 py-4">
+              <div className="border-border bg-muted/20 flex items-center justify-between border-b px-6 py-4">
                 <div>
-                  <h2 className="text-base font-semibold tracking-tight">
+                  <h2 className="text-foreground text-base font-semibold tracking-tight">
                     {activeProofingAsset.name}
                   </h2>
                   <p className="text-muted-foreground mt-0.5 text-xs">
@@ -451,12 +458,14 @@ export function PortalAssetList({
                   </p>
                 </div>
                 <Button
+                  type="button"
                   variant="ghost"
                   size="icon-xs"
+                  aria-label="Close proofing canvas"
                   onClick={() => setActiveProofingAsset(null)}
-                  className="text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="size-5" aria-hidden="true" />
                 </Button>
               </div>
 
@@ -512,7 +521,7 @@ export function PortalAssetList({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               transition={{ type: "spring", stiffness: 300, damping: 28 }}
-              className="bg-card space-y-2 rounded-2xl border p-4"
+              className="bg-card border-border space-y-2 rounded-xl border p-4 shadow-(--shadow-panel)"
             >
               <div className="space-y-0.5">
                 <p className="text-sm font-semibold">Final approval</p>

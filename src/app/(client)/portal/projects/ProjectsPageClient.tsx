@@ -116,7 +116,7 @@ export function ProjectsPageClient({ projects }: { projects: Project[] }) {
                 aria-pressed={active}
                 onClick={() => setFilter(value)}
                 className={cn(
-                  "transition-control inline-flex min-h-8 items-center rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap pointer-coarse:min-h-11",
+                  "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background inline-flex min-h-8 cursor-pointer items-center rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98] pointer-coarse:min-h-11",
                   active
                     ? "portal-accent-bg border-transparent shadow-(--shadow-control)"
                     : "border-border bg-card text-muted-foreground hover:border-border-strong hover:text-foreground",

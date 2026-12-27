@@ -150,9 +150,9 @@ export function BusinessSettingsClient({
               disabled={!isOwnerOrAdmin || isUploading}
               aria-label="Upload company logo"
               className={cn(
-                "group border-border bg-muted/40 transition-control relative flex h-20 w-40 shrink-0 items-center justify-center overflow-hidden rounded-xl border p-3 shadow-(--shadow-control)",
+                "group border-border bg-muted/40 transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background relative flex h-20 w-40 shrink-0 items-center justify-center overflow-hidden rounded-xl border p-3 shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-default disabled:opacity-60",
                 isOwnerOrAdmin
-                  ? "hover:border-border-strong cursor-pointer"
+                  ? "hover:border-border-strong cursor-pointer active:scale-[0.99]"
                   : "cursor-default opacity-80",
               )}
             >
