@@ -32,6 +32,8 @@ test.describe("Workspace navigation", () => {
       { name: "has_org", value: "true", url: baseURL },
     ]);
     expect((await page.goto("/settings/billing"))?.ok()).toBe(true);
+    // The fixture runs Next in development with its launcher over the rail footer.
+    await page.addStyleTag({ content: "nextjs-portal { display: none; }" });
     const sidebar = page.locator("#workspace-navigation");
     await expect(sidebar).toHaveCSS("width", "240px");
     for (const name of ["Overview", "Workspace", "Billing", "Settings"]) {
