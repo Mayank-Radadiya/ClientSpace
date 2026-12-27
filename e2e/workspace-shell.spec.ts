@@ -38,14 +38,21 @@ test.describe("Workspace navigation", () => {
     await expect(sidebar).toHaveCSS("width", "240px");
     await expect(sidebar).toHaveCSS("transition-property", "width");
     await expect(sidebar).toHaveCSS("transition-duration", "0.2s");
-    const activeIcon = sidebar.locator('[aria-current="page"] svg').first();
-    const expandedX = (await activeIcon.boundingBox())!.x;
+    await expect(
+      page.getByRole("button", { name: "Switch theme" }),
+    ).toBeEnabled();
+    const activeIcon = sidebar.locator('[aria-current="page"] svg');
+    await expect(activeIcon).toBeVisible();
+    const iconX = () =>
+      activeIcon.evaluate((icon) => icon.getBoundingClientRect().x);
+    const expandedX = await iconX();
     for (const name of ["Overview", "Workspace", "Billing", "Settings"]) {
       await expect(sidebar.getByRole("navigation", { name })).toBeVisible();
     }
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     await expect(sidebar).toHaveCSS("width", "64px");
-    expect((await activeIcon.boundingBox())!.x).toBe(expandedX);
+    await expect(activeIcon).toBeVisible();
+    expect(await iconX()).toBe(expandedX);
     await expect(
       sidebar.getByRole("link", { name: "Settings" }),
     ).toHaveAttribute("aria-current", "page");
