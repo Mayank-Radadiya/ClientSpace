@@ -1,32 +1,19 @@
-/**
- * src/emails/send.ts
- *
- * Central Resend sending utility.
- * Supports white-label custom email domains: pass `orgId` to route email
- * from the agency's verified custom domain instead of ClientSpace's default.
- *
- * Fallback chain:
- *   1. org.customEmailVerified && org.customEmailDomain → "AgencyName <hello@theirdomain.com>"
- * Fallback chain:
- *   1. org.customEmailVerified && org.customEmailDomain → "AgencyName <hello@theirdomain.com>"
- *   2. Otherwise → DEFAULT_FROM_EMAIL env variable or "ClientSpace <hello@clientspace.qzz.io>"
- *
- * Reply-To is always set to the agency owner's email when orgId is provided.
- */
-
 import crypto from "crypto";
 import { getAppOrigin } from "@/lib/app-url";
 import { getResend } from "@/lib/resend/server";
-import { ClientInviteEmail } from "./ClientInviteEmail";
+import { clientInviteMessage } from "./ClientInviteEmail";
 import { FirstClientAddedEmail } from "./FirstClientAddedEmail";
 import { pool } from "@/db/pool";
 
-const DEFAULT_SENDER =
-  process.env.DEFAULT_FROM_EMAIL ??
-  process.env.RESEND_FROM_EMAIL ??
-  process.env.ONBOARDING_FROM_EMAIL ??
-  process.env.INVITE_FROM_EMAIL ??
-  "ClientSpace <hello@clientspace.qzz.io>";
+function defaultSender() {
+  return (
+    process.env.DEFAULT_FROM_EMAIL?.trim() ||
+    process.env.RESEND_FROM_EMAIL?.trim() ||
+    process.env.ONBOARDING_FROM_EMAIL?.trim() ||
+    process.env.INVITE_FROM_EMAIL?.trim() ||
+    "ClientSpace <hello@clientspace.qzz.io>"
+  );
+}
 
 const PHYSICAL_ADDRESS = "548 Market St, PMB 72285, San Francisco, CA 94104";
 // ponytail: physical address added for CAN-SPAM compliance — update if office moves
@@ -64,9 +51,8 @@ interface OrgEmailConfig {
  */
 async function resolveOrgEmailConfig(
   orgId: string | undefined,
+  envEmail = defaultSender(),
 ): Promise<OrgEmailConfig> {
-  const envEmail = DEFAULT_SENDER;
-
   // Ensure the default from address has a display name to prevent spam flagging
   const defaultFrom = envEmail.includes("<")
     ? envEmail
@@ -154,38 +140,16 @@ export async function sendClientInviteEmail(opts: SendClientInviteOptions) {
     return "suppressed_bounce";
   }
 
-  const { fromAddress, replyTo } = await resolveOrgEmailConfig(opts.orgId);
+  const { fromAddress, replyTo } = await resolveOrgEmailConfig(
+    opts.orgId,
+    process.env.INVITE_FROM_EMAIL?.trim() || defaultSender(),
+  );
 
   const { error } = await getResend().emails.send({
     from: fromAddress,
     to: opts.to,
     ...(replyTo ? { replyTo } : {}),
-    subject: `You've been invited to ${opts.companyName}'s client portal`,
-    headers: {
-      "X-Entity-Ref-ID": crypto.randomUUID(), // unique per send — reduces duplicate spam scoring
-    },
-    react: ClientInviteEmail({
-      contactName: opts.contactName,
-      companyName: opts.companyName,
-      inviterName: opts.inviterName,
-      inviteUrl: opts.inviteUrl,
-    }),
-    text: [
-      `Hi ${opts.contactName},`,
-      ``,
-      `${opts.inviterName} has invited you to access the ${opts.companyName} client portal on ClientSpace.`,
-      ``,
-      `Click the link below to accept your invitation:`,
-      opts.inviteUrl,
-      ``,
-      `This link expires in 72 hours.`,
-      ``,
-      `If you didn't expect this email, you can safely ignore it.`,
-      ``,
-      `— The ClientSpace Team`,
-      new URL(opts.inviteUrl).origin,
-      PHYSICAL_ADDRESS,
-    ].join("\n"),
+    ...clientInviteMessage({ ...opts, physicalAddress: PHYSICAL_ADDRESS }),
   });
 
   if (error) {

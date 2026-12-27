@@ -369,6 +369,9 @@ try {
           UPSTASH_REDIS_REST_TOKEN: "portal-fixture",
           RESEND_API_KEY: "invite-fixture",
           RESEND_BASE_URL: authOrigin,
+          RESEND_WEBHOOK_SECRET: Buffer.from("local-invite-webhook").toString(
+            "base64",
+          ),
           ...(designDemo && {
             INTERNAL_API_SECRET: demoSecret,
             NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "",
