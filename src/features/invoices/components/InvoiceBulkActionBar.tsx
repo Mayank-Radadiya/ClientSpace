@@ -50,7 +50,7 @@ export function InvoiceBulkActionBar({
               {canSelectAll && (
                 <button
                   type="button"
-                  className="text-muted-foreground hover:text-foreground text-xs font-medium underline-offset-4 hover:underline"
+                  className="text-muted-foreground hover:text-foreground text-xs font-medium underline-offset-4 hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                   onClick={onSelectAll}
                 >
                   Select all
@@ -65,7 +65,7 @@ export function InvoiceBulkActionBar({
                 variant="ghost"
                 size="sm"
                 onClick={onMarkSent}
-                className="text-muted-foreground h-9 text-xs pointer-coarse:min-h-11"
+                className="text-muted-foreground h-9 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 <Send className="mr-1.5 h-3.5 w-3.5" />
                 Mark as sent
@@ -74,7 +74,7 @@ export function InvoiceBulkActionBar({
                 variant="ghost"
                 size="sm"
                 onClick={onDownload}
-                className="text-muted-foreground h-9 text-xs pointer-coarse:min-h-11"
+                className="text-muted-foreground h-9 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 <FileDown className="mr-1.5 h-3.5 w-3.5" />
                 Download
@@ -83,7 +83,7 @@ export function InvoiceBulkActionBar({
                 variant="ghost"
                 size="sm"
                 onClick={onMarkPaid}
-                className="text-muted-foreground h-9 text-xs pointer-coarse:min-h-11"
+                className="text-muted-foreground h-9 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
                 Mark paid
@@ -92,7 +92,7 @@ export function InvoiceBulkActionBar({
                 variant="ghost"
                 size="sm"
                 onClick={onDelete}
-                className="text-danger h-9 text-xs pointer-coarse:min-h-11"
+                className="text-danger h-9 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 <Trash2 className="mr-1.5 h-3.5 w-3.5" />
                 Delete
@@ -104,7 +104,7 @@ export function InvoiceBulkActionBar({
             <button
               type="button"
               onClick={onClearSelection}
-              className="hidden h-9 w-9 items-center justify-center rounded-full text-[var(--inv-text-muted)] transition-colors hover:bg-[var(--inv-surface-elevated)] hover:text-[var(--inv-text-primary)] md:flex"
+              className="hidden h-9 w-9 items-center justify-center rounded-full text-[var(--inv-text-muted)] transition-colors hover:bg-[var(--inv-surface-elevated)] hover:text-[var(--inv-text-primary)] md:flex pointer-coarse:size-11"
               aria-label="Clear invoice selection"
             >
               <X className="h-4 w-4" />

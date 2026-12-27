@@ -106,7 +106,7 @@ export function InvoiceToolbar({
             variant="outline"
             onClick={onExportCSV}
             disabled={exportDisabled}
-            className="pointer-coarse:min-h-11"
+            className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
             <Download className="h-4 w-4" />
             Export CSV
@@ -136,7 +136,7 @@ export function InvoiceToolbar({
                   onClick={() => onStatusChange(key)}
                   aria-pressed={status === key}
                   className={cn(
-                    "focus-visible:ring-ring flex items-center gap-1 rounded-md border border-transparent px-1.5 py-1.5 text-xs font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none sm:px-2.5 sm:text-sm pointer-coarse:min-h-11",
+                    "focus-visible:ring-ring flex items-center gap-1 rounded-md border border-transparent px-1.5 py-1.5 text-xs font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none sm:px-2.5 sm:text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                     status === key
                       ? "bg-card text-foreground border-border"
                       : "text-muted-foreground hover:text-foreground",
@@ -161,7 +161,7 @@ export function InvoiceToolbar({
                 placeholder="Search invoices…"
                 value={search}
                 onChange={(event) => onSearchChange(event.target.value)}
-                className="bg-card pl-5 pointer-coarse:min-h-11"
+                className="bg-card pl-5 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               />
             </div>
 
@@ -169,7 +169,7 @@ export function InvoiceToolbar({
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="outline"
-                  className="border-dashed pointer-coarse:min-h-11"
+                  className="border-dashed pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                   aria-label={`Created date: ${invoiceDateRanges[dateRange.preset]}`}
                 >
                   <Calendar className="h-4 w-4" />
@@ -200,7 +200,7 @@ export function InvoiceToolbar({
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="outline"
-                  className="border-dashed pointer-coarse:min-h-11"
+                  className="border-dashed pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 >
                   Sort by {SORT_LABELS[sortBy].toLowerCase()}
                   {sortDir === "asc" ? " ↑" : " ↓"}
@@ -223,6 +223,7 @@ export function InvoiceToolbar({
             {hasActiveFilters && (
               <Button
                 variant="ghost"
+                className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 onClick={() => {
                   setShowCustom(false);
                   onResetFilters();
@@ -270,10 +271,16 @@ export function InvoiceToolbar({
                   />
                 </label>
                 <div className="flex gap-2">
-                  <Button type="submit">Apply dates</Button>
+                  <Button
+                    type="submit"
+                    className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                  >
+                    Apply dates
+                  </Button>
                   <Button
                     type="button"
                     variant="ghost"
+                    className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                     onClick={() => setShowCustom(false)}
                   >
                     Cancel

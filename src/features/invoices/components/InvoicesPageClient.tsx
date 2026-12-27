@@ -32,13 +32,16 @@ export function InvoicesPageClient({
       {canCreate && (
         <>
           <Button
-            variant="ghost"
-            className="px-2 pointer-coarse:min-h-11"
+            variant="outline"
+            className="px-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             asChild
           >
             <Link href="/invoices/recurring">Recurring</Link>
           </Button>
-          <Button className="pointer-coarse:min-h-11" asChild>
+          <Button
+            className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            asChild
+          >
             <Link href="/invoices/create">
               <PlusIcon className="h-4 w-4" />
               New invoice

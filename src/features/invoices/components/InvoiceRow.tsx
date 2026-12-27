@@ -166,7 +166,7 @@ export function InvoiceRow({
     >
       {onSelectChange && (
         <TableCell
-          className="pl-4"
+          className="pl-4 pointer-coarse:min-w-11 pointer-coarse:pl-3.5"
           onClick={(event) => event.stopPropagation()}
         >
           <Checkbox
@@ -180,7 +180,7 @@ export function InvoiceRow({
         <div className="flex items-center gap-1">
           <Button
             variant="link"
-            className="text-foreground h-auto p-0 font-mono text-sm font-medium tabular-nums"
+            className="text-foreground h-auto p-0 font-mono text-sm font-medium tabular-nums pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             onClick={(event) => {
               event.stopPropagation();
               onClickRow?.();
@@ -194,7 +194,7 @@ export function InvoiceRow({
             variant="ghost"
             size="icon-xs"
             onClick={copyInvoiceNumber}
-            className="text-muted-foreground"
+            className="text-muted-foreground pointer-coarse:size-11"
             aria-label={`Copy ${invoiceCode}`}
             title={copied ? "Copied" : "Copy invoice number"}
           >
@@ -220,7 +220,7 @@ export function InvoiceRow({
       <TableCell className="text-muted-foreground hidden text-xs xl:table-cell">
         {formatListDate(invoice.issuedDate)}
       </TableCell>
-      <TableCell className="text-muted-foreground text-xs">
+      <TableCell className="text-muted-foreground text-xs pointer-coarse:whitespace-normal">
         {formatListDate(invoice.dueDate)}
         <span className="mt-0.5 block xl:hidden">
           Issued {formatListDate(invoice.issuedDate)}
@@ -239,7 +239,10 @@ export function InvoiceRow({
           <PdfStatusBadge state={pdfState} />
         </div>
       </TableCell>
-      <TableCell className="pr-3" onClick={(event) => event.stopPropagation()}>
+      <TableCell
+        className="pr-3 pointer-coarse:px-1"
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="flex items-center justify-end gap-0.5">
           {(!primaryAction.next || canManage) && (
             <Button

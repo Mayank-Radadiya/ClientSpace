@@ -52,7 +52,7 @@ export function InvoiceListTable({
       <button
         type="button"
         onClick={() => onSortChange(key)}
-        className="focus-visible:ring-ring hover:text-foreground inline-flex items-center gap-1 rounded-sm text-left text-xs focus-visible:ring-2 focus-visible:outline-none"
+        className="focus-visible:ring-ring hover:text-foreground inline-flex items-center gap-1 rounded-sm text-left text-xs focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         aria-label={`Sort by ${label}`}
       >
         <span
@@ -88,7 +88,10 @@ export function InvoiceListTable({
         <TableHeader>
           <TableRow>
             {canManage && (
-              <TableHead scope="col" className="pl-4">
+              <TableHead
+                scope="col"
+                className="pl-4 pointer-coarse:min-w-11 pointer-coarse:pl-3.5"
+              >
                 <Checkbox
                   checked={allSelected}
                   indeterminate={indeterminate}

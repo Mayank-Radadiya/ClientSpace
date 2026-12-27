@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { ChevronDown, ChevronUp, Shield } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,7 +14,21 @@ export function ProjectHealthSection() {
     trpc.projects.getHealthSummaries.useQuery(undefined, {
       refetchInterval: 5 * 60 * 1000,
     });
-  const hasWarnings = !!data?.length && !isError;
+  const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const updateDismissal = useCallback((id: string, dismissed: boolean) => {
+    setDismissedIds((current) => {
+      if (current.has(id) === dismissed) return current;
+      const next = new Set(current);
+      if (dismissed) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const allDismissed =
+    !!data?.length && data.every(({ id }) => dismissedIds.has(id));
+  const hasWarnings = !!data?.length && !allDismissed && !isError;
   const Chevron = collapsed ? ChevronDown : ChevronUp;
 
   return (
@@ -56,19 +70,30 @@ export function ProjectHealthSection() {
           No project health warnings recorded.
         </p>
       ) : (
-        <div
-          id="health-banners"
-          hidden={collapsed}
-          className="space-y-2 px-3 pb-3 empty:p-0"
-        >
-          {data.map((summary) => (
-            <DashboardRiskBanner
-              key={summary.id}
-              {...summary}
-              generatedAt={new Date(summary.generatedAt)}
-            />
-          ))}
-        </div>
+        <>
+          {allDismissed && (
+            <p
+              role="status"
+              className="text-muted-foreground px-4 pt-2 pb-4 text-sm"
+            >
+              Warnings dismissed
+            </p>
+          )}
+          <div
+            id="health-banners"
+            hidden={collapsed || allDismissed}
+            className="space-y-2 px-3 pb-3 empty:p-0"
+          >
+            {data.map((summary) => (
+              <DashboardRiskBanner
+                key={summary.id}
+                {...summary}
+                onDismissalChange={updateDismissal}
+                generatedAt={new Date(summary.generatedAt)}
+              />
+            ))}
+          </div>
+        </>
       )}
     </Card>
   );

@@ -33,6 +33,7 @@ export interface DashboardRiskBannerProps {
   unresolvedAnnotations: number;
   openChangeRequests: number;
   generatedAt: Date;
+  onDismissalChange?: (id: string, dismissed: boolean) => void;
   onRefresh?: (projectId: string) => void;
   isRefreshing?: boolean;
 }
@@ -114,6 +115,7 @@ function RiskBanner({
   unresolvedAnnotations,
   openChangeRequests,
   generatedAt,
+  onDismissalChange,
   onRefresh,
   isRefreshing,
 }: DashboardRiskBannerProps) {
@@ -128,6 +130,10 @@ function RiskBanner({
       // localStorage may not be available
     }
   }, [id]);
+
+  useEffect(() => {
+    onDismissalChange?.(id, dismissed);
+  }, [onDismissalChange, id, dismissed]);
 
   if (dismissed) return null;
 
@@ -213,7 +219,7 @@ function RiskBanner({
           <button
             onClick={() => onRefresh(projectId)}
             disabled={isRefreshing}
-            className="text-muted-foreground hover:text-foreground flex items-center gap-1 rounded px-1.5 py-0.5 disabled:opacity-30"
+            className="text-muted-foreground hover:text-foreground flex items-center gap-1 rounded px-1.5 py-0.5 disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             aria-label={`Refresh health analysis for ${projectName}`}
           >
             <RefreshCw

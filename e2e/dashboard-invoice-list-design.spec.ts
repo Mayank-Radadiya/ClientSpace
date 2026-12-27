@@ -1,6 +1,12 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { z } from "zod";
 
 const app = process.env.DESIGN_FIXTURE_APP_URL;
@@ -219,8 +225,86 @@ test.describe("Dashboard and invoice list design fixture", () => {
     ).toBeVisible();
   });
 
-  test.describe("Touch warning controls", () => {
+  test.describe("Touch controls", () => {
     test.use({ hasTouch: true, viewport: { width: 390, height: 900 } });
+
+    async function expectTouchTarget(target: Locator) {
+      await expect(target).toBeVisible();
+      await expect
+        .poll(async () => (await target.boundingBox())?.width ?? 0)
+        .toBeGreaterThanOrEqual(44);
+      await expect
+        .poll(async () => (await target.boundingBox())?.height ?? 0)
+        .toBeGreaterThanOrEqual(44);
+    }
+
+    for (const width of [390, 768]) {
+      test(`fits 44 px dashboard and invoice controls at ${width} px`, async ({
+        page,
+        context,
+      }) => {
+        await signIn(context, "owner");
+        await page.setViewportSize({ width, height: 900 });
+        await open(page, "/dashboard");
+        await expectTouchTarget(
+          page.getByRole("link", { name: "All projects" }),
+        );
+        await expectTouchTarget(
+          page.getByRole("button", { name: "Project health warnings" }),
+        );
+
+        await open(page, "/invoices");
+        await expectTouchTarget(page.getByRole("link", { name: "Recurring" }));
+        await expectTouchTarget(
+          page.getByRole("link", { name: "New invoice" }),
+        );
+        await expectTouchTarget(
+          page.getByRole("button", { name: "Export CSV" }),
+        );
+
+        if (width === 390) {
+          await expectTouchTarget(
+            page.getByRole("button", { name: /Mark as sent.*Invoice/i }),
+          );
+          await expectTouchTarget(
+            page.getByRole("button", { name: "Duplicate invoice" }).first(),
+          );
+        } else {
+          const table = page.getByRole("table", { name: "Invoices" });
+          for (const name of [
+            "Sort by Invoice",
+            "Sort by Due",
+            "Sort by Amount",
+            "Preview invoice INV-1004",
+            "Copy INV-1004",
+            "Open actions for INV-1004",
+            "Mark paid INV-1004",
+          ]) {
+            await expectTouchTarget(
+              table.getByRole("button", { name, exact: true }),
+            );
+          }
+          expect(
+            await table
+              .locator("..")
+              .evaluate((element) => element.scrollWidth - element.clientWidth),
+          ).toBeLessThanOrEqual(1);
+        }
+
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth,
+          ),
+        ).toBeLessThanOrEqual(0);
+        if (shots) {
+          await page.screenshot({
+            path: join(shots, `invoices-owner-${width}-touch.png`),
+            fullPage: true,
+            caret: "initial",
+          });
+        }
+      });
+    }
 
     test("collapses recorded warnings and persists a dismissal through reload", async ({
       page,
@@ -249,6 +333,31 @@ test.describe("Dashboard and invoice list design fixture", () => {
         page.getByText("Medium risk", { exact: true }),
       ).toBeVisible();
       await expect(highRisk).toBeHidden();
+      const remaining = page.getByRole("button", {
+        name: "Dismiss health warning for 24 hours",
+      });
+      await expect(remaining).toHaveCount(1);
+      await remaining.click();
+      await expect(
+        page
+          .getByRole("status", { name: "" })
+          .filter({ hasText: "Warnings dismissed" }),
+      ).toBeVisible();
+      await expect(toggle).toHaveCount(0);
+      await page.reload();
+      await expect(
+        page.getByText("Warnings dismissed", { exact: true }),
+      ).toBeVisible();
+      await expect(remaining).toHaveCount(0);
+      await expect(toggle).toHaveCount(0);
+      if (shots) {
+        await page.addStyleTag({ content: "nextjs-portal { display: none; }" });
+        await page.screenshot({
+          path: join(shots, "dashboard-owner-390-warnings-dismissed.png"),
+          fullPage: true,
+          caret: "initial",
+        });
+      }
     });
   });
 });

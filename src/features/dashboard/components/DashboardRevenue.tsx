@@ -2,8 +2,6 @@
 
 import { CalendarDays } from "lucide-react";
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -52,13 +50,13 @@ function RevenuePlot({
 }: {
   data: ReturnType<typeof revenueSeriesSchema.parse>;
 }) {
-  const singleMonth = data.length === 1;
-  const Chart = singleMonth ? BarChart : AreaChart;
-
   return (
     <div className="h-52 min-w-0">
       <ResponsiveContainer width="100%" height="100%">
-        <Chart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
+        <BarChart
+          data={data}
+          margin={{ top: 12, right: 12, left: 0, bottom: 0 }}
+        >
           <CartesianGrid
             vertical={false}
             stroke="var(--border)"
@@ -78,34 +76,17 @@ function RevenuePlot({
             tick={tick}
             width={42}
           />
-          <Tooltip
-            content={<RevenueTooltip />}
-            cursor={singleMonth ? false : { stroke: "var(--muted-foreground)" }}
+          <Tooltip content={<RevenueTooltip />} cursor={false} />
+          <Bar
+            dataKey="amountCents"
+            name="Unconverted amount"
+            fill="var(--foreground)"
+            fillOpacity={0.78}
+            maxBarSize={28}
+            radius={[14, 14, 14, 14]}
+            isAnimationActive={false}
           />
-          {singleMonth ? (
-            <Bar
-              dataKey="amountCents"
-              name="Unconverted amount"
-              fill="var(--foreground)"
-              fillOpacity={0.78}
-              barSize={28}
-              radius={[14, 14, 14, 14]}
-              isAnimationActive={false}
-            />
-          ) : (
-            <Area
-              type="monotone"
-              dataKey="amountCents"
-              name="Unconverted amount"
-              stroke="var(--foreground)"
-              strokeWidth={2}
-              fill="var(--muted-foreground)"
-              fillOpacity={0.12}
-              dot={false}
-              isAnimationActive={false}
-            />
-          )}
-        </Chart>
+        </BarChart>
       </ResponsiveContainer>
     </div>
   );

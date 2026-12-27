@@ -131,7 +131,11 @@ export function DashboardProjects({ query }: { query: RecentProjectsQuery }) {
         {projects.length > 0 && !query.isError && (
           <Link
             href="/projects"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
+            className={buttonVariants({
+              variant: "outline",
+              size: "sm",
+              className: "pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+            })}
           >
             All projects{" "}
             <ChevronRight aria-hidden="true" className="size-3.5" />
