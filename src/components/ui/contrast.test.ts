@@ -60,7 +60,17 @@ const controls = [
   "chart-1",
 ];
 const pairs = [
-  ...surfaces.map((surface) => [`${surface}-foreground`, surface]),
+  ...surfaces.map((surface) => [
+    surface === "background" ? "foreground" : `${surface}-foreground`,
+    surface,
+  ]),
+  ["background", "foreground"],
+  ["muted-foreground", "success-soft"],
+  ["muted-foreground", "danger-soft"],
+  ["muted-foreground", "warning-soft"],
+  ["foreground", "success-soft"],
+  ["foreground", "danger-soft"],
+  ["foreground", "warning-soft"],
   ["primary-foreground", "primary"],
   ["primary-foreground", "primary-hover"],
   ["sidebar-primary-foreground", "sidebar-primary"],
@@ -78,7 +88,7 @@ const pairs = [
   ["pd-status-warning", "pd-status-warning-bg"],
   ["ld-cta-text", "ld-cta-bg"],
   ["ld-muted", "ld-bg"],
-].filter(([, surface]) => surface !== "background");
+];
 
 for (const mode of ["light", "dark"]) {
   describe(`${mode} theme contrast`, () => {
