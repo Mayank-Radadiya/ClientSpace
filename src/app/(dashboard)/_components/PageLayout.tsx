@@ -8,7 +8,7 @@ interface PageLayoutProps {
   title?: string;
   subtitle?: string;
   actions?: ReactNode;
-  /** When true, uses full-bleed background with clamped padding — the "premium" look */
+
   bleed?: boolean;
   className?: string;
 }
@@ -64,17 +64,9 @@ function FullBleedWrapper({
 }) {
   return (
     <div
-      className={cn("-m-4 min-h-screen md:-m-6", className)}
-      style={{ padding: "clamp(24px, 4vw, 40px)" }}
+      className={cn("-m-4 min-h-screen lg:-m-6", className)}
+      style={{ padding: "clamp(16px, 3vw, 24px)" }}
     >
-      {/* Dark mode only: radial spotlight */}
-      <div
-        className="pointer-events-none fixed inset-0 z-0 hidden dark:block"
-        style={{
-          background:
-            "radial-gradient(ellipse 80% 60% at -10% -10%, rgba(108,99,255,0.10) 0%, transparent 60%)",
-        }}
-      />
       <div className="relative z-10 mx-auto max-w-[1400px] space-y-6">
         {children}
       </div>

@@ -1,13 +1,3 @@
-/**
- * Sidebar Navigation Items
- * -----------------------
- * Central configuration for primary application navigation.
- *
- * This file defines all sidebar menu entries in a structured format,
- * allowing UI components to render navigation consistently without
- * hardcoding routes or labels.
- */
-
 import {
   LayoutDashboard,
   FolderKanban,
@@ -21,83 +11,44 @@ import {
   TrendingUp,
   Activity,
   Bell,
+  MessagesSquare,
+  Newspaper,
 } from "lucide-react";
 
-/**
- * NAV_ITEMS
- * ---------
- * Primary navigation destinations — shown prominently in the sidebar.
- */
-export const NAV_ITEMS = [
+export const navigation = [
   {
-    label: "Dashboard",
-    href: "/dashboard",
-    icon: <LayoutDashboard size={18} strokeWidth={1.7} />,
+    title: "Overview",
+    items: [
+      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+      { label: "Analytics", href: "/analytics", icon: BarChart3 },
+      { label: "Reports", href: "/reports", icon: TrendingUp },
+      { label: "Activity", href: "/activity", icon: Activity },
+    ],
   },
   {
-    label: "Projects",
-    href: "/projects",
-    icon: <FolderKanban size={18} strokeWidth={1.7} />,
+    title: "Workspace",
+    items: [
+      { label: "Projects", href: "/projects", icon: FolderKanban },
+      { label: "Clients", href: "/clients", icon: Users },
+      { label: "Contacts", href: "/contacts", icon: Contact },
+      { label: "Messages", href: "/messages", icon: MessagesSquare },
+      { label: "Status digests", href: "/digests", icon: Newspaper },
+    ],
   },
   {
-    label: "Time",
-    href: "/time",
-    icon: <Clock3 size={18} strokeWidth={1.7} />,
+    title: "Billing",
+    items: [
+      { label: "Invoices", href: "/invoices", icon: ReceiptText },
+      { label: "Time", href: "/time", icon: Clock3 },
+      { label: "Contracts", href: "/contracts", icon: FileSignature },
+    ],
   },
   {
-    label: "Clients",
-    href: "/clients",
-    icon: <Users size={18} strokeWidth={1.7} />,
-  },
-  {
-    label: "Contacts",
-    href: "/contacts",
-    icon: <Contact size={18} strokeWidth={1.7} />,
-  },
-  {
-    label: "Invoices",
-    href: "/invoices",
-    icon: <ReceiptText size={18} strokeWidth={1.7} />,
-  },
-  {
-    label: "Contracts",
-    href: "/contracts",
-    icon: <FileSignature size={18} strokeWidth={1.7} />,
-  },
-  { label: "Messages", href: "/messages", icon: <Contact size={18} /> },
-  { label: "Status digests", href: "/digests", icon: <Activity size={18} /> },
-];
-
-/**
- * NAV_SECONDARY_ITEMS
- * -------------------
- * Secondary navigation — analytics, activity, notifications, settings.
- * Rendered below a divider in the sidebar.
- */
-export const NAV_SECONDARY_ITEMS = [
-  {
-    label: "Analytics",
-    href: "/analytics",
-    icon: <BarChart3 size={18} strokeWidth={1.7} />,
-  },
-  {
-    label: "Reports",
-    href: "/reports",
-    icon: <TrendingUp size={18} strokeWidth={1.7} />,
-  },
-  {
-    label: "Activity",
-    href: "/activity",
-    icon: <Activity size={18} strokeWidth={1.7} />,
-  },
-  {
-    label: "Notifications",
-    href: "/notifications",
-    icon: <Bell size={18} strokeWidth={1.7} />,
-  },
-  {
-    label: "Settings",
-    href: "/settings",
-    icon: <Settings size={18} strokeWidth={1.7} />,
+    title: "Settings",
+    items: [
+      { label: "Notifications", href: "/notifications", icon: Bell },
+      { label: "Settings", href: "/settings", icon: Settings },
+    ],
   },
 ];
+export const workspacePages = navigation.flatMap((group) => group.items);

@@ -26,7 +26,7 @@ export function ProjectHealthSection() {
   // ── Loading state ──────────────────────────────────────────
   if (isLoading) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-500 dark:border-zinc-700/50 dark:bg-zinc-900/30 dark:text-zinc-400">
+      <div className="bg-card text-muted-foreground flex items-center gap-2 rounded-lg border px-4 py-3 text-sm">
         <Loader2 size={14} className="animate-spin" />
         Loading project health…
       </div>
@@ -78,11 +78,11 @@ export function ProjectHealthSection() {
       {/* ── Section header ──────────────────────────────────── */}
       <button
         onClick={() => setCollapsed(!collapsed)}
-        className="group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm font-medium transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800/40"
+        className="group hover:bg-muted flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm font-medium transition-colors"
         aria-expanded={!collapsed}
         aria-controls="health-banners"
       >
-        <Shield size={14} className="text-amber-500" />
+        <Shield size={14} className="text-warning shrink-0" />
         <span>
           Recorded project health warnings{" "}
           <span className="text-muted-foreground font-normal">
