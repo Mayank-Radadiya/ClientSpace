@@ -65,6 +65,72 @@ for (const width of [360, 1440]) {
         expect(errors).toEqual([]);
       });
 
+      test("shows responsive invoice rows and opens the selected record", async ({
+        context,
+        page,
+        request,
+        baseURL,
+      }) => {
+        const response = await request.get(
+          `http://127.0.0.1:${port + 2}/session`,
+        );
+        expect(response.ok()).toBe(true);
+        const { session, orgId } = fixtureSession.parse(await response.json());
+        // The loopback auth fixture doesn't implement Supabase Realtime.
+        await context.routeWebSocket(
+          (url) => url.pathname === "/realtime/v1/websocket",
+          (socket) => socket.close(),
+        );
+        await context.addCookies([
+          { name: "sb-127-auth-token", value: session, url: baseURL },
+          { name: "active_org_id", value: orgId, url: baseURL },
+          { name: "has_org", value: "true", url: baseURL },
+        ]);
+        const mobile = width < 640;
+        const viewportWidth = mobile ? 390 : width;
+        await page.setViewportSize({ width: viewportWidth, height: 900 });
+        const errors: string[] = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        page.on("console", (message) => {
+          if (message.type() === "error" || /hydrat/i.test(message.text())) {
+            errors.push(message.text());
+          }
+        });
+
+        expect((await page.goto("/portal/invoices"))?.ok()).toBe(true);
+        const main = page.getByRole("main");
+        const table = main.getByRole("table", { name: "Invoices" });
+        const cards = main.getByRole("list", { name: "Invoices" });
+        const records = mobile ? cards : table;
+        await expect(records).toBeVisible();
+        await expect(mobile ? table : cards).toBeHidden();
+
+        const invoice = records.getByRole("link", { name: "INV-1002" });
+        const record = invoice.locator(
+          mobile ? "xpath=ancestor::li" : "xpath=ancestor::tr",
+        );
+        await expect(record.getByText("Paid", { exact: true })).toBeVisible();
+        await expect(record.getByText("$12.00", { exact: true })).toBeVisible();
+        await expect(
+          record.getByText("Unavailable", { exact: true }),
+        ).toBeVisible();
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(viewportWidth);
+
+        const detail = await invoice.getAttribute("href");
+        expect(detail).toMatch(/^\/portal\/invoices\//);
+        const amount = (await record
+          .getByText("$12.00", { exact: true })
+          .boundingBox())!;
+        await page.mouse.click(
+          amount.x + amount.width / 2,
+          amount.y + amount.height / 2,
+        );
+        await expect(page).toHaveURL(detail!);
+        expect(errors).toEqual([]);
+      });
+
       test("keeps the brand, navigation and sign-out controls clear", async ({
         context,
         page,

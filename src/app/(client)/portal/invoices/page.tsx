@@ -11,11 +11,11 @@ export default async function PortalInvoicesPage() {
   const invoices = await caller.portal.allInvoices();
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-5">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          View all invoice statuses and download PDFs.
+          Review invoice balances and download available PDFs.
         </p>
       </div>
 
