@@ -63,7 +63,7 @@ function NavigationSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetTrigger
         aria-label="Open menu"
-        className="transition-control hover:bg-muted focus-visible:ring-ring focus-visible:ring-offset-background fixed top-2.5 left-2 z-40 flex size-11 cursor-pointer items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-offset-2 motion-safe:active:scale-95 md:hidden"
+        className="transition-control hover:bg-muted fixed top-2.5 left-2 z-40 flex size-11 cursor-pointer items-center justify-center rounded-md motion-safe:active:scale-95 md:hidden"
       >
         <Menu className="size-5" aria-hidden="true" />
       </SheetTrigger>
