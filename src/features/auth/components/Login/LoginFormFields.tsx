@@ -8,9 +8,6 @@ import Link from "next/link";
 import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
 import { toast } from "sonner";
-import { motion } from "motion/react";
-
-const MotionButton = motion(Button);
 
 function LoginFormFields({
   returnPath,
@@ -45,12 +42,12 @@ function LoginFormFields({
         <div className="space-y-1.5">
           <Label
             htmlFor="email"
-            className="text-foreground text-sm font-medium"
+            className="text-foreground text-xs font-medium"
           >
             Email address
           </Label>
           <div className="relative flex items-center justify-between">
-            <div className="text-muted-foreground pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+            <div className="text-muted-foreground pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3">
               <Mail className="h-4 w-4" />
             </div>
             <Input
@@ -59,20 +56,22 @@ function LoginFormFields({
               type="email"
               placeholder="name@company.com"
               required
-              className="focus-visible:bg-background focus-visible:ring-primary/20 focus-visible:border-primary/40 focus-visible:shadow-[0_0_0_1px_theme(colors.primary/40%)] h-11 items-center rounded-xl border border-zinc-200/50 bg-zinc-50/50 pr-3 pl-10 shadow-[0_2px_10px_rgba(0,0,0,0.02)] transition-all duration-200 ease-out placeholder:text-zinc-300 hover:bg-zinc-100/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-800/50 dark:bg-zinc-900/50 dark:placeholder:text-zinc-500 dark:hover:bg-zinc-800/50"
+              className="has-focus-visible:outline-ring h-11 has-focus-visible:ring-0 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 [&>input]:h-full [&>input]:pl-10"
               aria-invalid={!!formState.errors.email}
+              aria-describedby={
+                formState.errors.email ? "email-error" : undefined
+              }
             />
           </div>
           {formState.errors.email && (
-            <motion.p
-              initial={{ opacity: 0, height: 0, y: -4 }}
-              animate={{ opacity: 1, height: "auto", y: 0 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
+            <p
+              id="email-error"
+              role="alert"
               className="text-destructive mt-1.5 flex items-center gap-1.5 text-xs font-medium"
             >
               <AlertCircle className="h-3.5 w-3.5" />
               {formState.errors.email.message}
-            </motion.p>
+            </p>
           )}
         </div>
 
@@ -81,67 +80,60 @@ function LoginFormFields({
           <div className="flex items-center justify-between">
             <Label
               htmlFor="password"
-              className="text-foreground text-sm font-medium"
+              className="text-foreground text-xs font-medium"
             >
               Password
             </Label>
             <Link
               href={recoveryUrl}
-              className="text-muted-foreground hover:text-primary text-xs font-medium underline-offset-4 transition-colors hover:underline"
+              className="text-link inline-flex min-h-8 items-center rounded-md text-xs font-medium underline-offset-4 hover:underline pointer-coarse:min-h-11"
             >
               Forgot password?
             </Link>
           </div>
           <PasswordField
             id="password"
+            aria-invalid={!!formState.errors.password}
+            aria-describedby={
+              formState.errors.password ? "password-error" : undefined
+            }
             {...register("password")}
             leftIcon={<Lock className="h-4 w-4" />}
           />
           {formState.errors.password && (
-            <motion.p
-              initial={{ opacity: 0, height: 0, y: -4 }}
-              animate={{ opacity: 1, height: "auto", y: 0 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
+            <p
+              id="password-error"
+              role="alert"
               className="text-destructive mt-1.5 flex items-center gap-1.5 text-xs font-medium"
             >
               <AlertCircle className="h-3.5 w-3.5" />
               {formState.errors.password.message}
-            </motion.p>
+            </p>
           )}
         </div>
 
         {/* Submit */}
-        <MotionButton
-          type="submit"
-          disabled={isSubmitting}
-          whileHover={{ scale: 1.01 }}
-          whileTap={{ scale: 0.98 }}
-          className="group shadow-primary/20 hover:shadow-primary/30 text-primary-foreground mt-2 h-11 w-full rounded-xl font-medium shadow-lg transition-all duration-200 ease-out"
-        >
+        <Button type="submit" disabled={isSubmitting} className="h-11 w-full">
           {isSubmitting ? (
             <>
-              <Loader className="mr-2 h-4 w-4 animate-spin" />
+              <Loader className="mr-2 size-4 motion-safe:animate-spin" />
               Signing in...
             </>
           ) : (
             "Sign in"
           )}
-        </MotionButton>
+        </Button>
 
         {state?.error && (
-          <motion.div
-            initial={{ opacity: 0, y: 6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
-          >
+          <div>
             <Alert
               variant="error"
-              className="bg-destructive/10 border-destructive/20 text-destructive mt-4 flex items-center gap-2 rounded-xl"
+              className="border-destructive/25 bg-danger-soft text-destructive flex items-center gap-2 rounded-md"
             >
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{state.error}</span>
             </Alert>
-          </motion.div>
+          </div>
         )}
       </form>
     </>

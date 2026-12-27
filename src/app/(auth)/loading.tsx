@@ -2,8 +2,8 @@ import { PageLoader } from "@/components/global/PageLoader";
 
 export default function Loading() {
   return (
-    <div className="flex h-full w-full items-center justify-center p-8">
-      <PageLoader message="Loading..." />
-    </div>
+    <main className="bg-card grid min-h-32 w-full place-items-center rounded-xl border p-6 shadow-(--shadow-panel)">
+      <PageLoader />
+    </main>
   );
 }

@@ -8,8 +8,8 @@ export const metadata: Metadata = {
 
 export default function ForgotPasswordPage() {
   return (
-    <div className="w-full">
+    <main className="w-full">
       <ForgotPasswordForm />
-    </div>
+    </main>
   );
 }
