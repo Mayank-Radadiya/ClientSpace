@@ -49,7 +49,9 @@ export function SharePasswordForm({ token }: { token: string }) {
       onSubmit={submit}
       aria-busy={pending}
     >
-      <Label htmlFor={id}>Share password</Label>
+      <Label htmlFor={id} className="text-xs font-medium">
+        Share password
+      </Label>
       <Input
         id={id}
         name="password"
@@ -58,6 +60,8 @@ export function SharePasswordForm({ token }: { token: string }) {
         required
         minLength={8}
         maxLength={128}
+        aria-invalid={!!error}
+        className="has-focus-visible:outline-ring h-11 has-focus-visible:ring-0 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 [&>input]:h-full"
         aria-describedby={error ? `${id}-error` : undefined}
       />
       {error && (
@@ -68,7 +72,7 @@ export function SharePasswordForm({ token }: { token: string }) {
       <Button
         type="submit"
         disabled={pending}
-        className="bg-foreground text-background hover:bg-foreground/85 w-full sm:w-auto"
+        className="h-11 w-full sm:w-auto"
       >
         {pending ? "Unlocking…" : "Unlock share"}
       </Button>

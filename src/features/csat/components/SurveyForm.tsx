@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { CircleCheck, Link2Off } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const notices = {
@@ -28,8 +29,19 @@ export type SurveyFormState =
 
 export function SurveyNotice({ status }: { status: keyof typeof notices }) {
   const [title, message] = notices[status];
+  const completed = status === "submitted" || status === "already-submitted";
+  const Icon = completed ? CircleCheck : Link2Off;
   return (
     <div role="status" className="space-y-2">
+      <span
+        className={
+          completed
+            ? "bg-success-soft text-success mb-2 inline-grid size-11 place-items-center rounded-lg"
+            : "bg-muted text-muted-foreground mb-2 inline-grid size-11 place-items-center rounded-lg"
+        }
+      >
+        <Icon aria-hidden className="size-5" />
+      </span>
       <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
       <p className="text-muted-foreground text-sm">{message}</p>
     </div>
@@ -71,12 +83,12 @@ export function SurveyForm({
       <h1 className="text-2xl font-semibold tracking-tight">
         How was your project experience?
       </h1>
-      <form action={formAction} className="mt-6 space-y-5">
+      <form action={formAction} aria-busy={pending} className="mt-6 space-y-5">
         <fieldset disabled={pending} className="space-y-2">
-          <legend className="mb-2 text-sm font-medium">
+          <legend className="mb-2 text-xs font-medium">
             Overall satisfaction
           </legend>
-          <div className="grid grid-cols-5 gap-2">
+          <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
             {[1, 2, 3, 4, 5].map((rating) => (
               <label className="relative cursor-pointer" key={rating}>
                 <input
@@ -89,7 +101,7 @@ export function SurveyForm({
                   aria-describedby="rating-scale"
                   required
                 />
-                <span className="border-input peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-ring grid min-h-11 place-items-center rounded-md border text-sm font-medium tabular-nums peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2">
+                <span className="border-control bg-background transition-control hover:border-accent-blue peer-checked:border-accent-blue peer-checked:bg-accent-blue-soft peer-checked:text-accent-blue peer-focus-visible:outline-ring grid min-h-11 place-items-center rounded-md border font-mono text-sm font-medium tabular-nums peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2">
                   {rating}
                 </span>
               </label>
@@ -104,14 +116,14 @@ export function SurveyForm({
           </p>
         </fieldset>
         <div className="space-y-2">
-          <label htmlFor="feedback" className="block text-sm font-medium">
+          <label htmlFor="feedback" className="block text-xs font-medium">
             Feedback{" "}
             <span className="text-muted-foreground font-normal">
               (optional)
             </span>
           </label>
           <textarea
-            className="border-input bg-background focus-visible:ring-ring min-h-24 w-full rounded-md border p-3 text-sm focus-visible:ring-2"
+            className="border-control bg-background hover:border-accent-blue transition-control min-h-24 w-full resize-y rounded-md border p-3 text-sm"
             id="feedback"
             name="comment"
             maxLength={1000}

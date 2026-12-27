@@ -28,13 +28,13 @@ export default async function AddClientPage() {
       });
     },
   );
- 
+
   if (!existingMembership) {
     redirect("/onboarding");
   }
 
   return (
-    <main className="flex w-full items-center justify-center p-4">
+    <main className="flex w-full justify-center">
       <AddClientForm />
     </main>
   );
