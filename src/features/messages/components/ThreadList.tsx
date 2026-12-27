@@ -1,3 +1,4 @@
+import { MessageSquare, Search } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -51,7 +52,20 @@ export function ThreadList({
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   if (!items.length) {
     return (
-      <div className="space-y-2 p-4 text-sm">
+      <div
+        className="flex flex-col items-start gap-2 p-4 text-sm"
+        role="status"
+      >
+        <span
+          className="bg-muted text-muted-foreground grid size-9 place-items-center rounded-md border"
+          aria-hidden
+        >
+          {filtered ? (
+            <Search className="size-4" />
+          ) : (
+            <MessageSquare className="size-4" />
+          )}
+        </span>
         <p className="font-medium">
           {filtered ? "No matching conversations" : "No conversations yet"}
         </p>
@@ -67,7 +81,7 @@ export function ThreadList({
   }
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <ul className="divide-y" aria-label="Conversations">
+      <ul className="divide-border divide-y" aria-label="Conversations">
         {items.map((item) => {
           const date = new Date(item.lastMessageAt);
           const label = portal
@@ -79,8 +93,8 @@ export function ThreadList({
                 type="button"
                 aria-current={activeId === item.id ? "true" : undefined}
                 className={cn(
-                  "hover:bg-muted focus-visible:ring-ring w-full border-l-2 border-transparent px-3 py-3 text-left focus-visible:ring-2 focus-visible:ring-inset",
-                  activeId === item.id && cn("bg-accent", styles.selection),
+                  "transition-control hover:bg-muted focus-visible:ring-ring min-h-19 w-full border-s-2 border-transparent px-3 py-3 text-left focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset sm:px-4",
+                  activeId === item.id && styles.selection,
                 )}
                 onClick={() => onSelect(item.id)}
               >
@@ -90,7 +104,7 @@ export function ThreadList({
                   </span>
                   <time
                     dateTime={date.toISOString()}
-                    className="text-muted-foreground text-xs tabular-nums"
+                    className="text-muted-foreground shrink-0 text-xs whitespace-nowrap tabular-nums"
                   >
                     {format(date, "MMM d")}
                   </time>
@@ -107,10 +121,10 @@ export function ThreadList({
                   {item.unreadCount > 0 && (
                     <span
                       className={cn(
-                        "rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums",
-                        styles.accent,
+                        "inline-flex shrink-0 items-center gap-1.5 text-xs font-medium whitespace-nowrap tabular-nums",
                       )}
                     >
+                      <span className={styles.unreadDot} aria-hidden />
                       {item.unreadCount}
                       <span className="sr-only"> unread</span>
                     </span>
@@ -124,7 +138,10 @@ export function ThreadList({
       {query.isError && (
         <p role="alert" className="px-4 py-2 text-sm">
           Couldn’t refresh conversations.{" "}
-          <button className="underline" onClick={() => void query.refetch()}>
+          <button
+            className="text-link underline underline-offset-4 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            onClick={() => void query.refetch()}
+          >
             Retry
           </button>
         </p>

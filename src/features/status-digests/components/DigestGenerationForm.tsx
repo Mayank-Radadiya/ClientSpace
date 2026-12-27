@@ -1,14 +1,14 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/trpc/client";
 import { digestPeriod, type DigestPeriod } from "../schemas";
 
-const selectClass =
-  "border-input bg-background text-foreground focus-visible:ring-ring/50 h-9 min-w-0 rounded-md border px-2 text-sm outline-none focus-visible:ring-[3px]";
+import styles from "./digests.module.css";
 
 export function DigestGenerationForm({
   scope,
@@ -57,13 +57,14 @@ export function DigestGenerationForm({
   return (
     <form
       onSubmit={submit}
-      className="bg-card min-w-0 space-y-4 rounded-lg border p-4 sm:p-5"
+      className={cn(styles.panel, "space-y-4 p-4 sm:p-5")}
     >
       <h2 className="text-base font-semibold">Generate a draft</h2>
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem_9rem_auto] xl:items-end">
-        <label className="grid min-w-0 gap-1.5 text-sm">
+      <div className="grid min-w-0 gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))] xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem_9rem_auto] xl:items-end">
+        <label className="grid min-w-0 content-start gap-1.5 text-xs font-medium">
           Find a project
           <Input
+            className="min-h-9"
             value={search}
             maxLength={100}
             onChange={(event) => {
@@ -72,10 +73,10 @@ export function DigestGenerationForm({
             }}
           />
         </label>
-        <label className="grid min-w-0 gap-1.5 text-sm">
+        <label className="grid min-w-0 content-start gap-1.5 text-xs font-medium">
           Project
           <select
-            className={selectClass}
+            className={cn(styles.select, "text-base sm:text-sm")}
             required
             value={projectId}
             onChange={(event) => setProjectId(event.target.value)}
@@ -90,10 +91,10 @@ export function DigestGenerationForm({
             ))}
           </select>
         </label>
-        <label className="grid min-w-0 gap-1.5 text-sm">
+        <label className="grid min-w-0 content-start gap-1.5 text-xs font-medium">
           Period start
           <Input
-            className="min-w-0"
+            className="min-h-9 min-w-0 [&_input]:min-w-0"
             required
             type="date"
             value={start}
@@ -101,10 +102,10 @@ export function DigestGenerationForm({
             onChange={(event) => setStart(event.target.value)}
           />
         </label>
-        <label className="grid min-w-0 gap-1.5 text-sm">
+        <label className="grid min-w-0 content-start gap-1.5 text-xs font-medium">
           Period end
           <Input
-            className="min-w-0"
+            className="min-h-9 min-w-0 [&_input]:min-w-0"
             required
             type="date"
             value={end}
@@ -112,7 +113,11 @@ export function DigestGenerationForm({
             onChange={(event) => setEnd(event.target.value)}
           />
         </label>
-        <Button type="submit" disabled={!projectId || generate.isPending}>
+        <Button
+          type="submit"
+          className="justify-self-start"
+          disabled={!projectId || generate.isPending}
+        >
           {generate.isPending ? "Generating…" : "Generate draft"}
         </Button>
       </div>

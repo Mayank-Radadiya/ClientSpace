@@ -1,33 +1,88 @@
-.inbox,
+.inbox {
+  --message-marker: var(--accent-blue);
+  --message-selection: var(--accent-blue-soft);
+}
+
+.inbox[data-portal] {
+  --message-marker: var(--portal-accent, var(--accent-blue));
+  --message-selection: var(--muted);
+}
+
 .dialog {
-  --message-default-accent: #2a52d6;
-  --message-accent-text: #fff;
+  --message-accent-text: var(--primary-foreground);
 }
 
-:global(.dark) .inbox,
 :global(.dark) .dialog {
-  --message-default-accent: #93a2ff;
-  --message-accent-text: #141414;
+  --message-accent-text: var(--card);
 }
 
-.accent {
-  background-color: var(--message-brand-accent, var(--message-default-accent));
+.dialog button.accent {
+  background-color: var(--message-brand-accent, var(--primary));
   color: var(--message-accent-text);
 }
 
-button.accent:hover:not(:disabled) {
-  background-color: var(--message-brand-accent, var(--message-default-accent));
+.dialog button.accent:hover:not(:disabled) {
   text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
-.accent:focus-visible {
-  outline: 2px solid var(--message-brand-accent, var(--message-default-accent));
-  outline-offset: 2px;
+.dialog:not([data-brand]) button.accent {
+  color: var(--primary-foreground);
 }
 
-.selection {
-  border-inline-start-color: var(
-    --message-brand-accent,
-    var(--message-default-accent)
-  );
+.panes {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  height: max(27rem, calc(100dvh - 12rem));
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background-color: var(--card);
+  box-shadow: var(--shadow-panel);
+}
+
+@media (width >= 64rem) {
+  .panes {
+    grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr);
+  }
+}
+
+.inbox .selection {
+  border-inline-start-color: var(--message-marker);
+  background-color: var(--message-selection);
+}
+
+.filter[aria-pressed="true"] {
+  background-color: var(--message-selection);
+  box-shadow: inset 0 0 0 1px var(--control);
+}
+
+.unreadDot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background-color: var(--message-marker);
+}
+
+@media (pointer: coarse) {
+  .inbox :is(button, input),
+  .dialog :is(button, input, select) {
+    min-height: 44px;
+  }
+
+  .inbox button,
+  .dialog button {
+    min-width: 44px;
+  }
+}
+
+.inbox [data-variant="outline"],
+.dialog [data-variant="outline"] {
+  border-color: var(--control);
+}
+
+.inbox [data-variant="outline"]:hover,
+.dialog [data-variant="outline"]:hover {
+  border-color: var(--accent-blue);
 }
