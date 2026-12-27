@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { format } from "date-fns";
 import { Download, Printer } from "lucide-react";
 import { toast } from "sonner";
@@ -36,6 +36,8 @@ interface ReportsPageClientProps {
   invoices: ReportInvoice[];
 }
 
+const subscribeToHydration = () => () => {};
+
 export function ReportsPageClient({
   clients,
   invoices,
@@ -44,6 +46,12 @@ export function ReportsPageClient({
     useState<z.infer<typeof reportDateRangeSchema>>("all");
   const [selectedClientId, setSelectedClientId] = useState("all");
   const [selectedCurrency, setSelectedCurrency] = useState("");
+  // The print date uses the browser’s calendar, which can differ from the server’s.
+  const printDate = useSyncExternalStore(
+    subscribeToHydration,
+    () => format(new Date(), "MMMM d, yyyy"),
+    () => "",
+  );
 
   const filteredInvoices = useMemo(
     () =>
@@ -129,8 +137,11 @@ export function ReportsPageClient({
         }
       `}</style>
 
-      <div id="print-area" className="space-y-6">
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
+      <div
+        id="print-area"
+        className="space-y-6 pointer-coarse:[&_[data-slot=button]]:min-h-11 pointer-coarse:[&_[data-slot=button]]:min-w-11"
+      >
+        <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">
               Financial reports
@@ -140,14 +151,17 @@ export function ReportsPageClient({
                 ? `Reporting currency: ${group.currency}`
                 : "Revenue, outstanding balances, and client billing"}
             </p>
-            <p className="hidden text-sm print:block">
-              Generated on {format(new Date(), "MMMM d, yyyy")}
-            </p>
+            {printDate && (
+              <p className="hidden text-sm print:block">
+                Generated on {printDate}
+              </p>
+            )}
           </div>
           <div className="no-print flex flex-wrap gap-2">
             <Button
               type="button"
               variant="outline"
+              className="border-control"
               size="sm"
               onClick={() => window.print()}
               disabled={!group}
@@ -173,7 +187,7 @@ export function ReportsPageClient({
           )}
         </header>
 
-        <div className="no-print bg-card flex flex-wrap gap-3 rounded-xl border p-4">
+        <div className="no-print bg-card grid grid-cols-1 gap-3 rounded-xl border p-4 shadow-(--shadow-panel) sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-1">
             <Label htmlFor="report-date-range">Invoice date range</Label>
             <Select
@@ -183,12 +197,15 @@ export function ReportsPageClient({
                 if (result.success) setDateRange(result.data);
               }}
             >
-              <SelectTrigger id="report-date-range">
+              <SelectTrigger
+                id="report-date-range"
+                className="pointer-coarse:min-h-11"
+              >
                 <SelectValue>
                   {dateRange === "all" ? "All time" : `Last ${dateRange} days`}
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="pointer-coarse:[&_[role=option]]:min-h-11">
                 <SelectItem value="all">All time</SelectItem>
                 <SelectItem value="30">Last 30 days</SelectItem>
                 <SelectItem value="90">Last 90 days</SelectItem>
@@ -203,7 +220,10 @@ export function ReportsPageClient({
               value={selectedClientId}
               onValueChange={(value) => setSelectedClientId(value ?? "all")}
             >
-              <SelectTrigger id="report-client" className="max-w-56">
+              <SelectTrigger
+                id="report-client"
+                className="min-w-0 pointer-coarse:min-h-11 [&_[data-slot=select-value]]:truncate"
+              >
                 <SelectValue>
                   {selectedClient?.companyName ||
                     selectedClient?.contactName ||
@@ -211,7 +231,7 @@ export function ReportsPageClient({
                     "All clients"}
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="pointer-coarse:[&_[role=option]]:min-h-11">
                 <SelectItem value="all">All clients</SelectItem>
                 {clients.map((client) => (
                   <SelectItem key={client.id} value={client.id}>
@@ -229,10 +249,13 @@ export function ReportsPageClient({
                 value={group?.currency}
                 onValueChange={(value) => setSelectedCurrency(value ?? "")}
               >
-                <SelectTrigger id="report-currency">
+                <SelectTrigger
+                  id="report-currency"
+                  className="pointer-coarse:min-h-11"
+                >
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="pointer-coarse:[&_[role=option]]:min-h-11">
                   {groups.map(({ currency }) => (
                     <SelectItem key={currency} value={currency}>
                       {currency}
@@ -246,11 +269,14 @@ export function ReportsPageClient({
 
         {group ? (
           <>
-            <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
               {metrics.map(({ label, amount, detail }) => (
-                <div key={label} className="bg-card rounded-xl border p-4">
+                <div
+                  key={label}
+                  className="bg-card min-w-0 rounded-xl border p-4 shadow-(--shadow-panel)"
+                >
                   <dt className="text-muted-foreground text-sm">{label}</dt>
-                  <dd className="mt-2 text-xl font-semibold tabular-nums">
+                  <dd className="mt-2 text-xl font-semibold wrap-anywhere tabular-nums">
                     {amount === null
                       ? "—"
                       : formatReportAmount(amount, group.currency)}
@@ -268,7 +294,7 @@ export function ReportsPageClient({
             />
           </>
         ) : (
-          <div className="bg-card space-y-3 rounded-xl border p-6">
+          <div className="bg-card space-y-3 rounded-xl border p-6 shadow-(--shadow-panel)">
             <h2 className="font-semibold">
               {invoices.length
                 ? "No invoices match these filters"
