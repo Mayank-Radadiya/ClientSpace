@@ -24,7 +24,7 @@ Priority when instructions disagree: owner, then coordinator task, then this fil
 - Schema changes use `bun run db:generate`. Never run `db:push` on a shared database.
 
 ## Git
-- Work only on your task branch, created from `v2.0.0`. Never touch `main`.
+- Work only on your task branch, created from `v2.1.0`. Never touch `main`.
 - Conventional commits. Add files by name, never `git add -A`. No `--force` or `--no-verify`.
 
 ## Machine
@@ -67,3 +67,10 @@ When available, consult the Graphify knowledge graph before executing codebase d
 
 - **Constraint**: Do NOT read more than 3 files for "discovery" purposes if the graph can answer the question.
 - **Validation**: Use `graphify query` results to justify why specific files are being read into context.
+
+## Design run
+- The approved `.agents/design/DESIGN.md` is the spec. Do not brainstorm or ask for design
+  approval again, even if a plugin skill says to.
+- No sub-agents. No plugin-managed worktrees. These lines override plugin skills.
+- Change appearance, not behaviour. No invented claims.
+- Read `.agents/skills/frontend-design`, `ui-system` and `section-design` before UI work.

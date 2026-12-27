@@ -80,3 +80,14 @@ graphify-venv
 .antigravitycli
 graphify-out
 skills-lock.json
+
+.design-shots/
+!.agents/DESIGN_MASTER_PROMPT.md
+!.agents/design/
+!.agents/design/**
+!.agents/skills/frontend-design/
+!.agents/skills/frontend-design/**
+!.agents/skills/section-design/
+!.agents/skills/section-design/**
+!.agents/skills/design-review/
+!.agents/skills/design-review/**
