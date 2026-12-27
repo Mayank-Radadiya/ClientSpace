@@ -35,12 +35,12 @@ function formatDate(value: Date | string) {
 
 export function PublicShareFrame({ children }: { children: ReactNode }) {
   return (
-    <main className="bg-muted/40 min-h-svh px-4 py-10 sm:px-8 sm:py-24">
+    <main className="bg-background min-h-svh px-4 py-8 sm:px-6 sm:py-16">
       <div className="mx-auto max-w-lg">
         <p className="text-foreground mb-4 px-1 text-sm font-semibold">
           ClientSpace
         </p>
-        <section className="border-border bg-card text-card-foreground space-y-6 rounded-xl border p-5 sm:p-8">
+        <section className="border-border bg-card text-card-foreground space-y-5 rounded-xl border p-5 shadow-(--shadow-panel) sm:p-8">
           {children}
         </section>
       </div>
@@ -62,9 +62,7 @@ export function PublicShareNotice({
           <Link2Off className="size-5" aria-hidden="true" />
         </span>
         <div className="space-y-2">
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-            {heading}
-          </h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{heading}</h1>
           <p className="text-muted-foreground text-sm leading-6">
             {description}
           </p>
@@ -103,11 +101,11 @@ export function PublicShareView({
     return (
       <PublicShareFrame>
         <div className="space-y-4">
-          <span className="bg-muted text-muted-foreground inline-flex rounded-md p-2.5">
+          <span className="bg-accent-blue-soft text-accent-blue inline-flex rounded-md p-2.5">
             <LockKeyhole className="size-5" aria-hidden="true" />
           </span>
           <div className="space-y-2">
-            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+            <h1 className="text-2xl font-semibold tracking-tight">
               Unlock this share
             </h1>
             <p className="text-muted-foreground text-sm leading-6">
@@ -128,26 +126,26 @@ export function PublicShareView({
   return (
     <PublicShareFrame>
       <div className="flex min-w-0 items-start gap-4">
-        <span className="bg-muted text-muted-foreground shrink-0 rounded-md p-2.5">
+        <span className="bg-accent-blue-soft text-accent-blue shrink-0 rounded-md p-2.5">
           <Icon className="size-5" aria-hidden="true" />
         </span>
         <div className="min-w-0 space-y-1">
           <p className="text-muted-foreground text-sm">
             {isAsset ? "Shared asset" : "Shared project"}
           </p>
-          <h1 className="text-xl font-semibold tracking-tight wrap-anywhere sm:text-2xl">
+          <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
             {target.name}
           </h1>
         </div>
       </div>
 
-      <dl className="border-border grid grid-cols-2 gap-4 border-t pt-5 text-sm">
+      <dl className="bg-muted border-border grid grid-cols-2 gap-4 rounded-md border p-4 text-sm">
         <div className="space-y-1">
-          <dt className="text-muted-foreground">Status</dt>
+          <dt className="text-muted-foreground text-xs">Status</dt>
           <dd className="font-medium">{reviewStatus[target.status]}</dd>
         </div>
         <div className="space-y-1">
-          <dt className="text-muted-foreground">
+          <dt className="text-muted-foreground text-xs">
             {isAsset ? "Last updated" : "Due date"}
           </dt>
           <dd className="font-medium tabular-nums">
@@ -162,10 +160,7 @@ export function PublicShareView({
 
       {target.kind === "asset" &&
         (target.downloadReceipt ? (
-          <Button
-            asChild
-            className="bg-foreground text-background hover:bg-foreground/85 w-full sm:w-auto"
-          >
+          <Button asChild className="h-11 w-full sm:w-auto">
             <a
               href={`/api/share/${token}/download?receipt=${encodeURIComponent(target.downloadReceipt)}`}
               download

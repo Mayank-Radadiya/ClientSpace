@@ -1,3 +1,4 @@
+import { LockKeyhole } from "lucide-react";
 import {
   checkSharedRateLimit,
   RATE_LIMIT_UNAVAILABLE,
@@ -42,15 +43,17 @@ export function generateMetadata(): Metadata {
 
 function SigningError({ title, message }: { title: string; message: string }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-neutral-50 p-6 dark:bg-neutral-950">
-      <div className="max-w-md space-y-3 text-center">
-        <div className="text-4xl">🔒</div>
-        <h1 className="text-xl font-semibold text-neutral-900 dark:text-neutral-100">
-          {title}
-        </h1>
-        <p className="text-sm text-neutral-500">{message}</p>
-      </div>
-    </div>
+    <main className="bg-background grid min-h-svh place-items-center px-4 py-6">
+      <section className="bg-card w-full max-w-md space-y-3 rounded-xl border p-5 text-center shadow-(--shadow-panel) sm:p-8">
+        <span className="bg-muted text-muted-foreground mx-auto grid size-11 place-items-center rounded-lg">
+          <LockKeyhole aria-hidden className="size-5" />
+        </span>
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <p className="text-muted-foreground text-sm leading-relaxed">
+          {message}
+        </p>
+      </section>
+    </main>
   );
 }
 
