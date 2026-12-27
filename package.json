@@ -108,5 +108,8 @@
   "trustedDependencies": [
     "sharp",
     "unrs-resolver"
-  ]
+  ],
+  "overrides": {
+    "jsdom": "26.1.0"
+  }
 }
