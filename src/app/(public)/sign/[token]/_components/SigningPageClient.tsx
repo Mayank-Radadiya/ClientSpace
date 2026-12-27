@@ -328,10 +328,10 @@ export function SigningPageClient({
                       aria-pressed={tab === t}
                       onClick={() => setTab(t)}
                       className={cn(
-                        "transition-control flex min-h-11 items-center gap-1.5 rounded-md border border-transparent px-3 text-sm",
+                        "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-3 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 motion-safe:active:scale-[0.985]",
                         tab === t
                           ? "bg-card text-accent-blue border-accent-blue font-medium shadow-(--shadow-control)"
-                          : "text-muted-foreground hover:bg-background",
+                          : "text-muted-foreground hover:bg-background hover:text-foreground",
                       )}
                     >
                       {t === "type" ? <Type size={13} /> : <Pencil size={13} />}
@@ -387,7 +387,7 @@ export function SigningPageClient({
                     <button
                       type="button"
                       onClick={clearCanvas}
-                      className="text-link inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm underline-offset-4 hover:underline"
+                      className="text-link transition-control hover:bg-accent-blue-soft focus-visible:ring-ring/70 focus-visible:ring-offset-background inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:opacity-80 disabled:pointer-events-none disabled:opacity-50"
                     >
                       <Eraser size={12} />
                       Clear
@@ -407,7 +407,7 @@ export function SigningPageClient({
                     id="agree-checkbox"
                     checked={agreed}
                     onChange={(e) => setAgreed(e.target.checked)}
-                    className="accent-primary mt-0.5 size-4 shrink-0 rounded"
+                    className="accent-primary focus-visible:ring-ring/70 focus-visible:ring-offset-background mt-0.5 size-4 shrink-0 cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                   />
                   <span className="text-muted-foreground text-sm leading-relaxed">
                     I agree to use electronic signatures for this document and

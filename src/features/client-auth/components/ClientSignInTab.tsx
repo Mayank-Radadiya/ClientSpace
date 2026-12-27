@@ -3,6 +3,7 @@
 import { Lock, Mail } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { useFormStatus } from "react-dom";
 import type { InvitationWithDetails } from "@/features/clients/server/queries";
 
@@ -15,16 +16,8 @@ type ClientSignInTabProps = {
 function SubmitButton() {
   const { pending } = useFormStatus();
   return (
-    <Button
-      type="submit"
-      size="lg"
-      className="group relative w-full overflow-hidden"
-      disabled={pending}
-    >
-      <span className="text-primary-foreground relative z-10 flex items-center justify-center gap-2 font-medium">
-        {pending ? "Signing in..." : "Sign In & Accept"}
-      </span>
-      <div className="group-hover:animate-shimmer absolute inset-0 -translate-x-full bg-linear-to-r from-transparent via-white/20 to-transparent" />
+    <Button type="submit" className="h-11 w-full" disabled={pending}>
+      {pending ? "Signing in..." : "Sign In & Accept"}
     </Button>
   );
 }
@@ -41,14 +34,24 @@ export function ClientSignInTab({
 
       {/* Email (read-only) */}
       <div className="space-y-1.5">
+        <Label
+          htmlFor="signin-email"
+          className="text-foreground text-xs font-medium"
+        >
+          Email address
+        </Label>
         <div className="group relative">
-          <Mail className="text-muted-foreground absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2" />
+          <Mail
+            aria-hidden="true"
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2"
+          />
           <Input
+            id="signin-email"
             type="email"
             value={invitation.email}
             readOnly
             disabled
-            className="bg-muted/50 h-12 cursor-not-allowed rounded-xl border-white/10 pr-4 pl-12 font-medium"
+            className="bg-muted/60 border-border h-11 cursor-not-allowed [&>input]:h-full [&>input]:pl-10"
           />
         </div>
         <p className="text-muted-foreground px-1 text-xs">
@@ -58,19 +61,36 @@ export function ClientSignInTab({
 
       {/* Password */}
       <div className="space-y-1.5">
+        <Label
+          htmlFor="signin-password"
+          className="text-foreground text-xs font-medium"
+        >
+          Password
+        </Label>
         <div className="group relative">
-          <Lock className="text-muted-foreground group-focus-within:text-primary absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 transition-colors" />
+          <Lock
+            aria-hidden="true"
+            className="text-muted-foreground group-focus-within:text-accent-blue transition-control pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2"
+          />
           <Input
             id="signin-password"
             name="password"
             type="password"
             placeholder="Enter your password"
             required
-            className="bg-background/40 focus:bg-background/80 h-12 rounded-xl border-white/10 pr-4 pl-12 font-medium transition-all hover:border-white/20"
+            aria-invalid={!!fieldErrors?.password}
+            aria-describedby={
+              fieldErrors?.password ? "signin-password-error" : undefined
+            }
+            className="has-focus-visible:outline-ring h-11 has-focus-visible:ring-0 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 [&>input]:h-full [&>input]:pl-10"
           />
         </div>
         {fieldErrors?.password && (
-          <p className="text-destructive px-1 text-xs" role="alert">
+          <p
+            id="signin-password-error"
+            className="text-destructive px-1 text-xs"
+            role="alert"
+          >
             {fieldErrors.password[0]}
           </p>
         )}

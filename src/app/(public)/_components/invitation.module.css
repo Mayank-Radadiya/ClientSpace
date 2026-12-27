@@ -2,27 +2,6 @@
   width: min(100%, 30rem);
 }
 
-/* Both invitation forms render their decorative backdrop before the content. */
-.invitation > div > div:first-child {
-  display: none;
-}
-
-.invitation > div > div:last-child {
-  padding: clamp(1.25rem, 4vw, 2rem);
-  overflow: visible;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-panel);
-  backdrop-filter: none;
-  transition: none;
-}
-
-.invitation h2 {
-  font-size: 1.5rem;
-  font-weight: 600;
-}
-
 .invitation strong,
 .invitation span {
   overflow-wrap: anywhere;
@@ -32,40 +11,20 @@
   flex-shrink: 0;
 }
 
-.invitation :global(.text-center > .rounded-full) {
-  color: var(--accent-blue);
-  background: var(--accent-blue-soft);
-  border-radius: var(--radius);
-  box-shadow: none;
-}
-
-.invitation :global(.rounded-xl.border.p-4) {
-  background: var(--muted);
-  border-color: var(--border);
-  border-radius: var(--radius);
-}
-
 .invitation :global([data-slot="tabs-tab"]) {
   min-height: 2.75rem;
   font-size: 0.875rem;
 }
 
-.invitation :global([data-slot="tabs-tab"][data-active]) {
-  border-bottom-color: var(--accent-blue);
-}
-
 .invitation :global([data-slot="input-control"]) {
   height: 2.75rem;
   padding: 0;
-  background: var(--background);
-  border-color: var(--control);
   border-radius: var(--radius);
-  transition: border-color var(--duration-fast) var(--ease-out-quart);
 }
 
 .invitation :global([data-slot="input-control"] input) {
   height: 100%;
-  padding-inline-start: 2.75rem;
+  padding-inline-start: 2.5rem;
 }
 
 .invitation :global([data-slot="input-control"]:has(input:disabled)) {
@@ -86,19 +45,4 @@
 
 .invitation button[type="submit"] {
   min-height: 2.75rem;
-}
-
-.invitation button[type="submit"] > span {
-  color: inherit;
-}
-
-.invitation button[type="submit"] > div {
-  display: none;
-}
-
-/* Keep the legacy form visible on first paint while its tabs retain their own motion. */
-.invitation :is(div, h2, p):not([data-slot])[style*="transform"],
-.invitation :is(div, h2, p):not([data-slot])[style*="opacity"] {
-  transform: none !important;
-  opacity: 1 !important;
 }
