@@ -172,7 +172,7 @@ export function ContractDetailClient({
       <div className="bg-card grid min-w-0 gap-2 border-b px-4 py-4 sm:px-6">
         <button
           onClick={() => router.push("/contracts")}
-          className="text-link hover:bg-accent-blue-soft transition-control flex w-fit items-center gap-1.5 rounded-md px-1.5 py-1 text-sm pointer-coarse:min-h-11"
+          className="text-link hover:bg-accent-blue-soft focus-visible:outline-ring flex w-fit items-center gap-1.5 rounded-md px-1.5 py-1 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
         >
           <ArrowLeft size={15} />
           Contracts

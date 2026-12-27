@@ -93,7 +93,7 @@ export function NotificationBell() {
           <Badge
             variant="secondary"
             size="sm"
-            className="bg-accent-blue text-background ring-background absolute top-0 right-0 h-4 min-w-4 px-1 text-[10px] tabular-nums ring-2"
+            className="bg-accent-blue text-background ring-background absolute top-0 right-0 min-h-5 min-w-5 px-1 tabular-nums ring-2"
           >
             {displayCount}
           </Badge>

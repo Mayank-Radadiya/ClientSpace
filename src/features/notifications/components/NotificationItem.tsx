@@ -82,7 +82,7 @@ export function NotificationItem({
       id={`notification-item-${id}`}
       onClick={() => onClick(id)}
       className={cn(
-        "transition-control hover:bg-muted focus-visible:ring-ring flex min-h-16 w-full items-start gap-3 px-3 py-3 text-left focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
+        "hover:bg-muted focus-visible:outline-ring flex min-h-16 w-full items-start gap-3 px-3 py-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2",
         !isRead && "bg-accent-blue-soft",
       )}
     >

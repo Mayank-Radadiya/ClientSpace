@@ -393,7 +393,7 @@ function ToolbarButton({
       aria-expanded={expanded}
       onClick={onClick}
       className={cn(
-        "transition-control flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+        "focus-visible:outline-ring flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11",
         active || expanded
           ? "bg-accent-blue-soft text-link"
           : "text-muted-foreground hover:bg-muted hover:text-foreground",

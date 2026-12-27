@@ -82,7 +82,7 @@ function RecipientOptions({
           Couldn’t load {kind}.{" "}
           <button
             type="button"
-            className="text-link underline underline-offset-4 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            className="text-link focus-visible:outline-ring rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             onClick={() => void query.refetch()}
           >
             Retry

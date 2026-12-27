@@ -142,7 +142,7 @@ export function AgencyDigests({
                     type="button"
                     aria-pressed={selected === item.id}
                     onClick={() => setSelected(item.id)}
-                    className="transition-control hover:bg-muted aria-pressed:bg-accent-blue-soft focus-visible:ring-ring aria-pressed:border-s-accent-blue flex w-full min-w-0 items-center justify-between gap-3 border-s-2 border-transparent px-3.5 py-3 text-left focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                    className="not-aria-pressed:hover:bg-muted aria-pressed:bg-accent-blue-soft focus-visible:outline-ring aria-pressed:border-s-accent-blue flex w-full min-w-0 items-center justify-between gap-3 border-s-2 border-transparent px-3.5 py-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
                   >
                     <span className="grid min-w-0 gap-1">
                       <span className="truncate text-sm font-medium">

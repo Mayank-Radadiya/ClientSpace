@@ -168,12 +168,7 @@ export function ActivityTimeline({
         <div className={cn("space-y-6 p-4", workspaceFeed && "sm:p-5")}>
           {Array.from(groups.values()).map((group) => (
             <div key={group.day.toISOString()} className="space-y-3">
-              <DayHeading
-                className={cn(
-                  "text-muted-foreground text-xs font-semibold",
-                  workspaceFeed ? "tabular-nums" : "tracking-wide uppercase",
-                )}
-              >
+              <DayHeading className="text-muted-foreground text-xs font-semibold tabular-nums">
                 {dateHeaderLabel(group.day)}
               </DayHeading>
 
@@ -202,7 +197,7 @@ export function ActivityTimeline({
                       className={cn(
                         "flex items-start gap-3",
                         workspaceFeed &&
-                          "relative py-3 before:absolute before:inset-y-0 before:start-4 before:border-s first:pt-0 last:pb-0 last:before:bottom-auto last:before:h-4",
+                          "before:border-border relative py-3 before:absolute before:inset-y-0 before:start-4 before:border-s first:pt-0 last:pb-0 last:before:bottom-auto last:before:h-4",
                       )}
                     >
                       {workspaceFeed ? (

@@ -115,7 +115,7 @@ export function ThreadList({
                   </span>
                 )}
                 <span className="mt-1 flex items-center gap-2">
-                  <span className="text-muted-foreground min-w-0 flex-1 truncate text-[13px]">
+                  <span className="text-muted-foreground min-w-0 flex-1 truncate text-sm">
                     {item.preview}
                   </span>
                   {item.unreadCount > 0 && (
@@ -139,7 +139,7 @@ export function ThreadList({
         <p role="alert" className="px-4 py-2 text-sm">
           Couldn’t refresh conversations.{" "}
           <button
-            className="text-link underline underline-offset-4 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            className="text-link focus-visible:outline-ring rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             onClick={() => void query.refetch()}
           >
             Retry
