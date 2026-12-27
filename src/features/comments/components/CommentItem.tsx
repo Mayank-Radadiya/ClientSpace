@@ -102,7 +102,7 @@ export function CommentItem({
               <div className="flex items-center gap-2">
                 <p className="truncate text-sm font-medium">{displayName}</p>
                 {comment.author.role === "client" ? (
-                  <span className="bg-muted rounded px-1.5 py-0.5 text-[10px]">
+                  <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-xs font-medium">
                     Client
                   </span>
                 ) : null}

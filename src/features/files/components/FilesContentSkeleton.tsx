@@ -25,9 +25,7 @@ export function FilesContentSkeleton({
                   <Skeleton className="h-3.5 w-[60%] rounded" />
                   <div className="flex items-center gap-1.5">
                     <Skeleton className="h-2.5 w-12 rounded" />
-                    <span className="text-muted-foreground/20 text-[10px]">
-                      ·
-                    </span>
+                    <span className="text-muted-foreground/20 text-xs">·</span>
                     <Skeleton className="h-2.5 w-20 rounded" />
                   </div>
                 </div>
@@ -90,13 +88,9 @@ export function FilesContentSkeleton({
                   <Skeleton className="mb-1.5 h-4 w-full max-w-48 rounded" />
                   <div className="flex items-center gap-1.5 opacity-60">
                     <Skeleton className="h-3 w-10 rounded" />
-                    <span className="text-muted-foreground/30 text-[10px]">
-                      ·
-                    </span>
+                    <span className="text-muted-foreground/30 text-xs">·</span>
                     <Skeleton className="h-3 w-6 rounded" />
-                    <span className="text-muted-foreground/30 text-[10px]">
-                      ·
-                    </span>
+                    <span className="text-muted-foreground/30 text-xs">·</span>
                     <Skeleton className="h-3 w-16 rounded" />
                   </div>
                 </div>

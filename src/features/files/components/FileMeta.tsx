@@ -121,7 +121,7 @@ export function FileTypeBadge({ kind }: { kind: FileKind }) {
     <Badge
       variant="outline"
       className={cn(
-        "h-6 rounded-md px-2 text-[11px] font-medium",
+        "h-6 rounded-md px-2 text-xs font-medium",
         "bg-muted text-muted-foreground border-border",
       )}
     >

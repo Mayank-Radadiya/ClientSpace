@@ -44,7 +44,7 @@ export function StatusFilterPanel({
               aria-pressed={isSelected}
               onClick={() => onStatusChange(filter.value)}
               className={cn(
-                "group flex min-h-8 shrink-0 items-center justify-between gap-2 rounded-md border-l-2 border-transparent px-2 text-sm whitespace-nowrap outline-offset-[-2px] duration-(--duration-fast) ease-(--ease-out-quart) motion-safe:transition-[background-color,border-color] pointer-coarse:min-h-11",
+                "group focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-8 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-md border-l-2 border-transparent px-2 text-sm whitespace-nowrap duration-(--duration-fast) ease-(--ease-out-quart) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-[background-color,border-color] pointer-coarse:min-h-11",
                 isSelected
                   ? "border-(--accent-blue) bg-(--accent-blue-soft) font-medium text-(--link)"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
