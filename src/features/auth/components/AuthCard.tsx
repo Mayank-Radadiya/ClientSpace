@@ -55,7 +55,7 @@ const AuthCard = ({ children, formType, footerUrl }: AuthCardProps) => {
           <Link
             href={footerUrl ?? footerHref}
             prefetch={footerUrl ? false : undefined}
-            className="text-link inline-flex min-h-8 items-center rounded-md font-medium underline-offset-4 hover:underline pointer-coarse:min-h-11"
+            className="text-link inline-flex min-h-8 items-center justify-center rounded-md font-medium underline-offset-4 hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
             {footerLinkText}
           </Link>
