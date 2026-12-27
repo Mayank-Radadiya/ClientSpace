@@ -1,6 +1,6 @@
 # ClientSpace v2.0.0 Progress
 
-Last updated: 2026-12-27 (00:58 IST — overnight checkpoint saved, zero live workers)
+Last updated: 2026-12-27 (09:27 IST — v2.0.0 COMPLETE, RELEASE.md written, zero live workers)
 Branch: `v2.0.0` (branched from `main` at `11549ab`; dirty `main` working tree left untouched)
 Orchestration run: `run_8ca585615943`
 Orca item: `item:4`
@@ -17,7 +17,7 @@ Orca item: `item:4`
 - **Phase 3 (Repair existing features):** **COMPLETE (8 of 8 merged & verified!)** (`P3-AUTH-UI`, `P3-ANALYTICS-UI`, `P3-PORTAL-UI`, `P3-INVOICES-UI`, `P3-CLIENTS-UI`, `P3-MOPUP`, `P3-PROJECTS-FILES`, `P3-SETTINGS-DOMAIN` all merged)
 - **Phase 4 (New features):** **COMPLETE (11 of 11 + `phase14` RLS polish merged!)** — `P4-DB-BATCH` (`20900a8`), **Wave 4.1** (`P4-01`, `P4-02`, `P4-03`), **Wave 4.2** (`P4-04`, `P4-05`, `P4-06`), **`P4-07` (`46ca97c`)**, **`P4-08` (`ecc25a2`)**, **`P4-09` (`3961c8c`)**, **`P4-10` (`ef937ec`)**, **`P4-11` (`33aea3c`)**, and **`phase14` RLS security polish (`9f2437d`)** all merged & verified on `v2.0.0` (**1,167/1,167 Vitest**, **74/74 Playwright**, **`197` ESLint errors**)
 - **Phase 5 (Premium UI):** **COMPLETE** — Tasks 1–3, shell fixes, and `Testimonials.tsx` collapsed-card fix (`39be759`) all merged & verified!
-- **Phase 6 (Release quality):** **Overnight checkpoint saved (zero live workers)** — **`0` ESLint errors / `129` warnings**, `H1`+`M2`+`M4`+`phase15` RLS (`c213e18`) merged, reviewed **`MERGE`**, and pushed to `origin/v2.0.0`; `feat/phase6-m1-m3` finished cleanly at **`d074ded`** (2 files, 60+/11-, **1,336 Vitest across 143 files**, **108/108 Playwright**, `0` ESLint errors / `123` warnings, clean worktree). Morning: 1-min review of `3586458..d074ded` -> merge -> final `verify.sh` -> update `FEATURES.md` & write `RELEASE.md` -> push `origin/v2.0.0` (never touch `main`)!
+- **Phase 6 (Release quality):** **COMPLETE!** — `feat/phase6-m1-m3` merged (`48cdb52`), final combined gate **`verify.sh PASSED`** (**`0` ESLint errors / `123` warnings**, **`1,380/1,380` Vitest across `146` files** incl. **`373` PG18 isolation tests**, **`117/117` Playwright**, build **`22/22` static pages**), `FEATURES.md` updated, and **`RELEASE.md`** written! Ready for owner-side live-env rollout (`main` untouched).
 
 ## Done
 
@@ -65,9 +65,13 @@ Orca item: `item:4`
 - Phase 5 **Testimonials Collapsed-Card Fix** merged into `v2.0.0` (`39be759`; fixed `2px` collapsed landing testimonial cards, reduced-motion safe, verified `360/1440` light/dark screenshots with `14.36:1`/`13.12:1` quote contrast & zero overflow; `REQUIRE_ISOLATION_DB=1` pass, **1,255 Vitest across 134 files**, **106/106 Playwright**, `0` ESLint errors / `129` warnings)
 - Phase 6 **H1/M2/M4 Release Security Hardening + `phase15` RLS** merged into `v2.0.0` (`c213e18`, reviewed `MERGE`; `phase15-release-security-hardening.sql` revokes authenticated writes to provider-managed `organizations` columns & reads of `stripe_account_id`/`stripe_customer_id`, narrow onboarding insert, verified Stripe `metadata.orgId` on all billing RPCs AND `settings/billing/page.tsx`, locked admin Connect binding requiring 1 row, immutable paid invoices under `FOR UPDATE` + edit-page notice; 33 Phase 15 PG18 regressions + 9 billing page tests + 4 paid-invoice E2E + 4 billing-status E2E; branch verified at **1,299 Vitest across 137 files**, **107/107 Playwright**, `0` ESLint errors / `129` warnings; pushed to `origin/v2.0.0`, final combined `verify.sh` queued after `M1/M3` merges tomorrow morning!)
 
-## Active / Paused (Overnight Checkpoint)
+- Phase 6 **M1/M3 Release Reliability** merged into `v2.0.0` (`48cdb52`, reviewed `MERGE`; fail-closed quotas across all 7 `.limit()` sites, 3 Redis-script quotas, shared exports, proxy, tRPC, signing/upload/report routes, and both invitation acceptance actions returning recoverable `AcceptInviteResult` errors; bounded idempotent retries for definite reminder rejections `400/401/403/422/429` within 24h/3 attempts while keeping unknown outcomes suppressed)
+- **Final v2.0.0 combined gate (`48cdb52`):** `REQUIRE_ISOLATION_DB=1 scripts/agent/heavy.sh scripts/agent/verify.sh` -> **`verify.sh PASSED`** — TypeScript **`0` errors**, ESLint **`0` errors / `123` warnings** (down from `271`!), Vitest **`1,380/1,380` across `146` files** (`373` PG18 isolation tests), Next.js build **`22/22` static pages**, Playwright Chromium **`117/117` (`1.1m`)**!
+- **`RELEASE.md`** written with full Phase 0–6 changelog, app-first Phase 11–15 deployment order, required env vars, local verify steps, and owner-side live-env checklist.
 
-- `phase6-m1-m3` (`feat/phase6-m1-m3`, **clean tip `d074ded`**): **SAVED, ZERO LIVE WORKERS.** `ab58740` (M3 bounded idempotent reminder retries) + `3586458` (M1 all-caller fail-closed quotas) + `d074ded` (recoverable `AcceptInviteResult` outage states in `clients/server/actions.{ts,test.ts}`, **1,336 Vitest across 143 files**, **108/108 Playwright**, **`0` ESLint errors / `123` warnings**). Ready for morning 1-min re-review of `3586458..d074ded` and merge!
+## Active / Paused
+
+- None — all release work on `v2.0.0` is complete! Waiting only on owner-side live-environment verification and `main` merge decision.
 
 ## Follow-ups Tracked from Reviews (Phase 2/3)
 
@@ -100,6 +104,4 @@ Orca item: `item:4`
 - `src/lib/supabase/server.ts:16`: read-only expired-session auth check triggers Supabase SDK refresh log noise (2 expected `AuthApiError` traces per expired `GET`/`HEAD /switch-org/open`); clean up in Phase 6 so expired reads exit early before starting refresh.
 - **Deployment requirements (Phase 4):** set server-only `WEBHOOK_ENCRYPTION_KEY` (base64-encoded 32 random bytes for AES-256-GCM encryption of `webhook_subscriptions.signing_secret_ciphertext` & `slack_webhook_url` — P4-11) and `STATUS_DIGEST_DELIVERY_SECRET` (dedicated stable secret for HMAC delivery journal verification — P4-10); document in `.env.example` & `RELEASE.md` in Phase 6.
 - **Next:**
-  1. Quick final read-only check of `phase6-m1-m3` tip (`3586458..HEAD`, 2 files) -> `MERGE` -> merge `--no-ff` into `v2.0.0`.
-  2. Run final combined `REQUIRE_ISOLATION_DB=1 scripts/agent/heavy.sh scripts/agent/verify.sh` on `v2.0.0` (expect `0` ESLint errors, `123` warnings, `1,360+` Vitest, `110+` Playwright, build pass).
-  3. Update `.agents/state/FEATURES.md` & `PROGRESS.md`, write `RELEASE.md` (incl. app-first Phase 11–15 deploy order!), push `origin/v2.0.0`, mark `item:4` done, stop (never merge to `main`).
+  - **Complete on `v2.0.0`!** Owner-side live rollout & `main` merge checklist lives in `RELEASE.md`.
