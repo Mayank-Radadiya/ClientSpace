@@ -14,7 +14,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/trpc/client";
-import { geistSans } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 import styles from "./messages.module.css";
 import {
@@ -63,7 +62,7 @@ function RecipientOptions({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         required={kind === "clients"}
-        className="bg-background border-input focus-visible:ring-ring h-9 w-full rounded-md border px-2 text-sm focus-visible:ring-2"
+        className="bg-background border-control transition-control hover:border-accent-blue h-9 w-full rounded-md border px-2 text-base sm:text-sm"
       >
         <option value="">
           {query.isPending
@@ -83,7 +82,7 @@ function RecipientOptions({
           Couldn’t load {kind}.{" "}
           <button
             type="button"
-            className="underline"
+            className="text-link underline underline-offset-4 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             onClick={() => void query.refetch()}
           >
             Retry
@@ -180,11 +179,11 @@ export function NewThreadDialog({
     >
       <DialogContent
         className={cn(
-          geistSans.className,
           styles.dialog,
-          "max-h-[90dvh] overflow-y-auto",
+          "max-h-[90dvh] overflow-y-auto shadow-(--shadow-popover)",
         )}
         style={accent}
+        data-brand={Boolean(accent) || undefined}
         finalFocus={onRestoreFocus}
       >
         <DialogHeader>
@@ -242,7 +241,7 @@ export function NewThreadDialog({
               value={body}
               required
               onChange={(event) => setBody(event.target.value)}
-              className="min-h-24 text-base sm:text-sm"
+              className="[&_textarea]:min-h-24"
             />
           </div>
           {create.isError && (

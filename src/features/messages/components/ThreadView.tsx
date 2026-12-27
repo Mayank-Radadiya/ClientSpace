@@ -17,7 +17,6 @@ import { cn } from "@/lib/utils";
 import { MAX_MESSAGE_LENGTH, type MessagingWorkspace } from "../schemas";
 import { MessageText } from "./MessageText";
 import { ThreadSkeleton } from "./MessagesSkeleton";
-import styles from "./messages.module.css";
 
 export function ThreadView({
   id,
@@ -138,10 +137,10 @@ export function ThreadView({
 
   return (
     <>
-      <header className="flex items-center gap-2 border-b px-3 py-3 sm:px-4">
+      <header className="flex min-h-15 items-center gap-2 border-b px-3 py-2 sm:px-4">
         <Button
           size="icon"
-          variant="ghost"
+          variant="outline"
           onClick={onBack}
           aria-label="Back to conversations"
         >
@@ -158,7 +157,7 @@ export function ThreadView({
 
       <div
         ref={viewport}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-y-auto focus-visible:-outline-offset-2"
         aria-label="Messages in this conversation"
         tabIndex={0}
       >
@@ -176,7 +175,7 @@ export function ThreadView({
           </div>
         )}
         {page && (
-          <div className="p-3 sm:p-4">
+          <div className="p-4 sm:p-5">
             {query.hasNextPage && (
               <Button
                 className="mx-auto mb-4 flex"
@@ -190,7 +189,7 @@ export function ThreadView({
                   : "Load earlier messages"}
               </Button>
             )}
-            <ol className="space-y-3">
+            <ol className="space-y-4">
               {items.map((message) => {
                 const date = new Date(message.createdAt);
                 return (
@@ -198,7 +197,7 @@ export function ThreadView({
                     key={message.id}
                     className={cn(
                       "flex flex-col gap-1",
-                      message.isMine && "items-end",
+                      message.isMine ? "items-end" : "items-start",
                     )}
                   >
                     <div className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
@@ -211,17 +210,17 @@ export function ThreadView({
                       </span>
                       <time
                         dateTime={date.toISOString()}
-                        className="tabular-nums"
+                        className="whitespace-nowrap tabular-nums"
                       >
                         {format(date, "MMM d, h:mm a")}
                       </time>
                     </div>
                     <div
                       className={cn(
-                        "max-w-[min(100%,38rem)] rounded-[10px] border px-3 py-2 text-sm",
+                        "max-w-[min(100%,38rem)] rounded-xl border px-3 py-2.5 text-sm leading-relaxed",
                         message.isMine
-                          ? "bg-accent text-accent-foreground"
-                          : "bg-muted",
+                          ? "bg-muted rounded-tr-sm"
+                          : "bg-background rounded-tl-sm",
                       )}
                     >
                       <MessageText body={message.body} />
@@ -235,13 +234,16 @@ export function ThreadView({
         )}
       </div>
       {page && (
-        <form onSubmit={submit} className="space-y-2 border-t p-3 sm:p-4">
+        <form
+          onSubmit={submit}
+          className="space-y-2 border-t p-3 sm:px-5 sm:py-4"
+        >
           {markFailed && newest && (
             <p role="alert" className="text-sm">
               Couldn’t update unread status.{" "}
               <button
                 type="button"
-                className="underline"
+                className="text-link underline underline-offset-4 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 onClick={() =>
                   mark({ threadId: id, messageId: newest, workspace })
                 }
@@ -260,7 +262,7 @@ export function ThreadView({
             maxLength={MAX_MESSAGE_LENGTH}
             disabled={send.isPending}
             onChange={(event) => setBody(event.target.value)}
-            className="max-h-28 min-h-16 resize-y text-base sm:text-sm"
+            className="[&_textarea]:max-h-28 [&_textarea]:min-h-16 [&_textarea]:resize-y"
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
             {send.isError ? (
@@ -271,11 +273,11 @@ export function ThreadView({
               </p>
             ) : (
               <span className="text-muted-foreground text-xs tabular-nums">
-                {body.length.toLocaleString()} / 4,000
+                {body.length.toLocaleString("en")} / 4,000
               </span>
             )}
             <Button
-              className={cn("ml-auto", styles.accent)}
+              className="ml-auto"
               type="submit"
               disabled={!body.trim() || send.isPending}
             >
