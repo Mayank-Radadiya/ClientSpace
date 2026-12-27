@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { redirect } from "next/navigation";
 import { switchOrgAction } from "@/components/global/org-switcher/actions";
 import { Button } from "@/components/ui/button";
@@ -20,13 +21,14 @@ export default async function PulsePage() {
   return (
     <section
       aria-labelledby="client-pulse-heading"
-      className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6"
+      className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 pointer-coarse:[&_[data-slot=button]]:min-h-11 pointer-coarse:[&_[data-slot=button]]:min-w-11"
     >
       <div className="space-y-2">
         <Link
           href="/analytics"
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex rounded text-sm underline-offset-4 hover:underline focus-visible:ring-2"
+          className="text-link hover:bg-accent-blue-soft transition-control inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm pointer-coarse:min-h-11"
         >
+          <ArrowLeft aria-hidden="true" className="size-4" />
           Analytics
         </Link>
         <h1
@@ -48,7 +50,7 @@ export default async function PulsePage() {
             workspace.orgId,
             "/analytics/pulse",
           )}
-          className="space-y-3"
+          className="bg-card space-y-3 rounded-xl border p-4 shadow-(--shadow-panel)"
         >
           <p id="pulse-workspace" className="text-muted-foreground text-sm">
             Confirm {workspaceName ?? "your workspace"} to view survey

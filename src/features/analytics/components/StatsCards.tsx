@@ -16,7 +16,7 @@ export function StatsCards() {
 
   if (query.isLoading) {
     return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCardSkeleton />
         <StatCardSkeleton />
         <StatCardSkeleton />
@@ -27,7 +27,7 @@ export function StatsCards() {
 
   if (query.isError || !stats.success) {
     return (
-      <div className="bg-card rounded-xl border p-4">
+      <div className="bg-card rounded-xl border p-4 shadow-(--shadow-panel)">
         <QueryError
           message="Unable to load workspace metrics."
           onRetry={() => void query.refetch()}
@@ -40,7 +40,7 @@ export function StatsCards() {
   return (
     <section aria-label="Workspace metrics" className="space-y-2">
       <p className="text-muted-foreground text-sm">{invoiceAggregateNote}</p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard
           title="Paid invoice amount"
           value={formatInvoiceAggregate(stats.data.revenueTotalCents)}
@@ -54,13 +54,13 @@ export function StatsCards() {
           icon={ReceiptText}
         />
         <StatCard
-          title="Active Projects"
+          title="Active projects"
           value={stats.data.activeProjects}
           description="Non-archived projects"
           icon={BriefcaseBusiness}
         />
         <StatCard
-          title="Active Clients"
+          title="Active clients"
           value={stats.data.activeClients}
           description="Current organization clients"
           icon={Users}

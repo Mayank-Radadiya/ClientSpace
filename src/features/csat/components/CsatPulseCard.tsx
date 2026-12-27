@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { keepPreviousData } from "@tanstack/react-query";
+import { MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueryError } from "@/components/global/QueryError";
@@ -29,7 +30,7 @@ export function CsatPulseCard({
     return (
       <div
         role="status"
-        className="border-border bg-card space-y-4 rounded-xl border p-4 sm:p-6"
+        className="border-border bg-card space-y-4 rounded-xl border p-4 shadow-(--shadow-panel) sm:p-6"
       >
         <span className="sr-only">Loading survey responses</span>
         <Skeleton className="h-16 w-full max-w-64 motion-reduce:animate-none" />
@@ -41,7 +42,7 @@ export function CsatPulseCard({
 
   if (query.isError || !query.data) {
     return (
-      <div className="border-border bg-card rounded-xl border p-4">
+      <div className="border-border bg-card rounded-xl border p-4 shadow-(--shadow-panel)">
         <QueryError
           message="Unable to load survey responses."
           onRetry={() => void query.refetch()}
@@ -63,7 +64,10 @@ export function CsatPulseCard({
   const canGoForward = hasMore && page < lastPage && !query.isPlaceholderData;
   if (averageScore === null) {
     return (
-      <section className="border-border bg-card space-y-2 rounded-xl border p-5">
+      <section className="border-border bg-card space-y-2 rounded-xl border p-5 shadow-(--shadow-panel)">
+        <span className="bg-accent-blue-soft text-link inline-flex rounded-lg p-2.5">
+          <MessageSquareText aria-hidden="true" className="size-5" />
+        </span>
         <h2 className="font-semibold">No survey responses yet</h2>
         <p className="text-muted-foreground text-sm">
           Responses appear here after clients submit feedback on completed
@@ -74,13 +78,13 @@ export function CsatPulseCard({
   }
 
   return (
-    <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-xl border">
+    <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-xl border shadow-(--shadow-panel)">
       <section aria-labelledby="pulse-summary" className="space-y-5 p-4 sm:p-6">
         <h2 id="pulse-summary" className="text-base font-semibold">
           Survey summary
         </h2>
         <div className="grid gap-5 sm:grid-cols-2">
-          <dl className="grid grid-cols-2 gap-3">
+          <dl className="bg-muted/50 grid grid-cols-2 content-start gap-3 rounded-lg border p-3">
             <div>
               <dt className="text-muted-foreground text-sm">Average rating</dt>
               <dd className="text-2xl font-semibold tabular-nums">
@@ -106,7 +110,7 @@ export function CsatPulseCard({
                 <dt>{score} of 5</dt>
                 <dd aria-hidden="true" className="bg-muted h-2 rounded-full">
                   <div
-                    className="bg-primary h-full rounded-full"
+                    className={`h-full rounded-full ${score === 5 ? "bg-accent-blue" : "bg-control"}`}
                     style={{ width: `${(count / responseCount) * 100}%` }}
                   />
                 </dd>
@@ -161,8 +165,10 @@ export function CsatPulseCard({
                     {response.clientLabel ?? "Client"}
                   </p>
                 </div>
-                <div className="shrink-0 text-right tabular-nums">
-                  <p className="text-sm font-medium">{response.score} / 5</p>
+                <div className="flex shrink-0 flex-col items-end gap-1 text-right tabular-nums">
+                  <p className="bg-muted inline-flex rounded-full px-2 py-0.5 text-xs font-medium">
+                    {response.score} / 5
+                  </p>
                   <time
                     className="text-muted-foreground text-xs"
                     dateTime={response.submittedAt.toISOString()}
