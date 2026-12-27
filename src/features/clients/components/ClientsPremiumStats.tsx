@@ -47,7 +47,7 @@ export function ClientsPremiumStats({
           data-interactive="true"
           aria-pressed={statFilter === id}
           onClick={() => setStatFilter(id)}
-          className="border-border bg-card transition-control hover:border-border-strong flex min-w-0 items-center gap-2 rounded-(--radius-panel) border p-3 text-left shadow-(--shadow-panel) last:col-span-full hover:shadow-(--shadow-lift) aria-pressed:border-(--accent-blue) sm:last:col-span-1"
+          className="border-border bg-card transition-control hover:border-border-strong focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-w-0 cursor-pointer items-center gap-2 rounded-(--radius-panel) border p-3 text-left shadow-(--shadow-panel) last:col-span-full hover:shadow-(--shadow-lift) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none aria-pressed:border-(--accent-blue) motion-safe:active:scale-[0.99] sm:last:col-span-1 pointer-coarse:min-h-11"
         >
           <span className="bg-muted text-muted-foreground rounded-md p-2">
             <Icon className="size-4" aria-hidden="true" />

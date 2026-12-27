@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 import type { ToastItem } from "../hooks/useToast";
 
@@ -14,13 +14,14 @@ const TYPE_STYLES: Record<
   { bar: string; icon: React.ReactNode; bg: string }
 > = {
   success: {
-    bar: "bg-emerald-500",
-    bg: "border-emerald-500/15",
+    bar: "bg-success",
+    bg: "border-success/25",
     icon: (
       <svg
-        className="h-4 w-4 shrink-0 text-emerald-500"
+        className="text-success h-4 w-4 shrink-0"
         viewBox="0 0 16 16"
         fill="none"
+        aria-hidden="true"
       >
         <path
           d="M3 8l3.5 3.5 6.5-7"
@@ -33,13 +34,14 @@ const TYPE_STYLES: Record<
     ),
   },
   error: {
-    bar: "bg-destructive",
-    bg: "border-destructive/15",
+    bar: "bg-danger",
+    bg: "border-danger/25",
     icon: (
       <svg
-        className="text-destructive h-4 w-4 shrink-0"
+        className="text-danger h-4 w-4 shrink-0"
         viewBox="0 0 16 16"
         fill="none"
+        aria-hidden="true"
       >
         <path
           d="M4 4l8 8M12 4l-8 8"
@@ -51,13 +53,14 @@ const TYPE_STYLES: Record<
     ),
   },
   info: {
-    bar: "bg-primary",
-    bg: "border-primary/15",
+    bar: "bg-info",
+    bg: "border-info/25",
     icon: (
       <svg
-        className="text-primary h-4 w-4 shrink-0"
+        className="text-info h-4 w-4 shrink-0"
         viewBox="0 0 16 16"
         fill="none"
+        aria-hidden="true"
       >
         <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" />
         <path
@@ -70,13 +73,14 @@ const TYPE_STYLES: Record<
     ),
   },
   warning: {
-    bar: "bg-amber-500",
-    bg: "border-amber-500/15",
+    bar: "bg-warning",
+    bg: "border-warning/25",
     icon: (
       <svg
-        className="h-4 w-4 shrink-0 text-amber-500"
+        className="text-warning h-4 w-4 shrink-0"
         viewBox="0 0 16 16"
         fill="none"
+        aria-hidden="true"
       >
         <path
           d="M8 2L1 14h14L8 2z"
@@ -96,6 +100,8 @@ const TYPE_STYLES: Record<
 };
 
 export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
+  const reducedMotion = useReducedMotion();
+
   return (
     <div className="pointer-events-none fixed bottom-6 left-6 z-[9999] flex flex-col gap-2">
       <AnimatePresence mode="popLayout">
@@ -104,13 +110,16 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
           return (
             <motion.div
               key={toast.id}
-              layout
-              initial={{ x: -20, opacity: 0 }}
+              layout={!reducedMotion}
+              initial={reducedMotion ? false : { x: -16, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
-              exit={{ x: -20, opacity: 0 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              exit={reducedMotion ? undefined : { x: -16, opacity: 0 }}
+              transition={{
+                duration: reducedMotion ? 0 : 0.18,
+                ease: [0.25, 1, 0.5, 1],
+              }}
               className={cn(
-                "bg-popover/95 pointer-events-auto relative flex w-[320px] items-start gap-3 overflow-hidden rounded-xl border px-4 py-3 shadow-2xl backdrop-blur-xl",
+                "bg-popover pointer-events-auto relative flex w-[320px] items-start gap-3 overflow-hidden rounded-(--radius-panel) border px-4 py-3 shadow-(--shadow-popover)",
                 style.bg,
               )}
             >
@@ -127,12 +136,13 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
 
               {/* Content */}
               <div className="min-w-0 flex-1">
-                <p className="text-foreground text-[13px] leading-snug font-medium">
+                <p className="text-foreground text-sm leading-snug font-medium">
                   {toast.message}
                 </p>
                 {toast.undoLabel && toast.onUndo && (
                   <button
-                    className="text-primary hover:text-primary/80 mt-1 text-[11px] font-semibold tracking-wide uppercase transition-colors"
+                    type="button"
+                    className="text-link hover:text-link/80 transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-popover mt-1 cursor-pointer rounded px-1 py-0.5 text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:min-h-11"
                     onClick={() => {
                       toast.onUndo?.();
                       onDismiss(toast.id);
@@ -145,11 +155,17 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
 
               {/* Dismiss button */}
               <button
-                className="text-muted-foreground/60 hover:text-muted-foreground mt-0.5 shrink-0 transition-colors"
+                type="button"
+                className="text-muted-foreground hover:bg-muted hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-popover -mt-0.5 -mr-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:size-11"
                 onClick={() => onDismiss(toast.id)}
                 aria-label="Dismiss"
               >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 14 14" fill="none">
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 14 14"
+                  fill="none"
+                  aria-hidden="true"
+                >
                   <path
                     d="M2 2l10 10M12 2L2 12"
                     stroke="currentColor"

@@ -86,7 +86,7 @@ export function ClientsGrid({
                     >
                       <span
                         className={cn(
-                          "border-control flex size-4 items-center justify-center rounded-[4px] border",
+                          "border-control flex size-4 items-center justify-center rounded-xs border",
                           checked &&
                             "border-primary bg-primary text-primary-foreground",
                         )}

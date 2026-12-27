@@ -210,7 +210,7 @@ export function ClientHealthBanner({
               aria-hidden="true"
             />
             <div>
-              <p className="text-[13px] font-medium tabular-nums">
+              <p className="text-sm font-medium tabular-nums">
                 {alert.message}
               </p>
               {alert.actions.length > 0 && (
@@ -221,8 +221,8 @@ export function ClientHealthBanner({
                       type="button"
                       onClick={action.onClick}
                       className={cn(
-                        "border-control text-link rounded-lg border px-3 py-1 text-xs font-medium pointer-coarse:min-h-11",
-                        "transition-control hover:bg-accent-blue-soft",
+                        "border-control text-link cursor-pointer rounded-lg border px-3 py-1 text-xs font-medium pointer-coarse:min-h-11",
+                        "transition-control hover:bg-accent-blue-soft focus-visible:ring-ring/70 focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:active:scale-[0.985]",
                       )}
                     >
                       {action.label}
@@ -237,7 +237,7 @@ export function ClientHealthBanner({
             type="button"
             aria-label={`Dismiss ${alert.severity} alert`}
             onClick={handleDismiss}
-            className="text-muted-foreground transition-control hover:bg-accent-blue-soft -mt-1 -mr-1 grid size-8 shrink-0 place-items-center rounded-lg pointer-coarse:size-11"
+            className="text-muted-foreground transition-control hover:bg-accent-blue-soft hover:text-foreground focus-visible:ring-ring/70 focus-visible:ring-offset-background -mt-1 -mr-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:size-11"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
