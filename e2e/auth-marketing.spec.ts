@@ -118,6 +118,60 @@ async function expectComparisonToFit(page: Page, width: number) {
     ).toBeVisible();
     await expect(table.getByRole("row")).toHaveCount(5);
   }
+  const issues = await section.evaluate(async (region) => {
+    await document.fonts.ready;
+    const visible = (selector: string) =>
+      Array.from(region.querySelectorAll(selector)).filter(
+        (element) => element.getClientRects().length > 0,
+      );
+    const regionBounds = region.getBoundingClientRect();
+    const failures: string[] = [];
+
+    for (const row of visible("tr, dl > div")) {
+      const textBounds = Array.from(row.children).map((cell) => {
+        const bounds = cell.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const lines = Array.from(range.getClientRects());
+        const label = cell.textContent?.trim() ?? "";
+        for (const line of lines) {
+          if (
+            line.left < Math.max(bounds.left, regionBounds.left, 0) - 1 ||
+            line.right >
+              Math.min(
+                bounds.right,
+                regionBounds.right,
+                document.documentElement.clientWidth,
+              ) +
+                1 ||
+            line.top < bounds.top - 1 ||
+            line.bottom > bounds.bottom + 1
+          )
+            failures.push(`Text outside its cell: ${label}`);
+        }
+        return { label, lines };
+      });
+
+      for (const [index, cell] of textBounds.entries()) {
+        for (const other of textBounds.slice(index + 1)) {
+          if (
+            cell.lines.some((line) =>
+              other.lines.some(
+                (next) =>
+                  line.left < next.right &&
+                  next.left < line.right &&
+                  line.top < next.bottom &&
+                  next.top < line.bottom,
+              ),
+            )
+          )
+            failures.push(`Overlapping text: ${cell.label} / ${other.label}`);
+        }
+      }
+    }
+    return failures;
+  });
+  expect(issues).toEqual([]);
 }
 for (const width of [360, 1440]) {
   for (const colorScheme of ["light", "dark"] as const) {

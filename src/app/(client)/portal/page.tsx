@@ -71,7 +71,7 @@ export default async function PortalHomePage() {
             Review project progress, files, and billing in one place.
           </p>
         </div>
-        <Button asChild>
+        <Button asChild className="pointer-coarse:min-h-11">
           <Link href="/portal/timeline">
             View milestone timeline
             <ChevronRight aria-hidden="true" />
@@ -87,14 +87,14 @@ export default async function PortalHomePage() {
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Active projects</h2>
+          <h2 className="text-lg font-semibold">Projects</h2>
         </div>
         {projects.length === 0 ? (
           <div className="text-muted-foreground bg-card rounded-xl border p-6 text-sm">
-            No active projects yet.
+            No projects yet.
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2 lg:[&>a:last-child:nth-child(odd)]:col-span-2">
             {projects.map((project) => (
               <ClientProjectCard key={project.id} project={project} />
             ))}

@@ -51,7 +51,7 @@ const features = [
         <LifecycleRail
           kind="contract"
           status="sent"
-          className="mt-4 border-t pt-3"
+          className="mt-4 border-t pt-3 sm:max-lg:flex-col sm:max-lg:items-start sm:max-lg:[&>li]:ps-0 sm:max-lg:[&>li]:before:hidden"
         />
       </div>
     ),
