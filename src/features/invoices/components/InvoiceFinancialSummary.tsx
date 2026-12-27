@@ -1,5 +1,4 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
 import type { summarizeInvoiceAmounts } from "../lib/invoice-list";
 
 type CurrencySummary = ReturnType<typeof summarizeInvoiceAmounts>[number];
@@ -15,44 +14,35 @@ function CurrencyTotals({ summary }: { summary: CurrencySummary }) {
       label: "Total invoiced",
       cents: summary.paidCents + summary.outstandingCents,
       count: summary.issuedCount,
-      color: "text-[var(--inv-text-primary)]",
     },
     {
       label: "Paid",
       cents: summary.paidCents,
       count: summary.paid.length,
-      color: "text-[var(--inv-status-paid)]",
     },
     {
       label: "Outstanding",
       cents: summary.outstandingCents,
       count: summary.outstanding.length,
-      color: "text-[var(--inv-status-pending)]",
     },
     {
       label: "Overdue",
       cents: summary.overdueCents,
       count: summary.overdueCount,
-      color: "text-[var(--inv-status-overdue)]",
     },
   ];
 
   return (
-    <section className="rounded-xl border border-(--inv-border) bg-[var(--inv-surface)] p-4">
+    <section className="bg-card rounded-xl border p-4">
       <h2 className="mb-3 text-sm font-semibold">{summary.currency} summary</h2>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4">
-        {totals.map(({ label, cents, count, color }) => (
+        {totals.map(({ label, cents, count }) => (
           <div key={label} className="min-w-0">
-            <dt className="text-sm text-(--inv-text-secondary)">{label}</dt>
-            <dd
-              className={cn(
-                "mt-1 text-lg font-semibold wrap-break-word tabular-nums",
-                color,
-              )}
-            >
+            <dt className="text-muted-foreground text-sm">{label}</dt>
+            <dd className="mt-1 text-base font-semibold wrap-anywhere tabular-nums">
               {formatter.format(cents / 100)}
             </dd>
-            <dd className="mt-1 text-xs text-(--inv-text-muted)">
+            <dd className="text-muted-foreground mt-1 text-xs">
               {count} {count === 1 ? "invoice" : "invoices"}
             </dd>
           </div>
@@ -86,7 +76,7 @@ export function InvoiceFinancialSummary({
   return (
     <div className="space-y-3">
       {hasRowLimit && (
-        <p className="text-sm text-(--inv-text-secondary)">
+        <p className="text-muted-foreground text-sm">
           Currency totals cover the selected dates within the latest 100 loaded
           invoices.
         </p>
