@@ -10,6 +10,7 @@ import { onboardClientSchema, type OnboardClientInput } from "../schemas";
 import { createClientInDb, createOrganizationInDb } from "./mutations";
 import { getUserExistingMembership } from "./queries";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getClientInviteUrl } from "@/lib/app-url";
 import {
   sendFirstClientAddedEmail,
   sendClientInviteEmail,
@@ -153,9 +154,8 @@ export async function onboardClientAction(
     );
 
     // Send invitation email to the newly created client
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-    if (appUrl) {
-      const inviteUrl = `${appUrl}/client/auth?token=${rawToken}`;
+    const inviteUrl = getClientInviteUrl(rawToken);
+    if (inviteUrl) {
       try {
         const delivery = await sendClientInviteEmail({
           to: email,
@@ -176,7 +176,7 @@ export async function onboardClientAction(
     } else {
       warning = inviteNotSent;
       console.warn(
-        "onboardClientAction warning: NEXT_PUBLIC_APP_URL is missing, client invite email not sent.",
+        "onboardClientAction warning: an outbound invitation URL could not be built.",
       );
     }
 

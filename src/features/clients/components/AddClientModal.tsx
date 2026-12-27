@@ -12,7 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { inviteClientSchema, type InviteClientInput } from "../schemas";
-import { inviteClientAction } from "../server/actions";
+import { inviteClientAction, resendInviteAction } from "../server/actions";
 
 type AddClientModalProps = {
   open: boolean;
@@ -43,6 +43,7 @@ function InviteForm({
     Partial<Record<keyof InviteClientInput, string[]>>
   >({});
   const [formError, setFormError] = useState("");
+  const [pendingInviteId, setPendingInviteId] = useState<string>();
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,7 +61,9 @@ function InviteForm({
 
     setSubmitting(true);
     try {
-      const result = await inviteClientAction(parsed.data);
+      const result = pendingInviteId
+        ? await resendInviteAction(pendingInviteId)
+        : await inviteClientAction(parsed.data);
 
       if ("error" in result) {
         if (typeof result.error === "string") {
@@ -68,11 +71,12 @@ function InviteForm({
         } else {
           setErrors(result.error);
         }
+        if (result.pendingInviteId) setPendingInviteId(result.pendingInviteId);
         return;
       }
 
       if (result.delivery === "sent") {
-        toast.success(`Invitation sent to ${parsed.data.email}`);
+        toast.success("Invitation submitted for delivery.");
       } else {
         toast.warning(result.warning);
       }
@@ -116,6 +120,14 @@ function InviteForm({
                   disabled={submitting}
                   aria-invalid={!!error}
                   aria-describedby={error ? `${id}-error` : undefined}
+                  onChange={
+                    name === "email" && pendingInviteId
+                      ? () => {
+                          setPendingInviteId(undefined);
+                          setFormError("");
+                        }
+                      : undefined
+                  }
                 />
                 {error && (
                   <p
@@ -148,7 +160,9 @@ function InviteForm({
             <Button type="submit" disabled={submitting}>
               {submitting
                 ? "Sending invitation…"
-                : "Add client and send invite"}
+                : pendingInviteId
+                  ? "Resend invite"
+                  : "Add client and send invite"}
             </Button>
           </div>
         </form>

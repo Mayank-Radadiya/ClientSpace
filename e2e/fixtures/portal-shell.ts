@@ -1,8 +1,9 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -69,6 +70,21 @@ const redisCommand = z
   .tuple([z.string().min(1)])
   .rest(z.union([z.string(), z.number(), z.boolean(), z.null()]));
 const redisPipeline = z.array(redisCommand).min(1);
+const outgoingInvite = z.object({
+  to: z.union([z.email(), z.tuple([z.email()])]),
+  html: z.string(),
+  text: z.string(),
+});
+const receivedInvitations = new Map<
+  string,
+  { url: string; hasLocalLink: boolean; tokenSaved: boolean }[]
+>();
+
+async function readFixtureJson(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk);
+  return JSON.parse(Buffer.concat(chunks).toString());
+}
 
 function redisResult([command]: z.infer<typeof redisCommand>) {
   const name = command.toLowerCase();
@@ -105,13 +121,51 @@ const auth = createServer(async (request, response) => {
     response.statusCode = identity ? 200 : 401;
     response.end(JSON.stringify(identity ?? { message: "Invalid session" }));
   } else if (
+    request.method === "GET" &&
+    request.url?.startsWith("/invitation-mail?")
+  ) {
+    const email = new URL(request.url, authOrigin).searchParams.get("email");
+    response.end(JSON.stringify(receivedInvitations.get(email ?? "") ?? []));
+  } else if (request.method === "POST" && request.url === "/emails") {
+    try {
+      const { to, html, text } = outgoingInvite.parse(
+        await readFixtureJson(request),
+      );
+      const email = typeof to === "string" ? to : to[0];
+      const href = text.match(/https:\/\/\S+\/client\/auth\?token=\w+/)?.[0];
+      if (!href) throw new Error("Missing public invite link");
+      const rawToken = new URL(href).searchParams.get("token");
+      const hash = createHash("sha256")
+        .update(rawToken ?? "")
+        .digest("hex");
+      const [stored] = await isolationPool`
+        SELECT EXISTS (
+          SELECT 1 FROM invitations WHERE email = ${email}
+            AND org_id = ${a.id} AND status = 'pending' AND token_hash = ${hash}
+        ) AS saved
+      `;
+      const messages = receivedInvitations.get(email) ?? [];
+      messages.push({
+        url: href,
+        hasLocalLink: /https?:\/\/(?:localhost|127\.0\.0\.1)\b/.test(
+          html + text,
+        ),
+        tokenSaved: stored?.saved === true,
+      });
+      receivedInvitations.set(email, messages);
+      response.end(JSON.stringify({ id: "invite-fixture" }));
+    } catch {
+      response.statusCode = 400;
+      response.end(
+        JSON.stringify({ message: "Invalid invitation fixture request" }),
+      );
+    }
+  } else if (
     request.method === "POST" &&
     (request.url === "/redis" || request.url === "/redis/pipeline")
   ) {
     try {
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(chunk);
-      const body: unknown = JSON.parse(Buffer.concat(chunks).toString());
+      const body = await readFixtureJson(request);
       const result =
         request.url === "/redis/pipeline"
           ? redisPipeline.parse(body).map(redisResult)
@@ -250,6 +304,8 @@ try {
           SUPABASE_SERVICE_ROLE_KEY: "portal-fixture",
           UPSTASH_REDIS_REST_URL: `${authOrigin}/redis`,
           UPSTASH_REDIS_REST_TOKEN: "portal-fixture",
+          RESEND_API_KEY: "invite-fixture",
+          RESEND_BASE_URL: authOrigin,
         },
       },
     );

@@ -1,6 +1,6 @@
 import { revalidateTag } from "next/cache";
 import { clientAccessCacheTag } from "@/lib/client-access-cache";
-import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, max, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
@@ -163,7 +163,7 @@ export const clientRouter = createTRPCRouter({
         tx
           .select({
             clientId: projects.clientId,
-            lastAt: sql<Date>`max(${activityLogs.createdAt})`,
+            lastAt: max(activityLogs.createdAt),
           })
           .from(activityLogs)
           .innerJoin(projects, eq(activityLogs.projectId, projects.id))
@@ -525,7 +525,7 @@ export const clientRouter = createTRPCRouter({
                 eq(invoices.clientId, row.id),
                 eq(invoices.status, "paid"),
               )),
-            tx.select({ lastAt: sql<Date>`max(${activityLogs.createdAt})` })
+            tx.select({ lastAt: max(activityLogs.createdAt) })
               .from(activityLogs)
               .innerJoin(projects, eq(activityLogs.projectId, projects.id))
               .where(and(

@@ -139,6 +139,8 @@ describe.each([
 });
 
 describe("client invitation delivery", () => {
+  const pendingInviteId = "10000000-0000-4000-8000-000000000001";
+  const findPendingInvite = vi.fn();
   const input = {
     companyName: "Submitted Company",
     contactName: "Submitted Contact",
@@ -152,6 +154,7 @@ describe("client invitation delivery", () => {
 
   beforeEach(() => {
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://example.com");
+    findPendingInvite.mockResolvedValue(undefined);
     const insertValues = vi.fn().mockResolvedValue(undefined);
 
     mocks.getSessionContext.mockResolvedValue({
@@ -166,7 +169,7 @@ describe("client invitation delivery", () => {
             findFirst: vi.fn().mockResolvedValue({ name: "Agency" }),
           },
           clients: { findFirst: vi.fn().mockResolvedValue(existingClient) },
-          invitations: { findFirst: vi.fn().mockResolvedValue(undefined) },
+          invitations: { findFirst: findPendingInvite },
         },
         insert: () => ({ values: insertValues }),
       }),
@@ -215,21 +218,79 @@ describe("client invitation delivery", () => {
     expect(mocks.sendClientInviteEmail).not.toHaveBeenCalled();
   });
 
-  it("reports suppression when resending a pending invitation", async () => {
-    mocks.withRLS
-      .mockResolvedValueOnce({
-        status: "pending",
+  it("offers an explicit resend for the matching pending invitation", async () => {
+    findPendingInvite.mockResolvedValue({ id: pendingInviteId });
+
+    expect(await inviteClientAction(input)).toEqual({
+      error: "A pending invitation already exists for this client.",
+      pendingInviteId,
+    });
+    expect(mocks.sendClientInviteEmail).not.toHaveBeenCalled();
+  });
+
+  function mockResendUpdate({ updated = true, admin = true } = {}) {
+    const findFirst = vi.fn().mockResolvedValue({
+      status: "pending",
+      email: input.email,
+      tokenHash: "previous-hash",
+      client: {
+        ...existingClient,
         email: input.email,
-        client: existingClient,
-      })
-      .mockResolvedValueOnce(undefined);
+        orgId: reservation.orgId,
+      },
+    });
+    mocks.withSystemRLS.mockImplementation((run) =>
+      run({
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              for: vi
+                .fn()
+                .mockResolvedValue(admin ? [{ userId: user.id }] : []),
+            }),
+          }),
+        }),
+        query: { invitations: { findFirst } },
+        update: () => ({
+          set: () => ({
+            where: () => ({
+              returning: vi
+                .fn()
+                .mockResolvedValue(updated ? [{ id: pendingInviteId }] : []),
+            }),
+          }),
+        }),
+      }),
+    );
+    return findFirst;
+  }
+
+  it("reports suppression when resending a pending invitation", async () => {
+    mockResendUpdate();
     mocks.sendClientInviteEmail.mockResolvedValue("suppressed_bounce");
 
-    expect(await resendInviteAction(reservation.id)).toEqual({
+    expect(await resendInviteAction(pendingInviteId)).toEqual({
       delivery: "suppressed_bounce",
       warning: expect.stringContaining("separate client record"),
     });
     expect(mocks.sendClientInviteEmail).toHaveBeenCalledOnce();
+  });
+
+  it("does not send a replacement link when the invitation changed", async () => {
+    mockResendUpdate({ updated: false });
+    expect(await resendInviteAction(pendingInviteId)).toEqual({
+      error: "The invitation changed. Try again.",
+    });
+    expect(mocks.sendClientInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("requires live admin membership before looking up the invitation", async () => {
+    const findInvite = mockResendUpdate({ admin: false });
+    expect(await resendInviteAction(pendingInviteId)).toEqual({
+      error: "Only admins can resend invitations.",
+    });
+    expect(findInvite).not.toHaveBeenCalled();
+    expect(mocks.sendClientInviteEmail).not.toHaveBeenCalled();
   });
 });
 

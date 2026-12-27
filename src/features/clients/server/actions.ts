@@ -3,10 +3,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { z } from "zod";
 import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import { clients, invitations } from "@/db/schema";
 import { getSessionContext } from "@/lib/auth/session";
+import { getClientInviteUrl } from "@/lib/app-url";
 import { sendClientInviteEmail } from "@/emails/send";
 import { setActiveOrg } from "@/lib/auth/orgSwitcher";
 import { inviteRateLimitRedis, RATE_LIMIT_ERROR } from "@/lib/rateLimit";
@@ -97,7 +99,10 @@ async function acceptReservedClientInvitation(
   });
 }
 
-type InviteActionError = { error: string | Record<string, string[]> };
+type InviteActionError = {
+  error: string | Record<string, string[]>;
+  pendingInviteId?: string;
+};
 
 // A delivery outcome means the invitation was saved before email was attempted.
 type InviteDelivery =
@@ -105,6 +110,10 @@ type InviteDelivery =
   | { delivery: "suppressed_bounce" | "not_sent"; warning: string };
 
 export type InviteActionResult = InviteDelivery | InviteActionError;
+type InviteRecipient = Omit<
+  Parameters<typeof sendClientInviteEmail>[0],
+  "inviteUrl"
+>;
 
 async function getRequestMetadata() {
   const requestHeaders = await headers();
@@ -136,11 +145,10 @@ function logClientInviteAccepted(event: {
 }
 
 async function deliverClientInvite(
-  rawToken: string,
-  recipient: Omit<Parameters<typeof sendClientInviteEmail>[0], "inviteUrl">,
+  inviteUrl: string | null,
+  recipient: InviteRecipient,
 ): Promise<InviteDelivery> {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-  if (!appUrl) {
+  if (!inviteUrl) {
     return {
       delivery: "not_sent",
       warning:
@@ -151,7 +159,7 @@ async function deliverClientInvite(
   try {
     const delivery = await sendClientInviteEmail({
       ...recipient,
-      inviteUrl: `${appUrl}/client/auth?token=${rawToken}`,
+      inviteUrl,
     });
     if (delivery === "suppressed_bounce") {
       return {
@@ -161,8 +169,8 @@ async function deliverClientInvite(
       };
     }
     return { delivery };
-  } catch (err) {
-    console.error("[deliverClientInvite] Email delivery failed:", err);
+  } catch {
+    console.error("[deliverClientInvite] Email delivery failed");
     return {
       delivery: "not_sent",
       warning:
@@ -200,7 +208,7 @@ export async function inviteClientAction(
   let inviterName = "ClientSpace";
 
   try {
-    await withRLS(ctx, async (tx) => {
+    const pendingInviteId = await withRLS(ctx, async (tx) => {
       const org = await tx.query.organizations.findFirst({
         where: eq(organizations.id, ctx.orgId),
         columns: { name: true },
@@ -222,14 +230,18 @@ export async function inviteClientAction(
         const pendingInvite = await tx.query.invitations.findFirst({
           where: and(
             eq(invitations.clientId, existingClient.id),
+            eq(invitations.orgId, ctx.orgId),
+            sql`lower(${invitations.email}) = ${email}`,
+            eq(invitations.type, "client"),
             eq(invitations.status, "pending"),
             gt(invitations.expiresAt, new Date()),
           ),
+          columns: { id: true },
           orderBy: (invitation, { desc }) => [desc(invitation.createdAt)],
         });
 
         if (pendingInvite) {
-          throw new Error("DUPLICATE_PENDING_INVITE");
+          return pendingInvite.id;
         }
       } else {
         const [newClient] = await tx
@@ -261,21 +273,20 @@ export async function inviteClientAction(
         expiresAt,
       });
     });
-  } catch (err) {
-    if (err instanceof Error && err.message === "DUPLICATE_PENDING_INVITE") {
+    if (pendingInviteId) {
       return {
-        error:
-          'A pending invitation already exists for this client. Use "Resend Invite" to send a new link.',
+        error: "A pending invitation already exists for this client.",
+        pendingInviteId,
       };
     }
-
+  } catch (err) {
     console.error("[inviteClientAction] Transaction failed:", err);
     return { error: "Database error. Please try again." };
   }
 
-  revalidatePath("/dashboard/clients");
+  revalidatePath("/clients");
 
-  return deliverClientInvite(rawToken, {
+  return deliverClientInvite(getClientInviteUrl(rawToken), {
     to: email,
     contactName,
     companyName,
@@ -286,7 +297,7 @@ export async function inviteClientAction(
 
 /** Refresh a pending invitation and report its email delivery outcome. */
 export async function resendInviteAction(
-  invitationId: string,
+  rawInvitationId: unknown,
 ): Promise<InviteActionResult> {
   const ctx = await getSessionContext();
   if (!ctx) return { error: "Unauthorized." };
@@ -294,49 +305,102 @@ export async function resendInviteAction(
     return { error: "Only admins can resend invitations." };
   }
 
+  const parsedId = z.uuid().safeParse(rawInvitationId);
+  if (!parsedId.success) return { error: "Invitation not found." };
+  const invitationId = parsedId.data;
+
   try {
-    const invitation = await withRLS(ctx, async (tx) => {
-      const inv = await tx.query.invitations.findFirst({
-        where: and(
-          eq(invitations.id, invitationId),
-          eq(invitations.orgId, ctx.orgId),
-        ),
-        with: {
-          client: { columns: { contactName: true, companyName: true } },
-        },
-      });
-      return inv ?? null;
-    });
-
-    if (!invitation) {
-      return { error: "Invitation not found." };
+    if (!(await inviteRateLimitRedis(`resend:${ctx.orgId}:${invitationId}`))) {
+      return { error: RATE_LIMIT_ERROR };
     }
+  } catch {
+    return { error: RATE_LIMIT_UNAVAILABLE };
+  }
 
-    if (invitation.status !== "pending") {
-      return { error: "Only pending invitations can be resent." };
-    }
+  const rawToken = randomBytes(32).toString("hex");
+  const inviteUrl = getClientInviteUrl(rawToken);
+  if (!inviteUrl) return { error: "Check the app URL before resending." };
 
-    const rawToken = randomBytes(32).toString("hex");
-    const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-    const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
+  try {
+    // The recipient-only update policy cannot rotate an invitation for an admin.
+    const recipient = await withSystemRLS<InviteRecipient | { error: string }>(
+      async (tx) => {
+        const [admin] = await tx
+          .select({ userId: orgMemberships.userId })
+          .from(orgMemberships)
+          .where(
+            and(
+              eq(orgMemberships.orgId, ctx.orgId),
+              eq(orgMemberships.userId, ctx.userId),
+              inArray(orgMemberships.role, ["owner", "admin"]),
+            ),
+          )
+          .for("share");
 
-    await withRLS(ctx, async (tx) => {
-      await tx
-        .update(invitations)
-        .set({
-          tokenHash,
-          expiresAt,
-        })
-        .where(eq(invitations.id, invitationId));
-    });
+        if (!admin) return { error: "Only admins can resend invitations." };
 
-    return deliverClientInvite(rawToken, {
-      to: invitation.email,
-      contactName: invitation.client?.contactName ?? "Client",
-      companyName: invitation.client?.companyName ?? "Company",
-      inviterName: "ClientSpace",
-      orgId: ctx.orgId,
-    });
+        const invitation = await tx.query.invitations.findFirst({
+          where: and(
+            eq(invitations.id, invitationId),
+            eq(invitations.orgId, ctx.orgId),
+            eq(invitations.type, "client"),
+          ),
+          columns: { email: true, status: true, tokenHash: true },
+          with: {
+            client: {
+              columns: {
+                orgId: true,
+                email: true,
+                contactName: true,
+                companyName: true,
+              },
+            },
+            organization: { columns: { name: true } },
+          },
+        });
+        if (
+          !invitation ||
+          invitation.client?.orgId !== ctx.orgId ||
+          invitation.client.email.toLowerCase() !==
+            invitation.email.toLowerCase()
+        ) {
+          return { error: "Invitation not found." };
+        }
+        if (invitation.status !== "pending") {
+          return { error: "Only pending invitations can be resent." };
+        }
+
+        const [updated] = await tx
+          .update(invitations)
+          .set({
+            tokenHash: createHash("sha256").update(rawToken).digest("hex"),
+            expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000),
+          })
+          .where(
+            and(
+              eq(invitations.id, invitationId),
+              eq(invitations.orgId, ctx.orgId),
+              eq(invitations.type, "client"),
+              eq(invitations.status, "pending"),
+              eq(invitations.tokenHash, invitation.tokenHash),
+            ),
+          )
+          .returning({ id: invitations.id });
+        if (!updated) return { error: "The invitation changed. Try again." };
+
+        return {
+          to: invitation.email,
+          contactName: invitation.client.contactName ?? "Client",
+          companyName: invitation.client.companyName ?? "Company",
+          inviterName: invitation.organization?.name ?? "ClientSpace",
+          orgId: ctx.orgId,
+        };
+      },
+    );
+
+    if ("error" in recipient) return recipient;
+    revalidatePath("/clients");
+    return deliverClientInvite(inviteUrl, recipient);
   } catch (err) {
     console.error("[resendInviteAction] Failed:", err);
     return { error: "Failed to resend invitation. Please try again." };

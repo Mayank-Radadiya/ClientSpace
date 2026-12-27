@@ -1,4 +1,3 @@
-import { getAppOrigin } from "@/lib/app-url";
 import {
   Body,
   Button,
@@ -26,6 +25,7 @@ export function ClientInviteEmail({
   inviterName,
   inviteUrl,
 }: ClientInviteEmailProps) {
+  const portal = new URL(inviteUrl);
   return (
     <Html lang="en">
       <Head>
@@ -123,7 +123,7 @@ export function ClientInviteEmail({
                 <td style={infoCellDivider} />
                 <td style={infoCell}>
                   <Text style={infoLabel}>Expires</Text>
-                  <Text style={infoValue}>48 hours</Text>
+                  <Text style={infoValue}>72 hours</Text>
                 </td>
               </tr>
             </table>
@@ -148,8 +148,8 @@ export function ClientInviteEmail({
             </Text>
             <Text style={footerMeta}>
               ClientSpace &middot;{" "}
-              <Link href={getAppOrigin()} style={footerLink}>
-                {new URL(getAppOrigin()).host}
+              <Link href={portal.origin} style={footerLink}>
+                {portal.host}
               </Link>
               {" "}&middot; 548 Market St, PMB 72285, San Francisco, CA 94104
             </Text>
