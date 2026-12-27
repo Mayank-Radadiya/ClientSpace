@@ -385,3 +385,18 @@
     min-height: 17.25rem;
   }
 }
+
+.detail [id="tabpanel-billing"] td {
+  white-space: nowrap;
+}
+
+.detail [id="tabpanel-billing"] td:first-child {
+  font-family: var(--font-geist-mono);
+  font-size: 0.75rem;
+}
+
+@container client-detail (width < 42rem) {
+  .detail [id="tabpanel-billing"] :is(th, td) {
+    padding-inline: 0.625rem;
+  }
+}
