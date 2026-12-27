@@ -114,6 +114,9 @@ for (const mode of ["light", "dark"]) {
       for (const ink of inks) check(ink, surface, 4.5);
       for (const control of controls) check(control, surface, 3);
     });
+    it.each(surfaces)("keeps blue accents readable on %s", (surface) => {
+      check("accent-blue", surface, 4.5);
+    });
     it.each(pairs)("%s on %s meets AA", (ink, surface) => {
       check(ink!, surface!, 4.5);
     });
