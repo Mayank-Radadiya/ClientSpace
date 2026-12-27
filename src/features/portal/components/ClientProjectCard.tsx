@@ -24,7 +24,7 @@ function getStatusBadgeVariant(status: string) {
     case "review":
       return "warning" as const;
     case "on_hold":
-      return "secondary" as const;
+      return "info" as const;
     default:
       return "outline" as const;
   }
@@ -48,11 +48,14 @@ export function ClientProjectCard({ project }: ClientProjectCardProps) {
   return (
     <Link
       href={`/portal/projects/${project.id}`}
-      className="group bg-card hover:border-primary/40 block rounded-xl border p-5 transition-colors"
+      className="group bg-card hover:border-control block rounded-xl border p-5 transition-colors"
     >
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <h3 className="text-base font-semibold">{project.name}</h3>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <h3 className="text-base font-semibold wrap-anywhere">
+          {project.name}
+        </h3>
         <Badge
+          dot
           variant={getStatusBadgeVariant(project.status)}
           className="capitalize"
         >

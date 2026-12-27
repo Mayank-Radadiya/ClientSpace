@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -15,20 +15,8 @@ import "./portal.css";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const customDomain = (await headers()).get("x-custom-domain");
-  return customDomain
-    ? { alternates: { canonical: `https://${customDomain}` } }
-    : {};
-}
-
-export default async function ClientLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const requestHeaders = await headers();
-  const customDomain = requestHeaders.get("x-custom-domain");
+// Share the existing, permission-checked lookup between the icon and visible branding.
+const portalBranding = cache(async () => {
   const session = await getSessionContext();
   if (!session) redirect("/login");
   if (session.role !== "client") redirect("/dashboard");
@@ -69,16 +57,29 @@ export default async function ClientLayout({
     redirect("/login");
   }
 
-  const effectiveBrandName = org.brandName ?? org.name;
+  return { org, client };
+});
 
-  // SSR inline style: inject accent color on first paint to prevent FOUC.
-  // PortalThemeProvider will also inject the full computed palette client-side.
-  const ssrAccentStyle: CSSProperties = org.accentColor
-    ? ({
-        "--portal-accent": org.accentColor,
-        "--portal-accent-dark": org.accentColorDark ?? undefined,
-      } as CSSProperties)
-    : {};
+/** Override the inherited icon only when this portal has a custom favicon. */
+export async function generateMetadata(): Promise<Metadata> {
+  const customDomain = (await headers()).get("x-custom-domain");
+  const { org } = await portalBranding();
+  return {
+    ...(customDomain && {
+      alternates: { canonical: `https://${customDomain}` },
+    }),
+    ...(org.faviconUrl && { icons: { icon: org.faviconUrl } }),
+  };
+}
+
+export default async function ClientLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const customDomain = (await headers()).get("x-custom-domain");
+  const { org, client } = await portalBranding();
+  const effectiveBrandName = org.brandName ?? org.name;
 
   const theme = {
     accentColor: org.accentColor ?? null,
@@ -97,35 +98,33 @@ export default async function ClientLayout({
   return (
     <GlobalRealtimeProvider orgId={client.orgId}>
       <PortalThemeProvider theme={theme}>
-        <div
-          className="bg-background flex min-h-screen flex-col"
-          style={ssrAccentStyle}
-        >
-          <ClientHeader
+        <ClientHeader
+          orgName={effectiveBrandName}
+          orgLogoUrl={org.logoUrl ?? undefined}
+          clientName={client.contactName ?? client.email}
+        />
+        <div className="flex flex-1">
+          <PortalSidebar
             orgName={effectiveBrandName}
-            orgLogoUrl={org.logoUrl ?? undefined}
-            clientName={client.contactName ?? client.email}
+            logoMarkUrl={org.logoMarkUrl}
           />
-          <div className="flex flex-1">
-            <PortalSidebar />
-            <main className="min-h-0 flex-1 space-y-8 px-4 py-8 md:px-6 lg:px-8">
-              {children}
-            </main>
-          </div>
-
-          {showPoweredBy ? (
-            <footer className="text-muted-foreground py-6 text-center text-xs">
-              <a
-                href={new URL("/?ref=powered-by", getAppOrigin()).href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:underline"
-              >
-                Powered by ClientSpace
-              </a>
-            </footer>
-          ) : null}
+          <main className="min-h-0 min-w-0 flex-1 space-y-8 px-4 py-6 md:px-6 lg:px-8">
+            {children}
+          </main>
         </div>
+
+        {showPoweredBy ? (
+          <footer className="text-muted-foreground border-t py-6 text-center text-xs">
+            <a
+              href={new URL("/?ref=powered-by", getAppOrigin()).href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:underline"
+            >
+              Powered by ClientSpace
+            </a>
+          </footer>
+        ) : null}
       </PortalThemeProvider>
     </GlobalRealtimeProvider>
   );

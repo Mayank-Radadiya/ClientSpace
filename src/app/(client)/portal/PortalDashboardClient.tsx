@@ -62,10 +62,10 @@ export function PortalDashboardClient({ cards }: { cards: OverviewCards }) {
         <Link
           key={label}
           href={href}
-          className="bg-card hover:border-primary/40 min-w-0 space-y-2 rounded-xl border p-4 transition-colors"
+          className="bg-card hover:border-control min-w-0 space-y-2 rounded-xl border p-4 transition-colors"
         >
-          <div className="bg-primary/10 flex h-9 w-9 items-center justify-center rounded-lg">
-            <Icon aria-hidden="true" className="text-primary h-4 w-4" />
+          <div className="bg-muted flex h-9 w-9 items-center justify-center rounded-lg">
+            <Icon aria-hidden="true" className="text-foreground h-4 w-4" />
           </div>
           <p className="text-muted-foreground text-sm">{label}</p>
           {count !== undefined && (

@@ -82,7 +82,11 @@ for (const width of [360, 1440]) {
           { name: "has_org", value: "true", url: baseURL },
         ]);
 
-        expect((await page.goto("/portal"))?.ok()).toBe(true);
+        const portal = await page.goto("/portal");
+        expect(portal?.ok()).toBe(true);
+        const html = await portal!.text();
+        expect(html.match(/<link\b[^>]*\brel="icon"[^>]*>/gi)).toHaveLength(1);
+        await expect(page.locator('link[rel="icon"]')).toHaveCount(1);
         await expect(page).toHaveURL(/\/portal$/);
         await expect(page.locator("html")).toHaveClass(
           new RegExp(`\\b${colorScheme}\\b`),
@@ -115,6 +119,15 @@ for (const width of [360, 1440]) {
             exact: true,
           });
           await expect(dashboard).toBeVisible();
+          const title = page.getByRole("dialog").getByRole("heading", {
+            name: "Northwind Creative Studio and Production Partners",
+          });
+          await expect(title).toBeVisible();
+          expect(
+            await title.evaluate(
+              (node) => node.scrollWidth <= node.clientWidth,
+            ),
+          ).toBe(true);
           await page.keyboard.press("Tab");
           await expect(dashboard).toBeFocused();
           await page.keyboard.press("Shift+Tab");
