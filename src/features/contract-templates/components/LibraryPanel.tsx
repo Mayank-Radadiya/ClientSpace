@@ -213,10 +213,10 @@ export function LibraryPanel({ kind }: { kind: Kind }) {
                     id === item.id && mode !== "create" ? "true" : undefined
                   }
                   className={cn(
-                    "text-foreground hover:bg-muted focus-visible:ring-ring transition-control flex min-h-11 w-full min-w-0 items-center justify-between gap-2 px-3 py-3 text-left text-sm focus-visible:ring-2 focus-visible:ring-inset",
-                    id === item.id &&
-                      mode !== "create" &&
-                      "bg-accent-blue-soft inset-shadow-[3px_0_var(--accent-blue)]",
+                    "text-foreground focus-visible:outline-ring flex min-h-11 w-full min-w-0 items-center justify-between gap-2 border-s-2 py-3 ps-2.5 pe-3 text-left text-sm focus-visible:outline-2 focus-visible:-outline-offset-2",
+                    id === item.id && mode !== "create"
+                      ? "bg-accent-blue-soft border-s-accent-blue"
+                      : "hover:bg-muted border-transparent",
                   )}
                   onClick={() => setSelection({ id: item.id, mode: "view" })}
                 >

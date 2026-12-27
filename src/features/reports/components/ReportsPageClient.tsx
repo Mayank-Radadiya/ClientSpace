@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import {
   filterReportInvoices,
   formatInvoiceReportCsv,
@@ -37,6 +38,8 @@ interface ReportsPageClientProps {
 }
 
 const subscribeToHydration = () => () => {};
+const filterTriggerClass =
+  "min-w-0 duration-(--duration-fast) ease-(--ease-out-quart) data-popup-open:border-accent-blue motion-safe:transition-transform motion-safe:active:scale-[0.985] motion-reduce:transition-none pointer-coarse:min-h-11";
 
 export function ReportsPageClient({
   clients,
@@ -187,9 +190,16 @@ export function ReportsPageClient({
           )}
         </header>
 
-        <div className="no-print bg-card grid grid-cols-1 gap-3 rounded-xl border p-4 shadow-(--shadow-panel) sm:grid-cols-2 lg:grid-cols-3">
+        <div
+          className={cn(
+            "no-print bg-card grid grid-cols-1 gap-3 rounded-xl border p-4 shadow-(--shadow-panel) sm:grid-cols-2",
+            groups.length > 1 && "lg:grid-cols-3",
+          )}
+        >
           <div className="space-y-1">
-            <Label htmlFor="report-date-range">Invoice date range</Label>
+            <Label htmlFor="report-date-range" className="text-xs sm:text-xs">
+              Invoice date range
+            </Label>
             <Select
               value={dateRange}
               onValueChange={(value) => {
@@ -199,13 +209,13 @@ export function ReportsPageClient({
             >
               <SelectTrigger
                 id="report-date-range"
-                className="pointer-coarse:min-h-11"
+                className={`${filterTriggerClass} tabular-nums`}
               >
                 <SelectValue>
                   {dateRange === "all" ? "All time" : `Last ${dateRange} days`}
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent className="pointer-coarse:[&_[role=option]]:min-h-11">
+              <SelectContent className="tabular-nums pointer-coarse:[&_[role=option]]:min-h-11">
                 <SelectItem value="all">All time</SelectItem>
                 <SelectItem value="30">Last 30 days</SelectItem>
                 <SelectItem value="90">Last 90 days</SelectItem>
@@ -215,14 +225,16 @@ export function ReportsPageClient({
           </div>
 
           <div className="min-w-0 space-y-1">
-            <Label htmlFor="report-client">Client</Label>
+            <Label htmlFor="report-client" className="text-xs sm:text-xs">
+              Client
+            </Label>
             <Select
               value={selectedClientId}
               onValueChange={(value) => setSelectedClientId(value ?? "all")}
             >
               <SelectTrigger
                 id="report-client"
-                className="min-w-0 pointer-coarse:min-h-11 [&_[data-slot=select-value]]:truncate"
+                className={`${filterTriggerClass} [&_[data-slot=select-value]]:truncate`}
               >
                 <SelectValue>
                   {selectedClient?.companyName ||
@@ -244,14 +256,16 @@ export function ReportsPageClient({
 
           {groups.length > 1 && (
             <div className="space-y-1">
-              <Label htmlFor="report-currency">Reporting currency</Label>
+              <Label htmlFor="report-currency" className="text-xs sm:text-xs">
+                Reporting currency
+              </Label>
               <Select
                 value={group?.currency}
                 onValueChange={(value) => setSelectedCurrency(value ?? "")}
               >
                 <SelectTrigger
                   id="report-currency"
-                  className="pointer-coarse:min-h-11"
+                  className={filterTriggerClass}
                 >
                   <SelectValue />
                 </SelectTrigger>

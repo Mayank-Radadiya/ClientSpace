@@ -104,13 +104,13 @@ export function AuditTrailCard({ contract }: AuditTrailCardProps) {
             />
           </div>
 
-          {/* Signature image */}
+          {/* Older signature images can contain dark ink in either theme. */}
           {contract.signatureImageUrl && (
             <div className="space-y-1.5">
               <p className="text-muted-foreground text-xs font-medium">
                 Signature
               </p>
-              <div className="inline-block rounded-lg border bg-white p-3">
+              <div className="bg-primary-foreground inline-block rounded-lg border p-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={contract.signatureImageUrl}

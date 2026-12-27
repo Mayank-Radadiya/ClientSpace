@@ -11,15 +11,8 @@
 //   - Slack integration: connect / test / disconnect webhook
 //   - Accessible: aria-labels on all toggles, focus-visible ring
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Bell,
-  CheckCircle2,
-  Loader2,
-  Mail,
-  MessageSquare,
-  Slack,
-} from "lucide-react";
+import { useCallback, useRef, useState } from "react";
+import { Bell, CheckCircle2, Loader2, Mail, Slack } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/trpc/client";
 import { Button } from "@/components/ui/button";
@@ -160,12 +153,12 @@ export function NotificationPreferenceCentre({
         <div className="flex items-center gap-2">
           {saving && (
             <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
-              <Loader2 className="h-3 w-3 animate-spin" /> Saving…
+              <Loader2 className="h-3 w-3 motion-safe:animate-spin" /> Saving…
             </span>
           )}
           {!saving && savedAt && (
             <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
-              <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+              <CheckCircle2 className="text-success h-3 w-3" />
               Saved{" "}
               {savedAt.toLocaleTimeString([], {
                 hour: "2-digit",
@@ -194,7 +187,7 @@ export function NotificationPreferenceCentre({
               {CHANNELS.map(({ key, label, Icon }) => (
                 <div key={key} className="flex flex-col items-center gap-0.5">
                   <Icon className="text-muted-foreground h-3.5 w-3.5" />
-                  <span className="text-muted-foreground text-[10px] font-medium">
+                  <span className="text-muted-foreground text-xs font-medium">
                     {label}
                   </span>
                 </div>
@@ -280,7 +273,7 @@ export function NotificationPreferenceCentre({
                   id="slack-test-btn"
                 >
                   {testSlack.isPending ? (
-                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 motion-safe:animate-spin" />
                   ) : null}
                   Send test message
                 </Button>
@@ -330,7 +323,7 @@ export function NotificationPreferenceCentre({
                   id="slack-connect-btn"
                 >
                   {updateSlack.isPending ? (
-                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 motion-safe:animate-spin" />
                   ) : null}
                   Connect
                 </Button>

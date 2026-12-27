@@ -258,7 +258,7 @@ function InsertClause({
       <div className="flex min-w-0 flex-wrap gap-2">
         <select
           id={id}
-          className="bg-card focus-visible:ring-ring border-control transition-control hover:border-accent-blue min-h-9 min-w-0 flex-1 rounded-md border px-2 text-sm shadow-(--shadow-control) focus-visible:ring-2 pointer-coarse:min-h-11"
+          className="bg-background border-control enabled:hover:border-accent-blue focus-visible:outline-ring min-h-9 min-w-0 flex-1 rounded-md border px-2.5 text-sm shadow-(--shadow-control) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 pointer-coarse:min-h-11"
           value={selected}
           disabled={clauses.isPending || clauses.isError || inserting}
           onChange={(event) => setSelected(event.target.value)}

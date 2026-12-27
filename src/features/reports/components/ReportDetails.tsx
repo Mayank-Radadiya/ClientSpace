@@ -94,7 +94,7 @@ function PaidRevenue({
     <section className="space-y-4">
       <h2 className="font-semibold">Paid invoices</h2>
       {monthSeries.length > 0 ? (
-        <div className="no-print w-full">
+        <div className="no-print w-full tabular-nums">
           <ResponsiveContainer width="100%" height={256}>
             <AreaChart
               data={monthSeries}
@@ -105,7 +105,7 @@ function PaidRevenue({
                 dataKey="month"
                 axisLine={false}
                 tickLine={false}
-                tick={{ fontSize: 11, fill: chartInk }}
+                tick={{ fontSize: 12, fill: chartInk }}
                 minTickGap={16}
               />
               <YAxis
@@ -114,7 +114,7 @@ function PaidRevenue({
                   (cents / 100).toLocaleString("en-US")
                 }
                 axisLine={false}
-                tick={{ fontSize: 11, fill: chartInk }}
+                tick={{ fontSize: 12, fill: chartInk }}
               />
               <Tooltip
                 isAnimationActive={false}
@@ -265,7 +265,7 @@ function OutstandingAging({
             ))}
           </dl>
           {buckets.some(({ amountCents }) => amountCents !== 0) && (
-            <div className="no-print w-full max-w-lg">
+            <div className="no-print w-full max-w-lg tabular-nums">
               <ResponsiveContainer width="100%" height={224}>
                 <BarChart data={buckets}>
                   <CartesianGrid
@@ -276,7 +276,7 @@ function OutstandingAging({
                     dataKey="short"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fontSize: 10, fill: chartInk }}
+                    tick={{ fontSize: 12, fill: chartInk }}
                   />
                   <YAxis
                     tickLine={false}
@@ -284,7 +284,7 @@ function OutstandingAging({
                       (cents / 100).toLocaleString("en-US")
                     }
                     axisLine={false}
-                    tick={{ fontSize: 11, fill: chartInk }}
+                    tick={{ fontSize: 12, fill: chartInk }}
                   />
                   <Tooltip
                     isAnimationActive={false}

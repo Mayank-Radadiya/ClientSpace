@@ -60,7 +60,7 @@ export function RevenueChart() {
             id={periodId}
             value={period}
             onChange={(event) => setPeriod(event.target.value)}
-            className="border-control bg-card transition-control hover:border-accent-blue min-h-9 rounded-md border px-2.5 text-sm shadow-(--shadow-control) pointer-coarse:min-h-11"
+            className="border-control bg-background enabled:hover:border-accent-blue focus-visible:outline-ring min-h-9 min-w-0 rounded-md border px-2.5 text-sm tabular-nums shadow-(--shadow-control) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 pointer-coarse:min-h-11"
           >
             <option value="3">Last 3 calendar months</option>
             <option value="6">Last 6 calendar months</option>
@@ -86,7 +86,7 @@ export function RevenueChart() {
             Paid invoice amounts total 0.00 for every recorded month.
           </p>
         ) : (
-          <div className="w-full">
+          <div className="w-full tabular-nums">
             <ResponsiveContainer width="100%" height={224}>
               <BarChart
                 data={months}
@@ -97,14 +97,14 @@ export function RevenueChart() {
                   dataKey="month"
                   tickLine={false}
                   axisLine={false}
-                  tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                  tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                   minTickGap={24}
                 />
                 <YAxis
                   tickFormatter={formatAggregateAxis}
                   tickLine={false}
                   axisLine={false}
-                  tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                  tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                 />
                 <Tooltip
                   isAnimationActive={false}

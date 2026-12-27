@@ -266,7 +266,7 @@ export function TemplatePreview(source: Source) {
 }
 
 const selectClass =
-  "bg-card text-foreground focus-visible:ring-ring transition-control hover:border-accent-blue min-w-0 w-full rounded-md border border-control px-2.5 min-h-9 text-sm shadow-(--shadow-control) pointer-coarse:min-h-11 focus-visible:ring-2 disabled:opacity-50";
+  "bg-background text-foreground border-control enabled:hover:border-accent-blue focus-visible:outline-ring min-h-9 w-full min-w-0 rounded-md border px-2.5 text-sm shadow-(--shadow-control) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 pointer-coarse:min-h-11";
 
 function RecordSelect({
   label,

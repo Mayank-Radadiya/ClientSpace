@@ -10,6 +10,8 @@ import { trpc } from "@/trpc/client";
 
 const pageSize = 10;
 const lastPage = 1000;
+const pageButtonClass =
+  "aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:border-input aria-disabled:hover:bg-card motion-safe:aria-disabled:active:scale-100";
 const dateFormat = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
   timeZone: "UTC",
@@ -193,6 +195,7 @@ export function CsatPulseCard({
             <Button
               type="button"
               variant="outline"
+              className={pageButtonClass}
               aria-disabled={!canGoBack}
               onClick={() => {
                 if (canGoBack) setPage(page - 1);
@@ -209,6 +212,7 @@ export function CsatPulseCard({
             <Button
               type="button"
               variant="outline"
+              className={pageButtonClass}
               aria-disabled={!canGoForward}
               onClick={() => {
                 if (canGoForward) setPage(page + 1);

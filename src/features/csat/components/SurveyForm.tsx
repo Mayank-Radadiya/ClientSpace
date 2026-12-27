@@ -90,7 +90,7 @@ export function SurveyForm({
           </legend>
           <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
             {[1, 2, 3, 4, 5].map((rating) => (
-              <label className="relative cursor-pointer" key={rating}>
+              <label className="relative" key={rating}>
                 <input
                   className="peer sr-only"
                   type="radio"
@@ -101,7 +101,7 @@ export function SurveyForm({
                   aria-describedby="rating-scale"
                   required
                 />
-                <span className="border-control bg-background transition-control hover:border-accent-blue peer-checked:border-accent-blue peer-checked:bg-accent-blue-soft peer-checked:text-accent-blue peer-focus-visible:outline-ring grid min-h-11 place-items-center rounded-md border font-mono text-sm font-medium tabular-nums peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2">
+                <span className="border-control bg-background peer-enabled:hover:border-accent-blue peer-checked:border-accent-blue peer-checked:bg-accent-blue-soft peer-checked:text-link peer-focus-visible:outline-ring grid min-h-11 place-items-center rounded-md border text-sm font-medium tabular-nums duration-(--duration-fast) ease-(--ease-out-quart) peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-enabled:cursor-pointer peer-disabled:opacity-50 motion-safe:transition-transform motion-safe:peer-enabled:active:scale-[0.985]">
                   {rating}
                 </span>
               </label>
@@ -123,7 +123,7 @@ export function SurveyForm({
             </span>
           </label>
           <textarea
-            className="border-control bg-background hover:border-accent-blue transition-control min-h-24 w-full resize-y rounded-md border p-3 text-sm"
+            className="border-control bg-background enabled:hover:border-accent-blue focus-visible:outline-ring min-h-24 w-full resize-y rounded-md border p-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
             id="feedback"
             name="comment"
             maxLength={1000}
