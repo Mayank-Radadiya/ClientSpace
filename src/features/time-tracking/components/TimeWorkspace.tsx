@@ -45,12 +45,10 @@ export function TimeWorkspace({
   initialProjectId,
   canManage,
   scope,
-  fontClassName,
 }: {
   initialProjectId?: string;
   canManage: boolean;
   scope: string;
-  fontClassName: string;
 }) {
   const router = useRouter();
   const utils = trpc.useUtils();
@@ -174,9 +172,9 @@ export function TimeWorkspace({
 
   const totals = query.data?.totals;
   return (
-    <div className={`min-w-0 space-y-5 ${fontClassName}`}>
+    <div className="min-w-0 space-y-5 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-foreground text-[28px] font-semibold tracking-tight">
+        <h1 className="text-foreground text-2xl font-semibold tracking-tight">
           Time tracking
         </h1>
         <Button onClick={() => setEditor("new")}>
@@ -186,7 +184,7 @@ export function TimeWorkspace({
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(15rem,18rem)]">
         <section
-          className="bg-card text-card-foreground min-w-0 overflow-hidden rounded-lg border"
+          className="bg-card text-card-foreground @container min-w-0 overflow-hidden rounded-(--radius-panel) border shadow-(--shadow-panel)"
           aria-labelledby="time-entries-title"
         >
           <div className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-5">
@@ -200,8 +198,8 @@ export function TimeWorkspace({
               </span>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-3 border-b p-4 sm:grid-cols-3 sm:px-5">
-            <div className="col-span-2 min-w-0 sm:col-span-3">
+          <div className="bg-background grid grid-cols-2 gap-3 border-b p-4 sm:px-5 @min-[680px]:grid-cols-4">
+            <div className="col-span-full min-w-0">
               <TimeProjectPicker
                 scope={scope}
                 value={selectedProject}
@@ -210,7 +208,7 @@ export function TimeWorkspace({
               />
             </div>
             {project && (
-              <label className="col-span-2 grid min-w-0 gap-1.5 text-sm font-medium sm:col-span-1">
+              <label className="col-span-full grid min-w-0 gap-1.5 text-xs font-medium">
                 Milestone
                 <select
                   className={selectClass}
@@ -228,7 +226,7 @@ export function TimeWorkspace({
                 </select>
               </label>
             )}
-            <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium">
               Billing status
               <select
                 className={selectClass}
@@ -240,7 +238,7 @@ export function TimeWorkspace({
                 {canManage && <option value="yes">Invoiced</option>}
               </select>
             </label>
-            <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium">
               Billable
               <select
                 className={selectClass}
@@ -252,22 +250,22 @@ export function TimeWorkspace({
                 <option value="no">Non-billable</option>
               </select>
             </label>
-            <label className="col-span-2 grid min-w-0 gap-1.5 text-sm font-medium min-[480px]:col-span-1">
+            <label className="col-span-2 grid min-w-0 gap-1.5 text-xs font-medium @min-[430px]:col-span-1">
               From
               <Input
                 nativeInput
                 type="date"
-                className="tabular-nums"
+                className="[&_input]:tabular-nums pointer-coarse:[&_input]:min-h-11"
                 value={filters.from}
                 onChange={(event) => setFilter("from", event.target.value)}
               />
             </label>
-            <label className="col-span-2 grid min-w-0 gap-1.5 text-sm font-medium min-[480px]:col-span-1">
+            <label className="col-span-2 grid min-w-0 gap-1.5 text-xs font-medium @min-[430px]:col-span-1">
               To
               <Input
                 nativeInput
                 type="date"
-                className="tabular-nums"
+                className="[&_input]:tabular-nums pointer-coarse:[&_input]:min-h-11"
                 value={filters.to}
                 onChange={(event) => setFilter("to", event.target.value)}
               />
@@ -376,7 +374,6 @@ export function TimeWorkspace({
       {editor && (
         <TimeEntryForm
           scope={scope}
-          fontClassName={fontClassName}
           entry={editor === "new" ? undefined : editor}
           project={selectedProject}
           onClose={() => setEditor(null)}
@@ -395,7 +392,7 @@ export function TimeWorkspace({
             if (!open && !deleteEntry.isPending) setDeleting(null);
           }}
         >
-          <AlertDialogPopup className={fontClassName}>
+          <AlertDialogPopup>
             <AlertDialogHeader>
               <AlertDialogTitle>Delete time entry?</AlertDialogTitle>
               <AlertDialogDescription className="break-words">
