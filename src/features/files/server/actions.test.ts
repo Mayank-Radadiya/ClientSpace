@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createFileVersion, getUploadToken } from "./actions";
 
 const mocks = vi.hoisted(() => ({
+  limit: vi.fn(),
   session: vi.fn(),
   project: vi.fn(),
   membership: vi.fn(),
@@ -17,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/cache", () => ({ revalidateTag: mocks.revalidateTag }));
 vi.mock("@/lib/auth/session", () => ({ getSessionContext: mocks.session }));
 vi.mock("@/lib/redis", () => ({
-  getMutationRateLimiter: () => ({ limit: async () => ({ success: true }) }),
+  getMutationRateLimiter: () => ({ limit: mocks.limit }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -74,7 +75,10 @@ async function requestUpload() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.invalid");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fake-upload-test-key");
+  mocks.limit.mockResolvedValue({ success: true });
   mocks.session.mockResolvedValue(scope);
   mocks.project.mockResolvedValue({ id: upload.projectId });
   mocks.issue.mockResolvedValue({
@@ -153,3 +157,23 @@ it("returns the original version on repeated finalization", async () => {
   expect(mocks.info).toHaveBeenCalledOnce();
   expect(mocks.insert).toHaveBeenCalledTimes(2);
 });
+
+it.each(["timeout", "exception"])(
+  "does not issue an upload or save a version during limiter %s",
+  async (failure) => {
+    const input = await requestUpload();
+    vi.clearAllMocks();
+    if (failure === "timeout")
+      mocks.limit.mockResolvedValue({ success: true, reason: "timeout" });
+    else mocks.limit.mockRejectedValue(new Error("secret Redis URL"));
+    await expect(getUploadToken(upload)).resolves.toEqual({
+      error: "Service temporarily unavailable. Please try again shortly.",
+    });
+    await expect(createFileVersion(input)).resolves.toEqual({
+      error: "Service temporarily unavailable. Please try again shortly.",
+    });
+    expect(mocks.issue).not.toHaveBeenCalled();
+    expect(mocks.info).not.toHaveBeenCalled();
+    expect(mocks.insert).not.toHaveBeenCalled();
+  },
+);

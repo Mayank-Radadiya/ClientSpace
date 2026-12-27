@@ -1,5 +1,7 @@
 "use server";
 
+import { checkSharedRateLimit } from "@/lib/rate-limit-availability";
+
 import { createHash, randomUUID } from "node:crypto";
 import { revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
@@ -48,7 +50,10 @@ const inputSchema = z.object({
 export async function signContractAction(input: unknown): Promise<void> {
   const requestHeaders = await headers();
   const ip = requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const { success } = await contractSignRateLimit.limit(ip || "unknown");
+  const success = await checkSharedRateLimit(
+    contractSignRateLimit,
+    ip || "unknown",
+  );
   if (!success) throw new Error(RATE_LIMIT_ERROR);
 
   const parsed = inputSchema.safeParse(input);

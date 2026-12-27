@@ -45,10 +45,17 @@ export const deliverInvoicePaymentReminder = inngest.createFunction(
     if (!parsed.success)
       throw new NonRetriableError("Invalid payment reminder.");
     const data = parsed.data;
-    return step.run("deliver-reminder", () =>
-      data.today === dateWithOffset(new Date(), 0)
-        ? dispatchReminder(data)
-        : false,
-    );
+    return step.run("deliver-reminder", async () => {
+      const status =
+        data.today === dateWithOffset(new Date(), 0)
+          ? await dispatchReminder(data)
+          : "skipped";
+      if (status === "retryable_failure") {
+        throw new Error(
+          "Payment reminder was not accepted. Retry delivery shortly.",
+        );
+      }
+      return status;
+    });
   },
 );

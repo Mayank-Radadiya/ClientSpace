@@ -4,6 +4,10 @@ import { createElement } from "react";
 import { z } from "zod";
 import { getSessionContext } from "@/lib/auth/session";
 import { getResend } from "@/lib/resend/server";
+import {
+  checkSharedRateLimit,
+  RATE_LIMIT_UNAVAILABLE,
+} from "@/lib/rate-limit-availability";
 import { getMutationRateLimiter } from "@/lib/redis";
 import {
   formatReportAmount,
@@ -57,9 +61,12 @@ async function buildReport(input: ProjectReportInput, forClient: boolean) {
   if (!z.email().safeParse(project.email).success)
     return { error: "The project client has no valid email address." };
   if (forClient) {
-    const rate = await getMutationRateLimiter().limit(ctx.userId);
-    if (!rate.success)
-      return { error: "Too many attempts. Try again shortly." };
+    try {
+      if (!(await checkSharedRateLimit(getMutationRateLimiter, ctx.userId)))
+        return { error: "Too many attempts. Try again shortly." };
+    } catch {
+      return { error: RATE_LIMIT_UNAVAILABLE };
+    }
   }
 
   const [milestones, files, invoices, activity] = await Promise.all([

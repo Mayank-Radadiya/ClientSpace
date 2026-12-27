@@ -80,6 +80,8 @@ const caller = contractsRouter.createCaller({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.invalid");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
   mocks.findFirst.mockResolvedValue(contract);
   mocks.client.mockResolvedValue({ id: contract.id });
@@ -321,3 +323,20 @@ it("denies non-admin writes before using service privileges", async () => {
   ).rejects.toMatchObject({ code: "FORBIDDEN" });
   expect(mocks.withSystemRLS).not.toHaveBeenCalled();
 });
+
+it.each(["timeout", "exception"])(
+  "does not reveal a signing document during limiter %s",
+  async (failure) => {
+    if (failure === "timeout")
+      mocks.limit.mockResolvedValue({ success: true, reason: "timeout" });
+    else mocks.limit.mockRejectedValue(new Error("secret Redis URL"));
+    const page = await SignContractPage({
+      params: Promise.resolve({ token: contract.id }),
+    });
+    expect(page.props).toMatchObject({
+      title: "Signing temporarily unavailable",
+      message: "Service temporarily unavailable. Please try again shortly.",
+    });
+    expect(mocks.withSystemRLS).not.toHaveBeenCalled();
+  },
+);

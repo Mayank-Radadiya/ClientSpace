@@ -30,6 +30,14 @@ import {
 import { a, b, seedIsolationFixtures } from "./fixtures";
 import { become, integrations, resetRuntime } from "./runtime";
 
+// Configured production quotas use an external-service double; local budget tests stay real.
+vi.mock("@upstash/ratelimit", () => ({
+  Ratelimit: class {
+    static slidingWindow = vi.fn();
+    limit = async () => ({ success: true });
+  },
+}));
+
 const rpc = appRouter.createCaller({
   userId: b.owner,
   orgId: b.id,
@@ -227,6 +235,8 @@ describe.runIf(hasPostgres18)(
       expect((await postPassword(unusedToken, "wrong-password")).status).toBe(
         401,
       );
+      vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.invalid");
+      vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
       vi.stubEnv("NODE_ENV", "production");
       const response = await postPassword(token, password);
 

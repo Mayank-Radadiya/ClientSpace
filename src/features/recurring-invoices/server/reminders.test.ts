@@ -103,7 +103,7 @@ describe.runIf(hasPostgres18)(
       );
 
       vi.stubEnv("RESEND_API_KEY", "re_isolation");
-      await expect(dispatchReminder(candidate)).resolves.toBe(true);
+      await expect(dispatchReminder(candidate)).resolves.toBe("sent");
       expect(integrations.send).toHaveBeenCalledOnce();
     });
 
@@ -156,17 +156,151 @@ describe.runIf(hasPostgres18)(
       });
     });
 
-    it("keeps an uncertain delivery out of history and never retries the provider call", async () => {
-      integrations.send.mockRejectedValueOnce(
-        new Error("Connection interrupted"),
+    it.each(["Connection interrupted", "Timeout"])(
+      "keeps %s out of history and never retries the provider call",
+      async (message) => {
+        integrations.send.mockRejectedValueOnce(new Error(message));
+        await expect(dispatchReminder(candidate)).resolves.toBe("unknown");
+        await expect(dispatchReminder(candidate)).resolves.toBe("unknown");
+        expect(integrations.send).toHaveBeenCalledOnce();
+        await expect(rpc.listReminderHistory({})).resolves.toMatchObject({
+          reminders: [],
+        });
+        await expect(
+          sql`SELECT reminder_type FROM invoice_reminder_logs ORDER BY reminder_type`,
+        ).resolves.toEqual([
+          { reminder_type: "claim:due_soon_3d" },
+          { reminder_type: "unknown:due_soon_3d:1" },
+        ]);
+      },
+    );
+
+    it.each([400, 401, 403, 422, 429])(
+      "retries a definite %s rejection with the same key and records only the accepted receipt",
+      async (statusCode) => {
+        integrations.send.mockResolvedValueOnce({
+          data: null,
+          error: {
+            name: "rate_limit_exceeded",
+            message: "provider detail",
+            statusCode,
+          },
+        });
+        await expect(dispatchReminder(candidate)).resolves.toBe(
+          "retryable_failure",
+        );
+        await expect(rpc.listReminderHistory({})).resolves.toMatchObject({
+          reminders: [],
+        });
+        await expect(dispatchReminder(candidate)).resolves.toBe("sent");
+        expect(integrations.send).toHaveBeenCalledTimes(2);
+        for (const call of integrations.send.mock.calls)
+          expect(call[1]).toEqual({
+            idempotencyKey: `payment-reminder/${a.invoice}/due_soon_3d`,
+          });
+        await expect(rpc.listReminderHistory({})).resolves.toMatchObject({
+          reminders: [{ reminderType: "due_soon_3d" }],
+        });
+      },
+    );
+
+    it("stops after three definite rejections", async () => {
+      integrations.send.mockResolvedValue({
+        data: null,
+        error: {
+          name: "rate_limit_exceeded",
+          message: "limited",
+          statusCode: 429,
+        },
+      });
+      await expect(dispatchReminder(candidate)).resolves.toBe(
+        "retryable_failure",
       );
-      await expect(dispatchReminder(candidate)).rejects.toThrow();
-      await dispatchReminder(candidate);
-      expect(integrations.send).toHaveBeenCalledOnce();
+      await expect(dispatchReminder(candidate)).resolves.toBe(
+        "retryable_failure",
+      );
+      await expect(dispatchReminder(candidate)).resolves.toBe("skipped");
+      await expect(dispatchReminder(candidate)).resolves.toBe("skipped");
+      expect(integrations.send).toHaveBeenCalledTimes(3);
+    });
+
+    it("reserves only one provider call across concurrent definite-failure retries", async () => {
+      integrations.send.mockResolvedValueOnce({
+        data: null,
+        error: {
+          name: "rate_limit_exceeded",
+          message: "limited",
+          statusCode: 429,
+        },
+      });
+      await expect(dispatchReminder(candidate)).resolves.toBe(
+        "retryable_failure",
+      );
+      const results = await Promise.all([
+        dispatchReminder(candidate),
+        dispatchReminder(candidate),
+        dispatchReminder(candidate),
+      ]);
+      expect(results.filter((status) => status === "sent")).toHaveLength(1);
+      expect(integrations.send).toHaveBeenCalledTimes(2);
       await expect(rpc.listReminderHistory({})).resolves.toMatchObject({
-        reminders: [],
+        reminders: [{ reminderType: "due_soon_3d" }],
       });
     });
+
+    it("does not retry a rejection outside the initial 24 hour window", async () => {
+      await sql`INSERT INTO invoice_reminder_logs (org_id, invoice_id, reminder_type, recipient_email, sent_at) VALUES
+        (${a.id}, ${a.invoice}, 'claim:due_soon_3d', 'billing@customer.test', now() - interval '24 hours'),
+        (${a.id}, ${a.invoice}, 'failed:due_soon_3d:1', 'billing@customer.test', now() - interval '23 hours')`;
+      await expect(dispatchReminder(candidate)).resolves.toBe("skipped");
+      expect(integrations.send).not.toHaveBeenCalled();
+    });
+
+    it.each(["paid", "recipient changed"])(
+      "rechecks %s before a definite-failure retry",
+      async (change) => {
+        integrations.send.mockResolvedValueOnce({
+          data: null,
+          error: {
+            name: "rate_limit_exceeded",
+            message: "limited",
+            statusCode: 429,
+          },
+        });
+        await expect(dispatchReminder(candidate)).resolves.toBe(
+          "retryable_failure",
+        );
+        if (change === "paid")
+          await sql`UPDATE invoices SET status = 'paid' WHERE id = ${a.invoice}`;
+        else
+          await sql`UPDATE clients SET email = 'changed@customer.test' WHERE id = ${a.client}`;
+        await expect(dispatchReminder(candidate)).resolves.toBe("skipped");
+        expect(integrations.send).toHaveBeenCalledOnce();
+      },
+    );
+
+    it("suppresses a committed claim left by a process crash", async () => {
+      await sql`INSERT INTO invoice_reminder_logs (org_id, invoice_id, reminder_type, recipient_email) VALUES (${a.id}, ${a.invoice}, 'claim:due_soon_3d', 'billing@customer.test')`;
+      await expect(dispatchReminder(candidate)).resolves.toBe("unknown");
+      expect(integrations.send).not.toHaveBeenCalled();
+    });
+
+    it.each([500, 503])(
+      "suppresses an unknown provider %s outcome",
+      async (statusCode) => {
+        integrations.send.mockResolvedValueOnce({
+          data: null,
+          error: {
+            name: "application_error",
+            message: "provider detail",
+            statusCode,
+          },
+        });
+        await expect(dispatchReminder(candidate)).resolves.toBe("unknown");
+        await expect(dispatchReminder(candidate)).resolves.toBe("unknown");
+        expect(integrations.send).toHaveBeenCalledOnce();
+      },
+    );
 
     it("rechecks permanent bounces immediately before delivering", async () => {
       await expect(findReminderCandidates(today)).resolves.toEqual([candidate]);

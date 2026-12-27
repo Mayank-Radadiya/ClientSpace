@@ -24,6 +24,11 @@ function reserveLocally(userId: string, minute: number) {
 async function reserveInRedis(userId: string, minute: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    if (
+      !process.env.UPSTASH_REDIS_REST_URL ||
+      !process.env.UPSTASH_REDIS_REST_TOKEN
+    )
+      throw new Error();
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(
         () => reject(new Error("Redis deadline exceeded")),
@@ -61,7 +66,9 @@ async function reserveInRedis(userId: string, minute: number) {
 export async function enforceRecurringMutationLimit(userId: string) {
   const minute = Math.floor(Date.now() / 60_000);
   const redisConfigured =
-    process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_TOKEN;
+    process.env.NODE_ENV === "production" ||
+    process.env.UPSTASH_REDIS_REST_URL ||
+    process.env.UPSTASH_REDIS_REST_TOKEN;
   const allowed = redisConfigured
     ? await reserveInRedis(userId, minute)
     : reserveLocally(userId, minute);

@@ -1,6 +1,6 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createContractSignatureHash } from "@/lib/contracts/signing-hash";
 import { canonicalSigningSnapshot } from "@/lib/contracts/contract-document";
 import { hashSigningToken } from "@/lib/contracts/signing-token";
@@ -65,6 +65,8 @@ const record = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.invalid");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
   mocks.limit.mockResolvedValue({ success: true });
   mocks.findFirst.mockResolvedValue(record);
   mocks.returning.mockResolvedValue([{ id: input.contractId }]);
@@ -207,3 +209,20 @@ it("redirects to success after a committed signature even when enqueue fails", a
     log.mockRestore();
   }
 });
+
+afterEach(() => vi.unstubAllEnvs());
+
+it.each(["timeout", "exception"])(
+  "does not sign during limiter %s",
+  async (failure) => {
+    if (failure === "timeout")
+      mocks.limit.mockResolvedValue({ success: true, reason: "timeout" });
+    else mocks.limit.mockRejectedValue(new Error("secret Redis URL"));
+    await expect(signContractAction(input)).rejects.toThrow(
+      "Service temporarily unavailable. Please try again shortly.",
+    );
+    expect(mocks.withSystemRLS).not.toHaveBeenCalled();
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  },
+);

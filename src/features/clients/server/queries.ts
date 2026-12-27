@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
 import { headers } from "next/headers";
-import { invitations, organizations, clients } from "@/db/schema";
 import { tokenValidationRateLimitRedis } from "@/lib/rateLimit";
 import { pool } from "@/db/pool";
 
@@ -36,8 +34,12 @@ async function getRequestIp() {
   );
 }
 
-function shouldBypassTokenRateLimit(ip: string) {
-  return process.env.NODE_ENV !== "production" || ip === "unknown";
+async function allowInvitationLookup(ip: string) {
+  try {
+    return await tokenValidationRateLimitRedis(ip);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -51,13 +53,7 @@ export async function getInvitationByToken(
   // Rate limit by IP address (10 attempts per hour)
   const ip = await getRequestIp();
 
-  if (!shouldBypassTokenRateLimit(ip)) {
-    const rateLimitAllowed = await tokenValidationRateLimitRedis(ip);
-    if (!rateLimitAllowed) {
-      console.warn(`[getInvitationByToken] Rate limit exceeded for IP: ${ip}`);
-      return null; // Return null to appear as invalid token
-    }
-  }
+  if (!(await allowInvitationLookup(ip))) return null;
 
   // Hash the raw token to match stored tokenHash
   const tokenHash = createHash("sha256").update(rawToken).digest("hex");
@@ -134,10 +130,7 @@ export async function reserveInvitationByToken(
 ): Promise<ClientInvitationReservation | null> {
   const ip = await getRequestIp();
 
-  if (
-    !shouldBypassTokenRateLimit(ip) &&
-    !(await tokenValidationRateLimitRedis(ip))
-  ) {
+  if (!(await allowInvitationLookup(ip))) {
     return null;
   }
 

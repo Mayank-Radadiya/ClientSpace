@@ -108,6 +108,11 @@ function reserveLocal(key: string, minute: number, max: number) {
 async function reserveRedis(key: string, max: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    if (
+      !process.env.UPSTASH_REDIS_REST_URL ||
+      !process.env.UPSTASH_REDIS_REST_TOKEN
+    )
+      throw new Error();
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(
         () => reject(new Error("Quota request timed out.")),
@@ -147,7 +152,9 @@ export async function enforceDigestMutationLimit(
   const max = action === "generate" ? 4 : 20;
   const key = `status-digests:${group}:${userId}:${minute}`;
   const configured =
-    process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_TOKEN;
+    process.env.NODE_ENV === "production" ||
+    process.env.UPSTASH_REDIS_REST_URL ||
+    process.env.UPSTASH_REDIS_REST_TOKEN;
   const allowed = configured
     ? await reserveRedis(key, max)
     : reserveLocal(key, minute, max);

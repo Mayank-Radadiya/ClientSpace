@@ -1,3 +1,4 @@
+import { checkSharedRateLimit } from "@/lib/rate-limit-availability";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -27,7 +28,10 @@ export default async function SigningSuccessPage({
       const ip =
         requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
         "unknown";
-      const { success } = await contractSignRateLimit.limit(`success:${ip}`);
+      const success = await checkSharedRateLimit(
+        contractSignRateLimit,
+        `success:${ip}`,
+      );
       status = success ? await getSigningStatus(token) : "unavailable";
     } catch {
       status = "unavailable";

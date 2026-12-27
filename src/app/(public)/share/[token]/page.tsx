@@ -1,3 +1,7 @@
+import {
+  hasRedisRateLimitConfig,
+  usesLocalRateLimitFallback,
+} from "@/lib/rate-limit-availability";
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { PublicShareView } from "@/features/share-links/components/PublicShareView";
@@ -35,7 +39,11 @@ export default async function PublicSharePage({
   if (
     !(await allowShareRequest("lookup", shareRequestIdentity(requestHeaders)))
   ) {
-    return <PublicShareView token={token} result={{ state: "limited" }} />;
+    const state =
+      hasRedisRateLimitConfig() || usesLocalRateLimitFallback()
+        ? "limited"
+        : "unavailable";
+    return <PublicShareView token={token} result={{ state }} />;
   }
 
   const unlock = (await cookies()).get(SHARE_COOKIE_NAME)?.value;
