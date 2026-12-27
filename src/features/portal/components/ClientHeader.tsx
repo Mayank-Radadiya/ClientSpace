@@ -1,12 +1,10 @@
 import Image from "next/image";
 import { PortalLogoutForm } from "./PortalLogoutForm";
+import { ThemeToggleButton } from "@/components/global/ThemeToggleButton";
 
 interface ClientHeaderProps {
-  /** Effective brand name: org.brandName ?? org.name */
   orgName: string;
-  /** Public logo URL from Supabase Storage */
   orgLogoUrl?: string;
-  /** Logged-in client's display name */
   clientName: string;
 }
 
@@ -16,43 +14,35 @@ export function ClientHeader({
   clientName,
 }: ClientHeaderProps) {
   return (
-    <header className="border-border bg-card border-b">
-      {/* Leave room for the fixed mobile navigation button. */}
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 py-4 pr-4 pl-16 md:pl-4">
-        {/* Brand: logo image OR brand name as text */}
-        <div className="flex min-w-0 items-center gap-3">
-          {orgLogoUrl ? (
-            /*
-             * Explicit width/height prevents CLS (Cumulative Layout Shift).
-             * max-height is controlled via className; width is auto so aspect ratio is preserved.
-             * These props are required by next/image to compute the intrinsic size.
-             */
-            <Image
-              src={orgLogoUrl}
-              alt={orgName}
-              width={120}
-              height={32}
-              className="h-8 w-auto max-w-[140px] object-contain"
-              priority
-            />
-          ) : (
-            <span
-              className="text-foreground truncate text-xl font-medium"
-              style={{ fontWeight: 500 }}
-            >
-              {orgName}
-            </span>
-          )}
-        </div>
-
-        {/* Right side: client name + sign-out */}
-        <div className="flex items-center gap-4">
-          <span className="text-muted-foreground hidden truncate text-sm sm:block">
-            {clientName}
+    <header className="bg-background sticky top-0 z-30 flex h-16 items-center gap-2 border-b pr-2 pl-14 shadow-(--shadow-control) md:px-5">
+      <div className="mr-auto flex min-w-0 items-center">
+        {orgLogoUrl ? (
+          <Image
+            src={orgLogoUrl}
+            alt={orgName}
+            width={120}
+            height={32}
+            className="h-8 w-auto max-w-full object-contain"
+            priority
+          />
+        ) : (
+          <span
+            className="truncate text-sm font-semibold tracking-tight md:text-base"
+            title={orgName}
+          >
+            {orgName}
           </span>
-          <PortalLogoutForm />
-        </div>
+        )}
       </div>
+      <span className="text-muted-foreground hidden max-w-[28%] truncate text-sm sm:block">
+        {clientName}
+      </span>
+      <span
+        aria-hidden="true"
+        className="bg-border hidden h-4 w-px shrink-0 sm:block"
+      />
+      <ThemeToggleButton />
+      <PortalLogoutForm />
     </header>
   );
 }

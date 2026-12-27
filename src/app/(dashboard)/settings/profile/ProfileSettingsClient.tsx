@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useRef, useState, useTransition } from "react";
-import { Camera, Trash2, User, Loader2 } from "lucide-react";
+import Image from "next/image";
+import { Camera, Check, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,8 +27,9 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
   const [isUploading, setIsUploading] = useState(false);
   const [name, setName] = useState(user.name);
   const [phone, setPhone] = useState(user.phone || "");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
 
-  // Avatar upload handler
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -39,7 +41,7 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
     try {
       const res = await uploadAvatarAction(formData);
       if (res.success) {
-        toast.success("Profile photo updated!");
+        toast.success("Profile photo updated.");
       } else {
         toast.error(res.error || "Failed to upload photo.");
       }
@@ -50,7 +52,6 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
     }
   };
 
-  // Avatar remove handler
   const handleAvatarRemove = async () => {
     if (confirm("Are you sure you want to remove your profile photo?")) {
       setIsUploading(true);
@@ -73,13 +74,16 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
     fileInputRef.current?.click();
   };
 
-  // Save profile details
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      toast.error("Name is required.");
+      setNameError("Display name is required.");
+      toast.error("Display name is required.");
       return;
     }
+
+    setNameError(null);
+    setSaved(false);
 
     const formData = new FormData();
     formData.append("name", name);
@@ -88,7 +92,9 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
     startUpdateTransition(async () => {
       const res = await updateProfileAction(formData);
       if (res.success) {
-        toast.success("Profile updated successfully!");
+        setSaved(true);
+        toast.success("Profile updated.");
+        setTimeout(() => setSaved(false), 3000);
       } else {
         toast.error(res.error || "Failed to update profile.");
       }
@@ -104,66 +110,73 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
       .toUpperCase() || "?";
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-[var(--inv-divider)] pb-4">
-        <h2 className="font-display text-lg font-bold text-[var(--inv-text-primary)]">
-          Profile Settings
-        </h2>
-        <p className="mt-1 text-xs text-[var(--inv-text-muted)]">
-          Manage your personal details and avatar.
+    <div className="space-y-8">
+      <header className="border-border border-b pb-5">
+        <h1 className="text-foreground text-2xl font-semibold tracking-tight">
+          Profile
+        </h1>
+        <p className="text-muted-foreground mt-1 text-sm">
+          Manage your personal details and profile photo.
         </p>
-      </div>
+      </header>
 
-      <form onSubmit={handleSubmit} className="max-w-xl space-y-6">
+      <form onSubmit={handleSubmit} className="max-w-xl space-y-6" noValidate>
         {/* Avatar Section */}
-        <div className="space-y-2">
-          <Label className="text-xs font-semibold text-[var(--inv-text-muted)] uppercase">
-            Profile Photo
+        <section className="space-y-3">
+          <Label className="text-foreground text-xs font-medium">
+            Profile photo
           </Label>
-          <div className="flex items-center gap-6">
-            <div
-              className="group relative cursor-pointer"
+          <div className="flex flex-wrap items-center gap-5">
+            <button
+              type="button"
               onClick={handleTriggerFileSelect}
+              disabled={isUploading}
+              aria-label="Change profile photo"
+              className="group border-border bg-muted transition-control hover:border-border-strong focus-visible:ring-ring/70 focus-visible:ring-offset-background relative size-20 shrink-0 cursor-pointer overflow-hidden rounded-xl border shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {user.avatarUrl ? (
-                <img
+                <Image
                   src={user.avatarUrl}
                   alt={user.name}
-                  className="h-20 w-20 rounded-2xl border border-[var(--inv-divider)] object-cover transition-opacity group-hover:opacity-75"
+                  width={80}
+                  height={80}
+                  unoptimized
+                  className="size-full object-cover transition-opacity group-hover:opacity-80"
                 />
               ) : (
-                <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-linear-to-br from-indigo-500 to-purple-600 text-2xl font-bold text-white transition-opacity group-hover:opacity-75">
+                <span className="bg-accent-blue-soft text-accent-blue flex size-full items-center justify-center text-xl font-semibold">
                   {initials}
-                </div>
+                </span>
               )}
               {isUploading ? (
-                <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/50">
-                  <Loader2 className="h-5 w-5 animate-spin text-white" />
-                </div>
+                <span className="bg-background/70 absolute inset-0 flex items-center justify-center">
+                  <Loader2 className="text-foreground size-5 animate-spin" />
+                </span>
               ) : (
-                <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
-                  <Camera className="h-5 w-5 text-white" />
-                </div>
+                <span className="bg-background/75 text-foreground absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
+                  <Camera className="size-5" aria-hidden="true" />
+                </span>
               )}
-            </div>
-            <div className="space-y-1.5">
+            </button>
+
+            <div className="space-y-2">
               <input
                 type="file"
                 ref={fileInputRef}
                 onChange={handleAvatarChange}
                 accept="image/png, image/jpeg, image/webp"
-                className="hidden"
+                className="sr-only"
               />
-              <div className="flex gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
                   onClick={handleTriggerFileSelect}
                   disabled={isUploading}
-                  className="h-8 rounded-lg text-xs"
+                  className="pointer-coarse:min-h-11"
                 >
-                  Change Photo
+                  Change photo
                 </Button>
                 {user.avatarUrl && (
                   <Button
@@ -172,86 +185,98 @@ export function ProfileSettingsClient({ user }: { user: UserProfile }) {
                     variant="ghost"
                     onClick={handleAvatarRemove}
                     disabled={isUploading}
-                    className="h-8 rounded-lg text-xs text-red-500 hover:bg-red-500/10 hover:text-red-600"
+                    className="text-danger hover:bg-danger-soft hover:text-danger pointer-coarse:min-h-11"
                   >
-                    <Trash2 className="mr-1 h-3.5 w-3.5" />
+                    <Trash2 className="size-3.5" aria-hidden="true" />
                     Remove
                   </Button>
                 )}
               </div>
-              <p className="text-[10px] text-[var(--inv-text-muted)]">
-                JPG, PNG or WEBP. Max size 3MB.
+              <p className="text-muted-foreground text-xs">
+                JPG, PNG, or WebP up to 3 MB.
               </p>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Inputs */}
-        <div className="space-y-4">
-          {/* Email (Read-only) */}
+        {/* Form Fields */}
+        <div className="border-border space-y-5 border-t pt-6">
           <div className="space-y-1.5">
-            <Label
-              htmlFor="email"
-              className="text-xs font-semibold text-[var(--inv-text-muted)]"
-            >
-              Email Address
+            <Label htmlFor="email" className="text-xs font-medium">
+              Email address
             </Label>
             <Input
               id="email"
               value={user.email}
               disabled
-              className="inv-input-focus h-11 cursor-not-allowed rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)] opacity-60"
+              className="bg-muted/50 text-muted-foreground cursor-not-allowed"
             />
-            <p className="text-[10px] text-[var(--inv-text-muted)]">
-              Email cannot be changed (synced with auth provider).
+            <p className="text-muted-foreground text-xs">
+              Synced with your sign-in provider and cannot be edited here.
             </p>
           </div>
 
-          {/* Name */}
           <div className="space-y-1.5">
-            <Label
-              htmlFor="name"
-              className="text-xs font-semibold text-[var(--inv-text-muted)]"
-            >
-              Display Name *
+            <Label htmlFor="name" className="text-xs font-medium">
+              Display name
             </Label>
             <Input
               id="name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (nameError) setNameError(null);
+              }}
               placeholder="Your name"
               required
-              className="inv-input-focus h-11 rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)]"
+              aria-invalid={Boolean(nameError)}
+              aria-describedby={nameError ? "profile-name-error" : undefined}
             />
+            {nameError && (
+              <p
+                id="profile-name-error"
+                role="alert"
+                className="text-danger text-xs"
+              >
+                {nameError}
+              </p>
+            )}
           </div>
 
-          {/* Phone */}
           <div className="space-y-1.5">
-            <Label
-              htmlFor="phone"
-              className="text-xs font-semibold text-[var(--inv-text-muted)]"
-            >
-              Phone Number
+            <Label htmlFor="phone" className="text-xs font-medium">
+              Phone number
             </Label>
             <Input
               id="phone"
+              type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="e.g. +14155552671"
-              className="inv-input-focus h-11 rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)]"
+              placeholder="+1 415 555 2671"
+              className="tabular-nums"
             />
           </div>
         </div>
 
-        {/* Save Button */}
-        <div className="flex justify-end border-t border-[var(--inv-divider)] pt-4">
+        {/* Save Bar */}
+        <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-5">
+          <div role="status" aria-live="polite" className="text-xs">
+            {saved && (
+              <span className="text-success inline-flex items-center gap-1.5 font-medium">
+                <Check className="size-3.5" aria-hidden="true" />
+                Changes saved
+              </span>
+            )}
+          </div>
           <Button
             type="submit"
             disabled={isUpdating}
-            className="text-primary-foreground h-10 rounded-xl bg-[var(--inv-accent-primary)] px-6 text-sm font-bold hover:bg-[var(--inv-accent-hover)]"
+            className="pointer-coarse:min-h-11"
           >
-            {isUpdating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Save Changes
+            {isUpdating && (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            )}
+            {isUpdating ? "Saving…" : "Save changes"}
           </Button>
         </div>
       </form>

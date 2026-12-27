@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useRef, useState, useTransition } from "react";
-import { Camera, Trash2, Loader2, Building } from "lucide-react";
+import React, { useRef, useState } from "react";
+import Image from "next/image";
+import { Building2, Camera, Check, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,19 +36,21 @@ export function BusinessSettingsClient({
   const [name, setName] = useState(org.name);
   const [address, setAddress] = useState(org.address || "");
   const [taxNumber, setTaxNumber] = useState(org.taxNumber || "");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
 
-  // updateBusiness tRPC Mutation
   const updateMutation = trpc.organizations.updateBusiness.useMutation({
     onSuccess: () => {
-      toast.success("Business details updated successfully!");
-      utils.organizations.getEmailDomainStatus.invalidate(); // Invalidate organization caches
+      setSaved(true);
+      toast.success("Business details updated.");
+      utils.organizations.getEmailDomainStatus.invalidate();
+      setTimeout(() => setSaved(false), 3000);
     },
     onError: (err) => {
       toast.error(err.message || "Failed to update details.");
     },
   });
 
-  // Logo upload handler
   const handleLogoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -59,8 +62,7 @@ export function BusinessSettingsClient({
     try {
       const res = await uploadLogoAction(formData, "logo");
       if (res.success) {
-        toast.success("Business logo updated!");
-        // Force reload page state by invalidate queries or window reload
+        toast.success("Business logo updated.");
         window.location.reload();
       } else {
         toast.error(res.error || "Failed to upload logo.");
@@ -72,7 +74,6 @@ export function BusinessSettingsClient({
     }
   };
 
-  // Logo remove handler
   const handleLogoRemove = async () => {
     if (confirm("Are you sure you want to remove your company logo?")) {
       setIsUploading(true);
@@ -100,9 +101,13 @@ export function BusinessSettingsClient({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
+      setNameError("Company name is required.");
       toast.error("Company name is required.");
       return;
     }
+
+    setNameError(null);
+    setSaved(false);
 
     updateMutation.mutate({
       name,
@@ -112,79 +117,91 @@ export function BusinessSettingsClient({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-[var(--inv-divider)] pb-4">
-        <h2 className="font-display text-lg font-bold text-[var(--inv-text-primary)]">
-          Business Settings
-        </h2>
-        <p className="mt-1 text-xs text-[var(--inv-text-muted)]">
+    <div className="space-y-8">
+      <header className="border-border border-b pb-5">
+        <h1 className="text-foreground text-2xl font-semibold tracking-tight">
+          Business
+        </h1>
+        <p className="text-muted-foreground mt-1 text-sm">
           Manage your organization details, billing address, and tax settings
           for invoicing.
         </p>
-      </div>
+      </header>
 
-      <form onSubmit={handleSubmit} className="max-w-xl space-y-6">
+      {!isOwnerOrAdmin && (
+        <div
+          role="status"
+          className="border-border bg-muted/50 text-muted-foreground rounded-lg border px-4 py-3 text-sm"
+        >
+          Only workspace owners and admins can edit business settings.
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="max-w-xl space-y-6" noValidate>
         {/* Logo Section */}
-        <div className="space-y-2">
-          <Label className="text-xs font-semibold text-[var(--inv-text-muted)] uppercase">
-            Company Logo
+        <section className="space-y-3">
+          <Label className="text-foreground text-xs font-medium">
+            Company logo
           </Label>
-          <div className="flex items-center gap-6">
-            <div
-              className={cn(
-                "group relative flex h-20 w-40 items-center justify-center rounded-2xl border border-[var(--inv-divider)] bg-[var(--inv-surface)] p-2",
-                isOwnerOrAdmin && "cursor-pointer",
-              )}
+          <div className="flex flex-wrap items-center gap-5">
+            <button
+              type="button"
               onClick={handleTriggerFileSelect}
+              disabled={!isOwnerOrAdmin || isUploading}
+              aria-label="Upload company logo"
+              className={cn(
+                "group border-border bg-muted/40 transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background relative flex h-20 w-40 shrink-0 items-center justify-center overflow-hidden rounded-xl border p-3 shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-default disabled:opacity-60",
+                isOwnerOrAdmin
+                  ? "hover:border-border-strong cursor-pointer active:scale-[0.99]"
+                  : "cursor-default opacity-80",
+              )}
             >
               {org.logoUrl ? (
-                <img
+                <Image
                   src={org.logoUrl}
                   alt={org.name}
+                  width={160}
+                  height={80}
+                  unoptimized
                   className="max-h-full max-w-full object-contain"
                 />
               ) : (
-                <div className="flex flex-col items-center gap-1 text-[var(--inv-text-muted)]">
-                  <Building className="h-5 w-5" />
-                  <span className="text-[10px] font-bold tracking-wider uppercase">
-                    No Logo
-                  </span>
+                <div className="text-muted-foreground flex flex-col items-center gap-1">
+                  <Building2 className="size-5" aria-hidden="true" />
+                  <span className="text-xs font-medium">No logo</span>
                 </div>
               )}
-              {isOwnerOrAdmin && (
-                <>
-                  {isUploading ? (
-                    <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/50">
-                      <Loader2 className="h-5 w-5 animate-spin text-white" />
-                    </div>
-                  ) : (
-                    <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
-                      <Camera className="h-5 w-5 text-white" />
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+              {isOwnerOrAdmin &&
+                (isUploading ? (
+                  <span className="bg-background/75 absolute inset-0 flex items-center justify-center">
+                    <Loader2 className="text-foreground size-5 animate-spin" />
+                  </span>
+                ) : (
+                  <span className="bg-background/75 text-foreground absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
+                    <Camera className="size-5" aria-hidden="true" />
+                  </span>
+                ))}
+            </button>
 
             {isOwnerOrAdmin && (
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <input
                   type="file"
                   ref={fileInputRef}
                   onChange={handleLogoChange}
                   accept="image/png, image/jpeg, image/webp, image/svg+xml"
-                  className="hidden"
+                  className="sr-only"
                 />
-                <div className="flex gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
                     onClick={handleTriggerFileSelect}
                     disabled={isUploading}
-                    className="h-8 rounded-lg text-xs"
+                    className="pointer-coarse:min-h-11"
                   >
-                    Upload Logo
+                    Upload logo
                   </Button>
                   {org.logoUrl && (
                     <Button
@@ -193,98 +210,107 @@ export function BusinessSettingsClient({
                       variant="ghost"
                       onClick={handleLogoRemove}
                       disabled={isUploading}
-                      className="h-8 rounded-lg text-xs text-red-500 hover:bg-red-500/10 hover:text-red-600"
+                      className="text-danger hover:bg-danger-soft hover:text-danger pointer-coarse:min-h-11"
                     >
-                      <Trash2 className="mr-1 h-3.5 w-3.5" />
+                      <Trash2 className="size-3.5" aria-hidden="true" />
                       Remove
                     </Button>
                   )}
                 </div>
-                <p className="text-[10px] text-[var(--inv-text-muted)]">
-                  PNG, JPG, WEBP or SVG. Max size 5MB.
+                <p className="text-muted-foreground text-xs">
+                  PNG, JPG, WebP, or SVG up to 5 MB.
                 </p>
               </div>
             )}
           </div>
-        </div>
+        </section>
 
         {/* Inputs */}
-        <div className="space-y-4">
-          {/* Company Name */}
+        <div className="border-border space-y-5 border-t pt-6">
           <div className="space-y-1.5">
-            <Label
-              htmlFor="orgName"
-              className="text-xs font-semibold text-[var(--inv-text-muted)]"
-            >
-              Company / Business Name *
+            <Label htmlFor="orgName" className="text-xs font-medium">
+              Company name
             </Label>
             <Input
               id="orgName"
               value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Acme Creative Agency"
+              onChange={(e) => {
+                setName(e.target.value);
+                if (nameError) setNameError(null);
+              }}
+              placeholder="Acme Creative Studio"
               required
               disabled={!isOwnerOrAdmin}
-              className="inv-input-focus h-11 rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)] disabled:opacity-60"
+              aria-invalid={Boolean(nameError)}
+              aria-describedby={nameError ? "business-name-error" : undefined}
             />
+            {nameError && (
+              <p
+                id="business-name-error"
+                role="alert"
+                className="text-danger text-xs"
+              >
+                {nameError}
+              </p>
+            )}
           </div>
 
-          {/* Tax Number / VAT */}
           <div className="space-y-1.5">
-            <Label
-              htmlFor="taxNumber"
-              className="text-xs font-semibold text-[var(--inv-text-muted)]"
-            >
-              Tax ID / VAT Number
+            <Label htmlFor="taxNumber" className="text-xs font-medium">
+              Tax ID or VAT number
             </Label>
             <Input
               id="taxNumber"
               value={taxNumber}
               onChange={(e) => setTaxNumber(e.target.value)}
-              placeholder="e.g. US-123456789 or EU-987654321"
+              placeholder="US-123456789"
               disabled={!isOwnerOrAdmin}
-              className="inv-input-focus h-11 rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)] disabled:opacity-60"
+              className="font-mono text-sm tabular-nums"
             />
-            <p className="text-[10px] text-[var(--inv-text-muted)]">
+            <p className="text-muted-foreground text-xs">
               Printed on your generated PDF invoices.
             </p>
           </div>
 
-          {/* Billing Address */}
           <div className="space-y-1.5">
-            <Label
-              htmlFor="address"
-              className="text-xs font-semibold text-[var(--inv-text-muted)]"
-            >
-              Billing Address
+            <Label htmlFor="address" className="text-xs font-medium">
+              Billing address
             </Label>
             <Textarea
               id="address"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              placeholder="Company Street 123&#10;10000 New York, USA"
+              placeholder={"123 Studio Lane\nNew York, NY 10001"}
               rows={4}
               disabled={!isOwnerOrAdmin}
-              className="inv-input-focus h-24 resize-none rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)] disabled:opacity-60"
+              className="min-h-24 resize-y"
             />
-            <p className="text-[10px] text-[var(--inv-text-muted)]">
+            <p className="text-muted-foreground text-xs">
               Physical address printed on invoice headers.
             </p>
           </div>
         </div>
 
-        {/* Save Button */}
+        {/* Save Bar */}
         {isOwnerOrAdmin && (
-          <div className="flex justify-end border-t border-[var(--inv-divider)] pt-4">
+          <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-5">
+            <div role="status" aria-live="polite" className="text-xs">
+              {saved && (
+                <span className="text-success inline-flex items-center gap-1.5 font-medium">
+                  <Check className="size-3.5" aria-hidden="true" />
+                  Changes saved
+                </span>
+              )}
+            </div>
             <Button
               type="submit"
               disabled={updateMutation.isPending}
-              className="text-primary-foreground h-10 rounded-xl bg-[var(--inv-accent-primary)] px-6 text-sm font-bold hover:bg-[var(--inv-accent-hover)]"
+              className="pointer-coarse:min-h-11"
             >
               {updateMutation.isPending && (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               )}
-              Save Changes
+              {updateMutation.isPending ? "Saving…" : "Save changes"}
             </Button>
           </div>
         )}

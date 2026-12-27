@@ -19,8 +19,15 @@ import {
   emailFor,
   seedIsolationFixtures,
 } from "../../tests/isolation/fixtures";
+import {
+  demoSecret,
+  emptyOrgId,
+  newUserId,
+  seedDesignDemo,
+} from "./design-demo";
 
-const [, , appPort, authPort] = process.argv;
+const [, , appPort, authPort, mode] = process.argv;
+const designDemo = mode === "--design-demo";
 const appOrigin = `http://127.0.0.1:${appPort}`;
 const authOrigin = `http://127.0.0.1:${authPort}`;
 const brand = "Northwind Creative Studio and Production Partners";
@@ -36,34 +43,36 @@ const user = {
 const expires = Math.floor(Date.now() / 1000) + 3600;
 const encode = (value: object) =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
-const token = [
-  encode({ alg: "HS256", typ: "JWT" }),
-  encode({ sub: user.id, exp: expires, role: user.role }),
-  "portal-fixture",
-].join(".");
-const session = `base64-${encode({
-  user,
-  access_token: token,
-  refresh_token: "portal-fixture",
-  expires_at: expires,
-  expires_in: 3600,
-  token_type: "bearer",
-})}`;
+function fixtureAccount(id: string) {
+  const identity = { ...user, id, email: emailFor(id) };
+  const token = [
+    encode({ alg: "HS256", typ: "JWT" }),
+    encode({ sub: id, exp: expires, role: identity.role }),
+    "portal-fixture",
+  ].join(".");
+  const session = `base64-${encode({
+    user: identity,
+    access_token: token,
+    refresh_token: "portal-fixture",
+    expires_at: expires,
+    expires_in: 3600,
+    token_type: "bearer",
+  })}`;
+  return { identity, token, session };
+}
 
-const adminUser = { ...user, id: a.admin, email: emailFor(a.admin) };
-const adminToken = [
-  encode({ alg: "HS256", typ: "JWT" }),
-  encode({ sub: adminUser.id, exp: expires, role: adminUser.role }),
-  "admin-fixture",
-].join(".");
-const adminSession = `base64-${encode({
-  user: adminUser,
-  access_token: adminToken,
-  refresh_token: "admin-fixture",
-  expires_at: expires,
-  expires_in: 3600,
-  token_type: "bearer",
-})}`;
+const client = fixtureAccount(a.clientUser);
+const admin = fixtureAccount(a.admin);
+const owner = fixtureAccount(a.owner);
+const newcomer = fixtureAccount(newUserId);
+const accounts = designDemo
+  ? [client, admin, owner, newcomer]
+  : [client, admin];
+let demoData: Awaited<ReturnType<typeof seedDesignDemo>> | undefined;
+let demoStorage:
+  | Awaited<ReturnType<typeof import("./design-storage").makeDesignStorage>>
+  | undefined;
+let redisOutage = false;
 const paidInvoiceId = "10000000-0000-4000-8000-000000000401";
 
 const redisCommand = z
@@ -91,8 +100,13 @@ function redisResult([command]: z.infer<typeof redisCommand>) {
   switch (name) {
     case "get":
       return { result: null };
+    case "set":
     case "setex":
       return { result: "OK" };
+    case "zincrby":
+      return { result: 1 };
+    case "expire":
+      return { result: 1 };
     case "eval":
     case "evalsha":
       // The proxy's sliding-window limiter expects remaining and total tokens.
@@ -102,22 +116,61 @@ function redisResult([command]: z.infer<typeof redisCommand>) {
   }
 }
 
-// Bind the fake identity provider to loopback and recognize only the seed user.
+// Bind the fake identity provider to loopback and recognize only fixture users.
 const auth = createServer(async (request, response) => {
   response.setHeader("Content-Type", "application/json");
+  if (demoStorage?.(request, response)) return;
+  if (designDemo && request.url === "/auth/v1/user") {
+    response.setHeader("Access-Control-Allow-Origin", appOrigin);
+    response.setHeader(
+      "Access-Control-Allow-Headers",
+      "authorization, apikey, x-client-info, x-supabase-api-version, content-type",
+    );
+    if (request.method === "OPTIONS") {
+      response.statusCode = 204;
+      response.end();
+      return;
+    }
+  }
   if (request.method === "GET" && request.url === "/session") {
-    response.end(JSON.stringify({ session, orgId: a.id }));
+    response.end(JSON.stringify({ session: client.session, orgId: a.id }));
   } else if (request.method === "GET" && request.url === "/session/admin") {
     response.end(
-      JSON.stringify({ session: adminSession, orgId: a.id, paidInvoiceId }),
+      JSON.stringify({ session: admin.session, orgId: a.id, paidInvoiceId }),
     );
+  } else if (
+    designDemo &&
+    request.method === "GET" &&
+    request.url === "/session/owner"
+  ) {
+    response.end(JSON.stringify({ session: owner.session, orgId: a.id }));
+  } else if (
+    designDemo &&
+    request.method === "GET" &&
+    request.url === "/design-demo"
+  ) {
+    response.end(
+      JSON.stringify({
+        ...demoData,
+        accounts: {
+          owner: { session: owner.session, orgId: a.id },
+          empty: { session: owner.session, orgId: emptyOrgId },
+          client: { session: client.session, orgId: a.id },
+          onboarding: { session: newcomer.session },
+        },
+      }),
+    );
+  } else if (
+    designDemo &&
+    request.method === "POST" &&
+    (request.url === "/redis/outage" || request.url === "/redis/recover")
+  ) {
+    redisOutage = request.url === "/redis/outage";
+    response.end(JSON.stringify({ redisOutage }));
   } else if (request.method === "GET" && request.url === "/auth/v1/user") {
-    const identity =
-      request.headers.authorization === `Bearer ${token}`
-        ? user
-        : request.headers.authorization === `Bearer ${adminToken}`
-          ? adminUser
-          : null;
+    const identity = accounts.find(
+      ({ token }) => request.headers.authorization === `Bearer ${token}`,
+    )?.identity;
     response.statusCode = identity ? 200 : 401;
     response.end(JSON.stringify(identity ?? { message: "Invalid session" }));
   } else if (
@@ -164,6 +217,11 @@ const auth = createServer(async (request, response) => {
     request.method === "POST" &&
     (request.url === "/redis" || request.url === "/redis/pipeline")
   ) {
+    if (redisOutage) {
+      response.statusCode = 503;
+      response.end(JSON.stringify({ error: "Fixture Redis unavailable" }));
+      return;
+    }
     try {
       const body = await readFixtureJson(request);
       const result =
@@ -269,6 +327,11 @@ try {
   await isolationPool`INSERT INTO invoice_line_items (invoice_id, description, quantity, unit_price_cents)
     VALUES (${paidInvoiceId}, 'Manually paid work', 1, 1200)`;
   await isolationPool`UPDATE organizations SET brand_name = ${brand} WHERE id = ${a.id}`;
+  if (designDemo) {
+    demoData = await seedDesignDemo();
+    const { makeDesignStorage } = await import("./design-storage");
+    demoStorage = await makeDesignStorage(appOrigin, client.token);
+  }
 
   if (!shutdown.signal.aborted) {
     auth.listen(Number(authPort), "127.0.0.1");
@@ -306,6 +369,16 @@ try {
           UPSTASH_REDIS_REST_TOKEN: "portal-fixture",
           RESEND_API_KEY: "invite-fixture",
           RESEND_BASE_URL: authOrigin,
+          ...(designDemo && {
+            INTERNAL_API_SECRET: demoSecret,
+            NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "",
+            STRIPE_SECRET_KEY: "",
+            GEMINI_API_KEY: "",
+            VERCEL_API_TOKEN: "",
+            INNGEST_EVENT_KEY: "design-demo",
+            INNGEST_BASE_URL: authOrigin,
+            INNGEST_DEV: authOrigin,
+          }),
         },
       },
     );

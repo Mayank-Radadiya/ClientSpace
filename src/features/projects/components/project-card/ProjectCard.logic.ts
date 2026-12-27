@@ -7,11 +7,8 @@ import {
   type ProjectPriority,
   type ProjectStatus,
 } from "./ProjectCard.constants";
-import {
-  PROJECT_CARD_COPY,
-  PROJECT_CARD_CURRENCY,
-  PROJECT_CARD_FORMATS,
-} from "./ProjectCard.content";
+import { PROJECT_CARD_COPY, PROJECT_CARD_FORMATS } from "./ProjectCard.content";
+import { formatCurrency } from "../../utils/formatters";
 import { PRIORITY_LABELS, STATUS_LABELS } from "../../schemas";
 
 type DeadlineInfo = {
@@ -31,8 +28,8 @@ function getDeadlineInfo(
     const daysOverdue = Math.abs(differenceInDays(new Date(), deadline));
     return {
       text: `${daysOverdue}d overdue`,
-      className: "text-red-700 dark:text-red-300 font-semibold",
-      bgClassName: "bg-red-500/10 border border-red-500/20",
+      className: "text-danger font-semibold",
+      bgClassName: "bg-danger-soft border border-danger/20",
       icon: DEADLINE_ICONS.overdue,
     };
   }
@@ -40,8 +37,8 @@ function getDeadlineInfo(
   if (isToday(deadline)) {
     return {
       text: PROJECT_CARD_COPY.dueToday,
-      className: "text-amber-700 dark:text-amber-300 font-semibold",
-      bgClassName: "bg-amber-500/10 border border-amber-500/20",
+      className: "text-warning font-semibold",
+      bgClassName: "bg-warning-soft border border-warning/20",
       icon: DEADLINE_ICONS.overdue,
     };
   }
@@ -50,8 +47,8 @@ function getDeadlineInfo(
   if (daysUntil <= 7 && daysUntil > 0) {
     return {
       text: `${daysUntil}d left`,
-      className: "text-amber-700 dark:text-amber-300",
-      bgClassName: "bg-amber-500/10 border border-amber-500/20",
+      className: "text-warning",
+      bgClassName: "bg-warning-soft border border-warning/20",
       icon: DEADLINE_ICONS.soon,
     };
   }
@@ -107,23 +104,14 @@ export function getFormattedClientName(
 }
 
 function getClientAvatarColor(name: string) {
-  if (name === "Unassigned")
-    return "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400";
+  if (name === "Unassigned") return "bg-muted text-muted-foreground";
   const colors = [
-    "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300",
-    "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300",
-    "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300",
-    "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-300",
-    "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
-    "bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300",
-    "bg-cyan-100 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300",
-    "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300",
-    "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300",
-    "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300",
-    "bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300",
-    "bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/20 dark:text-fuchsia-300",
-    "bg-pink-100 text-pink-700 dark:bg-pink-500/20 dark:text-pink-300",
-    "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300",
+    "bg-muted text-foreground",
+    "bg-accent-blue-soft text-accent-blue",
+    "bg-success-soft text-success",
+    "bg-warning-soft text-warning",
+    "bg-danger-soft text-danger",
+    "bg-muted text-info",
   ];
   let hash = 0;
   for (let i = 0; i < name.length; i++) {
@@ -132,22 +120,12 @@ function getClientAvatarColor(name: string) {
   return colors[Math.abs(hash) % colors.length];
 }
 
-function formatBudget(budget: number | null) {
-  if (budget == null) return null;
-
-  return new Intl.NumberFormat(PROJECT_CARD_CURRENCY.locale, {
-    style: "currency",
-    currency: PROJECT_CARD_CURRENCY.currency,
-    maximumFractionDigits: PROJECT_CARD_CURRENCY.maximumFractionDigits,
-  }).format(budget);
-}
-
 function getStatusLabel(status: ProjectStatus) {
   return STATUS_LABELS[status]?.toUpperCase() ?? status.toUpperCase();
 }
 
 function getPriorityLabel(priority: ProjectPriority) {
-  return PRIORITY_LABELS[priority]?.toUpperCase() ?? priority.toUpperCase();
+  return PRIORITY_LABELS[priority] ?? priority;
 }
 
 function getTimelineLabel(startDate: Date | null, deadlineDate: Date | null) {
@@ -195,7 +173,8 @@ export function getProjectCardViewModel(project: ProjectCardData) {
     ),
     clientInitials: getClientInitials(clientName),
     clientAvatarColor: getClientAvatarColor(clientName),
-    budgetFormatted: formatBudget(project.budget),
+    budgetFormatted:
+      project.budget === null ? null : formatCurrency(project.budget),
     clientName: clientName,
   };
 }

@@ -39,21 +39,21 @@ const COLUMNS: {
 }[] = [
   {
     id: "todo",
-    label: "To Do",
-    color: "border-t-slate-400",
-    dot: "bg-slate-400",
+    label: "To do",
+    color: "border-t-muted-foreground",
+    dot: "bg-muted-foreground",
   },
   {
     id: "in_progress",
-    label: "In Progress",
-    color: "border-t-blue-500",
-    dot: "bg-blue-500",
+    label: "In progress",
+    color: "border-t-accent-blue",
+    dot: "bg-accent-blue",
   },
   {
     id: "done",
     label: "Done",
-    color: "border-t-green-500",
-    dot: "bg-green-500",
+    color: "border-t-success",
+    dot: "bg-success",
   },
 ];
 
@@ -89,37 +89,34 @@ function KanbanCard({ milestone, now, onClick, overlay }: KanbanCardProps) {
       ref={setNodeRef}
       style={style}
       className={cn(
-        "group border-border bg-card flex flex-col gap-2 rounded-lg border p-3 shadow-sm transition-shadow",
+        "group border-border bg-card transition-control hover:border-border-strong relative flex flex-col gap-2 rounded-xl border p-3 shadow-(--shadow-panel) hover:shadow-(--shadow-lift)",
         isDragging && "opacity-30",
-        overlay && "shadow-xl",
+        overlay && "shadow-(--shadow-popover)",
       )}
-      onClick={onClick}
-      role="button"
-      aria-label={`Milestone: ${milestone.title}`}
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") onClick();
-      }}
     >
       {/* Drag handle + title */}
       <div className="flex items-start gap-2">
         <button
+          type="button"
           {...attributes}
           {...listeners}
-          className="text-muted-foreground mt-0.5 shrink-0 cursor-grab opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none active:cursor-grabbing"
+          className="text-muted-foreground focus-visible:ring-ring/70 focus-visible:ring-offset-background relative z-10 mt-0.5 shrink-0 cursor-grab rounded opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:cursor-grabbing"
           aria-label="Drag to reorder"
           onClick={(e) => e.stopPropagation()}
         >
           <GripVertical size={13} />
         </button>
-        <span
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={`Milestone: ${milestone.title}`}
           className={cn(
-            "text-foreground flex-1 text-sm leading-snug font-medium",
+            "text-foreground focus-visible:ring-ring/70 focus-visible:ring-offset-background flex-1 cursor-pointer rounded text-left text-sm leading-snug font-medium after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
             milestone.status === "done" && "text-muted-foreground line-through",
           )}
         >
           {milestone.title}
-        </span>
+        </button>
       </div>
 
       {/* Sub-task progress bar */}
@@ -127,11 +124,11 @@ function KanbanCard({ milestone, now, onClick, overlay }: KanbanCardProps) {
         <div className="flex items-center gap-2">
           <div className="bg-muted h-1 flex-1 overflow-hidden rounded-full">
             <div
-              className="bg-primary h-full rounded-full transition-all"
+              className="bg-primary h-full rounded-full transition-[width] duration-150 ease-out"
               style={{ width: `${subPct}%` }}
             />
           </div>
-          <span className="text-muted-foreground text-[10px] tabular-nums">
+          <span className="text-muted-foreground text-xs tabular-nums">
             {completedSubs}/{totalSubs}
           </span>
         </div>
@@ -141,11 +138,11 @@ function KanbanCard({ milestone, now, onClick, overlay }: KanbanCardProps) {
       {milestone.dueDate && (
         <span
           className={cn(
-            "text-muted-foreground text-[10px]",
+            "text-muted-foreground text-xs tabular-nums",
             now !== null &&
               !milestone.completed &&
               new Date(milestone.dueDate).getTime() < now &&
-              "text-red-600",
+              "text-danger",
           )}
         >
           Due{" "}
@@ -184,10 +181,10 @@ function KanbanColumn({
     >
       <div className="flex items-center gap-2">
         <span className={cn("h-2 w-2 rounded-full", column.dot)} aria-hidden />
-        <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+        <h3 className="text-muted-foreground text-xs font-medium">
           {column.label}
         </h3>
-        <span className="bg-muted text-muted-foreground ml-auto rounded-full px-2 py-0.5 text-[10px] font-medium">
+        <span className="bg-muted text-muted-foreground ml-auto rounded-full px-2 py-0.5 text-xs font-medium tabular-nums">
           {milestones.length}
         </span>
       </div>

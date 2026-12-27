@@ -52,10 +52,8 @@ function InputOTPSlot({
       data-slot="input-otp-slot"
       data-active={isActive}
       className={cn(
-        "relative flex h-11 w-9 items-center justify-center rounded-xl border border-black/10 bg-white/5 text-lg font-bold shadow-sm transition-all duration-150 sm:h-12 sm:w-11 sm:text-xl dark:border-white/10",
-        "data-[active=true]:border-primary data-[active=true]:ring-primary/30 data-[active=true]:z-10 data-[active=true]:bg-white/10 data-[active=true]:ring-4 data-[active=true]:scale-105",
-        "aria-invalid:border-destructive data-[active=true]:aria-invalid:border-destructive data-[active=true]:aria-invalid:ring-destructive/20 dark:data-[active=true]:aria-invalid:ring-destructive/40",
-        "dark:bg-black/5 dark:text-white dark:border-white/10",
+        "border-control bg-background text-foreground transition-control relative flex h-11 w-9 items-center justify-center rounded-md border font-mono text-lg shadow-(--shadow-control) sm:h-12 sm:w-11",
+        "data-[active=true]:border-ring data-[active=true]:ring-ring/25 aria-invalid:border-destructive aria-invalid:ring-destructive/25 data-[active=true]:ring-2",
         className,
       )}
       {...props}
@@ -63,7 +61,7 @@ function InputOTPSlot({
       {char}
       {hasFakeCaret && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="animate-caret-blink bg-foreground h-4 w-px duration-1000" />
+          <div className="animate-caret-blink bg-foreground h-4 w-px" />
         </div>
       )}
     </div>
@@ -74,7 +72,7 @@ function InputOTPSeparator({ ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="input-otp-separator"
-      className="text-muted-foreground/30 mx-0.5 flex items-center justify-center sm:mx-1"
+      className="text-muted-foreground mx-0.5 flex items-center justify-center sm:mx-1"
       role="separator"
       {...props}
     >

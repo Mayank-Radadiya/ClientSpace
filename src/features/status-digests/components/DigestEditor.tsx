@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -18,6 +19,8 @@ import { trpc } from "@/trpc/client";
 import type { DigestItem } from "../server/drafts";
 import { digestCopy, digestSummaryLimit } from "../schemas";
 import { DigestContent, DigestDates } from "./DigestContent";
+import { DigestStatus } from "./DigestStatus";
+import styles from "./digests.module.css";
 
 export function DigestEditor({
   digest,
@@ -117,10 +120,10 @@ export function DigestEditor({
   return (
     <section
       aria-labelledby="digest-project"
-      className="bg-card min-w-0 space-y-5 rounded-lg border p-4 sm:p-5"
+      className={cn(styles.panel, "space-y-5 p-4 sm:p-5")}
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-1">
           <h2
             id="digest-project"
             ref={heading}
@@ -129,7 +132,10 @@ export function DigestEditor({
           >
             {digest.projectName}
           </h2>
-          <DigestDates {...digest} />
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <DigestDates {...digest} />
+            <DigestStatus status={digest.status} />
+          </div>
         </div>
         {draft && (
           <Button
@@ -143,10 +149,12 @@ export function DigestEditor({
         )}
       </header>
       {showingPreview ? (
-        <DigestContent
-          summaryMarkdown={summary}
-          changeOrders={orders.split("\n").filter((item) => item.trim())}
-        />
+        <div className="bg-background rounded-xl border p-4 sm:p-5">
+          <DigestContent
+            summaryMarkdown={summary}
+            changeOrders={orders.split("\n").filter((item) => item.trim())}
+          />
+        </div>
       ) : (
         <form
           id="digest-copy"
@@ -159,20 +167,22 @@ export function DigestEditor({
               );
           }}
         >
-          <label className="grid gap-1.5 text-sm">
+          <label className="grid gap-1.5 text-xs font-medium">
             Summary
             <Textarea
               required
               rows={7}
+              className="[&_textarea]:min-h-32 [&_textarea]:leading-relaxed"
               maxLength={digestSummaryLimit}
               value={summary}
               onChange={(event) => setSummary(event.target.value)}
             />
           </label>
-          <label className="grid gap-1.5 text-sm">
+          <label className="grid gap-1.5 text-xs font-medium">
             Change orders
             <Textarea
               rows={4}
+              className="[&_textarea]:min-h-20 [&_textarea]:leading-relaxed"
               maxLength={10_020}
               aria-describedby="orders-format"
               value={orders}
@@ -186,7 +196,7 @@ export function DigestEditor({
         </form>
       )}
       {draft && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 border-t pt-4">
           {!showingPreview && (
             <Button
               form="digest-copy"
@@ -225,7 +235,7 @@ export function DigestEditor({
                     available.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
-                <AlertDialogFooter>
+                <AlertDialogFooter className="[&_button]:pointer-coarse:min-h-11 [&_button]:pointer-coarse:min-w-11">
                   <AlertDialogClose
                     render={<Button type="button" variant="outline" />}
                     disabled={publish.isPending}
@@ -266,22 +276,36 @@ export function DigestEditor({
       {!draft &&
         canPublish &&
         (!digest.emailOutcome || digest.emailOutcome === "email_failed") && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() =>
-              void submit(() =>
-                retryEmail.mutateAsync({ scope, id: digest.id }),
-              )
-            }
+          <div
+            className={cn(
+              "space-y-2 rounded-md border p-3",
+              digest.emailOutcome === "email_failed"
+                ? "bg-danger-soft text-danger"
+                : "bg-muted text-foreground",
+            )}
           >
-            {retryEmail.isPending ? "Sending…" : "Retry email"}
-          </Button>
+            <p role="status" className="text-sm">
+              {digest.emailOutcome === "email_failed"
+                ? "The digest is published. Email could not be sent."
+                : "The digest is published. No email delivery is recorded."}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                void submit(() =>
+                  retryEmail.mutateAsync({ scope, id: digest.id }),
+                )
+              }
+            >
+              {retryEmail.isPending ? "Sending…" : "Retry email"}
+            </Button>
+          </div>
         )}
       {!draft && canPublish && digest.emailOutcome === "email_unknown" && (
-        <div className="space-y-2">
-          <p role="status" className="text-muted-foreground text-sm">
+        <div className="bg-warning-soft space-y-2 rounded-md border p-3">
+          <p role="status" className="text-warning text-sm">
             Delivery uncertain. Check the client’s inbox before resending.
           </p>
           <AlertDialog
@@ -305,7 +329,7 @@ export function DigestEditor({
                   second copy.
                 </AlertDialogDescription>
               </AlertDialogHeader>
-              <AlertDialogFooter>
+              <AlertDialogFooter className="[&_button]:pointer-coarse:min-h-11 [&_button]:pointer-coarse:min-w-11">
                 <AlertDialogClose
                   render={<Button type="button" variant="outline" />}
                   disabled={retryEmail.isPending}
@@ -342,7 +366,10 @@ export function DigestEditor({
         </p>
       )}
       {(edit.error || publish.error || retryEmail.error) && (
-        <p role="alert" className="text-destructive text-sm">
+        <p
+          role="alert"
+          className="text-danger bg-danger-soft rounded-md border p-3 text-sm"
+        >
           {(edit.error ?? publish.error ?? retryEmail.error)?.message}
         </p>
       )}

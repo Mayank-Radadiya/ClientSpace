@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import {
   AlertTriangle,
   Info,
@@ -125,22 +125,19 @@ const SEVERITY_STYLES: Record<
   { wrapper: string; icon: LucideIcon; iconClass: string }
 > = {
   critical: {
-    wrapper:
-      "bg-red-50 border-red-200 text-red-800 dark:bg-red-950/60 dark:border-red-800/60 dark:text-red-200",
+    wrapper: "bg-card border-border text-foreground",
     icon: AlertCircle,
-    iconClass: "text-red-500 dark:text-red-400",
+    iconClass: "text-(--danger)",
   },
   warning: {
-    wrapper:
-      "bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-950/60 dark:border-amber-800/60 dark:text-amber-200",
+    wrapper: "bg-card border-border text-foreground",
     icon: AlertTriangle,
-    iconClass: "text-amber-500 dark:text-amber-400",
+    iconClass: "text-warning",
   },
   info: {
-    wrapper:
-      "bg-blue-50 border-blue-200 text-blue-800 dark:bg-blue-950/60 dark:border-blue-800/60 dark:text-blue-200",
+    wrapper: "bg-card border-border text-foreground",
     icon: Info,
-    iconClass: "text-blue-500 dark:text-blue-400",
+    iconClass: "text-info",
   },
 };
 
@@ -156,6 +153,7 @@ export function ClientHealthBanner({
   alert,
   role,
 }: ClientHealthBannerProps) {
+  const reducedMotion = useReducedMotion();
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const visibleKey = useSyncExternalStore(
     subscribeToDismissals,
@@ -192,14 +190,17 @@ export function ClientHealthBanner({
     <AnimatePresence>
       {visibleKey && visibleKey !== dismissedKey && (
         <motion.div
-          initial={{ opacity: 0, y: -8 }}
+          initial={reducedMotion ? false : { opacity: 0, y: -4 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -8 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
+          exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
+          transition={{
+            duration: reducedMotion ? 0 : 0.2,
+            ease: [0.165, 0.84, 0.44, 1],
+          }}
           role={alert.severity === "critical" ? "alert" : "status"}
           aria-live={alert.severity === "critical" ? "assertive" : "polite"}
           className={cn(
-            "mb-4 flex items-start justify-between gap-3 rounded-xl border px-4 py-3",
+            "mb-4 flex items-start justify-between gap-3 rounded-(--radius-panel) border px-4 py-3 shadow-(--shadow-panel)",
             styles.wrapper,
           )}
         >
@@ -209,7 +210,7 @@ export function ClientHealthBanner({
               aria-hidden="true"
             />
             <div>
-              <p className="text-[13px] font-medium tabular-nums">
+              <p className="text-sm font-medium tabular-nums">
                 {alert.message}
               </p>
               {alert.actions.length > 0 && (
@@ -220,8 +221,8 @@ export function ClientHealthBanner({
                       type="button"
                       onClick={action.onClick}
                       className={cn(
-                        "rounded-lg border border-current/20 px-3 py-1 text-[11px] font-semibold",
-                        "transition-colors hover:bg-current/10",
+                        "border-control text-link cursor-pointer rounded-lg border px-3 py-1 text-xs font-medium pointer-coarse:min-h-11",
+                        "transition-control hover:bg-accent-blue-soft focus-visible:ring-ring/70 focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:active:scale-[0.985]",
                       )}
                     >
                       {action.label}
@@ -236,7 +237,7 @@ export function ClientHealthBanner({
             type="button"
             aria-label={`Dismiss ${alert.severity} alert`}
             onClick={handleDismiss}
-            className="mt-0.5 shrink-0 rounded-lg p-1 transition-colors hover:bg-current/10"
+            className="text-muted-foreground transition-control hover:bg-accent-blue-soft hover:text-foreground focus-visible:ring-ring/70 focus-visible:ring-offset-background -mt-1 -mr-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:size-11"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

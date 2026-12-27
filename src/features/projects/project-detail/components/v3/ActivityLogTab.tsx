@@ -108,9 +108,10 @@ export function ActivityLogTab({ activity }: ActivityLogTabProps) {
       <div className="mb-5 flex gap-2">
         {FILTERS.map((f) => (
           <button
+            type="button"
             key={f.id}
             onClick={() => setFilter(f.id)}
-            className="rounded-md px-3 py-1 transition-colors"
+            className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-md px-3 py-1 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             style={{
               background:
                 filter === f.id ? "var(--pd-accent-subtle)" : "transparent",

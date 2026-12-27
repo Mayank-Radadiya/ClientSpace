@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { differenceInDays } from "date-fns";
 import type { Project } from "../../types";
-import { formatStatus } from "../../../utils/formatters";
+import { StatusBadge } from "../../../components/project-card/StatusBadge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -28,22 +28,6 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import type { UpdateProjectInput } from "@/features/projects/schemas";
-
-/* ── Status helpers ───────────────────────────────────────── */
-function statusAccent(s: string): string {
-  switch (s) {
-    case "in_progress":
-      return "var(--primary)";
-    case "review":
-      return "var(--warning)";
-    case "completed":
-      return "var(--success)";
-    case "on_hold":
-      return "var(--warning)";
-    default:
-      return "var(--muted-foreground)";
-  }
-}
 
 /* ── More Menu ─────────────────────────────────────────────── */
 function MoreMenu({
@@ -79,7 +63,7 @@ function MoreMenu({
       ? [
           {
             icon: FileDown,
-            label: "Generate Report",
+            label: "Generate report",
             onClick: () => {
               onGenerateReport();
               onClose();
@@ -119,25 +103,18 @@ function MoreMenu({
   return (
     <div
       ref={ref}
-      className="absolute top-full right-0 z-50 mt-2 w-52 overflow-hidden py-1.5"
-      style={{
-        background: "color-mix(in srgb, var(--card) 96%, transparent)",
-        border: "1px solid color-mix(in srgb, var(--card) 9%, transparent)",
-        borderRadius: 14,
-        boxShadow:
-          "0 24px 64px rgba(0,0,0,0.7), 0 0 0 1px color-mix(in srgb, var(--card) 4%, transparent)",
-        backdropFilter: "blur(20px)",
-      }}
+      className="bg-popover absolute top-full right-0 z-50 mt-2 w-52 rounded-lg border p-1 shadow-(--shadow-popover)"
     >
       {menuItems.map((item, i) => {
         const Icon = item.icon;
         const hasDivider = i > 0 && item.danger && !menuItems[i - 1]?.danger;
         return (
           <div key={item.label}>
-            {hasDivider && <div className="mx-3 my-1.5 h-px bg-white/5" />}
+            {hasDivider && <div className="bg-border mx-2 my-1 h-px" />}
             <button
+              type="button"
               onClick={item.onClick}
-              className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left font-mono text-[13px] transition-colors duration-150 hover:bg-white/5"
+              className="hover:bg-muted focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-colors pointer-coarse:min-h-11"
               style={{
                 color: item.danger
                   ? "var(--destructive)"
@@ -157,6 +134,7 @@ function MoreMenu({
 /* ── Main Component ────────────────────────────────────────── */
 interface ProjectTopBarProps {
   project: Project;
+  shareAction?: ReactNode;
   onEdit?: () => void;
   onAddMilestone?: () => void;
   onArchive?: () => void;
@@ -177,6 +155,7 @@ interface ProjectTopBarProps {
 
 export function ProjectTopBar({
   project,
+  shareAction,
   onEdit,
   onAddMilestone,
   onArchive,
@@ -209,29 +188,29 @@ export function ProjectTopBar({
     return diff > 0 ? diff : null;
   }, [project.deadline]);
 
-  const accent = statusAccent(project.status);
-
   return (
-    <div className="w-full border-b border-black/5 bg-transparent px-8 pt-6 pb-4 dark:border-white/5">
+    <div className="w-full px-4 pt-4 pb-3 sm:px-6">
       {/* Breadcrumb */}
-      <div className="mb-3 flex items-center gap-1.5">
+      <div className="mb-2 flex min-w-0 items-center gap-1.5">
         <Link
           href="/projects"
-          className="text-muted-foreground hover:text-foreground flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[11px] tracking-[0.06em] uppercase transition-all duration-200 hover:bg-black/5 dark:hover:bg-white/5"
+          className="hover:bg-muted focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-8 items-center gap-1 rounded-md px-1 text-sm text-(--link) duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-colors pointer-coarse:min-h-11"
         >
           <ChevronLeft className="h-3 w-3" />
           Projects
         </Link>
-        <span className="text-muted-foreground text-[10px]">›</span>
-        <span className="text-muted-foreground font-mono text-[11px] tracking-[0.06em] uppercase">
+        <span className="text-muted-foreground text-xs" aria-hidden="true">
+          ›
+        </span>
+        <span className="text-muted-foreground min-w-0 truncate text-sm">
           {project.name}
         </span>
       </div>
 
       {/* Title row */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         {/* Left: title + badges (or inline edit form) */}
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-2">
           {isEditing && editForm ? (
             <form onSubmit={onSave} className="flex flex-col gap-3">
               {/* Name */}
@@ -242,7 +221,7 @@ export function ProjectTopBar({
                 className="h-10 text-lg font-semibold"
               />
               {editForm.formState.errors.name && (
-                <p className="text-xs text-red-400">
+                <p className="text-destructive text-xs">
                   {editForm.formState.errors.name.message}
                 </p>
               )}
@@ -256,7 +235,7 @@ export function ProjectTopBar({
               />
 
               {/* Status + Priority row */}
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Select
                   value={editForm.watch("status") ?? ""}
                   onValueChange={(val) =>
@@ -335,23 +314,16 @@ export function ProjectTopBar({
             </form>
           ) : (
             <>
-              <h1 className="text-foreground text-2xl font-semibold tracking-tight">
+              <h1 className="text-foreground text-2xl font-semibold tracking-tight wrap-anywhere">
                 {project.name}
               </h1>
 
               {/* Badge row */}
               <div className="flex flex-wrap items-center gap-2">
-                {/* Status pill */}
-                <span className="flex items-center gap-1.5 rounded-full border border-black/5 bg-gray-50 px-2.5 py-1 text-[11px] font-semibold text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-300">
-                  <span
-                    className="inline-block h-1.5 w-1.5 rounded-full shadow-sm"
-                    style={{ background: accent }}
-                  />
-                  {formatStatus(project.status)}
-                </span>
+                <StatusBadge status={project.status} />
 
                 {/* Priority pill */}
-                <span className="flex items-center gap-1.5 rounded-full border border-black/5 bg-gray-50 px-2.5 py-1 text-[11px] font-semibold text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-300">
+                <span className="bg-muted text-muted-foreground inline-flex min-w-0 items-center gap-1.5 rounded-full px-2 py-1 text-xs leading-none font-medium">
                   <span
                     className="inline-block h-1.5 w-1.5 rounded-full shadow-sm"
                     style={{
@@ -369,13 +341,15 @@ export function ProjectTopBar({
                 </span>
 
                 {/* Client pill */}
-                <span className="flex items-center gap-1.5 rounded-full border border-black/5 bg-gray-50 px-2.5 py-1 text-[11px] font-semibold text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-300">
-                  {clientName}
+                <span className="bg-muted text-muted-foreground inline-flex min-w-0 items-center gap-1.5 rounded-full px-2 py-1 text-xs leading-none font-medium">
+                  <span className="truncate" title={clientName}>
+                    {clientName}
+                  </span>
                 </span>
 
                 {/* Overdue badge */}
                 {daysOverdue && (
-                  <span className="border-destructive/20 bg-destructive/10 text-destructive flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold">
+                  <span className="text-destructive inline-flex items-center gap-1 rounded-full bg-(--danger-soft) px-2 py-1 text-xs font-medium whitespace-nowrap tabular-nums">
                     <Clock size={12} />
                     {daysOverdue}d overdue
                   </span>
@@ -391,12 +365,13 @@ export function ProjectTopBar({
         )}
 
         {/* Right: actions — hide Edit button while in edit mode */}
-        <div className="relative flex shrink-0 items-center gap-2">
+        <div className="relative flex max-w-full flex-wrap items-center gap-2 pointer-coarse:[&_button]:min-h-11">
           {/* Edit button — hidden while editing */}
           {onEdit && !isEditing && (
             <button
+              type="button"
               onClick={onEdit}
-              className="text-muted-foreground flex items-center gap-1.5 rounded-lg border border-black/10 px-3 py-2 text-[12px] font-medium transition-colors hover:bg-gray-100 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5"
+              className="text-foreground hover:bg-muted transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-(--control) px-3 text-sm font-medium shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:min-h-11"
             >
               <Pencil size={13} />
               Edit
@@ -406,20 +381,24 @@ export function ProjectTopBar({
           {/* Add Milestone CTA */}
           {onAddMilestone && (
             <button
+              type="button"
               onClick={onAddMilestone}
-              className="bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12px] font-medium transition-colors"
+              className="bg-primary text-primary-foreground hover:bg-primary-hover transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-sm font-medium shadow-(--shadow-primary) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:min-h-11"
             >
               <Plus size={14} />
               Add milestone
             </button>
           )}
 
+          {shareAction}
+
           {/* Kebab */}
           {(onArchive || onDelete || onGenerateReport) && (
             <button
+              type="button"
               aria-label="Project actions"
               onClick={() => setMenuOpen(!menuOpen)}
-              className="text-muted-foreground hover:text-foreground flex h-8 w-8 items-center justify-center rounded-lg border border-black/10 transition-colors hover:bg-gray-100 dark:border-white/10 dark:hover:bg-white/10"
+              className="text-muted-foreground hover:text-foreground hover:bg-muted transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex size-9 cursor-pointer items-center justify-center rounded-lg border border-(--control) shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:size-11"
             >
               <MoreHorizontal size={16} />
             </button>

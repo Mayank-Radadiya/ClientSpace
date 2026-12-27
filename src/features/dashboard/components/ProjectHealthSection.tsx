@@ -1,130 +1,100 @@
 "use client";
 
-// src/features/dashboard/components/ProjectHealthSection.tsx
-// Collapsible section on the dashboard that displays AI-generated health banners.
-// Calls trpc.projects.getHealthSummaries and renders DashboardRiskBanner cards.
-
-import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { ChevronDown, ChevronUp, Shield, Info, Loader2 } from "lucide-react";
+import { useCallback, useState } from "react";
+import { ChevronDown, ChevronUp, Shield } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/trpc/client";
 import { QueryError } from "@/components/global/QueryError";
 import { DashboardRiskBanner } from "./DashboardRiskBanner";
 
 export function ProjectHealthSection() {
   const [collapsed, setCollapsed] = useState(false);
-  const {
-    data: healthSummaries,
-    isLoading,
-    isError,
-    isFetching,
-    refetch,
-  } = trpc.projects.getHealthSummaries.useQuery(undefined, {
-    refetchInterval: 5 * 60 * 1000, // Refresh every 5 min
-  });
-
-  // ── Loading state ──────────────────────────────────────────
-  if (isLoading) {
-    return (
-      <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-500 dark:border-zinc-700/50 dark:bg-zinc-900/30 dark:text-zinc-400">
-        <Loader2 size={14} className="animate-spin" />
-        Loading project health…
-      </div>
-    );
-  }
-
-  // ── Error state ────────────────────────────────────────────
-  if (isError || !healthSummaries) {
-    return (
-      <QueryError
-        className="bg-card rounded-xl border p-4"
-        message="Unable to load project health warnings."
-        onRetry={() => void refetch()}
-        isRetrying={isFetching}
-      />
-    );
-  }
-
-  const summaries = healthSummaries;
-
-  // ── All clear ──────────────────────────────────────────────
-  if (summaries.length === 0) {
-    return (
-      <div className="bg-card text-muted-foreground flex items-center gap-2 rounded-lg border px-4 py-3 text-sm">
-        <Info size={16} />
-        No project health warnings available.
-      </div>
-    );
-  }
-
-  // ── Render banners ─────────────────────────────────────────
-  const criticalCount = summaries.filter(
-    (s) => s.riskScore === "critical",
-  ).length;
-  const highCount = summaries.filter((s) => s.riskScore === "high").length;
-
-  const sectionLabel = [
-    criticalCount > 0 ? `${criticalCount} critical` : "",
-    highCount > 0 ? `${highCount} high risk` : "",
-    summaries.length > criticalCount + highCount
-      ? `${summaries.length - criticalCount - highCount} medium`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const { data, isLoading, isError, isFetching, refetch } =
+    trpc.projects.getHealthSummaries.useQuery(undefined, {
+      refetchInterval: 5 * 60 * 1000,
+    });
+  const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const updateDismissal = useCallback((id: string, dismissed: boolean) => {
+    setDismissedIds((current) => {
+      if (current.has(id) === dismissed) return current;
+      const next = new Set(current);
+      if (dismissed) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const allDismissed =
+    !!data?.length && data.every(({ id }) => dismissedIds.has(id));
+  const hasWarnings = !!data?.length && !allDismissed && !isError;
+  const Chevron = collapsed ? ChevronDown : ChevronUp;
 
   return (
-    <div className="space-y-2">
-      {/* ── Section header ──────────────────────────────────── */}
-      <button
-        onClick={() => setCollapsed(!collapsed)}
-        className="group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm font-medium transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800/40"
-        aria-expanded={!collapsed}
-        aria-controls="health-banners"
-      >
-        <Shield size={14} className="text-amber-500" />
-        <span>
-          Recorded project health warnings{" "}
-          <span className="text-muted-foreground font-normal">
-            — {sectionLabel}
-          </span>
-        </span>
-        {collapsed ? (
-          <ChevronDown size={14} className="ml-auto opacity-50" />
-        ) : (
-          <ChevronUp size={14} className="ml-auto opacity-50" />
-        )}
-      </button>
-
-      {/* ── Banner cards ────────────────────────────────────── */}
-      <AnimatePresence>
-        {!collapsed && (
-          <motion.div
-            id="health-banners"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2, ease: "easeInOut" }}
-            className="space-y-3 overflow-hidden"
+    <Card className="min-w-0">
+      <h2 className="text-base font-semibold">
+        {hasWarnings ? (
+          <button
+            type="button"
+            onClick={() => setCollapsed(!collapsed)}
+            className="hover:bg-muted/60 transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-xl px-4 py-3 text-left focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+            aria-expanded={!collapsed}
+            aria-controls="health-banners"
           >
-            {summaries.map((s) => (
+            <Shield
+              aria-hidden="true"
+              className="text-muted-foreground size-4 shrink-0"
+            />
+            Project health warnings
+            <Chevron
+              aria-hidden="true"
+              className="text-muted-foreground ml-auto size-4 shrink-0"
+            />
+          </button>
+        ) : (
+          <span className="block px-4 pt-4">Project health warnings</span>
+        )}
+      </h2>
+      {isLoading ? (
+        <Skeleton className="m-4 h-14" />
+      ) : isError || !data ? (
+        <QueryError
+          className="p-4"
+          message="Unable to load project health warnings."
+          onRetry={() => void refetch()}
+          isRetrying={isFetching}
+        />
+      ) : data.length === 0 ? (
+        <p className="text-muted-foreground px-4 pt-2 pb-4 text-sm">
+          No project health warnings recorded.
+        </p>
+      ) : (
+        <>
+          {allDismissed && (
+            <p
+              role="status"
+              className="text-muted-foreground px-4 pt-2 pb-4 text-sm"
+            >
+              Warnings dismissed
+            </p>
+          )}
+          <div
+            id="health-banners"
+            hidden={collapsed || allDismissed}
+            className="space-y-2 px-3 pb-3 empty:p-0"
+          >
+            {data.map((summary) => (
               <DashboardRiskBanner
-                key={s.id}
-                id={s.id}
-                projectId={s.projectId}
-                riskScore={s.riskScore}
-                summary={s.summary}
-                projectName={s.projectName}
-                clientName={s.clientName}
-                overdueCount={s.overdueCount}
-                unresolvedAnnotations={s.unresolvedAnnotations}
-                openChangeRequests={s.openChangeRequests}
-                generatedAt={new Date(s.generatedAt)}
+                key={summary.id}
+                {...summary}
+                onDismissalChange={updateDismissal}
+                generatedAt={new Date(summary.generatedAt)}
               />
             ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+          </div>
+        </>
+      )}
+    </Card>
   );
 }

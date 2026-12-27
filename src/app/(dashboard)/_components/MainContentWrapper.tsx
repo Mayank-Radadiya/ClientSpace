@@ -1,59 +1,68 @@
-/**
- * MainContentWrapper
- * ------------------
- * Controls the main content layout in relation to the sidebar state.
- *
- * Responsibilities:
- *  - Adjust horizontal spacing based on sidebar open/collapsed state
- *  - Animate layout shifts smoothly when the sidebar changes
- *  - Constrain content width and apply consistent padding
- *
- * This component ensures the main content always aligns correctly
- * with the sidebar without overlapping or layout jumps.
- */
-
 "use client";
 
-import type { ReactNode } from "react";
-import { useSidebar } from "@/components/global/sidebar/components";
+import { PanelLeft, Search } from "lucide-react";
+import { usePathname } from "next/navigation";
+import {
+  useSidebar,
+  workspacePages,
+} from "@/components/global/sidebar/components";
+import { ThemeToggleButton } from "@/components/global/ThemeToggleButton";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
-function MainContentWrapper({
+export default function MainContentWrapper({
   children,
   headerActions,
 }: {
   children: React.ReactNode;
-  headerActions?: ReactNode;
+  headerActions?: React.ReactNode;
 }) {
-  /**
-   * Sidebar state
-   * -------------
-   * open → indicates whether the sidebar is expanded or collapsed
-   */
-  const { open } = useSidebar();
-
+  const { open, setOpen } = useSidebar();
+  const path = usePathname();
+  const current = workspacePages.find(
+    (page) => path === page.href || path.startsWith(page.href + "/"),
+  );
   return (
-    <main
+    <div
       className={cn(
-        // Base layout styles
-        "h-full w-full transition-[padding] duration-300",
-
-        // Reserve space only where the desktop sidebar is visible.
-        // Expanded sidebar: 280px
-        // Collapsed sidebar: 64px
-        open ? "md:pl-[280px]" : "md:pl-[64px]",
+        "md:ease-out-quart min-w-0 md:transition-[padding-left] md:duration-(--duration-base)",
+        open ? "md:pl-60" : "md:pl-16",
       )}
     >
-      {headerActions ? (
-        <div className="pointer-events-none sticky top-0 z-30 flex justify-end px-6 pt-4">
-          <div className="pointer-events-auto">{headerActions}</div>
-        </div>
-      ) : null}
-
-      {/* Content container */}
-      <div className="mx-auto max-w-7xl px-6 py-6">{children}</div>
-    </main>
+      <header className="bg-background sticky top-0 z-30 flex h-14 items-center gap-1 border-b pr-3 pl-14 shadow-(--shadow-control) md:px-5">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:text-foreground hidden md:inline-flex pointer-coarse:size-11"
+          aria-controls="workspace-navigation"
+          aria-expanded={open}
+          aria-label={open ? "Collapse sidebar" : "Expand sidebar"}
+          onClick={() => setOpen(!open)}
+        >
+          <PanelLeft aria-hidden="true" />
+        </Button>
+        <span className="mr-auto truncate text-sm font-medium tracking-tight md:ml-2 md:border-l md:pl-4">
+          {current?.label ?? "Workspaces"}
+        </span>
+        <Button
+          variant="ghost"
+          className="text-muted-foreground hover:text-foreground sm:bg-card sm:hover:border-accent-blue/45 sm:hover:bg-muted justify-start px-2 sm:w-52 sm:border sm:shadow-(--shadow-control) pointer-coarse:h-11 max-sm:pointer-coarse:w-11"
+          aria-label="Search pages"
+          aria-keyshortcuts="Meta+k Control+k"
+          onClick={() =>
+            window.dispatchEvent(new Event("open-command-palette"))
+          }
+        >
+          <Search aria-hidden="true" />
+          <span className="hidden sm:inline">Search…</span>
+          <kbd className="bg-muted ml-auto hidden rounded border px-1.5 py-0.5 font-mono text-xs shadow-(--shadow-control) sm:inline">
+            ⌘K
+          </kbd>
+        </Button>
+        {headerActions}
+        <ThemeToggleButton />
+      </header>
+      <main className="mx-auto max-w-7xl p-4 lg:p-6">{children}</main>
+    </div>
   );
 }
-
-export default MainContentWrapper;

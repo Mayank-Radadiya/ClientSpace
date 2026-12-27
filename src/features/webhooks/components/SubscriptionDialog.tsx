@@ -189,29 +189,31 @@ export function SubscriptionDialog({
                       />
                     </div>
                     <fieldset disabled={busy} className="space-y-2">
-                      <legend className="mb-2 text-sm font-medium">
+                      <legend className="text-foreground mb-2 text-xs font-medium">
                         Events
                       </legend>
-                      {webhookEventTypes.map((type) => (
-                        <label
-                          key={type}
-                          className="flex items-center gap-2 text-sm"
-                        >
-                          <input
-                            type="checkbox"
-                            className="accent-primary size-4"
-                            checked={events.includes(type)}
-                            onChange={(event) =>
-                              setEvents(
-                                event.target.checked
-                                  ? [...events, type]
-                                  : events.filter((value) => value !== type),
-                              )
-                            }
-                          />
-                          {webhookEventLabels[type]}
-                        </label>
-                      ))}
+                      <div className="space-y-1.5">
+                        {webhookEventTypes.map((type) => (
+                          <label
+                            key={type}
+                            className="border-border hover:border-border-strong hover:bg-muted/40 transition-control flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm"
+                          >
+                            <input
+                              type="checkbox"
+                              className="accent-primary size-4 rounded"
+                              checked={events.includes(type)}
+                              onChange={(event) =>
+                                setEvents(
+                                  event.target.checked
+                                    ? [...events, type]
+                                    : events.filter((value) => value !== type),
+                                )
+                              }
+                            />
+                            {webhookEventLabels[type]}
+                          </label>
+                        ))}
+                      </div>
                     </fieldset>
                   </>
                 )}

@@ -1,15 +1,12 @@
-"use client";
-
-import { useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
-import { cn } from "@/lib/utils";
 import {
-  TrendingUp,
-  Clock,
-  CheckCircle2,
   AlertCircle,
   BarChart3,
+  CheckCircle2,
+  Clock,
+  TrendingUp,
 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 type ProjectStats = {
   total: number;
@@ -18,308 +15,67 @@ type ProjectStats = {
   overdue: number;
 };
 
-type ProjectsStatsProps = {
-  stats: ProjectStats;
-};
+const grid = "grid grid-cols-2 gap-3 lg:grid-cols-5";
+const panel =
+  "bg-card flex min-h-20 lg:min-h-24 flex-col gap-2 rounded-(--radius-panel) border p-3 shadow-(--shadow-panel)";
 
-/* ─── Animated Counter Hook ─────────────────────────────────────────── */
-
-function useCountUp(target: number, delay: number = 0) {
-  const [value, setValue] = useState(0);
-  const rafRef = useRef<number>(0);
-
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      const start = performance.now();
-      const duration = 900;
-
-      function tick(now: number) {
-        const elapsed = now - start;
-        const progress = Math.min(elapsed / duration, 1);
-        const eased = 1 - Math.pow(1 - progress, 4);
-        setValue(Math.round(eased * target));
-
-        if (progress < 1) {
-          rafRef.current = requestAnimationFrame(tick);
-        }
-      }
-
-      rafRef.current = requestAnimationFrame(tick);
-    }, delay);
-
-    return () => {
-      clearTimeout(timeout);
-      cancelAnimationFrame(rafRef.current);
-    };
-  }, [target, delay]);
-
-  return value;
-}
-
-/* ─── Stat Card Definitions ─────────────────────────────────────────── */
-
-type StatCardDef = {
-  key: "total" | "inProgress" | "completed" | "overdue" | "completion";
-  label: string;
-  icon: typeof TrendingUp;
-  accentColor: string;
-  glowColor: string;
-  subText: (stats: ProjectStats) => string;
-  isCompletion?: boolean;
-};
-
-const STAT_CARDS: StatCardDef[] = [
-  {
-    key: "total",
-    label: "Total Projects",
-    icon: BarChart3,
-    accentColor: "var(--primary)",
-    glowColor: "color-mix(in srgb, var(--primary) 25%, transparent)",
-    subText: (s) => `${s.total} in portfolio`,
-  },
-  {
-    key: "inProgress",
-    label: "In Progress",
-    icon: TrendingUp,
-    accentColor: "var(--success)",
-    glowColor: "color-mix(in srgb, var(--success) 20%, transparent)",
-    subText: (s) => `${s.inProgress} active now`,
-  },
-  {
-    key: "completed",
-    label: "Completed",
-    icon: CheckCircle2,
-    accentColor: "var(--success)",
-    glowColor: "color-mix(in srgb, var(--success) 20%, transparent)",
-    subText: (s) => `${s.completed} delivered`,
-  },
-  {
-    key: "overdue",
-    label: "Overdue",
-    icon: AlertCircle,
-    accentColor: "var(--destructive)",
-    glowColor: "color-mix(in srgb, var(--destructive) 25%, transparent)",
-    subText: (s) => `${s.overdue} need attention`,
-  },
-  {
-    key: "completion",
-    label: "Completion Rate",
-    icon: Clock,
-    accentColor: "var(--warning)",
-    glowColor: "color-mix(in srgb, var(--warning) 20%, transparent)",
-    subText: () => "",
-    isCompletion: true,
-  },
-];
-
-/* ─── Component ─────────────────────────────────────────────────────── */
-
-export function ProjectsStats({ stats }: ProjectsStatsProps) {
-  const completionRate =
-    stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
-
-  const getValue = (key: StatCardDef["key"]) => {
-    if (key === "completion") return completionRate;
-    if (key === "total") return stats.total;
-    if (key === "inProgress") return stats.inProgress;
-    if (key === "completed") return stats.completed;
-    return stats.overdue;
-  };
+export function ProjectsStats({ stats }: { stats: ProjectStats }) {
+  const completion = stats.total
+    ? Math.round((stats.completed / stats.total) * 100)
+    : 0;
+  const metrics = [
+    { label: "Total projects", value: stats.total, icon: BarChart3 },
+    { label: "In progress", value: stats.inProgress, icon: TrendingUp },
+    { label: "Completed", value: stats.completed, icon: CheckCircle2 },
+    { label: "Overdue", value: stats.overdue, icon: AlertCircle },
+    { label: "Completion rate", value: `${completion}%`, icon: Clock },
+  ];
 
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-      {STAT_CARDS.map((card, idx) => (
-        <StatCard
-          key={card.key}
-          card={card}
-          rawValue={getValue(card.key)}
-          stats={stats}
-          completionRate={completionRate}
-          index={idx}
-        />
-      ))}
-    </div>
-  );
-}
-
-/* ─── Individual Stat Card ──────────────────────────────────────────── */
-
-function StatCard({
-  card,
-  rawValue,
-  stats,
-  completionRate,
-  index,
-}: {
-  card: StatCardDef;
-  rawValue: number;
-  stats: ProjectStats;
-  completionRate: number;
-  index: number;
-}) {
-  const animatedValue = useCountUp(rawValue, index * 80);
-  const [barWidth, setBarWidth] = useState(0);
-  const [hovered, setHovered] = useState(false);
-  const Icon = card.icon;
-
-  useEffect(() => {
-    if (card.isCompletion) {
-      const timeout = setTimeout(() => setBarWidth(completionRate), 500);
-      return () => clearTimeout(timeout);
-    }
-  }, [card.isCompletion, completionRate]);
-
-  const displayValue = card.isCompletion
-    ? `${animatedValue}%`
-    : animatedValue.toString();
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{
-        type: "spring",
-        stiffness: 260,
-        damping: 22,
-        delay: 0.06 * index,
-      }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      className={cn(
-        "group relative cursor-default overflow-hidden rounded-2xl border",
-        "transition-all duration-300 ease-out",
-        "border-black/5 bg-white shadow-sm dark:border-white/[0.07] dark:bg-white/[0.03] dark:shadow-none",
-        hovered && "bg-black/[0.02] dark:bg-white/[0.055]",
-        card.isCompletion && "col-span-2 lg:col-span-1",
-      )}
-      style={{
-        borderColor: hovered
-          ? `color-mix(in srgb, ${card.accentColor} 25.10%, transparent)`
-          : undefined,
-        boxShadow: hovered
-          ? `0 0 0 1px color-mix(in srgb, ${card.accentColor} 12.55%, transparent), 0 8px 32px ${card.glowColor}, 0 2px 8px rgba(0,0,0,0.4)`
-          : undefined,
-        transform: hovered ? "translateY(-4px)" : "translateY(0)",
-      }}
-    >
-      {/* Top accent line */}
-      <div
-        className="absolute top-0 right-0 left-0 h-[1.5px] transition-opacity duration-300"
-        style={{
-          background: `linear-gradient(90deg, transparent, ${card.accentColor}, transparent)`,
-          opacity: hovered ? 1 : 0.5,
-        }}
-      />
-
-      {/* Glow orb background */}
-      <div
-        className="pointer-events-none absolute -top-8 -right-8 h-24 w-24 rounded-full blur-3xl transition-opacity duration-500"
-        style={{
-          background: card.accentColor,
-          opacity: hovered ? 0.12 : 0.05,
-        }}
-      />
-
-      {/* Content */}
-      <div className="relative z-10 p-5">
-        {/* Header row */}
-        <div className="mb-4 flex items-center justify-between">
-          <p
-            className="text-muted-foreground text-[10px] tracking-[0.1em] uppercase"
-            style={{ fontFamily: "var(--font-data, monospace)" }}
-          >
-            {card.label}
-          </p>
-          <div
-            className={cn(
-              "flex h-7 w-7 items-center justify-center rounded-lg transition-colors duration-300",
-              hovered ? "" : "bg-black/5 dark:bg-white/5",
-            )}
-            style={{
-              background: hovered
-                ? `color-mix(in srgb, ${card.accentColor} 12.55%, transparent)`
-                : undefined,
-            }}
-          >
-            <Icon
-              className={cn(
-                "h-3.5 w-3.5 transition-colors duration-300",
-                !hovered && "text-muted-foreground",
-              )}
-              style={{ color: hovered ? card.accentColor : undefined }}
-            />
-          </div>
-        </div>
-
-        {/* Value */}
-        <span
-          className={cn(
-            "block leading-none font-bold tabular-nums transition-colors duration-300",
-            !hovered && "text-foreground",
-          )}
-          style={{
-            fontSize: 44,
-            letterSpacing: "-0.03em",
-            color: hovered ? card.accentColor : undefined,
-            fontFamily: "var(--font-metrics, 'Barlow Condensed', sans-serif)",
-          }}
+    <dl className={grid}>
+      {metrics.map(({ label, value, icon: Icon }, index) => (
+        <div
+          key={label}
+          className={cn(panel, index === 4 && "col-span-2 lg:col-span-1")}
         >
-          {displayValue}
-        </span>
-
-        {/* Sub text */}
-        <p
-          className="text-muted-foreground mt-1.5 text-[11px]"
-          style={{
-            fontFamily: "var(--font-data, monospace)",
-          }}
-        >
-          {card.isCompletion
-            ? `${stats.completed} done / ${stats.total - stats.completed} left`
-            : card.subText(stats)}
-        </p>
-
-        {/* Completion progress bar */}
-        {card.isCompletion && (
-          <div className="mt-4">
-            <div className="h-[3px] w-full overflow-hidden rounded-full bg-black/5 dark:bg-white/[0.06]">
+          <dt className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
+            {label}
+            <Icon aria-hidden className="size-4 shrink-0" />
+          </dt>
+          <dd className="text-xl leading-none font-semibold tracking-tight tabular-nums">
+            {value}
+          </dd>
+          {index === 4 && (
+            <div
+              className="bg-muted mt-auto h-[3px] overflow-hidden rounded-full"
+              aria-hidden
+            >
               <div
-                className="h-full rounded-full transition-all duration-1000 ease-out"
-                style={{
-                  width: `${barWidth}%`,
-                  background: `linear-gradient(90deg, color-mix(in srgb, ${card.accentColor} 50.20%, transparent), ${card.accentColor})`,
-                }}
+                className="h-full origin-left bg-(--accent-blue) duration-(--duration-slow) motion-safe:transition-transform"
+                style={{ transform: `scaleX(${completion / 100})` }}
               />
             </div>
-          </div>
-        )}
-      </div>
-    </motion.div>
+          )}
+        </div>
+      ))}
+    </dl>
   );
 }
-
-/* ─── Skeleton ──────────────────────────────────────────────────────── */
 
 export function ProjectsStatsSkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-      {Array.from({ length: 5 }).map((_, i) => (
+    <div aria-hidden className={grid}>
+      {Array.from({ length: 5 }, (_, index) => (
         <div
-          key={i}
-          className={cn(
-            "relative overflow-hidden rounded-2xl border p-5",
-            "border-black/5 bg-white dark:border-white/[0.07] dark:bg-white/[0.03]",
-            i === 4 && "col-span-2 lg:col-span-1",
-          )}
+          key={index}
+          className={cn(panel, index === 4 && "col-span-2 lg:col-span-1")}
         >
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="h-2.5 w-20 animate-pulse rounded-full bg-black/5 dark:bg-white/[0.08]" />
-              <div className="h-7 w-7 animate-pulse rounded-lg bg-black/5 dark:bg-white/[0.06]" />
-            </div>
-            <div className="h-11 w-16 animate-pulse rounded-lg bg-black/10 dark:bg-white/[0.08]" />
-            <div className="h-2 w-24 animate-pulse rounded-full bg-black/5 dark:bg-white/[0.05]" />
+          <div className="flex justify-between">
+            <Skeleton className="h-4 w-16" />
+            <Skeleton className="size-4" />
           </div>
+          <Skeleton className="h-5 w-9" />
+          {index === 4 && <Skeleton className="mt-auto h-[3px] w-full" />}
         </div>
       ))}
     </div>

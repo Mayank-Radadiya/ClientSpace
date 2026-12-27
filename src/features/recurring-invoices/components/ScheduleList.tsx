@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { RouterOutputs } from "@/trpc/client";
 
@@ -48,31 +49,39 @@ export function ScheduleList({
       {schedules.map((schedule) => (
         <li
           key={schedule.id}
-          className="grid gap-3 px-4 py-4 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-center"
+          className="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] lg:px-5 xl:grid-cols-[minmax(0,1fr)_15rem_18rem] xl:items-center"
         >
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h3 className="min-w-0 text-sm font-semibold break-words">
                 {schedule.title}
               </h3>
-              <span className="border-border text-muted-foreground rounded-full border px-2 py-0.5 text-xs">
+              <Badge variant={schedule.active ? "success" : "info"}>
                 {schedule.active ? "Active" : "Paused"}
-              </span>
+              </Badge>
             </div>
             <p className="text-muted-foreground mt-1 text-sm break-words">
               {schedule.clientName}
               {schedule.projectName && ` · ${schedule.projectName}`}
             </p>
           </div>
-          <div className="min-w-0 text-sm tabular-nums">
-            <p>
-              {cadenceLabel(schedule)} · {schedule.currency}
-            </p>
-            <p className="text-muted-foreground">
-              Next run {billingDateTime(schedule.nextRunAt)}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-1 md:justify-end">
+          <dl className="min-w-0 text-sm tabular-nums">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <dt className="text-muted-foreground text-xs">Cadence</dt>
+              <dd className="font-medium">
+                {cadenceLabel(schedule)} · {schedule.currency}
+              </dd>
+            </div>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+              <dt className="text-muted-foreground text-xs">Next run</dt>
+              <dd>
+                <time dateTime={new Date(schedule.nextRunAt).toISOString()}>
+                  {billingDateTime(schedule.nextRunAt)}
+                </time>
+              </dd>
+            </div>
+          </dl>
+          <div className="flex flex-wrap gap-1 sm:col-span-2 xl:col-span-1 xl:justify-end">
             <Button
               size="sm"
               variant="ghost"
@@ -100,6 +109,7 @@ export function ScheduleList({
             <Button
               size="sm"
               variant="ghost"
+              className="hover:bg-danger-soft hover:text-danger"
               onClick={() => onDelete(schedule)}
               disabled={busy}
             >

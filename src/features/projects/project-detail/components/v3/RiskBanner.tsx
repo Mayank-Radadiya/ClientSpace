@@ -60,9 +60,9 @@ function computeRisk(
       message: `At current pace, ${atRiskCount} milestone${atRiskCount !== 1 ? "s" : ""} will miss the ${deadlineStr} deadline.`,
       icon: <AlertTriangle size={14} />,
       colors: {
-        bg: "hsla(0, 72%, 58%, 0.06)",
-        border: "hsl(0, 72%, 58%)",
-        text: "hsl(0, 72%, 65%)",
+        bg: "var(--danger-soft)",
+        border: "var(--danger)",
+        text: "var(--danger)",
       },
     };
   }
@@ -74,9 +74,9 @@ function computeRisk(
       message: `This project is behind schedule. ${atRiskCount} milestone${atRiskCount !== 1 ? "s" : ""} ${atRiskCount !== 1 ? "are" : "is"} at risk.`,
       icon: <Zap size={14} />,
       colors: {
-        bg: "hsla(38, 92%, 50%, 0.06)",
-        border: "hsl(38, 92%, 50%)",
-        text: "hsl(38, 80%, 45%)",
+        bg: "var(--warning-soft)",
+        border: "var(--warning)",
+        text: "var(--warning)",
       },
     };
   }
@@ -136,8 +136,9 @@ export function RiskBanner({
           {risk.message}
         </p>
         <button
+          type="button"
           onClick={handleDismiss}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors"
+          className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
           style={{ color: risk.colors.text }}
           onMouseEnter={(e) => {
             e.currentTarget.style.background = `color-mix(in srgb, ${risk.colors.border} 12.55%, transparent)`;

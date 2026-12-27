@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "motion/react";
 import {
   FileIcon,
   FileImage,
@@ -25,7 +24,7 @@ const typeFilters: {
   label: string;
   icon: typeof FileIcon;
 }[] = [
-  { value: "all", label: "All Files", icon: Folder },
+  { value: "all", label: "All files", icon: Folder },
   { value: "image", label: "Images", icon: FileImage },
   { value: "pdf", label: "PDFs", icon: FileText },
   { value: "doc", label: "Documents", icon: FileText },
@@ -41,53 +40,54 @@ export function FilterPanel({
   typeCounts,
 }: FilterPanelProps) {
   return (
-    <div className="space-y-1">
-      <h3 className="text-muted-foreground mb-2 px-1 text-xs font-medium tracking-wider uppercase">
-        File Type
+    <div className="min-w-0">
+      <h3 className="text-muted-foreground mb-1 px-1 text-xs font-medium">
+        File type
       </h3>
-      {typeFilters.map((filter, index) => {
-        const Icon = filter.icon;
-        const count = typeCounts?.[filter.value];
-        const isSelected = selectedType === filter.value;
+      <div className="flex flex-wrap gap-1 p-0.5 lg:flex-col">
+        {typeFilters.map((filter) => {
+          const Icon = filter.icon;
+          const count = typeCounts?.[filter.value];
+          const isSelected = selectedType === filter.value;
 
-        return (
-          <motion.button
-            key={filter.value}
-            initial={{ opacity: 0, x: -4 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.12, delay: index * 0.02 }}
-            onClick={() => onTypeChange(filter.value)}
-            className={cn(
-              "group flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer hover:bg-muted hover:text-foreground hover:border-r-2 hover:border-primary hover:border-l-2 hover:scale-105",
-              isSelected
-                ? "bg-primary/10 text-primary font-medium"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
-            <div className="flex items-center gap-3">
-              <Icon
-                className={cn(
-                  "h-4 w-4",
-                  isSelected
-                    ? "text-primary"
-                    : "text-muted-foreground/70 group-hover:text-foreground",
-                )}
-              />
-              <span>{filter.label}</span>
-            </div>
-            {count !== undefined && (
-              <span
-                className={cn(
-                  "text-xs",
-                  isSelected ? "text-primary/70" : "text-muted-foreground/50",
-                )}
-              >
-                {count}
-              </span>
-            )}
-          </motion.button>
-        );
-      })}
+          return (
+            <button
+              key={filter.value}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => onTypeChange(filter.value)}
+              className={cn(
+                "group focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-8 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-md border-l-2 border-transparent px-2 text-sm whitespace-nowrap duration-(--duration-fast) ease-(--ease-out-quart) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-[background-color,border-color] pointer-coarse:min-h-11",
+                isSelected
+                  ? "border-(--accent-blue) bg-(--accent-blue-soft) font-medium text-(--link)"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <div className="flex items-center gap-3">
+                <Icon
+                  className={cn(
+                    "h-4 w-4",
+                    isSelected
+                      ? "text-primary"
+                      : "text-muted-foreground group-hover:text-foreground",
+                  )}
+                />
+                <span>{filter.label}</span>
+              </div>
+              {count !== undefined && (
+                <span
+                  className={cn(
+                    "text-xs tabular-nums",
+                    isSelected ? "text-(--link)" : "text-muted-foreground",
+                  )}
+                >
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

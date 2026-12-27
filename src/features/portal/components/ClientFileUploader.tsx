@@ -3,9 +3,10 @@
 import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
-import { UploadCloud } from "lucide-react";
+import { Loader2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { PLAN_LIMITS, type PlanTier } from "@/config/plans";
 import {
   getUploadToken,
@@ -98,44 +99,62 @@ export function ClientFileUploader({
     [projectId, folderId, router],
   );
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
     maxSize,
     disabled: uploading,
   });
 
   return (
-    <div className="bg-card rounded-xl border p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-sm font-semibold">Upload files</h3>
-        <span className="text-muted-foreground text-xs">
-          Client Uploads folder
-        </span>
+    <section className="bg-card border-border space-y-4 rounded-xl border p-5 shadow-(--shadow-panel)">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-foreground text-sm font-semibold">
+            Upload files
+          </h3>
+          <p className="text-muted-foreground text-xs">
+            Saved to the Client Uploads folder
+          </p>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={uploading}
+          onClick={open}
+          className="pointer-coarse:min-h-11"
+        >
+          {uploading && (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          )}
+          {uploading ? "Uploading…" : "Browse files"}
+        </Button>
       </div>
 
       <div
         {...getRootProps()}
-        className={`cursor-pointer rounded-lg border border-dashed p-6 text-center transition-colors ${
-          isDragActive ? "border-primary bg-primary/5" : "border-border"
-        }`}
+        className={cn(
+          "transition-control cursor-pointer rounded-xl border border-dashed p-6 text-center",
+          isDragActive
+            ? "portal-accent-border bg-muted/60"
+            : "border-border-strong bg-muted/20 hover:bg-muted/40",
+          uploading && "pointer-events-none opacity-60",
+        )}
       >
         <input {...getInputProps()} />
-        <UploadCloud className="text-muted-foreground mx-auto mb-2 h-5 w-5" />
-        <p className="text-sm font-medium">
+        <UploadCloud
+          className="text-muted-foreground mx-auto mb-2 size-5"
+          aria-hidden="true"
+        />
+        <p className="text-foreground text-sm font-medium">
           {isDragActive
             ? "Drop files to upload"
             : "Drag files here or click to browse"}
         </p>
-        <p className="text-muted-foreground mt-1 text-xs">
+        <p className="text-muted-foreground mt-1 text-xs tabular-nums">
           Max file size: {Math.round(maxSize / (1024 * 1024))} MB
         </p>
       </div>
-
-      <div className="mt-3 flex justify-end">
-        <Button size="sm" variant="outline" disabled={uploading}>
-          {uploading ? "Uploading..." : "Ready"}
-        </Button>
-      </div>
-    </div>
+    </section>
   );
 }

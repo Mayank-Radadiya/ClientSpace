@@ -47,8 +47,8 @@ export default async function SurveyPage({
   const state = await getPageState(token);
 
   return (
-    <main className="bg-background text-foreground mx-auto flex min-h-svh max-w-xl flex-col justify-center px-4 py-10 sm:px-8">
-      <div className="border-border bg-card rounded-xl border p-5 sm:p-8">
+    <main className="bg-background text-foreground mx-auto flex min-h-svh max-w-lg flex-col justify-center px-4 py-10 sm:px-8">
+      <div className="border-border bg-card rounded-xl border p-5 shadow-(--shadow-panel) sm:p-8">
         {state === "ready" ? (
           <SurveyForm action={submitSurveyAction.bind(null, token)} />
         ) : (

@@ -96,7 +96,7 @@ export function NotificationList() {
   const unreadCount = data?.unreadCount ?? 0;
 
   return (
-    <div className="w-[360px]">
+    <div className="w-[360px] max-w-full">
       <div className="flex items-center justify-between px-3 pb-2">
         <p className="text-sm font-semibold">Notifications</p>
         {!isError && unreadCount > 0 ? (

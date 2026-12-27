@@ -11,14 +11,14 @@ export function Checkbox({
   return (
     <CheckboxPrimitive.Root
       className={cn(
-        "border-input bg-background ring-ring focus-visible:ring-offset-background aria-invalid:border-destructive/36 focus-visible:aria-invalid:border-destructive/64 focus-visible:aria-invalid:ring-destructive/48 dark:not-data-checked:bg-input/32 dark:aria-invalid:ring-destructive/24 relative inline-flex size-4.5 shrink-0 items-center justify-center rounded-md border shadow-xs/5 transition-shadow outline-none not-dark:bg-clip-padding before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-md)-1px)] not-data-disabled:not-data-checked:not-aria-invalid:before:shadow-[0_1px_--theme(--color-black/4%)] focus-visible:ring-2 focus-visible:ring-offset-1 data-disabled:cursor-not-allowed data-disabled:opacity-64 sm:size-4 dark:not-data-disabled:not-data-checked:not-aria-invalid:before:shadow-[0_-1px_--theme(--color-white/6%)] [[data-disabled],[data-checked],[aria-invalid]]:shadow-none",
+        "border-control bg-background transition-control data-checked:bg-primary data-checked:border-primary not-data-disabled:hover:border-accent-blue aria-invalid:border-destructive focus-visible:ring-ring focus-visible:ring-offset-background relative inline-flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded-xs border shadow-(--shadow-control) outline-none focus-visible:ring-2 focus-visible:ring-offset-2 data-disabled:cursor-not-allowed data-disabled:opacity-50 motion-safe:active:scale-95 sm:size-4 pointer-coarse:after:absolute pointer-coarse:after:size-11 pointer-coarse:after:content-['']",
         className,
       )}
       data-slot="checkbox"
       {...props}
     >
       <CheckboxPrimitive.Indicator
-        className="data-checked:bg-primary data-checked:text-primary-foreground data-indeterminate:text-foreground absolute -inset-px flex items-center justify-center rounded-md data-unchecked:hidden"
+        className="data-checked:text-primary-foreground transition-control data-indeterminate:text-foreground absolute -inset-px flex items-center justify-center rounded-xs data-ending-style:opacity-0 data-starting-style:scale-75 data-starting-style:opacity-0"
         data-slot="checkbox-indicator"
         render={(
           props: React.ComponentProps<"span">,

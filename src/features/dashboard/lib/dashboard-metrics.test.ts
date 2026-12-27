@@ -16,23 +16,27 @@ describe("getDashboardMetrics", () => {
     ).toEqual([
       [
         "paid",
-        { label: "Paid invoice amount", value: "1,234.56", sub: "Unconverted" },
+        {
+          label: "Paid invoice amount",
+          value: "1,234.56",
+          sub: "All currencies, unconverted",
+        },
       ],
       [
         "outstanding",
         {
           label: "Draft and sent invoice amount",
           value: "0.00",
-          sub: "Unconverted",
+          sub: "All currencies, unconverted",
         },
       ],
       [
         "projects",
-        { label: "Active Projects", value: 3, sub: "Non-archived projects" },
+        { label: "Active projects", value: 3, sub: "Non-archived projects" },
       ],
       [
         "clients",
-        { label: "Active Clients", value: 2, sub: "Current organization" },
+        { label: "Active clients", value: 2, sub: "Current organization" },
       ],
     ]);
   });

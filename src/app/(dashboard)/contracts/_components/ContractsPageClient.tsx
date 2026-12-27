@@ -5,20 +5,17 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { trpc } from "@/trpc/client";
-import { ContractStatusBadge } from "@/features/contracts/components/ContractStatusBadge";
+import {
+  ContractStatusBadge,
+  contractStatuses,
+} from "@/features/contracts/components/ContractStatusBadge";
 import { NewContractModal } from "@/features/contracts/components/NewContractModal";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import {
-  FileSignature,
-  Plus,
-  ExternalLink,
-  Clock,
-  CheckCircle2,
-  Loader2,
-} from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Card } from "@/components/ui/card";
+import { FileSignature, Plus, ArrowUpRight } from "lucide-react";
 
 function formatDate(d: Date | string | null | undefined): string {
   if (!d) return "—";
@@ -39,25 +36,28 @@ function deriveClientLabel(
   return client.companyName ?? client.contactName ?? client.email;
 }
 
+const columns =
+  "grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_5.25rem_6.5rem_6.5rem_1rem] items-center gap-3 px-4";
+
 export function ContractsPageClient() {
-  const router = useRouter();
+  const [status, setStatus] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
 
   const { data, isLoading, isError, isFetching, refetch } =
     trpc.contracts.list.useQuery({});
 
   const contracts = data ?? [];
+  const visibleContracts = contracts.filter(
+    (contract) => status === "all" || contract.status === status,
+  );
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-6">
+    <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-5 p-4 sm:p-6 pointer-coarse:[&_[data-slot=button]]:min-h-11 pointer-coarse:[&_[data-slot=button]]:min-w-11">
       {/* Page header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-neutral-900 dark:text-neutral-100">
-            <FileSignature size={22} className="text-blue-500" />
-            Contracts
-          </h1>
-          <p className="mt-0.5 text-sm text-neutral-500">
+          <h1 className="text-2xl font-semibold tracking-tight">Contracts</h1>
+          <p className="text-muted-foreground mt-0.5 text-sm">
             Draft, send, and manage client e-signing contracts.
           </p>
         </div>
@@ -71,15 +71,46 @@ export function ContractsPageClient() {
             className="gap-2"
           >
             <Plus size={15} />
-            New Contract
+            New contract
           </Button>
         </div>
       </div>
 
-      {/* Table */}
-      <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
-        {/* Table header */}
-        <div className="grid grid-cols-[1fr_160px_160px_120px_120px_120px_80px] gap-4 border-b border-neutral-200 bg-neutral-50 px-5 py-3 text-xs font-semibold tracking-wide text-neutral-500 uppercase dark:border-neutral-800 dark:bg-neutral-900">
+      <Card className="@container min-w-0 overflow-hidden">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3">
+          <label htmlFor="contract-status" className="text-xs font-medium">
+            Status
+          </label>
+          <select
+            id="contract-status"
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+            className="border-control bg-card transition-control hover:border-accent-blue min-h-9 rounded-md border px-3 text-sm shadow-(--shadow-control) pointer-coarse:min-h-11"
+          >
+            <option value="all">All statuses</option>
+            {Object.entries(contractStatuses).map(([value, { label }]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          {!isLoading && !isError && (
+            <p
+              role="status"
+              className="text-muted-foreground ml-auto text-xs tabular-nums"
+            >
+              {visibleContracts.length}{" "}
+              {visibleContracts.length === 1 ? "contract" : "contracts"}
+            </p>
+          )}
+        </div>
+        <div
+          aria-hidden="true"
+          className={cn(
+            columns,
+            "bg-muted/50 text-muted-foreground hidden border-b py-2.5 text-xs font-medium @[49rem]:grid",
+          )}
+        >
           <span>Title</span>
           <span>Client</span>
           <span>Project</span>
@@ -88,12 +119,20 @@ export function ContractsPageClient() {
           <span>Signed</span>
           <span />
         </div>
-
-        {/* Loading */}
         {isLoading && (
-          <div className="flex items-center justify-center py-20 text-neutral-400">
-            <Loader2 size={20} className="mr-2 animate-spin" />
-            Loading contracts…
+          <div role="status" className="divide-y">
+            <span className="sr-only">Loading contracts</span>
+            {[0, 1, 2, 3].map((row) => (
+              <div
+                key={row}
+                className="grid gap-2 px-4 py-4 @[49rem]:grid-cols-4"
+              >
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="hidden h-4 w-1/2 @[49rem]:block" />
+                <Skeleton className="hidden h-4 w-1/2 @[49rem]:block" />
+              </div>
+            ))}
           </div>
         )}
 
@@ -116,15 +155,15 @@ export function ContractsPageClient() {
 
         {/* Empty state */}
         {!isLoading && !isError && contracts.length === 0 && (
-          <div className="flex flex-col items-center justify-center gap-3 py-20 text-center">
-            <div className="rounded-full bg-neutral-100 p-4 dark:bg-neutral-800">
-              <FileSignature size={28} className="text-neutral-400" />
+          <div className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+            <div className="bg-accent-blue-soft rounded-lg p-3">
+              <FileSignature size={28} className="text-accent-blue" />
             </div>
             <div>
-              <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+              <p className="text-foreground text-sm font-medium">
                 No contracts yet
               </p>
-              <p className="mt-1 text-sm text-neutral-500">
+              <p className="text-muted-foreground mt-1 text-sm">
                 Create your first contract to get started.
               </p>
             </div>
@@ -135,65 +174,74 @@ export function ContractsPageClient() {
               className="mt-1 gap-2"
             >
               <Plus size={14} />
-              New Contract
+              New contract
             </Button>
           </div>
         )}
 
-        {/* Rows */}
-        {contracts.map((contract) => (
-          <div
-            key={contract.id}
-            id={`contract-row-${contract.id}`}
-            onClick={() => router.push(`/contracts/${contract.id}`)}
-            className={cn(
-              "grid grid-cols-[1fr_160px_160px_120px_120px_120px_80px] gap-4 px-5 py-4",
-              "border-b border-neutral-100 last:border-0 dark:border-neutral-800",
-              "cursor-pointer transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-900/50",
-            )}
-          >
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                {contract.title}
+        {!isLoading &&
+          !isError &&
+          contracts.length > 0 &&
+          visibleContracts.length === 0 && (
+            <div className="space-y-3 p-8 text-center">
+              <p className="text-muted-foreground text-sm">
+                No contracts match this status.
               </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setStatus("all")}
+              >
+                Clear filter
+              </Button>
             </div>
-            <div className="truncate text-sm text-neutral-600 dark:text-neutral-400">
-              {deriveClientLabel(contract.client)}
-            </div>
-            <div className="truncate text-sm text-neutral-500">
-              {contract.project?.name ?? (
-                <span className="text-neutral-300 dark:text-neutral-600">
-                  —
-                </span>
-              )}
-            </div>
-            <div>
-              <ContractStatusBadge status={contract.status} />
-            </div>
-            <div className="text-sm text-neutral-500">
-              {contract.status !== "draft"
-                ? formatDate(contract.updatedAt)
-                : "—"}
-            </div>
-            <div className="text-sm text-neutral-500">
-              {contract.signedAt ? (
-                <span className="flex items-center gap-1 text-emerald-600">
-                  <CheckCircle2 size={12} />
-                  {formatDate(contract.signedAt)}
-                </span>
-              ) : (
-                "—"
-              )}
-            </div>
-            <div className="flex justify-end">
-              <ExternalLink
-                size={14}
-                className="text-neutral-300 dark:text-neutral-600"
-              />
-            </div>
-          </div>
-        ))}
-      </div>
+          )}
+
+        {!isError && visibleContracts.length > 0 && (
+          <ul aria-label="Contracts" className="divide-y">
+            {visibleContracts.map((contract) => (
+              <li key={contract.id}>
+                <Link
+                  href={`/contracts/${contract.id}`}
+                  id={`contract-row-${contract.id}`}
+                  className={cn(
+                    "group transition-control hover:bg-accent-blue-soft grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 px-4 py-4 text-sm focus-visible:outline-offset-[-2px]",
+                    "@[49rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_5.25rem_6.5rem_6.5rem_1rem] @[49rem]:items-center @[49rem]:gap-3",
+                  )}
+                >
+                  <span className="group-hover:text-link font-medium wrap-anywhere">
+                    {contract.title}
+                  </span>
+                  <span className="text-muted-foreground col-start-1 row-start-2 wrap-anywhere @[49rem]:col-start-auto @[49rem]:row-start-auto">
+                    {deriveClientLabel(contract.client)}
+                  </span>
+                  <span className="text-muted-foreground col-start-1 text-xs wrap-anywhere @[49rem]:col-start-auto @[49rem]:text-sm">
+                    <span className="@[49rem]:sr-only">Project: </span>
+                    {contract.project?.name ?? "—"}
+                  </span>
+                  <span className="col-start-2 row-start-1 justify-self-end @[49rem]:col-start-auto @[49rem]:row-start-auto @[49rem]:justify-self-start">
+                    <ContractStatusBadge status={contract.status} />
+                  </span>
+                  <span className="text-muted-foreground col-start-1 text-xs whitespace-nowrap tabular-nums @[49rem]:col-start-auto @[49rem]:text-sm">
+                    <span className="@[49rem]:sr-only">Sent: </span>
+                    {contract.status !== "draft"
+                      ? formatDate(contract.updatedAt)
+                      : "—"}
+                  </span>
+                  <span className="text-muted-foreground justify-self-end text-xs whitespace-nowrap tabular-nums @[49rem]:justify-self-start @[49rem]:text-sm">
+                    <span className="@[49rem]:sr-only">Signed: </span>
+                    {formatDate(contract.signedAt)}
+                  </span>
+                  <ArrowUpRight
+                    aria-hidden="true"
+                    className="text-muted-foreground group-hover:text-link hidden size-4 @[49rem]:block"
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
       <NewContractModal open={modalOpen} onOpenChange={setModalOpen} />
     </div>

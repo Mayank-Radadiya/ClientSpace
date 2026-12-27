@@ -87,9 +87,11 @@ export function MilestoneSlideOver({
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       {/* Backdrop */}
-      <div
-        className="pd-animate-backdrop absolute inset-0"
-        style={{ background: "rgba(0,0,0,0.4)" }}
+      <button
+        type="button"
+        aria-label="Close milestone panel"
+        tabIndex={-1}
+        className="pd-animate-backdrop absolute inset-0 border-0 bg-(--inv-backdrop) focus-visible:outline-none"
         onClick={onClose}
       />
 
@@ -138,8 +140,10 @@ export function MilestoneSlideOver({
             </select>
           </div>
           <button
+            type="button"
+            aria-label="Close milestone panel"
             onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded-lg transition-colors"
+            className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             style={{ color: "var(--pd-text-muted)" }}
             onMouseEnter={(e) => {
               e.currentTarget.style.background = "var(--pd-accent-subtle)";
@@ -310,9 +314,10 @@ export function MilestoneSlideOver({
             <div className="flex flex-col gap-1.5">
               {subTasks.map((st) => (
                 <button
+                  type="button"
                   key={st.id}
                   onClick={() => toggleSubTask(st.id)}
-                  className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors"
+                  className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                   style={{ background: "var(--pd-elevated)" }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.background =
@@ -374,8 +379,10 @@ export function MilestoneSlideOver({
               />
               {newSubTask.trim() && (
                 <button
+                  type="button"
+                  aria-label="Add subtask"
                   onClick={addSubTask}
-                  className="flex h-6 w-6 items-center justify-center rounded"
+                  className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-6 w-6 cursor-pointer items-center justify-center rounded focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                   style={{
                     background: "var(--pd-accent)",
                     color: "var(--primary-foreground)",
@@ -394,8 +401,9 @@ export function MilestoneSlideOver({
           style={{ borderColor: "var(--pd-divider)" }}
         >
           <button
+            type="button"
             onClick={handleDelete}
-            className="flex items-center gap-1.5 transition-colors"
+            className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             style={{
               fontFamily: "var(--font-data)",
               fontSize: 13,
@@ -412,8 +420,9 @@ export function MilestoneSlideOver({
             Delete milestone
           </button>
           <button
+            type="button"
             onClick={handleSave}
-            className="rounded-full px-4 py-1.5 transition-all"
+            className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-full px-4 py-1.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             style={{
               background: "var(--pd-accent)",
               color: "var(--primary-foreground)",

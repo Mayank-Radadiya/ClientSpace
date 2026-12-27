@@ -1,15 +1,22 @@
 "use client";
 
 import { useState, useCallback, useMemo, useRef } from "react";
-import { Plus, LayoutGrid, List } from "lucide-react";
+import {
+  CheckCircle2,
+  Circle,
+  Clock,
+  LayoutGrid,
+  List,
+  Plus,
+} from "lucide-react";
 import type { Milestone } from "../../types";
 import type { MilestoneStatus } from "../../../schemas";
 
 type ColumnId = MilestoneStatus;
 const COLUMNS: { id: ColumnId; label: string }[] = [
-  { id: "todo", label: "TO DO" },
-  { id: "in_progress", label: "IN PROGRESS" },
-  { id: "done", label: "DONE" },
+  { id: "todo", label: "To do" },
+  { id: "in_progress", label: "In progress" },
+  { id: "done", label: "Done" },
 ];
 
 function getMilestoneStatus(m: Milestone): ColumnId {
@@ -51,7 +58,7 @@ function InitialsAvatar({ name }: { name: string }) {
       style={{
         background: colors[name.length % colors.length],
         color: "var(--primary-foreground)",
-        fontFamily: "var(--font-data)",
+
         fontSize: 9,
         fontWeight: 600,
       }}
@@ -72,11 +79,11 @@ function InlineAddForm({
   const [v, setV] = useState("");
   return (
     <div
-      className="rounded-[10px] p-3"
+      className="rounded-xl p-3"
       style={{
         background: "var(--pd-surface)",
-        border: "1px solid var(--pd-accent)",
-        boxShadow: "0 0 0 3px var(--pd-accent-subtle)",
+        border: "1px solid var(--accent-blue)",
+        boxShadow: "0 0 0 3px var(--accent-blue-soft)",
       }}
     >
       <input
@@ -103,28 +110,24 @@ function InlineAddForm({
       />
       <div className="mt-2 flex items-center justify-end gap-2">
         <button
+          type="button"
           onClick={onCancel}
-          className="rounded-[8px] px-2.5 py-1 text-xs"
+          className="hover:bg-muted transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-lg px-2.5 py-1 text-xs focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
           style={{
-            fontFamily: "var(--font-data)",
             color: "var(--pd-text-secondary)",
           }}
         >
           Cancel
         </button>
         <button
+          type="button"
           onClick={() => {
             if (v.trim()) {
               onSubmit(v.trim());
               setV("");
             }
           }}
-          className="rounded-[8px] px-2.5 py-1 text-xs"
-          style={{
-            fontFamily: "var(--font-data)",
-            background: "var(--pd-accent)",
-            color: "var(--primary-foreground)",
-          }}
+          className="bg-primary text-primary-foreground hover:bg-primary-hover transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
         >
           Add
         </button>
@@ -140,26 +143,24 @@ function EmptyColumnCard({
   onClick: () => void;
   colId: ColumnId;
 }) {
-  const emptyIcons = {
-    todo: "🎯",
-    in_progress: "🚀",
-    done: "🎉",
-  };
+  const EmptyIcon =
+    colId === "done" ? CheckCircle2 : colId === "in_progress" ? Clock : Circle;
 
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="group flex w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-black/10 py-10 transition-all hover:border-black/20 hover:bg-black/[0.02] dark:border-white/10 dark:hover:border-white/20 dark:hover:bg-white/[0.02]"
+      className="group hover:bg-card focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-(--control) p-4 duration-(--duration-fast) hover:border-(--accent-blue) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-[background-color,border-color]"
       style={{ minHeight: 160 }}
     >
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-black/5 text-xl transition-transform duration-300 group-hover:scale-110 dark:bg-white/5">
-        {emptyIcons[colId] || "✨"}
+      <div className="bg-card text-muted-foreground flex size-9 items-center justify-center rounded-md border">
+        <EmptyIcon className="size-4" aria-hidden="true" />
       </div>
       <div className="flex flex-col items-center gap-1">
-        <span className="text-muted-foreground text-[13px] font-medium dark:text-gray-300">
+        <span className="text-muted-foreground text-[13px] font-medium">
           No milestones
         </span>
-        <span className="text-muted-foreground flex items-center gap-1 text-[11px] font-medium transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+        <span className="text-muted-foreground flex items-center gap-1 text-xs font-medium transition-colors group-hover:text-(--link)">
           <Plus size={12} /> Add milestone
         </span>
       </div>
@@ -176,7 +177,6 @@ function MilestoneCard({
   onClick: () => void;
   onDragStart?: (e: React.DragEvent, ms: Milestone) => void;
 }) {
-  const [hov, setHov] = useState(false);
   const isOverdue = useMemo(
     () =>
       !milestone.due_date || milestone.completed
@@ -210,17 +210,8 @@ function MilestoneCard({
           onClick();
         }
       }}
-      onMouseEnter={() => setHov(true)}
-      onMouseLeave={() => setHov(false)}
-      className="group focus-visible:outline-ring cursor-pointer transition-all focus-visible:outline-2"
-      style={{
-        background: "var(--pd-surface)",
-        border: `1px solid ${hov ? "color-mix(in srgb, var(--primary) 40%, transparent)" : "var(--pd-border)"}`,
-        borderRadius: 12,
-        boxShadow: hov ? "var(--pd-shadow-elevated)" : "var(--pd-shadow-card)",
-        padding: "14px 16px",
-        transform: hov ? "translateY(-1px)" : "translateY(0)",
-      }}
+      data-interactive="true"
+      className="group bg-card focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-(--radius-panel) border px-3 py-3 shadow-(--shadow-panel) duration-(--duration-fast) ease-(--ease-out-quart) hover:border-(--accent-blue) hover:shadow-(--shadow-lift) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-[transform,border-color,box-shadow] motion-safe:hover:-translate-y-0.5"
     >
       <div className="flex items-start gap-2">
         <span
@@ -234,7 +225,6 @@ function MilestoneCard({
             <h4
               className="truncate"
               style={{
-                fontFamily: "var(--font-data)",
                 fontSize: 13,
                 fontWeight: 500,
                 color: "var(--pd-text-primary)",
@@ -253,7 +243,6 @@ function MilestoneCard({
             <p
               className="mt-1 line-clamp-2"
               style={{
-                fontFamily: "var(--font-data)",
                 fontSize: 11,
                 color: "var(--pd-text-muted)",
                 lineHeight: 1.4,
@@ -268,9 +257,8 @@ function MilestoneCard({
         <div className="flex items-center gap-3">
           {dueStr && (
             <span
-              className="inline-flex items-center rounded-md px-1.5 py-0.5"
+              className="inline-flex items-center rounded-md px-1.5 py-0.5 tabular-nums"
               style={{
-                fontFamily: "var(--font-data)",
                 fontSize: 11,
                 color: isOverdue
                   ? "var(--pd-status-overdue)"
@@ -361,7 +349,7 @@ export function MilestonesKanban({
               aria-label="Board view"
               aria-pressed={view === "board"}
               onClick={() => setView("board")}
-              className="aria-pressed:bg-muted p-2"
+              className="hover:bg-muted transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer p-2 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none aria-pressed:bg-(--accent-blue-soft) aria-pressed:text-(--link) pointer-coarse:size-11"
             >
               <LayoutGrid size={14} />
             </button>
@@ -370,7 +358,7 @@ export function MilestonesKanban({
               aria-label="List view"
               aria-pressed={view === "list"}
               onClick={() => setView("list")}
-              className="aria-pressed:bg-muted p-2"
+              className="hover:bg-muted transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer p-2 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none aria-pressed:bg-(--accent-blue-soft) aria-pressed:text-(--link) pointer-coarse:size-11"
             >
               <List size={14} />
             </button>
@@ -379,7 +367,7 @@ export function MilestonesKanban({
             aria-label="Filter milestones by status"
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
-            className="bg-background rounded-md border px-2 py-1.5 text-sm"
+            className="bg-background rounded-md border border-(--control) px-2 py-1.5 text-sm pointer-coarse:min-h-11"
           >
             <option value="all">All statuses</option>
             {COLUMNS.map(({ id, label }) => (
@@ -392,7 +380,7 @@ export function MilestonesKanban({
             aria-label="Sort milestones"
             value={sort}
             onChange={(event) => setSort(event.target.value)}
-            className="bg-background rounded-md border px-2 py-1.5 text-sm"
+            className="bg-background rounded-md border border-(--control) px-2 py-1.5 text-sm pointer-coarse:min-h-11"
           >
             <option value="order">Board order</option>
             <option value="due">Due date</option>
@@ -404,7 +392,7 @@ export function MilestonesKanban({
       <div
         className={
           view === "board" && filter === "all"
-            ? "grid gap-4 lg:grid-cols-3"
+            ? "grid min-w-0 gap-3 lg:grid-cols-[repeat(3,minmax(0,1fr))]"
             : "grid gap-4"
         }
       >
@@ -415,7 +403,7 @@ export function MilestonesKanban({
             return (
               <div
                 key={col.id}
-                className="flex flex-col"
+                className="flex min-w-0 flex-col"
                 onDragOver={
                   onMoveMilestone && view === "board"
                     ? (e) => {
@@ -437,14 +425,12 @@ export function MilestonesKanban({
                 }}
                 onDragLeave={() => setDragOverCol(null)}
               >
-                <div className="mb-3 flex items-center justify-between">
+                <div className="mb-1 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span
                       style={{
-                        fontFamily: "var(--font-data)",
                         fontSize: 11,
-                        textTransform: "uppercase",
-                        letterSpacing: "0.08em",
+
                         color: "var(--pd-text-muted)",
                       }}
                     >
@@ -455,7 +441,7 @@ export function MilestonesKanban({
                       style={{
                         background: "var(--pd-elevated)",
                         color: "var(--pd-text-muted)",
-                        fontFamily: "var(--font-data)",
+
                         fontSize: 10,
                         fontWeight: 600,
                       }}
@@ -467,7 +453,7 @@ export function MilestonesKanban({
                     <button
                       type="button"
                       onClick={() => setAddingTo(col.id)}
-                      className="text-muted-foreground hover:bg-muted rounded-md p-1"
+                      className="text-muted-foreground hover:bg-muted hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:size-11"
                       aria-label={`Add milestone to ${col.label}`}
                     >
                       <Plus size={14} />
@@ -475,16 +461,18 @@ export function MilestonesKanban({
                   )}
                 </div>
                 <div
-                  className="flex flex-col gap-3 rounded-2xl p-3 transition-colors"
+                  className="flex flex-col gap-3 rounded-(--radius-panel) p-2 duration-(--duration-fast) motion-safe:transition-[background-color,border-color]"
                   style={{
                     minHeight:
-                      view === "board" && filter === "all" ? 160 : undefined,
+                      view === "board" && filter === "all" && items.length === 0
+                        ? 112
+                        : undefined,
                     background: isDragOver
-                      ? "var(--pd-accent-subtle)"
-                      : "rgba(0,0,0,0.02)",
+                      ? "var(--accent-blue-soft)"
+                      : "var(--muted)",
                     border: isDragOver
-                      ? "1px dashed var(--pd-accent)"
-                      : "1px solid transparent",
+                      ? "1px dashed var(--accent-blue)"
+                      : "1px solid var(--border)",
                   }}
                 >
                   {items.length === 0 &&

@@ -80,15 +80,16 @@ export function ProjectCommandPalette({
     <>
       {/* Trigger button */}
       <button
+        type="button"
         id="project-command-palette-trigger"
         onClick={() => setOpen(true)}
-        className="border-border bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
+        className="border-border bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
         aria-label="Open command palette (⌘K)"
         aria-keyshortcuts="Meta+K"
       >
         <Search size={12} />
         <span>Search or create…</span>
-        <kbd className="border-border bg-background ml-auto rounded border px-1 text-[10px]">
+        <kbd className="border-border bg-background ml-auto rounded border px-1 font-mono text-xs">
           ⌘K
         </kbd>
       </button>
@@ -99,7 +100,7 @@ export function ProjectCommandPalette({
           <>
             {/* Backdrop */}
             <motion.div
-              className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm"
+              className="fixed inset-0 z-40 bg-(--inv-backdrop) backdrop-blur-sm"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -114,7 +115,7 @@ export function ProjectCommandPalette({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: -8 }}
                 transition={{ duration: 0.15, ease: "easeOut" }}
-                className="border-border bg-popover w-full max-w-md overflow-hidden rounded-xl border shadow-xl"
+                className="border-border bg-popover w-full max-w-md overflow-hidden rounded-xl border shadow-(--shadow-popover)"
                 role="dialog"
                 aria-modal
                 aria-label="Command palette"
@@ -129,7 +130,7 @@ export function ProjectCommandPalette({
                       className="text-foreground placeholder:text-muted-foreground flex-1 bg-transparent text-sm focus:outline-none"
                       autoFocus
                     />
-                    <kbd className="border-border bg-muted text-muted-foreground rounded border px-1.5 text-[10px]">
+                    <kbd className="border-border bg-muted text-muted-foreground rounded border px-1.5 font-mono text-xs">
                       ESC
                     </kbd>
                   </div>
@@ -150,7 +151,7 @@ export function ProjectCommandPalette({
                           className="text-foreground aria-selected:bg-accent aria-selected:text-accent-foreground flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-sm"
                           disabled={creating}
                         >
-                          <Plus size={14} className="text-green-600" />
+                          <Plus size={14} className="text-success" />
                           <span>
                             {creating ? (
                               "Creating…"

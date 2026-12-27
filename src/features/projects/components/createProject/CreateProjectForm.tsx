@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
 import { Calendar as CalendarIcon, Loader2, AlertCircle } from "lucide-react";
@@ -63,7 +63,6 @@ export function CreateProjectForm({
 }: CreateProjectFormProps) {
   const utils = trpc.useUtils();
   const formRef = useRef<HTMLFormElement>(null);
-  const firstErrorRef = useRef<HTMLInputElement>(null);
   const [isStartDateOpen, setIsStartDateOpen] = useState(false);
   const [isDeadlineOpen, setIsDeadlineOpen] = useState(false);
 
@@ -71,9 +70,9 @@ export function CreateProjectForm({
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting, isSubmitSuccessful },
+    control,
+    formState: { errors, isSubmitting },
     setValue,
-    watch,
     reset,
     setError,
     clearErrors,
@@ -97,12 +96,11 @@ export function CreateProjectForm({
   });
 
   // Watch form values for controlled components
-  const clientId = watch("clientId");
-  const status = watch("status");
-  const priority = watch("priority");
-  const startDate = watch("startDate");
-  const deadline = watch("deadline");
-  const tagsInput = watch("tagsInput");
+  const clientId = useWatch({ control, name: "clientId" });
+  const status = useWatch({ control, name: "status" });
+  const priority = useWatch({ control, name: "priority" });
+  const startDate = useWatch({ control, name: "startDate" });
+  const deadline = useWatch({ control, name: "deadline" });
 
   // tRPC mutation for creating project
   const createProjectMutation = trpc.project.create.useMutation({
@@ -245,37 +243,34 @@ export function CreateProjectForm({
     <form
       ref={formRef}
       onSubmit={handleSubmit(onSubmit)}
-      className="space-y-8 overflow-auto p-8 pt-4"
+      className="space-y-6 overflow-auto px-6 py-5"
       noValidate // We handle validation with Zod
     >
       {/* Global error message */}
       {errors.root?.serverError && (
         <Alert variant="error" className="rounded-xl">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription className="text-xs font-bold tracking-wide">
+          <AlertCircle className="size-4" />
+          <AlertDescription className="text-xs font-medium">
             {errors.root.serverError.message}
           </AlertDescription>
         </Alert>
       )}
 
-      <div className="grid gap-6">
+      <div className="grid gap-5">
         {/* Row 1: Project name */}
-        <div className="space-y-2.5">
-          <Label
-            htmlFor="name"
-            className="ml-1 text-[10px] font-black tracking-widest uppercase opacity-40"
-          >
-            Project Identifier *
+        <div className="space-y-2">
+          <Label htmlFor="name" className="text-foreground text-xs font-medium">
+            Project name *
           </Label>
           <Input
             id="name"
             {...register("name", {
               onChange: () => handleFieldChange("name"),
             })}
-            placeholder="E.g., Phoenix Strategy"
+            placeholder="E.g., Website redesign"
             className={cn(
-              "border-input bg-background focus-visible:ring-primary/40 h-12 rounded-xl px-5",
-              errors.name && "border-red-500 focus-visible:ring-red-500/40",
+              "border-input bg-background focus-visible:ring-ring/70 h-10 rounded-lg px-3.5 text-sm",
+              errors.name && "border-danger focus-visible:ring-danger/40",
             )}
             disabled={isSubmitting}
             aria-invalid={!!errors.name}
@@ -284,7 +279,7 @@ export function CreateProjectForm({
           {errors.name && (
             <p
               id="name-error"
-              className="text-xs font-bold tracking-wide text-red-400"
+              className="text-danger text-xs font-medium"
               role="alert"
             >
               {errors.name.message}
@@ -292,14 +287,14 @@ export function CreateProjectForm({
           )}
         </div>
 
-        {/* Row 2: Counterparty + Budget */}
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <div className="space-y-2.5">
+        {/* Row 2: Client + Budget */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
             <Label
               htmlFor="clientId"
-              className="ml-1 text-[10px] font-black tracking-widest uppercase opacity-40"
+              className="text-foreground text-xs font-medium"
             >
-              Counterparty *
+              Client *
             </Label>
             <Select
               value={clientId || ""}
@@ -313,26 +308,26 @@ export function CreateProjectForm({
               <SelectTrigger
                 id="clientId"
                 className={cn(
-                  "border-input bg-background focus:ring-primary/40 h-12 rounded-xl transition-all",
-                  errors.clientId && "border-red-500 focus:ring-red-500/40",
+                  "border-input bg-background focus:ring-ring/70 transition-control h-10 rounded-lg text-sm",
+                  errors.clientId && "border-danger focus:ring-danger/40",
                 )}
                 aria-invalid={!!errors.clientId}
                 aria-describedby={
                   errors.clientId ? "clientId-error" : undefined
                 }
               >
-                <SelectValue placeholder="Select entity">
+                <SelectValue placeholder="Select client">
                   {selectedClient
                     ? selectedClient.companyName || selectedClient.email
                     : undefined}
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent className="border-border bg-popover/95 rounded-2xl backdrop-blur-3xl">
+              <SelectContent className="border-border bg-popover rounded-xl shadow-(--shadow-popover)">
                 {clients.map((c) => (
                   <SelectItem
                     key={c.id}
                     value={c.id}
-                    className="rounded-lg py-2.5"
+                    className="rounded-lg py-2 text-sm"
                   >
                     {c.companyName || c.email}
                   </SelectItem>
@@ -342,7 +337,7 @@ export function CreateProjectForm({
             {errors.clientId && (
               <p
                 id="clientId-error"
-                className="text-xs font-bold tracking-wide text-red-400"
+                className="text-danger text-xs font-medium"
                 role="alert"
               >
                 {errors.clientId.message}
@@ -350,15 +345,15 @@ export function CreateProjectForm({
             )}
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <Label
               htmlFor="budget"
-              className="ml-1 text-[10px] font-black tracking-widest uppercase opacity-40"
+              className="text-foreground text-xs font-medium"
             >
               Budget ($)
             </Label>
             <div className="relative">
-              <span className="absolute top-1/2 left-4 -translate-y-1/2 text-sm font-black text-emerald-500">
+              <span className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm font-medium">
                 $
               </span>
               <Input
@@ -370,9 +365,8 @@ export function CreateProjectForm({
                 })}
                 placeholder="0"
                 className={cn(
-                  "border-input bg-background h-12 rounded-xl pl-9 font-mono font-bold text-emerald-500 focus-visible:ring-emerald-500/40",
-                  errors.budget &&
-                    "border-red-500 focus-visible:ring-red-500/40",
+                  "border-input bg-background focus-visible:ring-ring/70 h-10 rounded-lg pl-8 text-sm font-medium tabular-nums",
+                  errors.budget && "border-danger focus-visible:ring-danger/40",
                 )}
                 disabled={isSubmitting}
                 aria-invalid={!!errors.budget}
@@ -382,7 +376,7 @@ export function CreateProjectForm({
             {errors.budget && (
               <p
                 id="budget-error"
-                className="text-xs font-bold tracking-wide text-red-400"
+                className="text-danger text-xs font-medium"
                 role="alert"
               >
                 {errors.budget.message}
@@ -392,11 +386,11 @@ export function CreateProjectForm({
         </div>
 
         {/* Row 3: Status + Priority */}
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <div className="space-y-2.5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
             <Label
               htmlFor="status"
-              className="ml-1 text-[10px] font-black tracking-widest uppercase opacity-40"
+              className="text-foreground text-xs font-medium"
             >
               Status
             </Label>
@@ -412,18 +406,18 @@ export function CreateProjectForm({
             >
               <SelectTrigger
                 id="status"
-                className="border-input bg-background focus:ring-primary/40 h-12 rounded-xl transition-all"
+                className="border-input bg-background focus:ring-ring/70 transition-control h-10 rounded-lg text-sm"
               >
                 <SelectValue placeholder="Status">
                   {selectedStatusLabel}
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent className="border-border bg-popover/95 rounded-2xl backdrop-blur-3xl">
+              <SelectContent className="border-border bg-popover rounded-xl shadow-(--shadow-popover)">
                 {ACTIVE_STATUS_OPTIONS.map(({ value, label }) => (
                   <SelectItem
                     key={value}
                     value={value}
-                    className="rounded-lg py-2.5 text-[10px] font-bold tracking-wider uppercase"
+                    className="rounded-lg py-2 text-sm"
                   >
                     {label}
                   </SelectItem>
@@ -431,10 +425,10 @@ export function CreateProjectForm({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <Label
               htmlFor="priority"
-              className="ml-1 text-[10px] font-black tracking-widest uppercase opacity-40"
+              className="text-foreground text-xs font-medium"
             >
               Priority
             </Label>
@@ -450,18 +444,18 @@ export function CreateProjectForm({
             >
               <SelectTrigger
                 id="priority"
-                className="border-input bg-background focus:ring-primary/40 h-12 rounded-xl transition-all"
+                className="border-input bg-background focus:ring-ring/70 transition-control h-10 rounded-lg text-sm"
               >
                 <SelectValue placeholder="Priority">
                   {selectedPriorityLabel}
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent className="border-border bg-popover/95 rounded-2xl backdrop-blur-3xl">
+              <SelectContent className="border-border bg-popover rounded-xl shadow-(--shadow-popover)">
                 {PRIORITY_OPTIONS.map(({ value, label }) => (
                   <SelectItem
                     key={value}
                     value={value}
-                    className="rounded-lg py-2.5 text-[10px] font-bold tracking-wider uppercase"
+                    className="rounded-lg py-2 text-sm"
                   >
                     {label}
                   </SelectItem>
@@ -472,23 +466,23 @@ export function CreateProjectForm({
         </div>
 
         {/* Row 4: Dates */}
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <div className="space-y-2.5">
-            <Label className="ml-1 text-[8px] font-black tracking-widest uppercase opacity-40">
-              Commencement
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label className="text-foreground text-xs font-medium">
+              Start date
             </Label>
             <Popover open={isStartDateOpen} onOpenChange={setIsStartDateOpen}>
               <PopoverTrigger
-                className="border-input bg-accent dark:bg-accent/50 focus:ring-primary/40 flex h-12 w-fit cursor-pointer items-center justify-start rounded-xl px-4 text-left text-xs font-semibold shadow-lg transition-all disabled:cursor-not-allowed disabled:opacity-50"
+                className="border-input bg-background hover:bg-muted text-foreground focus-visible:ring-ring/70 focus-visible:ring-offset-background transition-control flex h-10 w-full cursor-pointer items-center justify-start rounded-lg border px-3.5 text-left text-sm font-medium shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={isSubmitting}
               >
-                <CalendarIcon className="text-primary mr-2 h-4 w-4" />
-                <span className="font-mono">
-                  {startDate ? format(startDate, "MMM d, yyyy") : "SELECT DATE"}
+                <CalendarIcon className="text-muted-foreground mr-2 size-4 shrink-0" />
+                <span className="tabular-nums">
+                  {startDate ? format(startDate, "MMM d, yyyy") : "Select date"}
                 </span>
               </PopoverTrigger>
               <PopoverContent
-                className="w-auto overflow-hidden rounded-2xl p-0 shadow-2xl"
+                className="border-border bg-popover w-auto overflow-hidden rounded-xl border p-0 shadow-(--shadow-popover)"
                 align="start"
               >
                 <Calendar
@@ -507,16 +501,18 @@ export function CreateProjectForm({
             </Popover>
           </div>
 
-          <div className="flex flex-col space-y-2.5">
-            <Label className="ml-1 text-[8px] font-black tracking-widest uppercase opacity-40">
-              Deadline
+          <div className="flex flex-col space-y-2">
+            <Label className="text-foreground text-xs font-medium">
+              Deadline *
             </Label>
             <Popover open={isDeadlineOpen} onOpenChange={setIsDeadlineOpen}>
               <PopoverTrigger
                 className={cn(
-                  "flex h-12 w-fit cursor-pointer items-center justify-start rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 text-left text-xs font-bold text-amber-500 transition-all hover:border-amber-500/40 hover:bg-amber-500/10 hover:shadow-lg hover:shadow-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50",
+                  "border-input bg-background hover:bg-muted text-foreground focus-visible:ring-ring/70 focus-visible:ring-offset-background transition-control flex h-10 w-full cursor-pointer items-center justify-start rounded-lg border px-3.5 text-left text-sm font-medium shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+                  deadline &&
+                    "border-warning/35 bg-warning-soft/60 text-warning",
                   errors.deadline &&
-                    "border-red-500/40 bg-red-500/10 text-red-500 hover:border-red-500/60",
+                    "border-danger/50 bg-danger-soft text-danger hover:border-danger",
                 )}
                 disabled={isSubmitting}
                 aria-invalid={!!errors.deadline}
@@ -524,15 +520,15 @@ export function CreateProjectForm({
                   errors.deadline ? "deadline-error" : undefined
                 }
               >
-                <CalendarIcon className="mr-2 h-4 w-4" />
-                <span className="font-mono">
+                <CalendarIcon className="mr-2 size-4 shrink-0" />
+                <span className="tabular-nums">
                   {deadline
                     ? format(deadline, "MMM d, yyyy")
-                    : "DECIDE TIMELINE"}
+                    : "Select deadline"}
                 </span>
               </PopoverTrigger>
               <PopoverContent
-                className="w-auto overflow-hidden rounded-2xl border-white/10 p-0 shadow-2xl"
+                className="border-border bg-popover w-auto overflow-hidden rounded-xl border p-0 shadow-(--shadow-popover)"
                 align="start"
               >
                 <Calendar
@@ -550,7 +546,7 @@ export function CreateProjectForm({
             {errors.deadline && (
               <p
                 id="deadline-error"
-                className="text-xs font-bold tracking-wide text-red-400"
+                className="text-danger text-xs font-medium"
                 role="alert"
               >
                 {errors.deadline.message}
@@ -560,11 +556,8 @@ export function CreateProjectForm({
         </div>
 
         {/* Tags */}
-        <div className="space-y-2.5">
-          <Label
-            htmlFor="tags"
-            className="ml-1 text-[10px] font-black tracking-widest uppercase opacity-40"
-          >
+        <div className="space-y-2">
+          <Label htmlFor="tags" className="text-foreground text-xs font-medium">
             Tags (comma-separated)
           </Label>
           <Input
@@ -572,10 +565,10 @@ export function CreateProjectForm({
             {...register("tagsInput", {
               onChange: () => handleFieldChange("tags"),
             })}
-            placeholder="E.g., React, Node, AI"
+            placeholder="E.g., Design, Frontend, Q4"
             className={cn(
-              "border-input bg-background focus-visible:ring-primary/40 h-12 rounded-xl px-5",
-              errors.tags && "border-red-500 focus-visible:ring-red-500/40",
+              "border-input bg-background focus-visible:ring-ring/70 h-10 rounded-lg px-3.5 text-sm",
+              errors.tags && "border-danger focus-visible:ring-danger/40",
             )}
             disabled={isSubmitting}
             aria-invalid={!!errors.tags}
@@ -584,7 +577,7 @@ export function CreateProjectForm({
           {errors.tags && (
             <p
               id="tags-error"
-              className="text-xs font-bold tracking-wide text-red-400"
+              className="text-danger text-xs font-medium"
               role="alert"
             >
               {errors.tags.message}
@@ -592,25 +585,25 @@ export function CreateProjectForm({
           )}
         </div>
 
-        {/* Strategic Overview */}
-        <div className="space-y-2.5">
+        {/* Description */}
+        <div className="space-y-2">
           <Label
             htmlFor="description"
-            className="ml-1 text-[10px] font-black tracking-widest uppercase opacity-40"
+            className="text-foreground text-xs font-medium"
           >
-            Strategic Overview *
+            Description *
           </Label>
           <Textarea
             id="description"
             {...register("description", {
               onChange: () => handleFieldChange("description"),
             })}
-            placeholder="Mission parameters and execution details…"
+            placeholder="Project goals, deliverables, and key notes…"
             rows={3}
             className={cn(
-              "border-input bg-background focus-visible:ring-primary/40 h-28 resize-none rounded-xl p-4 text-[13px] leading-relaxed transition-all placeholder:opacity-50",
+              "border-input bg-background focus-visible:ring-ring/70 transition-control h-24 resize-none rounded-lg p-3.5 text-sm leading-relaxed",
               errors.description &&
-                "border-red-500 focus-visible:ring-red-500/40",
+                "border-danger focus-visible:ring-danger/40",
             )}
             disabled={isSubmitting}
             aria-invalid={!!errors.description}
@@ -621,7 +614,7 @@ export function CreateProjectForm({
           {errors.description && (
             <p
               id="description-error"
-              className="text-xs font-bold tracking-wide text-red-400"
+              className="text-danger text-xs font-medium"
               role="alert"
             >
               {errors.description.message}
@@ -630,19 +623,19 @@ export function CreateProjectForm({
         </div>
       </div>
 
-      <DialogFooter className="border-border bg-muted/30 -mx-8 border-t px-8 pt-4">
+      <DialogFooter className="border-border bg-muted/30 -mx-6 -mb-5 border-t px-6 py-4">
         <Button
           type="submit"
           disabled={isSubmitting}
-          className="shadow-primary/20 text-primary-foreground h-11 w-full rounded-xl px-8 font-black tracking-widest shadow-xl sm:w-auto"
+          className="h-10 w-full rounded-lg px-5 text-sm font-medium sm:w-auto"
         >
           {isSubmitting ? (
             <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              EXECUTING…
+              <Loader2 className="mr-2 size-4 animate-spin" />
+              Creating…
             </>
           ) : (
-            "LAUNCH PROJECT"
+            "Create project"
           )}
         </Button>
       </DialogFooter>

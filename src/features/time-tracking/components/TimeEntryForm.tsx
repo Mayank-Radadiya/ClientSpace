@@ -24,7 +24,7 @@ import {
 import type { TimeEntry } from "./TimeEntries";
 
 export const selectClass =
-  "border-input bg-background w-full min-w-0 rounded-md border px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-60";
+  "border-control bg-background w-full min-w-0 rounded-md border px-2.5 py-2 text-sm enabled:hover:border-accent-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11";
 
 type ProjectOption = { id: string; name: string };
 
@@ -53,7 +53,7 @@ export function TimeProjectPicker({
 
   return (
     <div className="grid min-w-0 gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
+      <label htmlFor={id} className="text-xs font-medium">
         Project
       </label>
       {showSearch && (
@@ -61,6 +61,7 @@ export function TimeProjectPicker({
           type="search"
           aria-label="Find a project"
           placeholder="Find a project"
+          className="pointer-coarse:[&_input]:min-h-11"
           maxLength={100}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -121,14 +122,12 @@ export function TimeEntryForm({
   entry,
   project,
   scope,
-  fontClassName,
   onClose,
   onSaved,
 }: {
   entry?: TimeEntry;
   project: ProjectOption | null;
   scope: string;
-  fontClassName: string;
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
@@ -183,7 +182,10 @@ export function TimeEntryForm({
         if (!open && !saving) onClose();
       }}
     >
-      <DialogContent className={fontClassName} showCloseButton={!saving}>
+      <DialogContent
+        className="pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11 pointer-coarse:[&_input:not([type=checkbox])]:min-h-11"
+        showCloseButton={!saving}
+      >
         <DialogHeader>
           <DialogTitle className="font-[inherit]">
             {entry ? "Edit time entry" : "Log time"}
@@ -207,7 +209,7 @@ export function TimeEntryForm({
               }}
             />
             {selectedProject && (
-              <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+              <label className="grid min-w-0 gap-1.5 text-xs font-medium">
                 Milestone (optional)
                 <select
                   disabled={query.isPending}
@@ -244,7 +246,7 @@ export function TimeEntryForm({
                 )}
               </label>
             )}
-            <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium">
               Description
               <Input
                 name="description"
@@ -254,19 +256,19 @@ export function TimeEntryForm({
               />
             </label>
             <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
-              <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+              <label className="grid min-w-0 gap-1.5 text-xs font-medium">
                 Work date
                 <Input
                   name="entryDate"
                   type="date"
                   required
-                  className="tabular-nums"
+                  className="[&_input]:tabular-nums pointer-coarse:[&_input]:min-h-11"
                   defaultValue={
                     entry?.entryDate ?? format(new Date(), "yyyy-MM-dd")
                   }
                 />
               </label>
-              <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+              <label className="grid min-w-0 gap-1.5 text-xs font-medium">
                 Minutes
                 <Input
                   name="durationMinutes"
@@ -276,11 +278,11 @@ export function TimeEntryForm({
                   min={1}
                   max={1440}
                   step={1}
-                  className="tabular-nums"
+                  className="[&_input]:tabular-nums pointer-coarse:[&_input]:min-h-11"
                   defaultValue={entry?.durationMinutes}
                 />
               </label>
-              <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+              <label className="grid min-w-0 gap-1.5 text-xs font-medium">
                 Hourly rate
                 <Input
                   name="hourlyRate"
@@ -290,11 +292,11 @@ export function TimeEntryForm({
                   min={0}
                   max={MAX_DB_INTEGER / 100}
                   step={0.01}
-                  className="tabular-nums"
+                  className="[&_input]:tabular-nums pointer-coarse:[&_input]:min-h-11"
                   defaultValue={(entry?.hourlyRateCents ?? 0) / 100}
                 />
               </label>
-              <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+              <label className="grid min-w-0 gap-1.5 text-xs font-medium">
                 Currency
                 <Input
                   name="currency"

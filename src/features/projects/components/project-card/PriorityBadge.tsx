@@ -7,10 +7,10 @@ interface PriorityBadgeProps {
 }
 
 const PRIORITY_LABELS: Record<ProjectPriority, string> = {
-  low: "LOW",
-  medium: "MED",
-  high: "HIGH",
-  urgent: "CRIT",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  urgent: "Urgent",
 };
 
 export function PriorityBadge({ priority, className }: PriorityBadgeProps) {
@@ -19,14 +19,13 @@ export function PriorityBadge({ priority, className }: PriorityBadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5",
-        "font-(--font-data) text-[11px] tracking-widest text-gray-400 uppercase",
+        "text-muted-foreground inline-flex items-center gap-1.5 text-xs font-medium",
         className,
       )}
     >
       <span
         className={cn(
-          "h-[6px] w-[6px] shrink-0 rounded-full",
+          "size-1.5 shrink-0 rounded-full",
           config.dot,
           priority === "urgent" && "animate-pulse",
         )}

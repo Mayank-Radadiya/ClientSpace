@@ -36,6 +36,7 @@ it("shows the failed category and a retry alongside loaded actions", () => {
   expect(html).toContain("Couldn’t load file approvals");
   expect(html).toContain("Try again");
   expect(html).toContain('href="/portal/messages?thread=conversation"');
+  expect(html).toMatch(/data-slot="badge"[^>]*>Unread<\/span>/);
   expect(html).not.toContain("All caught up");
 });
 

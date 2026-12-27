@@ -1,11 +1,18 @@
 import { getAppOrigin } from "@/lib/app-url";
-import type { Metadata, Viewport } from "next";
-import { playfair, geistSans, geistMono } from "@/lib/fonts";
+import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Provider from "@/provider/Provider";
 import { TRPCProvider } from "@/trpc/provider";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 
+const geistSans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-geist-mono",
+});
+
+/** Supply the product icon unless a branded portal overrides it. */
 export async function generateMetadata(): Promise<Metadata> {
   // Determine plan tier from session context (defaults to starter for unauthenticated pages)
   let isStarter = true;
@@ -39,6 +46,7 @@ export async function generateMetadata(): Promise<Metadata> {
       default: "ClientSpace - Client Portal & Project Management",
     },
     description,
+    icons: { icon: "/favicon.ico" },
     metadataBase: new URL(appUrl),
     openGraph: {
       title: "ClientSpace",
@@ -65,13 +73,6 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
-  ],
-};
-
 export default function RootLayout({
   children,
 }: {
@@ -79,7 +80,7 @@ export default function RootLayout({
 }) {
   return (
     <html
-      className={`${playfair.variable} ${geistSans.variable} ${geistMono.variable}`}
+      className={`${geistSans.variable} ${geistMono.variable}`}
       lang="en"
       suppressHydrationWarning
     >

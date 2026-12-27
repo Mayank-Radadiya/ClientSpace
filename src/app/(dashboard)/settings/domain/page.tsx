@@ -43,14 +43,16 @@ export default async function DomainSettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-foreground text-xl font-semibold">Custom domain</h1>
+    <div className="max-w-3xl space-y-8">
+      <header className="border-border border-b pb-5">
+        <h1 className="text-foreground text-2xl font-semibold tracking-tight">
+          Custom domain
+        </h1>
         <p className="text-muted-foreground mt-1 text-sm">
           Manage the address of your client portal and the domain you send email
           from.
         </p>
-      </div>
+      </header>
 
       <CustomDomainSettings key={session.orgId} initialSettings={org} />
     </div>

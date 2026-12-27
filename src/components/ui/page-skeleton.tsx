@@ -11,7 +11,7 @@ export function PageSkeleton({
   className?: string;
 }) {
   return (
-    <div role="status" className={cn("space-y-4", className)}>
+    <div role="status" className={cn("min-w-0 space-y-4", className)}>
       <span className="sr-only">{label}</span>
       <div aria-hidden="true" className="space-y-4">
         <div className="flex items-center justify-between gap-4">

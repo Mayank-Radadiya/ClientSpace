@@ -1,256 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { motion } from "motion/react";
-import {
-  AnimatedListItem,
-  listContainerVariants,
-} from "@/components/AnimatedListItem";
-import { Edit2, FileText, Eye, Clock } from "lucide-react";
+import Link from "next/link";
+import { Check, Clock, Edit2, Eye, FileText } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { CUBIC_BEZIER } from "../constants";
-import { formatRelative, formatCents } from "../utils/formatters";
 import type { ClientListItem } from "../client.types";
-import { ClientAvatar } from "./ClientAvatar";
+import { formatCents, formatRelative } from "../utils/formatters";
 import { ClientActionsMenu } from "./ClientActionsMenu";
-import { StatusDropdown } from "./StatusDropdown";
-import type { ClientDisplayStatus } from "../client.types";
-
-type GridCardProps = {
-  client: ClientListItem;
-  index: number;
-  selected: boolean;
-  onToggle: (id: string, shift: boolean) => void;
-  onEdit: (client: ClientListItem) => void;
-  onDelete: (client: ClientListItem) => void;
-  onArchive: (client: ClientListItem) => void;
-  onStatusChange: (id: string, status: ClientDisplayStatus) => void;
-  role: "owner" | "admin" | "member" | "client";
-};
-
-function GridCard({
-  client,
-  index,
-  selected,
-  onToggle,
-  onEdit,
-  onDelete,
-  onArchive,
-  onStatusChange,
-  role,
-}: GridCardProps) {
-  const router = useRouter();
-  const canManage = role === "owner" || role === "admin";
-  const outstanding = formatCents(Math.max(client.outstandingAmountCents, 0));
-  const [hovered, setHovered] = useState(false);
-
-  // Capitalize properly
-  const formatName = (name: string) => {
-    return name
-      .toLowerCase()
-      .split(" ")
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(" ");
-  };
-
-  return (
-    <motion.div
-      className={cn(
-        "group bg-card relative flex min-w-0 flex-col overflow-hidden rounded-[16px] border transition-all duration-180 ease-out",
-        selected
-          ? "border-primary/40 shadow-md"
-          : "border-border hover:border-primary/40 shadow-sm",
-        hovered && "translate-y-[-2px]",
-        client.displayStatus === "archived" && "opacity-60",
-      )}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onClick={() => router.push(`/clients/${client.id}`)}
-    >
-      {/* Selection left border accent */}
-      {selected && (
-        <div className="bg-primary absolute top-0 left-0 h-full w-[3px]" />
-      )}
-
-      {/* ROW 1: Top Meta */}
-      <div className="flex items-center justify-between px-5 pt-5 pb-2">
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={selected}
-          aria-label={`Select ${client.companyName || client.email}`}
-          hidden={!canManage}
-          className="focus-visible:ring-primary z-10 rounded-sm focus-visible:ring-2"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggle(client.id, e.shiftKey);
-          }}
-        >
-          <div
-            className={cn(
-              "flex h-4 w-4 cursor-pointer items-center justify-center rounded-[4px] border transition-all duration-150 active:scale-95",
-              selected
-                ? "border-primary bg-primary scale-110"
-                : "border-muted-foreground/30 hover:border-primary dark:border-muted-foreground/30 dark:hover:border-primary",
-            )}
-          >
-            {selected && (
-              <svg
-                className="text-primary-foreground h-2.5 w-2.5"
-                viewBox="0 0 12 12"
-                fill="none"
-              >
-                <path
-                  d="M2 6l3 3 5-5"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            )}
-          </div>
-        </button>
-
-        <div className="z-10 ml-auto" onClick={(e) => e.stopPropagation()}>
-          <ClientActionsMenu
-            client={client}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onArchive={onArchive}
-            role={role}
-          />
-        </div>
-      </div>
-
-      {/* Card Body */}
-      <div className="flex flex-1 flex-col px-5 pb-5">
-        {/* ROW 2: Identity */}
-        <div className="mb-4 flex flex-col items-center gap-3 text-center">
-          <ClientAvatar
-            companyName={client.companyName}
-            contactName={client.contactName}
-            email={client.email}
-            size="lg" // Larger avatar size 48px
-          />
-          <div className="w-full min-w-0">
-            <h3 className="text-foreground truncate text-[17px] font-semibold tracking-tight">
-              {client.companyName || client.email}
-            </h3>
-            <p className="text-muted-foreground truncate text-[12px]">
-              {client.contactName
-                ? formatName(client.contactName)
-                : client.email}
-            </p>
-            <p className="text-muted-foreground/60 dark:text-muted-foreground/50 mx-auto mt-0.5 max-w-[220px] truncate text-[11px]">
-              {client.email}
-            </p>
-          </div>
-        </div>
-
-        {/* ROW 3: Status Badge */}
-        <div
-          className="mb-4 flex justify-start"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <StatusDropdown status={client.displayStatus} interactive={false} />
-        </div>
-
-        {/* ROW 4: Tags */}
-        <div className="mb-4 flex flex-wrap justify-start gap-1.5">
-          <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-[10px]">
-            VIP
-          </span>
-          <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-[10px]">
-            Tech
-          </span>
-        </div>
-
-        <div className="flex-1" />
-
-        <dl className="border-border divide-border mb-4 divide-y rounded-lg border">
-          <div className="flex items-baseline justify-between gap-2 px-2 py-2.5 sm:px-3">
-            <dt className="text-muted-foreground text-[10px] tracking-[0.08em] uppercase">
-              Projects
-            </dt>
-            <dd className="text-foreground text-lg leading-none font-(--font-metrics) tabular-nums">
-              {client.activeProjectCount}
-            </dd>
-          </div>
-          <div className="px-2 py-2.5 sm:px-3">
-            <dt className="text-muted-foreground mb-1 text-[10px] tracking-[0.08em] uppercase">
-              Outstanding
-            </dt>
-            <dd
-              className={cn(
-                "leading-none font-(--font-metrics) whitespace-nowrap tabular-nums",
-                outstanding.length > 16 ? "text-sm" : "text-xl",
-                client.outstandingAmountCents > 0
-                  ? "text-warning"
-                  : "text-muted-foreground",
-              )}
-            >
-              {outstanding}
-            </dd>
-          </div>
-        </dl>
-
-        {/* ROW 6: Footer Meta */}
-        <div className="text-muted-foreground mb-8 flex items-center gap-1.5 text-[11px] tabular-nums">
-          <Clock className="h-3 w-3" />
-          <span>{formatRelative(client.lastActivityAt)}</span>
-        </div>
-      </div>
-
-      {/* ROW 7: Hover quick actions */}
-      <div
-        className={cn(
-          "divide-border border-border bg-muted/50 dark:bg-muted/30 absolute inset-x-0 bottom-0 grid divide-x border-t transition-all duration-180 ease-out",
-          canManage ? "grid-cols-3" : "grid-cols-1",
-          hovered
-            ? "translate-y-0 opacity-100"
-            : "sm:pointer-events-none sm:translate-y-2 sm:opacity-0 sm:group-focus-within:pointer-events-auto sm:group-focus-within:translate-y-0 sm:group-focus-within:opacity-100",
-        )}
-      >
-        {canManage && (
-          <>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit(client);
-              }}
-              className="group/btn text-muted-foreground hover:text-foreground dark:hover:text-foreground flex items-center justify-center gap-1.5 py-3 transition-colors hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5"
-            >
-              <Edit2 className="h-4 w-4 transition-colors group-hover/btn:text-[var(--primary)] dark:group-hover/btn:text-[var(--primary)]" />
-              <span className="text-[11px] uppercase">Edit</span>
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                router.push(`/invoices/create?clientId=${client.id}`);
-              }}
-              className="group/btn text-muted-foreground hover:text-foreground dark:hover:text-foreground flex items-center justify-center gap-1.5 py-3 transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-            >
-              <FileText className="h-4 w-4 transition-colors group-hover/btn:text-[var(--primary)] dark:group-hover/btn:text-[var(--primary)]" />
-              <span className="text-[11px] uppercase">Invoice</span>
-            </button>
-          </>
-        )}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            router.push(`/clients/${client.id}`);
-          }}
-          className="group/btn text-primary hover:bg-primary/10 flex items-center justify-center gap-1.5 py-3 transition-colors"
-        >
-          <Eye className="h-4 w-4" />
-          <span className="text-[11px] uppercase">View</span>
-        </button>
-      </div>
-    </motion.div>
-  );
-}
+import { ClientAvatar } from "./ClientAvatar";
+import { StatusBadge } from "./ClientStatusBadge";
 
 type ClientsGridProps = {
   clients: ClientListItem[];
@@ -259,7 +18,6 @@ type ClientsGridProps = {
   onEdit: (client: ClientListItem) => void;
   onDelete: (client: ClientListItem) => void;
   onArchive: (client: ClientListItem) => void;
-  onStatusChange: (id: string, status: ClientDisplayStatus) => void;
   role: "owner" | "admin" | "member" | "client";
 };
 
@@ -270,31 +28,151 @@ export function ClientsGrid({
   onEdit,
   onDelete,
   onArchive,
-  onStatusChange,
   role,
 }: ClientsGridProps) {
+  const canManage = role === "owner" || role === "admin";
   return (
-    <motion.div
-      variants={listContainerVariants}
-      initial="hidden"
-      animate="show"
-      className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-4"
-    >
-      {clients.map((client, index) => (
-        <AnimatedListItem key={client.id}>
-          <GridCard
-            client={client}
-            index={index}
-            selected={selected.has(client.id)}
-            onToggle={onToggle}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onArchive={onArchive}
-            onStatusChange={onStatusChange}
-            role={role}
-          />
-        </AnimatedListItem>
-      ))}
-    </motion.div>
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3">
+      {clients.map((client) => {
+        const name = client.companyName || client.email;
+        const href = `/clients/${client.id}`;
+        const checked = selected.has(client.id);
+        return (
+          <Card
+            key={client.id}
+            data-interactive="true"
+            className={cn(
+              "group has-[a:hover]:border-accent-blue min-w-0",
+              checked && "border-accent-blue",
+            )}
+          >
+            <div className="relative flex flex-1 flex-col gap-3 p-4">
+              <div className="flex items-start gap-3">
+                <ClientAvatar
+                  companyName={client.companyName}
+                  contactName={client.contactName}
+                  email={client.email}
+                />
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate text-sm font-semibold">
+                    <Link
+                      href={href}
+                      className="focus-visible:after:outline-ring hover:text-link rounded-sm after:absolute after:inset-0 after:rounded-(--radius-panel) focus-visible:after:outline-2"
+                    >
+                      {name}
+                    </Link>
+                  </h2>
+                  {client.contactName && (
+                    <p className="text-muted-foreground truncate text-xs">
+                      {client.contactName}
+                    </p>
+                  )}
+                  {client.companyName && (
+                    <p className="text-muted-foreground truncate text-xs">
+                      {client.email}
+                    </p>
+                  )}
+                </div>
+                {canManage && (
+                  <div className="relative z-10 -mt-1 -mr-2 flex items-center">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="pointer-coarse:size-11"
+                      role="checkbox"
+                      aria-checked={checked}
+                      aria-label={`Select ${name}`}
+                      onClick={(event) => onToggle(client.id, event.shiftKey)}
+                    >
+                      <span
+                        className={cn(
+                          "border-control flex size-4 items-center justify-center rounded-xs border",
+                          checked &&
+                            "border-primary bg-primary text-primary-foreground",
+                        )}
+                      >
+                        {checked && (
+                          <Check aria-hidden="true" className="size-3!" />
+                        )}
+                      </span>
+                    </Button>
+                    <ClientActionsMenu
+                      client={client}
+                      onEdit={onEdit}
+                      onDelete={onDelete}
+                      onArchive={onArchive}
+                      role={role}
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <StatusBadge
+                  status={client.displayStatus}
+                  pendingInvite={client.pendingInvite}
+                />
+                <span className="text-muted-foreground flex items-center gap-1.5 text-xs tabular-nums">
+                  <Clock className="size-3.5" aria-hidden="true" />
+                  {formatRelative(client.lastActivityAt)}
+                </span>
+              </div>
+              <dl className="border-border mt-auto grid grid-cols-2 gap-2 border-t pt-3 text-sm tabular-nums">
+                <div>
+                  <dt className="text-muted-foreground text-xs">Projects</dt>
+                  <dd className="font-medium">{client.activeProjectCount}</dd>
+                </div>
+                <div className="text-right">
+                  <dt className="text-muted-foreground text-xs">Outstanding</dt>
+                  <dd
+                    className={cn(
+                      "font-medium break-words",
+                      client.outstandingAmountCents > 0 && "text-warning",
+                    )}
+                  >
+                    {formatCents(Math.max(client.outstandingAmountCents, 0))}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <div
+              className={cn(
+                "border-border divide-border grid divide-x border-t",
+                canManage ? "grid-cols-3" : "grid-cols-1",
+              )}
+            >
+              {canManage && (
+                <>
+                  <Button
+                    variant="ghost"
+                    className="rounded-none pointer-coarse:min-h-11"
+                    onClick={() => onEdit(client)}
+                  >
+                    <Edit2 aria-hidden="true" /> Edit
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="rounded-none pointer-coarse:min-h-11"
+                    asChild
+                  >
+                    <Link href={`/invoices/create?clientId=${client.id}`}>
+                      <FileText aria-hidden="true" /> Invoice
+                    </Link>
+                  </Button>
+                </>
+              )}
+              <Button
+                variant="ghost"
+                className="text-link rounded-none pointer-coarse:min-h-11"
+                asChild
+              >
+                <Link href={href}>
+                  <Eye aria-hidden="true" /> View
+                </Link>
+              </Button>
+            </div>
+          </Card>
+        );
+      })}
+    </div>
   );
 }

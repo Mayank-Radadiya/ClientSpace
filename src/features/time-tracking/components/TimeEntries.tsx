@@ -9,6 +9,7 @@ import {
   ReceiptText,
   Trash2,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { RouterOutputs } from "@/trpc/client";
@@ -99,15 +100,21 @@ export function TimeEntryRows({
   if (isPending) {
     return (
       <div
-        className="grid gap-3 p-4"
+        className="divide-border divide-y"
         role="status"
         aria-label="Loading time entries"
       >
         {[0, 1, 2].map((row) => (
-          <Skeleton
+          <div
             key={row}
-            className="h-12 w-full motion-reduce:animate-none"
-          />
+            className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 px-4 py-3 sm:px-5"
+          >
+            <Skeleton className="h-5 w-3/4 motion-reduce:animate-none" />
+            <Skeleton className="h-5 w-14 motion-reduce:animate-none" />
+            <Skeleton className="h-4 w-1/2 motion-reduce:animate-none" />
+            <Skeleton className="h-4 w-12 motion-reduce:animate-none" />
+            <Skeleton className="col-span-2 h-6 w-32 motion-reduce:animate-none" />
+          </div>
         ))}
       </div>
     );
@@ -115,7 +122,9 @@ export function TimeEntryRows({
   if (!data?.entries.length) {
     return (
       <div className="flex flex-col items-start gap-2 px-4 py-8 sm:px-6">
-        <Clock3 className="text-muted-foreground size-5" aria-hidden="true" />
+        <span className="bg-muted text-muted-foreground inline-flex size-9 items-center justify-center rounded-lg">
+          <Clock3 className="size-4" aria-hidden="true" />
+        </span>
         <p className="font-medium">
           {hasFilters ? "No matching entries" : "No time logged yet"}
         </p>
@@ -140,91 +149,96 @@ export function TimeEntryRows({
   return (
     <>
       <ul className="divide-border divide-y" aria-label="Time entries">
-        {data.entries.map((entry) => (
-          <li
-            key={entry.id}
-            className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 px-4 py-3 sm:px-5"
-          >
-            <div className="flex min-w-0 items-start gap-2.5">
-              {canBill && entry.billable && !entry.billedInvoiceId && (
-                <input
-                  type="checkbox"
-                  className="accent-primary focus-visible:outline-ring mt-1 size-4 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2"
-                  aria-label={`Select ${entry.description} on ${entry.entryDate} in ${entry.currency}`}
-                  disabled={entry.amountCents <= 0}
-                  checked={
-                    entry.amountCents > 0 &&
-                    selected.some(({ id }) => id === entry.id)
-                  }
-                  onChange={() => toggleSelected(entry)}
-                />
-              )}
-              <div className="min-w-0">
-                <p className="font-medium break-words">{entry.description}</p>
-                <p className="text-muted-foreground mt-0.5 text-xs break-words">
-                  {entry.projectName}
-                  {entry.milestoneName ? ` · ${entry.milestoneName}` : ""}
-                </p>
-              </div>
-            </div>
-            <div className="text-right text-sm tabular-nums">
-              <p className="font-medium">
-                {showMinutes(entry.durationMinutes)}
-              </p>
-              {entry.billable && (
-                <p className="text-muted-foreground mt-0.5 text-xs">
-                  {showMoney(entry.amountCents, entry.currency)}
-                </p>
-              )}
-            </div>
-            <div className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums">
-              <time dateTime={entry.entryDate}>
-                {dateFormat.format(new Date(entry.entryDate + "T00:00:00Z"))}
-              </time>
-              <span aria-hidden="true">·</span>
-              {entry.billedInvoiceId ? (
-                canBill ? (
-                  <Link
-                    href={`/invoices/${entry.billedInvoiceId}`}
-                    className="text-primary focus-visible:ring-ring rounded-sm underline-offset-2 hover:underline focus-visible:ring-2"
-                  >
-                    Invoiced
-                  </Link>
-                ) : (
-                  <span>Invoiced</span>
-                )
-              ) : (
-                <span>{entry.billable ? "Unbilled" : "Non-billable"}</span>
-              )}
-              {canBill &&
-                entry.billable &&
-                !entry.billedInvoiceId &&
-                entry.amountCents <= 0 && (
-                  <span>Adjust rate or duration to invoice this entry.</span>
+        {data.entries.map((entry) => {
+          const isSelected = selected.some(({ id }) => id === entry.id);
+          return (
+            <li
+              key={entry.id}
+              data-selected={isSelected || undefined}
+              className="data-[selected=true]:bg-accent-blue-soft grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-4 py-3 sm:px-5"
+            >
+              <div className="flex min-w-0 items-start gap-2.5">
+                {canBill && entry.billable && !entry.billedInvoiceId && (
+                  <label className="flex size-5 shrink-0 cursor-pointer items-center justify-center has-disabled:cursor-not-allowed pointer-coarse:size-11">
+                    <input
+                      type="checkbox"
+                      className="accent-primary focus-visible:outline-ring size-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+                      aria-label={`Select ${entry.description} on ${entry.entryDate} in ${entry.currency}`}
+                      disabled={entry.amountCents <= 0}
+                      checked={entry.amountCents > 0 && isSelected}
+                      onChange={() => toggleSelected(entry)}
+                    />
+                  </label>
                 )}
-            </div>
-            {!entry.billedInvoiceId && (
-              <div className="flex justify-end gap-1">
-                <Button
-                  aria-label={`Edit ${entry.description}`}
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => onEdit(entry)}
-                >
-                  <Pencil />
-                </Button>
-                <Button
-                  aria-label={`Delete ${entry.description}`}
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => onDelete(entry)}
-                >
-                  <Trash2 />
-                </Button>
+                <div className="min-w-0">
+                  <p className="font-medium break-words">{entry.description}</p>
+                  <p className="text-muted-foreground mt-0.5 text-xs break-words">
+                    {entry.projectName}
+                    {entry.milestoneName ? ` · ${entry.milestoneName}` : ""}
+                  </p>
+                </div>
               </div>
-            )}
-          </li>
-        ))}
+              <div className="text-right text-sm whitespace-nowrap tabular-nums">
+                <p className="font-medium">
+                  {showMinutes(entry.durationMinutes)}
+                </p>
+                {entry.billable && (
+                  <p className="text-muted-foreground mt-0.5 text-xs">
+                    {showMoney(entry.amountCents, entry.currency)}
+                  </p>
+                )}
+              </div>
+              <div className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums">
+                <time dateTime={entry.entryDate}>
+                  {dateFormat.format(new Date(entry.entryDate + "T00:00:00Z"))}
+                </time>
+                {entry.billedInvoiceId ? (
+                  canBill ? (
+                    <Link
+                      href={`/invoices/${entry.billedInvoiceId}`}
+                      className="text-link focus-visible:outline-ring inline-flex items-center rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
+                    >
+                      <Badge variant="success">Invoiced</Badge>
+                    </Link>
+                  ) : (
+                    <Badge variant="success">Invoiced</Badge>
+                  )
+                ) : (
+                  <Badge variant={entry.billable ? "warning" : "secondary"} dot>
+                    {entry.billable ? "Unbilled" : "Non-billable"}
+                  </Badge>
+                )}
+                {canBill &&
+                  entry.billable &&
+                  !entry.billedInvoiceId &&
+                  entry.amountCents <= 0 && (
+                    <span>Adjust rate or duration to invoice this entry.</span>
+                  )}
+              </div>
+              {!entry.billedInvoiceId && (
+                <div className="flex justify-end gap-1">
+                  <Button
+                    aria-label={`Edit ${entry.description}`}
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => onEdit(entry)}
+                  >
+                    <Pencil />
+                  </Button>
+                  <Button
+                    aria-label={`Delete ${entry.description}`}
+                    variant="ghost"
+                    size="icon-sm"
+                    className="hover:bg-danger-soft hover:text-danger"
+                    onClick={() => onDelete(entry)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {pages > 1 && (
         <nav
@@ -279,10 +293,15 @@ export function InvoiceSelection({
   return (
     <section
       aria-label="Selected billable time"
-      className="bg-card text-card-foreground rounded-lg border px-4 py-3"
+      className="bg-card text-card-foreground rounded-(--radius-panel) border px-4 py-3 shadow-(--shadow-panel)"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Selected billable time</h2>
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <span className="bg-accent-blue-soft text-accent-blue inline-flex size-7 items-center justify-center rounded-md">
+            <ReceiptText className="size-4" aria-hidden="true" />
+          </span>
+          Selected billable time
+        </h2>
         <Button
           variant="ghost"
           size="sm"
@@ -302,7 +321,7 @@ export function InvoiceSelection({
           return (
             <li
               key={key}
-              className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+              className="flex flex-wrap items-center justify-between gap-2 py-3"
             >
               <div className="min-w-0 break-words">
                 <p className="text-sm font-medium">

@@ -103,9 +103,10 @@ export function ProjectCommandPalette({
     <>
       {/* Trigger button */}
       <button
+        type="button"
         id="project-command-palette-trigger"
         onClick={() => setOpen(true)}
-        className="flex items-center gap-2 rounded-lg border px-3 py-1.5 transition-colors"
+        className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
         style={{
           borderColor: "var(--pd-border)",
           background: "var(--pd-elevated)",
@@ -146,7 +147,7 @@ export function ProjectCommandPalette({
           <>
             {/* Backdrop */}
             <motion.div
-              className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm"
+              className="fixed inset-0 z-40 bg-(--inv-backdrop) backdrop-blur-sm"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}

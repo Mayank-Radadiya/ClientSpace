@@ -1,18 +1,3 @@
-/**
- * Sidebar Component
- * -----------------
- * Composes the complete application sidebar by assembling
- * all sidebar building blocks together.
- *
- * Responsibilities:
- *  - Render the sidebar layout (header, navigation, footer)
- *  - Map navigation configuration into sidebar links
- *  - Integrate upgrade CTA and user account section
- *
- * This component acts as the final composition layer
- * for the sidebar system.
- */
-
 "use client";
 
 import { SidebarLink } from "./SidebarLink";
@@ -23,12 +8,9 @@ import {
 
 import {
   SidebarBody,
-  SidebarHeader,
   SidebarFooter,
   SidebarNav,
-  UpgradeProButton,
-  NAV_ITEMS,
-  NAV_SECONDARY_ITEMS,
+  navigation,
 } from "@/components/global/sidebar/components";
 import { OrgDropdown } from "@/components/global/org-switcher/OrgDropdown";
 
@@ -56,11 +38,7 @@ function Sidebar({
 }: SidebarProps) {
   return (
     <SidebarBody>
-      {/* Top branding section */}
-      <SidebarHeader />
-
-      {/* Organization switcher */}
-      <div className="px-3 pb-3">
+      <div className="shrink-0 border-b p-2 pr-14 md:pr-2">
         <OrgDropdown
           organizations={organizations}
           currentOrgId={currentOrgId}
@@ -69,26 +47,20 @@ function Sidebar({
         />
       </div>
 
-      {/* Main navigation section */}
-      <SidebarNav title="Main">
-        {NAV_ITEMS.map((item) => (
-          <SidebarLink key={item.href} {...item} />
+      <div className="obsidian-scroll min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain px-2 py-3">
+        {navigation.map((group) => (
+          <SidebarNav key={group.title} title={group.title}>
+            {group.items.map(({ icon: Icon, ...item }) => (
+              <SidebarLink
+                key={item.href}
+                {...item}
+                icon={<Icon size={16} strokeWidth={1.75} />}
+              />
+            ))}
+          </SidebarNav>
         ))}
-      </SidebarNav>
-
-      {/* Divider */}
-      <div className="bg-border/50 mx-3 h-px" />
-
-      {/* Secondary navigation: analytics, activity, settings */}
-      <SidebarNav title="More">
-        {NAV_SECONDARY_ITEMS.map((item) => (
-          <SidebarLink key={item.href} {...item} />
-        ))}
-      </SidebarNav>
-
-      {/* Footer actions */}
+      </div>
       <SidebarFooter>
-        <UpgradeProButton />
         <SidebarUserContainer logoutAction={logoutAction} />
       </SidebarFooter>
     </SidebarBody>

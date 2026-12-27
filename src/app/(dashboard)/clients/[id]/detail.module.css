@@ -1,0 +1,204 @@
+.detail {
+  container: client-detail / inline-size;
+  min-width: 0;
+  margin-inline: auto;
+  max-width: 80rem;
+}
+
+.detail > div {
+  min-height: 0;
+  padding: 0;
+}
+
+.detail > div > div:has(> [role="tablist"]) {
+  max-width: none;
+  padding: 0;
+}
+
+.detail > div > div:has(> [role="tablist"]) > button:first-child {
+  margin-bottom: 0.75rem;
+  min-height: 2rem;
+  border-radius: var(--radius);
+  color: var(--link);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+.detail
+  > div
+  > div:has([role="tablist"])
+  > div:has(> div [aria-label="Client metrics"]) {
+  overflow: visible;
+  border-radius: var(--radius-panel);
+  padding: 1rem;
+  box-shadow: var(--shadow-panel);
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+.detail h1 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.detail [role="tablist"] {
+  margin-bottom: 1rem;
+  padding: 0.25rem 0.25rem 0;
+}
+
+.detail [role="tab"] {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius) var(--radius) 0 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  transition: background-color var(--duration-fast) var(--ease-out-quart);
+}
+
+.detail [role="tab"]:hover {
+  background: var(--muted);
+}
+
+.detail [role="tab"]:focus-visible {
+  outline-offset: -2px;
+}
+
+.detail [role="tab"][aria-selected="true"] {
+  color: var(--accent-blue);
+  background: var(--accent-blue-soft);
+}
+
+.detail [role="tab"][aria-selected="true"] > div {
+  background: var(--accent-blue);
+}
+
+.detail [role="tabpanel"] {
+  transform: none !important;
+  animation: show-panel var(--duration-base) var(--ease-out-quart) both;
+}
+
+@keyframes show-panel {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.detail [role="tabpanel"] :is(h2, h3, dt, th),
+.detail [aria-label="Client metrics"] p,
+.detail :is([id="client-edit-btn"], [id="client-delete-btn"]) {
+  font-family: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.detail [role="tabpanel"] :is(h2, h3) {
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.detail [role="tabpanel"] :is(dt, th) {
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.detail [role="tabpanel"] :is(dd, td) {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.detail [aria-label="Client metrics"] > div:not([aria-hidden]) p:first-child {
+  overflow-wrap: anywhere;
+}
+
+@container client-detail (width < 42rem) {
+  .detail div:has(> [aria-label="Client metrics"]) {
+    flex-direction: column;
+  }
+
+  .detail [aria-label="Client metrics"] {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--border);
+    padding-top: 0.75rem;
+  }
+
+  .detail [aria-label="Client metrics"] > div[aria-hidden] {
+    display: none;
+  }
+
+  .detail [aria-label="Client metrics"] > div {
+    text-align: left;
+  }
+}
+
+@media (pointer: coarse) {
+  .detail :is(button, [role="option"]) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detail [role="tabpanel"],
+  .detail [role="tab"] > div {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+@container client-detail (width < 28rem) {
+  .detail [id="tabpanel-overview"] dl > div:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container client-detail (width < 42rem) {
+  .detail [id="tabpanel-overview"] div:global(.md\:grid-cols-2) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+}
+
+.detail > div > div:has(> :global(.animate-pulse)) {
+  max-width: none;
+  display: grid;
+  gap: 1rem;
+}
+
+.detail > div > div:has(> :global(.animate-pulse)) > div {
+  margin: 0;
+}
+
+.detail > div > div > :global(.animate-pulse):nth-child(2) {
+  min-height: 11.5rem;
+}
+
+@container client-detail (width < 42rem) {
+  .detail > div > div > :global(.animate-pulse):nth-child(2) {
+    min-height: 17.25rem;
+  }
+}
+
+.detail [id="tabpanel-billing"] td {
+  white-space: nowrap;
+}
+
+@container client-detail (width < 42rem) {
+  .detail [id="tabpanel-billing"] :is(th, td) {
+    padding-inline: 0.625rem;
+  }
+}

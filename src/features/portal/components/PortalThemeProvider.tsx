@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type CSSProperties } from "react";
 
 export interface PortalTheme {
   accentColor: string | null;
@@ -46,83 +46,31 @@ function parseOklch(color: string): { l: number; c: number; h: number } | null {
   return { l, c: parseFloat(m2), h: parseFloat(m3) };
 }
 
-/** Convert linear sRGB [0,1] to OKLCH. Returns { l, c, h }. */
-function linearRgbToOklch(
-  lr: number,
-  lg: number,
-  lb: number,
-): { l: number; c: number; h: number } {
-  // Linear sRGB → LMS (OKLab matrix)
-  const lms_l = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb;
-  const lms_m = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb;
-  const lms_s = 0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb;
-  // Cube-root
-  const l_ = Math.cbrt(lms_l);
-  const m_ = Math.cbrt(lms_m);
-  const s_ = Math.cbrt(lms_s);
-  // LMS → OKLab
-  const labL = 0.2104542553 * l_ + 0.793617785 * m_ - 0.0040720468 * s_;
-  const labA = 1.9779984951 * l_ - 2.428592205 * m_ + 0.4505937099 * s_;
-  const labB = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.808675766 * s_;
-  // OKLab → OKLCH
-  const c = Math.sqrt(labA * labA + labB * labB);
-  const h = ((Math.atan2(labB, labA) * 180) / Math.PI + 360) % 360;
-  return { l: labL, c, h };
+// Inverse OKLab transform, clamped to the sRGB display gamut before measuring contrast.
+function linearChannels(color: string) {
+  const parsed = parseOklch(color);
+  if (!parsed) return hexToLinearRgb(color);
+  const { l, c, h } = parsed;
+  const a = c * Math.cos((h * Math.PI) / 180);
+  const b = c * Math.sin((h * Math.PI) / 180);
+  const L = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const M = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const S = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * L - 3.3077115913 * M + 0.2309699292 * S,
+    -1.2684380046 * L + 2.6097574011 * M - 0.3413193965 * S,
+    -0.0041960863 * L - 0.7034186147 * M + 1.707614701 * S,
+  ].map((channel) => Math.max(0, Math.min(channel, 1)));
 }
 
-/**
- * Shift the L (lightness) of any color by `delta`.
- * Accepts hex (#rrggbb) or oklch(L C H) strings.
- * Returns an oklch(...) CSS string.
- * Clamps L to [0, 1].
- */
-export function shiftOklchLightness(color: string, delta: number): string {
-  const fallback = "oklch(0.5 0.15 280)";
-  try {
-    // Try parsing as oklch first
-    const parsed = parseOklch(color);
-    if (parsed) {
-      const l = Math.max(0, Math.min(1, parsed.l + delta));
-      return `oklch(${l.toFixed(4)} ${parsed.c.toFixed(4)} ${parsed.h.toFixed(2)})`;
-    }
-    // Fall back to hex
-    const linear = hexToLinearRgb(color);
-    if (!linear) return fallback;
-    const oklch = linearRgbToOklch(...linear);
-    const l = Math.max(0, Math.min(1, oklch.l + delta));
-    return `oklch(${l.toFixed(4)} ${oklch.c.toFixed(4)} ${oklch.h.toFixed(2)})`;
-  } catch {
-    return fallback;
-  }
+/** Return the higher contrast of black and white in the format used by the settings preview. */
+export function getContrastTextColor(color: string) {
+  const [r = 0, g = 0, b = 0] = linearChannels(color) ?? [];
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const channel =
+    1.05 / (luminance + 0.05) > (luminance + 0.05) / 0.05 ? 255 : 0;
+  return "#" + channel.toString(16).padStart(2, "0").repeat(3);
 }
-
-/**
- * Returns '#ffffff' or '#1a1a1a' based on the WCAG relative luminance of the color.
- * Uses the W3C formula: https://www.w3.org/TR/WCAG21/#dfn-relative-luminance
- */
-export function getContrastTextColor(color: string): string {
-  try {
-    const oklch = parseOklch(color);
-    if (oklch) {
-      // Approximate: for oklch we use lightness directly as a proxy
-      // L > 0.6 in oklch correlates with a light color needing dark text
-      return oklch.l > 0.6 ? "#1a1a1a" : "#ffffff";
-    }
-
-    const linear = hexToLinearRgb(color);
-    if (!linear) return "#1a1a1a";
-    const [lr, lg, lb] = linear;
-
-    // WCAG relative luminance
-    const Y = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
-    // Y > 0.179 → contrast ratio with white is < 4.5:1, so use dark text
-    return Y > 0.179 ? "#1a1a1a" : "#ffffff";
-  } catch {
-    return "#1a1a1a";
-  }
-}
-
-// ─── Component ────────────────────────────────────────────────────────────────
 
 export function PortalThemeProvider({
   theme,
@@ -131,59 +79,31 @@ export function PortalThemeProvider({
   theme: PortalTheme;
   children: React.ReactNode;
 }) {
+  const light = theme.accentColor;
+  const dark = theme.accentColorDark ?? light;
+  // The messages view reads these properties from the root after hydration.
   useEffect(() => {
-    const root = document.documentElement;
-
-    if (theme.accentColor) {
-      try {
-        root.style.setProperty("--portal-accent", theme.accentColor);
-        root.style.setProperty(
-          "--portal-accent-dark",
-          theme.accentColorDark ??
-            shiftOklchLightness(theme.accentColor, -0.08),
-        );
-        root.style.setProperty(
-          "--portal-accent-light",
-          shiftOklchLightness(theme.accentColor, 0.35),
-        );
-        root.style.setProperty(
-          "--portal-accent-text",
-          getContrastTextColor(theme.accentColor),
-        );
-      } catch (err) {
-        // Graceful degradation — invalid color string; fall back to CSS defaults
-        console.warn(
-          "[PortalThemeProvider] Failed to inject accent color:",
-          err,
-        );
-      }
-    }
-
-    if (theme.faviconUrl) {
-      try {
-        let link = document.querySelector(
-          "link[rel~='icon']",
-        ) as HTMLLinkElement | null;
-        if (!link) {
-          link = document.createElement("link");
-          document.head.appendChild(link);
-        }
-        link.type = "image/x-icon";
-        link.rel = "shortcut icon";
-        link.href = theme.faviconUrl;
-      } catch (err) {
-        console.warn("[PortalThemeProvider] Failed to update favicon:", err);
-      }
-    }
-
+    const root = document.documentElement.style;
+    if (light) root.setProperty("--portal-accent", light);
+    if (dark) root.setProperty("--portal-accent-dark", dark);
     return () => {
-      // Clean up on unmount (e.g. navigating back to agency dashboard)
-      root.style.removeProperty("--portal-accent");
-      root.style.removeProperty("--portal-accent-dark");
-      root.style.removeProperty("--portal-accent-light");
-      root.style.removeProperty("--portal-accent-text");
+      root.removeProperty("--portal-accent");
+      root.removeProperty("--portal-accent-dark");
     };
-  }, [theme.accentColor, theme.faviconUrl, theme.accentColorDark]);
+  }, [light, dark]);
 
-  return <>{children}</>;
+  const style = {
+    "--brand-light": light ?? undefined,
+    "--brand-dark": dark ?? undefined,
+    "--brand-light-ink": light ? getContrastTextColor(light) : undefined,
+    "--brand-dark-ink": dark ? getContrastTextColor(dark) : undefined,
+  } as CSSProperties;
+  return (
+    <div
+      className="portal-shell bg-background text-foreground flex min-h-dvh min-w-0 flex-col"
+      style={style}
+    >
+      {children}
+    </div>
+  );
 }

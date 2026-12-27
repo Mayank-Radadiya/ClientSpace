@@ -1,0 +1,48 @@
+.invitation {
+  width: min(100%, 30rem);
+}
+
+.invitation strong,
+.invitation span {
+  overflow-wrap: anywhere;
+}
+
+.invitation svg {
+  flex-shrink: 0;
+}
+
+.invitation :global([data-slot="tabs-tab"]) {
+  min-height: 2.75rem;
+  font-size: 0.875rem;
+}
+
+.invitation :global([data-slot="input-control"]) {
+  height: 2.75rem;
+  padding: 0;
+  border-radius: var(--radius);
+}
+
+.invitation :global([data-slot="input-control"] input) {
+  height: 100%;
+  padding-inline-start: 2.5rem;
+}
+
+.invitation :global([data-slot="input-control"]:has(input:disabled)) {
+  background: var(--muted);
+  opacity: 1;
+}
+
+.invitation :global([data-slot="input-control"]:has(input:focus-visible)) {
+  border-color: var(--ring);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.invitation :global(.group.relative > svg) {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.invitation button[type="submit"] {
+  min-height: 2.75rem;
+}

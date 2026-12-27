@@ -8,7 +8,7 @@ interface PageLayoutProps {
   title?: string;
   subtitle?: string;
   actions?: ReactNode;
-  /** When true, uses full-bleed background with clamped padding — the "premium" look */
+
   bleed?: boolean;
   className?: string;
 }
@@ -26,18 +26,24 @@ export function PageLayout({
   return (
     <Wrapper className={className}>
       {(title || actions) && (
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <div className="min-w-0">
             {title && (
               <h1 className="text-foreground text-2xl font-semibold tracking-tight">
                 {title}
               </h1>
             )}
             {subtitle && (
-              <p className="text-muted-foreground mt-1 text-sm">{subtitle}</p>
+              <p className="text-muted-foreground mt-1 text-sm leading-relaxed">
+                {subtitle}
+              </p>
             )}
           </div>
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+          {actions && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {actions}
+            </div>
+          )}
         </div>
       )}
       {children}
@@ -64,17 +70,9 @@ function FullBleedWrapper({
 }) {
   return (
     <div
-      className={cn("-m-4 min-h-screen md:-m-6", className)}
-      style={{ padding: "clamp(24px, 4vw, 40px)" }}
+      className={cn("-m-4 min-h-screen lg:-m-6", className)}
+      style={{ padding: "clamp(16px, 3vw, 24px)" }}
     >
-      {/* Dark mode only: radial spotlight */}
-      <div
-        className="pointer-events-none fixed inset-0 z-0 hidden dark:block"
-        style={{
-          background:
-            "radial-gradient(ellipse 80% 60% at -10% -10%, rgba(108,99,255,0.10) 0%, transparent 60%)",
-        }}
-      />
       <div className="relative z-10 mx-auto max-w-[1400px] space-y-6">
         {children}
       </div>

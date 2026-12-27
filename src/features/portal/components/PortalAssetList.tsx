@@ -19,16 +19,30 @@
  */
 
 import { useMemo, useState, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "motion/react";
-import { X } from "lucide-react";
+import { Check, FileText, Loader2, MessageSquare, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/trpc/client";
 import { SlideToApprove } from "./SlideToApprove";
 import { updateAssetStatusAction } from "@/features/portal/server/actions";
-import { ProofingCanvas } from "../proofing/ProofingCanvas";
 import type { Annotation } from "../proofing/types";
+
+// Keep ProofingCanvas client-only so pdfjs-dist is never evaluated on SSR (avoids DOMMatrix crash).
+const ProofingCanvas = dynamic(
+  () => import("../proofing/ProofingCanvas").then((mod) => mod.ProofingCanvas),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="text-muted-foreground flex h-full items-center justify-center gap-2 text-sm">
+        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+        Loading proofing canvas…
+      </div>
+    ),
+  },
+);
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type AssetStatus = "pending_review" | "approved" | "changes_requested";
@@ -63,11 +77,23 @@ function toStatus(status: string): AssetStatus {
 function StatusBadge({ status }: { status: AssetStatus }) {
   switch (status) {
     case "approved":
-      return <Badge variant="success">Approved</Badge>;
+      return (
+        <Badge dot variant="success">
+          Approved
+        </Badge>
+      );
     case "changes_requested":
-      return <Badge variant="destructive">Changes Requested</Badge>;
+      return (
+        <Badge dot variant="error">
+          Changes requested
+        </Badge>
+      );
     default:
-      return <Badge variant="secondary">Pending Review</Badge>;
+      return (
+        <Badge dot variant="warning">
+          Pending review
+        </Badge>
+      );
   }
 }
 
@@ -75,12 +101,10 @@ function StatusBadge({ status }: { status: AssetStatus }) {
 function ApprovedBackFace() {
   return (
     <div
-      className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-xl"
+      className="border-success/40 bg-success-soft text-success absolute inset-0 flex flex-col items-center justify-center gap-1.5 rounded-xl border shadow-(--shadow-panel)"
       style={{
         backfaceVisibility: "hidden",
         transform: "rotateY(180deg)",
-        background: "oklch(0.872 0.107 152.814)",
-        border: "1px solid oklch(0.696 0.17 162.48)",
       }}
     >
       <motion.div
@@ -92,26 +116,11 @@ function ApprovedBackFace() {
           damping: 20,
           delay: 0.15,
         }}
+        className="bg-success/15 flex size-10 items-center justify-center rounded-full"
       >
-        <svg
-          width="32"
-          height="32"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="oklch(0.265 0.09 162.48)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M5 12l5 5L20 7" />
-        </svg>
+        <Check className="size-5" aria-hidden="true" />
       </motion.div>
-      <p
-        className="text-sm font-semibold"
-        style={{ color: "oklch(0.265 0.09 162.48)" }}
-      >
-        Approved
-      </p>
+      <p className="text-sm font-semibold">Approved</p>
     </div>
   );
 }
@@ -147,74 +156,82 @@ function AssetCard({
   const isApproved = bulkApprovalDone || flipped || asset.status === "approved";
 
   return (
-    <div style={{ perspective: "800px", height: 130, position: "relative" }}>
+    <div
+      style={{ perspective: "800px" }}
+      className="relative min-h-[168px] sm:min-h-[132px]"
+    >
       <motion.div
         animate={{ rotateY: isApproved ? 180 : 0 }}
         transition={{ type: "spring", stiffness: 200, damping: 25 }}
+        className="relative h-full min-h-[168px] w-full sm:min-h-[132px]"
         style={{
-          width: "100%",
-          height: "100%",
-          position: "relative",
           transformStyle: "preserve-3d",
         }}
       >
         {/* Front face */}
         <div
-          className="bg-card absolute inset-0 flex flex-col justify-between rounded-xl border p-4 shadow-sm"
+          className="bg-card border-border absolute inset-0 flex flex-col justify-between gap-3 rounded-xl border p-4 shadow-(--shadow-panel)"
           style={{ backfaceVisibility: "hidden" }}
         >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <p className="truncate text-sm font-medium">{asset.name}</p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-foreground truncate text-sm font-semibold">
+                  {asset.name}
+                </p>
                 {asset.openAnnotationsCount > 0 ? (
-                  <Badge className="shrink-0 border-amber-200 bg-amber-500/10 px-1.5 py-0 text-[10px] font-bold tracking-wider text-amber-700 uppercase dark:text-amber-400">
+                  <Badge dot size="sm" variant="warning">
                     {asset.openAnnotationsCount} open feedback
                   </Badge>
                 ) : asset.hasAnnotations ? (
-                  <Badge className="shrink-0 border-emerald-200 bg-emerald-500/10 px-1.5 py-0 text-[10px] font-bold tracking-wider text-emerald-700 uppercase dark:text-emerald-400">
+                  <Badge dot size="sm" variant="success">
                     All resolved
                   </Badge>
                 ) : null}
               </div>
-              <p className="text-muted-foreground text-xs">
+              <p className="text-muted-foreground text-xs tabular-nums">
                 Version {asset.currentVersion?.versionNumber ?? 1}
               </p>
             </div>
             <StatusBadge status={asset.status} />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
-              size="xs"
+              type="button"
+              size="sm"
               variant="outline"
               onClick={onReview}
-              className="hover:bg-muted flex-1 gap-1 text-[11px]"
+              className="flex-1 text-xs pointer-coarse:min-h-11"
             >
-              💬 Review & Annotate
+              <MessageSquare className="size-3.5" aria-hidden="true" />
+              Review &amp; annotate
             </Button>
 
             {asset.status !== "approved" && !bulkApprovalDone ? (
               <>
                 <Button
-                  size="xs"
+                  type="button"
+                  size="sm"
                   variant="outline"
                   disabled={isPending}
                   onClick={handleApprove}
-                  className="flex-1 border-emerald-200 text-[11px] text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/20"
+                  className="border-success/35 text-success hover:bg-success-soft hover:border-success/50 flex-1 text-xs pointer-coarse:min-h-11"
                 >
-                  ✓ Approve
+                  <Check className="size-3.5" aria-hidden="true" />
+                  Approve
                 </Button>
                 {asset.status === "pending_review" ||
                 asset.status === "changes_requested" ? (
                   <Button
-                    size="xs"
-                    variant="destructive"
+                    type="button"
+                    size="sm"
+                    variant="outline"
                     disabled={isPending}
                     onClick={() => onRequestChanges(asset.id)}
-                    className="flex-1 text-[11px]"
+                    className="border-danger/35 text-danger hover:bg-danger-soft hover:border-danger/50 flex-1 text-xs pointer-coarse:min-h-11"
                   >
-                    Request Changes
+                    Request changes
                   </Button>
                 ) : null}
               </>
@@ -236,62 +253,39 @@ function SuccessOverlay({ onDismiss }: { onDismiss: () => void }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.25 }}
-      onClick={onDismiss}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 px-6"
-      style={{ background: "rgba(0,0,0,0.55)", backdropFilter: "blur(6px)" }}
+      transition={{ duration: 0.2 }}
+      className="bg-background/70 fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 px-6 backdrop-blur-xs"
     >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Dismiss approval"
+        onClick={onDismiss}
+        className="focus-visible:ring-ring absolute inset-0 cursor-default focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      />
       <motion.div
-        initial={{ scale: 0.8, y: 20, opacity: 0 }}
+        initial={{ scale: 0.94, y: 12, opacity: 0 }}
         animate={{ scale: 1, y: 0, opacity: 1 }}
-        exit={{ scale: 0.9, opacity: 0 }}
-        transition={{ type: "spring", stiffness: 300, damping: 26 }}
-        className="bg-card flex max-w-sm flex-col items-center gap-4 rounded-2xl border p-8 text-center shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+        exit={{ scale: 0.96, opacity: 0 }}
+        transition={{ duration: 0.2 }}
+        className="bg-popover border-border relative flex max-w-sm flex-col items-center gap-4 rounded-xl border p-8 text-center shadow-(--shadow-popover)"
       >
-        {/* Animated checkmark */}
-        <div
-          className="flex h-16 w-16 items-center justify-center rounded-full"
-          style={{ background: "oklch(0.872 0.107 152.814)" }}
-        >
-          <motion.svg
-            width="32"
-            height="32"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="oklch(0.265 0.09 162.48)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            initial={{ pathLength: 0 }}
-            animate={{ pathLength: 1 }}
-            transition={{ duration: 0.5, delay: 0.15, ease: "easeOut" }}
-          >
-            <motion.path
-              d="M5 12l5 5L20 7"
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 0.5, delay: 0.15, ease: "easeOut" }}
-            />
-          </motion.svg>
+        <div className="bg-success-soft text-success flex size-14 items-center justify-center rounded-full">
+          <Check className="size-7" aria-hidden="true" />
         </div>
 
         <div>
           <h2 className="text-foreground text-lg font-semibold">
-            All assets approved!
+            All assets approved
           </h2>
           <p className="text-muted-foreground mt-1 text-sm">
             Your agency has been notified and your project is moving forward.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="text-muted-foreground hover:text-foreground text-xs transition-colors"
-        >
-          Click anywhere to dismiss
-        </button>
+        <Button type="button" variant="outline" size="sm" onClick={onDismiss}>
+          Dismiss
+        </Button>
       </motion.div>
     </motion.div>
   );
@@ -414,8 +408,14 @@ export function PortalAssetList({
   // ── Empty state ─────────────────────────────────────────────────────────
   if (mergedAssets.length === 0) {
     return (
-      <div className="text-muted-foreground bg-card rounded-xl border p-6 text-sm">
-        No files uploaded yet.
+      <div className="bg-card border-border flex flex-col items-center justify-center gap-2 rounded-xl border p-8 text-center shadow-(--shadow-panel)">
+        <span className="bg-muted text-muted-foreground flex size-10 items-center justify-center rounded-lg">
+          <FileText className="size-5" aria-hidden="true" />
+        </span>
+        <p className="text-foreground text-sm font-medium">No files yet</p>
+        <p className="text-muted-foreground text-xs">
+          Files shared by your agency or uploaded below will appear here.
+        </p>
       </div>
     );
   }
@@ -436,18 +436,20 @@ export function PortalAssetList({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-(--inv-backdrop) p-4 backdrop-blur-[2px]"
           >
             <motion.div
-              initial={{ scale: 0.95, y: 15 }}
+              initial={{ scale: 0.97, y: 8 }}
               animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 15 }}
-              className="bg-background border-border relative flex h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
+              exit={{ scale: 0.97, y: 8 }}
+              transition={{ duration: 0.2 }}
+              className="bg-background border-border relative flex h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border shadow-(--shadow-popover)"
             >
               {/* Modal header */}
-              <div className="border-border bg-muted/10 flex items-center justify-between border-b px-6 py-4">
+              <div className="border-border bg-muted/20 flex items-center justify-between border-b px-6 py-4">
                 <div>
-                  <h2 className="text-base font-semibold tracking-tight">
+                  <h2 className="text-foreground text-base font-semibold tracking-tight">
                     {activeProofingAsset.name}
                   </h2>
                   <p className="text-muted-foreground mt-0.5 text-xs">
@@ -456,12 +458,14 @@ export function PortalAssetList({
                   </p>
                 </div>
                 <Button
+                  type="button"
                   variant="ghost"
                   size="icon-xs"
+                  aria-label="Close proofing canvas"
                   onClick={() => setActiveProofingAsset(null)}
-                  className="text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="size-5" aria-hidden="true" />
                 </Button>
               </div>
 
@@ -517,10 +521,10 @@ export function PortalAssetList({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               transition={{ type: "spring", stiffness: 300, damping: 28 }}
-              className="bg-card space-y-2 rounded-2xl border p-4"
+              className="bg-card border-border space-y-2 rounded-xl border p-4 shadow-(--shadow-panel)"
             >
               <div className="space-y-0.5">
-                <p className="text-sm font-semibold">Final Approval</p>
+                <p className="text-sm font-semibold">Final approval</p>
                 <p className="text-muted-foreground text-xs">
                   Approving all assets notifies your agency and advances your
                   project milestone.
@@ -540,43 +544,19 @@ export function PortalAssetList({
         <AnimatePresence>
           {bulkApprovalDone && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.97 }}
+              initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
-              transition={{ type: "spring", stiffness: 200, damping: 25 }}
-              className="flex items-center gap-3 rounded-2xl border p-4"
-              style={{
-                background: "oklch(0.96 0.04 152.814)",
-                borderColor: "oklch(0.696 0.17 162.48)",
-              }}
+              transition={{ duration: 0.2 }}
+              className="border-success/35 bg-success-soft flex items-center gap-3 rounded-xl border p-4 shadow-(--shadow-panel)"
             >
-              <div
-                className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full"
-                style={{ background: "oklch(0.527 0.154 162.48)" }}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="white"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M5 12l5 5L20 7" />
-                </svg>
+              <div className="bg-success/15 text-success flex size-9 shrink-0 items-center justify-center rounded-full">
+                <Check className="size-4" aria-hidden="true" />
               </div>
               <div>
-                <p
-                  className="text-sm font-semibold"
-                  style={{ color: "oklch(0.265 0.09 162.48)" }}
-                >
+                <p className="text-success text-sm font-semibold">
                   All assets approved
                 </p>
-                <p
-                  className="text-xs"
-                  style={{ color: "oklch(0.432 0.132 162.48)" }}
-                >
+                <p className="text-muted-foreground text-xs">
                   Your agency has been notified. Approval is final.
                 </p>
               </div>

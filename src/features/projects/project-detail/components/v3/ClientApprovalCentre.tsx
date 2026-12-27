@@ -58,9 +58,10 @@ function InlineApproveBtn({
 
   return (
     <button
+      type="button"
       onClick={onApprove}
       disabled={disabled}
-      className="w-full rounded-full px-4 py-2 transition-all active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
+      className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background w-full cursor-pointer rounded-full px-4 py-2 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 motion-safe:active:scale-[0.98]"
       style={{
         background: "var(--pd-accent)",
         color: "var(--primary-foreground)",
@@ -235,9 +236,10 @@ function AssetApprovalCard({
         <>
           {!showComment ? (
             <button
+              type="button"
               onClick={() => setShowComment(true)}
               disabled={isPending}
-              className="transition-colors disabled:opacity-50"
+              className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50"
               style={{
                 fontFamily: "var(--font-data)",
                 fontSize: 11,
@@ -275,7 +277,8 @@ function AssetApprovalCard({
               />
               <div className="flex gap-2">
                 <button
-                  className="rounded-md px-3 py-1 transition-colors disabled:opacity-50"
+                  type="button"
+                  className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-md px-3 py-1 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50"
                   disabled={isPending || !comment.trim()}
                   style={{
                     background: "var(--pd-status-overdue-bg)",
@@ -289,8 +292,9 @@ function AssetApprovalCard({
                   Submit
                 </button>
                 <button
+                  type="button"
                   disabled={isPending}
-                  className="disabled:opacity-50"
+                  className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-md px-2 py-1 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50"
                   style={{
                     fontFamily: "var(--font-data)",
                     fontSize: 12,
