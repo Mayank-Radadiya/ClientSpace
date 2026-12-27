@@ -162,7 +162,7 @@ export function LibraryPanel({ kind }: { kind: Kind }) {
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(220px,288px)_minmax(0,1fr)]">
       <section
         aria-label={isTemplate ? "Template library" : "Reusable clauses"}
-        className="bg-card min-w-0 rounded-lg border"
+        className="bg-card min-w-0 overflow-hidden rounded-xl border shadow-(--shadow-panel)"
       >
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b p-3">
           <label className="sr-only" htmlFor={searchId}>
@@ -171,10 +171,10 @@ export function LibraryPanel({ kind }: { kind: Kind }) {
           <Input
             id={searchId}
             type="search"
-            placeholder={`Search ${label}`}
+            placeholder="Search"
             value={search}
             maxLength={100}
-            className="min-w-28 flex-1"
+            className="min-w-28 flex-1 pointer-coarse:min-h-11"
             onChange={(event) => {
               setSearch(event.target.value);
               setOffset(0);
@@ -213,10 +213,10 @@ export function LibraryPanel({ kind }: { kind: Kind }) {
                     id === item.id && mode !== "create" ? "true" : undefined
                   }
                   className={cn(
-                    "text-foreground hover:bg-muted focus-visible:ring-ring flex w-full min-w-0 items-center justify-between gap-2 px-3 py-3 text-left text-sm focus-visible:ring-2 focus-visible:ring-inset",
+                    "text-foreground hover:bg-muted focus-visible:ring-ring transition-control flex min-h-11 w-full min-w-0 items-center justify-between gap-2 px-3 py-3 text-left text-sm focus-visible:ring-2 focus-visible:ring-inset",
                     id === item.id &&
                       mode !== "create" &&
-                      "bg-accent text-accent-foreground",
+                      "bg-accent-blue-soft inset-shadow-[3px_0_var(--accent-blue)]",
                   )}
                   onClick={() => setSelection({ id: item.id, mode: "view" })}
                 >
@@ -279,13 +279,13 @@ export function LibraryPanel({ kind }: { kind: Kind }) {
           <div
             role="status"
             aria-label={`Loading ${kind}`}
-            className="bg-card grid gap-4 rounded-lg border p-4"
+            className="bg-card grid gap-4 rounded-xl border p-4 shadow-(--shadow-panel)"
           >
             <Skeleton className="h-7 w-40" />
             <Skeleton className="h-36" />
           </div>
         ) : record.isError ? (
-          <div className="bg-card rounded-lg border">
+          <div className="bg-card rounded-xl border shadow-(--shadow-panel)">
             <Retry
               label={`Couldn’t load the ${kind}.`}
               retry={() => void record.refetch()}
@@ -305,7 +305,7 @@ export function LibraryPanel({ kind }: { kind: Kind }) {
         ) : (
           <section
             aria-label={fields.title}
-            className="bg-card min-w-0 rounded-lg border"
+            className="bg-card min-w-0 rounded-xl border shadow-(--shadow-panel)"
           >
             <header className="flex flex-wrap items-start justify-between gap-3 border-b p-4 sm:p-5">
               <div className="min-w-0 flex-1">
