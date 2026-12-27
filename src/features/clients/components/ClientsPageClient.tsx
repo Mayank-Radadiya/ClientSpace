@@ -2,6 +2,8 @@
 
 import { useState, useCallback } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/trpc/client";
 
 import { useClients } from "../hooks/useClients";
@@ -23,7 +25,7 @@ import { DeleteClientModal } from "./DeleteClientModal";
 import { BulkActionBar } from "./BulkActionBar";
 import { ClientQueryError } from "./ClientQueryError";
 
-import type { ClientListItem, ClientDisplayStatus } from "../client.types";
+import type { ClientListItem } from "../client.types";
 
 type Role = "owner" | "admin" | "member" | "client";
 
@@ -116,16 +118,6 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
     utils.clients.getBootstrap.invalidate();
   }, [utils]);
 
-  // ── Status change (toggle active ↔ archived) ───────────────────────────────
-  function handleStatusChange(id: string, newStatus: ClientDisplayStatus) {
-    if (newStatus === "archived") {
-      archiveMutation.mutate({ clientId: id });
-    } else if (newStatus === "active") {
-      unarchiveMutation.mutate({ clientId: id });
-    }
-    // inactive / pending are derived — not user-settable via DB
-  }
-
   const { selectedClients, exportRows } = getClientCsvRows(
     clients,
     filteredClients,
@@ -198,28 +190,42 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
     },
   );
 
-  // ── Loading skeleton ──────────────────────────────────────────────────────
   if (isLoading) {
     return (
-      <div className="bg-background border-border text-foreground relative mb-8 min-h-[calc(100vh-2rem)] w-full overflow-hidden rounded-2xl border p-6 shadow-lg md:p-10">
-        <div className="relative z-10 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="w-full max-w-72 space-y-2">
-              <div className="bg-muted h-8 w-48 max-w-full animate-pulse rounded-lg" />
-              <div className="bg-muted h-4 w-full animate-pulse rounded-lg" />
-            </div>
-            <div className="bg-muted h-10 w-36 animate-pulse rounded-xl" />
+      <div
+        className="mx-auto max-w-7xl space-y-4"
+        role="status"
+        aria-label="Loading clients"
+      >
+        <div
+          className="flex flex-wrap justify-between gap-3"
+          aria-hidden="true"
+        >
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-24" />
+            <Skeleton className="h-5 w-60" />
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="bg-muted h-28 animate-pulse rounded-xl" />
-            ))}
-          </div>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="bg-muted h-40 animate-pulse rounded-xl" />
-            ))}
-          </div>
+          <Skeleton className="h-9 w-52" />
+        </div>
+        <div
+          className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3"
+          aria-hidden="true"
+        >
+          {[1, 2, 3].map((id) => (
+            <Skeleton
+              key={id}
+              className="h-[70px] rounded-(--radius-panel) last:col-span-full sm:last:col-span-1"
+            />
+          ))}
+        </div>
+        <Skeleton className="h-36 rounded-(--radius-panel) sm:h-28" />
+        <div
+          className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3"
+          aria-hidden="true"
+        >
+          {[1, 2, 3].map((id) => (
+            <Skeleton key={id} className="h-52 rounded-(--radius-panel)" />
+          ))}
         </div>
       </div>
     );
@@ -227,115 +233,99 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
 
   if (isError) {
     return (
-      <ClientQueryError
-        message="Could not load clients."
-        retry={() => void refetch()}
-        retrying={isFetching}
-      />
+      <div className="mx-auto max-w-7xl space-y-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
+        <ClientQueryError
+          message="Could not load clients."
+          retry={() => void refetch()}
+          retrying={isFetching}
+        />
+      </div>
     );
   }
 
   return (
-    <div className="relative min-h-[calc(100vh-2rem)] w-full overflow-hidden rounded-2xl bg-[#F4F4F8] p-6 shadow-[0_2px_12px_rgba(0,0,0,0.03)] transition-colors duration-300 md:p-10 dark:bg-[#0A0A0F] dark:shadow-none">
-      {/* Background gradients */}
-      <div className="pointer-events-none absolute top-0 right-0 h-[600px] w-[600px] translate-x-1/4 -translate-y-1/4 rounded-full bg-[radial-gradient(circle,rgba(79,127,255,0.04)_0%,transparent_70%)] dark:hidden" />
-      <div className="pointer-events-none absolute right-0 bottom-0 hidden h-[800px] w-[800px] translate-x-1/4 translate-y-1/4 rounded-full bg-[radial-gradient(circle,rgba(79,127,255,0.06)_0%,transparent_70%)] dark:block" />
-
-      {/* SVG noise texture */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-0 mix-blend-overlay dark:opacity-30"
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
-        }}
+    <div className="@container mx-auto max-w-7xl space-y-4">
+      <ClientsHeader
+        canManage={canManage}
+        onAddClient={() => setAddModalOpen(true)}
+        onExport={handleExport}
+        exportDisabled={exportRows.length === 0}
+        selectedCount={selectedClients.length}
+        stats={stats}
       />
 
-      <div className="relative z-10 mx-auto max-w-7xl space-y-6">
-        <ClientsHeader
-          view={view}
-          setView={setView}
-          search={search}
-          setSearch={setSearch}
+      <ClientsPremiumStats
+        stats={{
+          totalClients: stats.totalClients,
+          activeProjects: stats.activeProjects,
+          outstandingInvoicesCents: stats.outstandingInvoicesCents,
+        }}
+        statFilter={statFilter}
+        setStatFilter={setStatFilter}
+      />
+
+      <ClientsFilterBar
+        view={view}
+        setView={setView}
+        search={search}
+        setSearch={setSearch}
+        counts={counts}
+        statusFilter={statusFilter}
+        setStatusFilter={setStatusFilter}
+        totalFiltered={totalFiltered}
+        sort={sort}
+        setSort={setSort}
+      />
+
+      {/* Content */}
+      {visibleClients.length === 0 ? (
+        <ClientsEmptyState
+          empty={clients.length === 0}
+          clearFilters={clearFilters}
+          onAddClient={canManage ? () => setAddModalOpen(true) : undefined}
+        />
+      ) : view === "grid" ? (
+        <ClientsGrid
+          clients={visibleClients}
+          selected={selected}
+          onToggle={toggle}
+          onEdit={(client) => setEditModalClient(client)}
+          onDelete={handleSingleDelete}
+          onArchive={(client) =>
+            archiveMutation.mutate({ clientId: client.id })
+          }
           role={role}
-          onAddClient={() => setAddModalOpen(true)}
-          onExport={handleExport}
-          exportDisabled={exportRows.length === 0}
-          selectedCount={selectedClients.length}
-          stats={stats}
         />
-
-        <ClientsPremiumStats
-          stats={{
-            totalClients: stats.totalClients,
-            activeProjects: stats.activeProjects,
-            outstandingInvoicesCents: stats.outstandingInvoicesCents,
-          }}
-          statFilter={statFilter}
-          setStatFilter={setStatFilter}
+      ) : (
+        <ClientsList
+          clients={visibleClients}
+          selected={selected}
+          onToggleAll={allSelected ? () => removeSelected(allIds) : selectAll}
+          onToggle={toggle}
+          onEdit={(client) => setEditModalClient(client)}
+          onDelete={handleSingleDelete}
+          onArchive={(client) =>
+            archiveMutation.mutate({ clientId: client.id })
+          }
+          allSelected={allSelected}
+          someSelected={someSelected}
+          role={role}
         />
+      )}
 
-        <ClientsFilterBar
-          counts={counts}
-          statusFilter={statusFilter}
-          setStatusFilter={setStatusFilter}
-          totalFiltered={totalFiltered}
-          sort={sort}
-          setSort={setSort}
-        />
-
-        {/* Content */}
-        {visibleClients.length === 0 ? (
-          <ClientsEmptyState clearFilters={clearFilters} />
-        ) : view === "grid" ? (
-          <ClientsGrid
-            clients={visibleClients}
-            selected={selected}
-            onToggle={toggle}
-            onEdit={(client) => setEditModalClient(client)}
-            onDelete={handleSingleDelete}
-            onArchive={(client) =>
-              archiveMutation.mutate({ clientId: client.id })
-            }
-            onStatusChange={handleStatusChange}
-            role={role}
-          />
-        ) : (
-          <ClientsList
-            clients={visibleClients}
-            selected={selected}
-            onToggleAll={allSelected ? () => removeSelected(allIds) : selectAll}
-            onToggle={toggle}
-            onEdit={(client) => setEditModalClient(client)}
-            onDelete={handleSingleDelete}
-            onArchive={(client) =>
-              archiveMutation.mutate({ clientId: client.id })
-            }
-            onStatusChange={handleStatusChange}
-            allSelected={allSelected}
-            someSelected={someSelected}
-            role={role}
-          />
-        )}
-
-        {canLoadMore && (
-          <div className="mt-8 flex justify-center">
-            <button
-              onClick={loadMore}
-              className="border-border bg-muted/50 text-foreground hover:bg-primary/5 hover:text-primary rounded-full border px-8 py-3 text-[10px] font-bold tracking-[0.2em] uppercase transition-all hover:border-[primary]/50"
-            >
-              Load More Results
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Syncing indicator */}
-      {isFetching && (
-        <div className="border-border bg-card absolute right-6 bottom-6 flex items-center gap-3 rounded-full border px-4 py-2 shadow-2xl backdrop-blur-xl">
-          <div className="bg-primary/70 h-2 w-2 animate-pulse rounded-full" />
-          <span className="text-muted-foreground text-[10px] font-bold tracking-[0.2em] uppercase">
-            Syncing Data
-          </span>
+      {canLoadMore && (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={loadMore}>
+            Load more results
+          </Button>
         </div>
+      )}
+
+      {isFetching && (
+        <p role="status" className="text-muted-foreground text-xs">
+          Refreshing clients…
+        </p>
       )}
 
       {/* Slide-over Detail Panel (quick preview) */}

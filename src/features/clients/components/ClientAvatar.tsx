@@ -17,17 +17,6 @@ const SIZE_CLASSES = {
   lg: "h-12 w-12 text-[16px]",
 };
 
-// Generate a consistent gradient based on the initial letter
-function getGradient(initial: string): string {
-  const char = initial.toUpperCase();
-  if (char >= "A" && char <= "E") return "from-[#3B6FEF] to-[#6B95FF]";
-  if (char >= "F" && char <= "J") return "from-[#0D9488] to-[#2DD4BF]";
-  if (char >= "K" && char <= "O") return "from-[#7C3AED] to-[#A78BFA]";
-  if (char >= "P" && char <= "T") return "from-[#E11D48] to-[#FB7185]";
-  if (char >= "U" && char <= "Z") return "from-[#D97706] to-[#FCD34D]";
-  return "from-[#3B6FEF] to-[#6B95FF]";
-}
-
 export function ClientAvatar({
   companyName,
   contactName,
@@ -38,7 +27,6 @@ export function ClientAvatar({
 }: ClientAvatarProps) {
   const displayName = companyName ?? contactName ?? email ?? "?";
   const initial = displayName.charAt(0).toUpperCase();
-  const gradient = getGradient(initial);
 
   const sizeClass = SIZE_CLASSES[size];
 
@@ -46,7 +34,7 @@ export function ClientAvatar({
     return (
       <div
         className={cn(
-          "relative shrink-0 overflow-hidden rounded-full",
+          "relative shrink-0 overflow-hidden rounded-lg",
           sizeClass,
           onClick && "cursor-pointer",
         )}
@@ -65,9 +53,8 @@ export function ClientAvatar({
   return (
     <div
       className={cn(
-        "relative flex shrink-0 items-center justify-center rounded-full bg-linear-to-br font-bold text-white select-none",
+        "border-border relative flex shrink-0 items-center justify-center rounded-lg border bg-(--accent-blue-soft) font-semibold text-(--accent-blue) select-none",
         sizeClass,
-        gradient,
         onClick && "cursor-pointer transition-opacity hover:opacity-90",
       )}
       onClick={onClick}

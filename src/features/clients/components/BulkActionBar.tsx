@@ -1,8 +1,8 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Archive, Download, Trash2, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 type BulkActionBarProps = {
   count: number;
@@ -21,66 +21,60 @@ export function BulkActionBar({
   onExport,
   archiving,
 }: BulkActionBarProps) {
+  const reducedMotion = useReducedMotion();
   return (
     <AnimatePresence>
       {count > 0 && (
         <motion.div
-          initial={{ y: 24, opacity: 0 }}
+          initial={reducedMotion ? false : { y: 8, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 24, opacity: 0 }}
-          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed bottom-4 left-1/2 z-40 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 sm:bottom-8"
+          exit={reducedMotion ? undefined : { y: 8, opacity: 0 }}
+          transition={{
+            duration: reducedMotion ? 0 : 0.2,
+            ease: [0.165, 0.84, 0.44, 1],
+          }}
+          className="border-border bg-popover fixed bottom-4 left-1/2 z-40 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-(--radius-panel) border p-2 shadow-(--shadow-popover) sm:bottom-8"
         >
-          <div className="bg-popover/90 border-border flex flex-wrap items-center justify-center gap-1 rounded-2xl border px-2 py-2 shadow-2xl backdrop-blur-xl sm:gap-3 sm:px-4 sm:py-3">
-            {/* Count pill */}
-            <div className="bg-primary/15 border-primary/25 flex items-center gap-2 rounded-full border px-3 py-1.5">
-              <span className="text-primary text-[11px] font-bold tracking-[0.15em] uppercase tabular-nums">
-                {count} selected
-              </span>
-            </div>
-
-            <div className="bg-border h-5 w-px" />
-
-            {/* Actions */}
-            <button
-              onClick={onArchive}
-              disabled={archiving}
-              className="text-muted-foreground hover:bg-muted hover:text-foreground flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[11px] font-semibold tracking-[0.12em] uppercase transition-all disabled:opacity-50"
-            >
-              <Archive className="h-3.5 w-3.5" />
-              Archive
-            </button>
-
-            <button
-              onClick={onExport}
-              className="text-muted-foreground hover:bg-muted hover:text-foreground flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[11px] font-semibold tracking-[0.12em] uppercase transition-all"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Export
-            </button>
-
-            <button
-              onClick={onDelete}
-              className={cn(
-                "flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[11px] font-semibold tracking-[0.12em] uppercase transition-all",
-                "text-destructive hover:bg-destructive/10 disabled:opacity-50",
-              )}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete
-            </button>
-
-            <div className="bg-border h-5 w-px" />
-
-            {/* Dismiss */}
-            <button
-              aria-label="Clear selected clients"
-              onClick={onClear}
-              className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-7 w-7 items-center justify-center rounded-full transition-colors"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <span
+            className="bg-accent-blue-soft text-accent-blue rounded-full px-2.5 py-1 text-xs font-medium tabular-nums"
+            aria-live="polite"
+          >
+            {count} selected
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="pointer-coarse:min-h-11"
+            onClick={onArchive}
+            disabled={archiving}
+          >
+            <Archive aria-hidden="true" /> Archive
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="pointer-coarse:min-h-11"
+            onClick={onExport}
+          >
+            <Download aria-hidden="true" /> Export
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="hover:bg-danger-soft text-(--danger) pointer-coarse:min-h-11"
+            onClick={onDelete}
+          >
+            <Trash2 aria-hidden="true" /> Delete
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Clear selected clients"
+            className="pointer-coarse:size-11"
+            onClick={onClear}
+          >
+            <X aria-hidden="true" />
+          </Button>
         </motion.div>
       )}
     </AnimatePresence>

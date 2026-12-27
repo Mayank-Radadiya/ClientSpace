@@ -1,6 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { trpc } from "@/trpc/client";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -22,7 +28,7 @@ interface LifecycleOption {
   label: string;
   description: string;
   colorClass: string;
-  dotClass: string;
+  surface: string;
   Icon: LucideIcon;
 }
 
@@ -31,40 +37,40 @@ const LIFECYCLE_OPTIONS: LifecycleOption[] = [
     value: "prospect",
     label: "Prospect",
     description: "Potential client — not yet active",
-    colorClass: "text-purple-500",
-    dotClass: "bg-purple-500",
+    colorClass: "text-muted-foreground",
+    surface: "bg-muted",
     Icon: Sparkles,
   },
   {
     value: "active",
     label: "Active",
     description: "Currently engaged on work",
-    colorClass: "text-emerald-500",
-    dotClass: "bg-emerald-500",
+    colorClass: "text-success",
+    surface: "bg-success-soft",
     Icon: CheckCircle2,
   },
   {
     value: "on_hold",
-    label: "On Hold",
+    label: "On hold",
     description: "Paused — check back in",
-    colorClass: "text-amber-500",
-    dotClass: "bg-amber-500",
+    colorClass: "text-(--info)",
+    surface: "bg-muted",
     Icon: PauseCircle,
   },
   {
     value: "churned",
     label: "Churned",
     description: "Relationship ended",
-    colorClass: "text-red-500",
-    dotClass: "bg-red-500",
+    colorClass: "text-danger",
+    surface: "bg-danger-soft",
     Icon: XCircle,
   },
   {
     value: "archived",
     label: "Archived",
     description: "Fully closed — read-only",
-    colorClass: "text-slate-400",
-    dotClass: "bg-slate-400",
+    colorClass: "text-muted-foreground",
+    surface: "bg-muted",
     Icon: Archive,
   },
 ];
@@ -86,7 +92,6 @@ export function ClientLifecycleSelector({
   role,
   onSuccess,
 }: ClientLifecycleSelectorProps) {
-  const [open, setOpen] = useState(false);
   const utils = trpc.useUtils();
 
   const updateLifecycle = trpc.clients.updateLifecycle.useMutation({
@@ -105,110 +110,75 @@ export function ClientLifecycleSelector({
     LIFECYCLE_OPTIONS[1]!;
   const canChange = role === "owner" || role === "admin";
 
-  function handleSelect(status: ClientLifecycleStatus) {
-    if (status === currentStatus) {
-      setOpen(false);
-      return;
-    }
-    updateLifecycle.mutate({ clientId, lifecycleStatus: status });
-    setOpen(false);
-  }
+  const badgeClass = cn(
+    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap",
+    current.colorClass,
+    current.surface,
+  );
+  const label = (
+    <>
+      <span
+        aria-hidden="true"
+        className="size-1.5 shrink-0 rounded-full bg-current"
+      />
+      {current.label}
+    </>
+  );
+
+  if (!canChange) return <span className={badgeClass}>{label}</span>;
 
   return (
-    <div className="relative inline-block">
-      {/* Trigger */}
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
+    <DropdownMenu>
+      <DropdownMenuTrigger
         aria-label={`Client status: ${current.label}`}
-        disabled={!canChange || updateLifecycle.isPending}
-        onClick={() => canChange && setOpen((v) => !v)}
+        disabled={updateLifecycle.isPending}
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide transition-colors",
-          "border border-current/20 bg-current/5",
-          current.colorClass,
-          canChange && "cursor-pointer hover:bg-current/10",
-          !canChange && "cursor-default",
-          updateLifecycle.isPending && "opacity-60",
+          badgeClass,
+          "transition-control border border-current/50 hover:border-current pointer-coarse:min-h-11",
         )}
       >
-        <span
-          className={cn("h-1.5 w-1.5 rounded-full", current.dotClass)}
-          aria-hidden="true"
-        />
-        {current.label}
-        {canChange && (
-          <ChevronDown
-            className={cn("h-3 w-3 transition-transform", open && "rotate-180")}
-            aria-hidden="true"
-          />
-        )}
-      </button>
-
-      {/* Dropdown */}
-      {open && (
-        <>
-          {/* Backdrop */}
-          <div
-            className="fixed inset-0 z-10"
-            aria-hidden="true"
-            onClick={() => setOpen(false)}
-          />
-          <ul
-            role="listbox"
-            aria-label="Select client lifecycle status"
-            className={cn(
-              "absolute top-full left-0 z-20 mt-1.5 w-60 overflow-hidden rounded-xl border",
-              "border-border bg-popover text-popover-foreground shadow-xl",
-              "animate-in fade-in-0 zoom-in-95 duration-150",
-            )}
-          >
-            {LIFECYCLE_OPTIONS.map((option) => {
-              const Icon = option.Icon;
-              const isSelected = option.value === currentStatus;
-              return (
-                <li
-                  key={option.value}
-                  role="option"
-                  aria-selected={isSelected}
-                  onClick={() => handleSelect(option.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      handleSelect(option.value);
-                    }
-                  }}
-                  tabIndex={0}
-                  className={cn(
-                    "flex cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors",
-                    "hover:bg-muted/50 focus:bg-muted/50 focus:outline-none",
-                    isSelected && "bg-muted/30",
-                  )}
-                >
-                  <Icon
-                    className={cn("mt-0.5 h-4 w-4 shrink-0", option.colorClass)}
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p
-                      className={cn(
-                        "text-[12px] font-semibold",
-                        option.colorClass,
-                      )}
-                    >
-                      {option.label}
-                    </p>
-                    <p className="text-muted-foreground mt-0.5 text-[11px]">
-                      {option.description}
-                    </p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-    </div>
+        {label}
+        <ChevronDown className="size-3" aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        <DropdownMenuRadioGroup
+          value={currentStatus}
+          onValueChange={(value) => {
+            const option = LIFECYCLE_OPTIONS.find(
+              (item) => item.value === value,
+            );
+            if (option && option.value !== currentStatus) {
+              updateLifecycle.mutate({
+                clientId,
+                lifecycleStatus: option.value,
+              });
+            }
+          }}
+        >
+          {LIFECYCLE_OPTIONS.map(
+            ({ value, label, description, colorClass, Icon }) => (
+              <DropdownMenuRadioItem
+                key={value}
+                value={value}
+                className="items-start gap-2 py-2"
+              >
+                <Icon
+                  className={cn("mt-0.5 size-4 shrink-0", colorClass)}
+                  aria-hidden="true"
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className={cn("text-sm font-medium", colorClass)}>
+                    {label}
+                  </span>
+                  <span className="text-muted-foreground text-xs">
+                    {description}
+                  </span>
+                </span>
+              </DropdownMenuRadioItem>
+            ),
+          )}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

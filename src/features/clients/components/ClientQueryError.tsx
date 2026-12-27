@@ -17,7 +17,7 @@ export function ClientQueryError({
       <Button
         type="button"
         variant="outline"
-        className="mt-3"
+        className="mt-3 pointer-coarse:min-h-11"
         onClick={retry}
         disabled={retrying}
       >

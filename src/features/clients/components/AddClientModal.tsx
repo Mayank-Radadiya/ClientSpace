@@ -152,12 +152,17 @@ function InviteForm({
             <Button
               type="button"
               variant="outline"
+              className="border-control pointer-coarse:min-h-11"
               disabled={submitting}
               onClick={onClose}
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting}>
+            <Button
+              type="submit"
+              disabled={submitting}
+              className="pointer-coarse:min-h-11"
+            >
               {submitting
                 ? "Sending invitation…"
                 : pendingInviteId

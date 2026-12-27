@@ -1,20 +1,48 @@
-import { Search } from "lucide-react";
+import { Plus, Search, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
-type ClientsEmptyStateProps = {
+export function ClientsEmptyState({
+  empty,
+  clearFilters,
+  onAddClient,
+}: {
+  empty: boolean;
   clearFilters: () => void;
-};
-
-export function ClientsEmptyState({ clearFilters }: ClientsEmptyStateProps) {
+  onAddClient?: () => void;
+}) {
+  const Icon = empty ? Users : Search;
   return (
-    <div className="border-border bg-muted/30 flex h-60 flex-col items-center justify-center rounded-2xl border border-dashed">
-      <Search className="text-muted-foreground mb-3 h-6 w-6 opacity-50" />
-      <p className="text-lg font-medium">No matching clients</p>
-      <button
-        onClick={clearFilters}
-        className="text-primary mt-4 text-xs tracking-wide uppercase hover:underline"
-      >
-        Clear Filters
-      </button>
-    </div>
+    <Card className="min-h-52 items-center justify-center p-6 text-center">
+      <span className="bg-muted text-muted-foreground mb-3 rounded-lg p-2.5">
+        <Icon className="size-5" aria-hidden="true" />
+      </span>
+      <h2 className="font-semibold">
+        {empty ? "No clients yet" : "No matching clients"}
+      </h2>
+      <p className="text-muted-foreground mt-1 text-sm">
+        {empty
+          ? "Clients added to this workspace will appear here."
+          : "Try another search or clear your filters."}
+      </p>
+      {empty ? (
+        onAddClient && (
+          <Button
+            className="mt-4 pointer-coarse:min-h-11"
+            onClick={onAddClient}
+          >
+            <Plus aria-hidden="true" /> Add client
+          </Button>
+        )
+      ) : (
+        <Button
+          className="pointer-coarse:min-h-11"
+          variant="outline"
+          onClick={clearFilters}
+        >
+          Clear filters
+        </Button>
+      )}
+    </Card>
   );
 }
