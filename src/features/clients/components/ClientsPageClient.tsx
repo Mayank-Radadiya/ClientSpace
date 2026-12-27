@@ -218,13 +218,13 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
             />
           ))}
         </div>
-        <Skeleton className="h-36 rounded-(--radius-panel) sm:h-28" />
+        <Skeleton className="h-52 rounded-(--radius-panel) sm:h-32 lg:h-[117px] pointer-coarse:h-[265px]" />
         <div
           className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3"
           aria-hidden="true"
         >
           {[1, 2, 3].map((id) => (
-            <Skeleton key={id} className="h-52 rounded-(--radius-panel)" />
+            <Skeleton key={id} className="h-56 rounded-(--radius-panel)" />
           ))}
         </div>
       </div>

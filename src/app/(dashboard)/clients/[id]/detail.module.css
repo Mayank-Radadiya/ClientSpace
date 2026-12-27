@@ -365,3 +365,23 @@
     gap: 1rem;
   }
 }
+
+.detail > div > div:has(> :global(.animate-pulse)) {
+  max-width: none;
+  display: grid;
+  gap: 1rem;
+}
+
+.detail > div > div:has(> :global(.animate-pulse)) > div {
+  margin: 0;
+}
+
+.detail > div > div > :global(.animate-pulse):nth-child(2) {
+  min-height: 11.5rem;
+}
+
+@container client-detail (width < 42rem) {
+  .detail > div > div > :global(.animate-pulse):nth-child(2) {
+    min-height: 17.25rem;
+  }
+}
