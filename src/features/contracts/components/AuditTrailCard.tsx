@@ -45,20 +45,20 @@ function formatDateTime(date: Date | null | string | undefined): string {
 
 export function AuditTrailCard({ contract }: AuditTrailCardProps) {
   return (
-    <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+    <div className="bg-card min-w-0 overflow-hidden rounded-xl border shadow-(--shadow-panel)">
       {/* Header */}
-      <div className="flex items-center gap-2 border-b border-neutral-200 bg-neutral-50 px-5 py-4 dark:border-neutral-800 dark:bg-neutral-900">
-        <Shield size={16} className="text-emerald-500" />
-        <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-          Audit Trail
+      <div className="bg-muted/50 space-y-1 border-b px-4 py-3">
+        <h3 className="text-foreground flex items-center gap-2 text-sm font-semibold">
+          <Shield aria-hidden="true" className="text-success size-4 shrink-0" />
+          Audit trail
         </h3>
-        <span className="ml-auto text-xs text-neutral-400">
+        <p className="text-muted-foreground text-xs">
           Integrity proof — not a legal signature
-        </span>
+        </p>
       </div>
 
       {/* Timeline */}
-      <div className="space-y-4 p-5">
+      <div className="space-y-4 p-4">
         <TimelineRow
           icon={<FileText size={14} />}
           label="Contract created"
@@ -85,8 +85,8 @@ export function AuditTrailCard({ contract }: AuditTrailCardProps) {
 
       {/* Signer details */}
       {contract.signedAt && (
-        <div className="space-y-3 px-5 pb-5">
-          <div className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+        <div className="space-y-3 px-4 pb-4">
+          <div className="divide-y rounded-lg border">
             <DetailRow label="Signer name" value={contract.signerName ?? "—"} />
             <DetailRow
               label="Signer email"
@@ -107,8 +107,10 @@ export function AuditTrailCard({ contract }: AuditTrailCardProps) {
           {/* Signature image */}
           {contract.signatureImageUrl && (
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-neutral-500">Signature</p>
-              <div className="inline-block rounded-lg border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-950">
+              <p className="text-muted-foreground text-xs font-medium">
+                Signature
+              </p>
+              <div className="inline-block rounded-lg border bg-white p-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={contract.signatureImageUrl}
@@ -121,29 +123,29 @@ export function AuditTrailCard({ contract }: AuditTrailCardProps) {
 
           {/* Hash integrity */}
           <div className="space-y-2">
-            <p className="text-xs font-medium text-neutral-500">
+            <p className="text-muted-foreground text-xs font-medium">
               Signature hash (SHA-256)
             </p>
             <div className="flex items-center gap-2">
-              <code className="flex-1 overflow-hidden rounded bg-neutral-100 px-2 py-1.5 font-mono text-xs text-ellipsis whitespace-nowrap text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
+              <code className="bg-muted text-muted-foreground min-w-0 flex-1 truncate rounded px-2 py-1.5 font-mono text-xs">
                 {contract.signatureHash ?? "—"}
               </code>
             </div>
 
             {contract.signatureIntegrity === "verified" && (
-              <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
+              <div className="text-success flex items-center gap-1.5 text-xs">
                 <CheckCircle2 size={13} />
                 Signature hash verified
               </div>
             )}
             {contract.signatureIntegrity === "tampered" && (
-              <div className="flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400">
+              <div className="text-danger flex items-center gap-1.5 text-xs">
                 <XCircle size={13} />
                 Integrity check failed
               </div>
             )}
             {contract.signatureIntegrity === "legacy_unverifiable" && (
-              <p className="text-xs text-neutral-500">
+              <p className="text-muted-foreground text-xs">
                 Legacy record — document snapshot not stored
               </p>
             )}
@@ -156,10 +158,10 @@ export function AuditTrailCard({ contract }: AuditTrailCardProps) {
               target="_blank"
               rel="noopener noreferrer"
               id="download-signed-pdf-btn"
-              className="inline-flex h-8 w-full items-center justify-center gap-2 rounded-md border border-neutral-200 bg-white text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              className="bg-card border-control hover:border-accent-blue hover:bg-accent-blue-soft transition-control inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-md border text-xs font-medium shadow-(--shadow-control) pointer-coarse:min-h-11"
             >
               <Download size={13} />
-              Download Signed PDF
+              Download signed PDF
             </a>
           )}
         </div>
@@ -182,13 +184,10 @@ function TimelineRow({
   color: "neutral" | "amber" | "emerald" | "blue";
 }) {
   const colorMap = {
-    neutral:
-      "bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400",
-    amber:
-      "bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400",
-    emerald:
-      "bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400",
-    blue: "bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400",
+    neutral: "bg-muted text-muted-foreground",
+    amber: "bg-warning-soft text-warning",
+    emerald: "bg-success-soft text-success",
+    blue: "bg-muted text-info",
   };
   return (
     <div className="flex items-start gap-3">
@@ -198,10 +197,8 @@ function TimelineRow({
         {icon}
       </div>
       <div>
-        <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-          {label}
-        </p>
-        <p className="mt-0.5 text-xs text-neutral-400">{time}</p>
+        <p className="text-foreground text-sm font-medium">{label}</p>
+        <p className="text-muted-foreground mt-0.5 text-xs">{time}</p>
       </div>
     </div>
   );
@@ -218,10 +215,10 @@ function DetailRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-4 px-3 py-2.5">
-      <span className="shrink-0 text-xs text-neutral-500">{label}</span>
+      <span className="text-muted-foreground shrink-0 text-xs">{label}</span>
       <span
         className={cn(
-          "text-right text-xs text-neutral-900 dark:text-neutral-100",
+          "text-foreground text-right text-xs wrap-anywhere tabular-nums",
           mono && "font-mono",
         )}
       >

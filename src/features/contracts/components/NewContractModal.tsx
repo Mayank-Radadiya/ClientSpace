@@ -68,18 +68,18 @@ export function NewContractModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="sm:max-w-[480px] pointer-coarse:[&_[data-slot=button]]:min-h-11 pointer-coarse:[&_[data-slot=button]]:min-w-11 pointer-coarse:[&_input]:min-h-11">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg">
-            <FileSignature size={18} className="text-blue-500" />
-            New Contract
+            <FileSignature size={18} className="text-link" />
+            New contract
           </DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 py-2">
           {/* Title */}
           <div className="space-y-1.5">
-            <Label htmlFor="contract-title">Contract Title</Label>
+            <Label htmlFor="contract-title">Contract title</Label>
             <Input
               id="contract-title"
               placeholder="e.g. Web Design Agreement — Acme Corp"
@@ -101,9 +101,8 @@ export function NewContractModal({
               }}
               required
               className={cn(
-                "h-9 w-full rounded-md border border-neutral-200 dark:border-neutral-700",
-                "bg-white px-3 text-sm dark:bg-neutral-900",
-                "focus:ring-2 focus:ring-blue-500 focus:outline-none",
+                "border-control min-h-9 w-full min-w-0 rounded-md border pointer-coarse:min-h-11",
+                "bg-card transition-control hover:border-accent-blue px-3 text-sm shadow-(--shadow-control)",
               )}
             >
               <option value="">Select a client…</option>
@@ -119,16 +118,15 @@ export function NewContractModal({
           {clientId && (
             <div className="space-y-1.5">
               <Label htmlFor="contract-project">
-                Link to Project (optional)
+                Link to project (optional)
               </Label>
               <select
                 id="contract-project"
                 value={projectId}
                 onChange={(e) => setProjectId(e.target.value)}
                 className={cn(
-                  "h-9 w-full rounded-md border border-neutral-200 dark:border-neutral-700",
-                  "bg-white px-3 text-sm dark:bg-neutral-900",
-                  "focus:ring-2 focus:ring-blue-500 focus:outline-none",
+                  "border-control min-h-9 w-full min-w-0 rounded-md border pointer-coarse:min-h-11",
+                  "bg-card transition-control hover:border-accent-blue px-3 text-sm shadow-(--shadow-control)",
                 )}
               >
                 <option value="">No project (standalone)</option>
@@ -155,9 +153,9 @@ export function NewContractModal({
               className="min-w-[120px]"
             >
               {createMutation.isPending ? (
-                <Loader2 size={14} className="animate-spin" />
+                <Loader2 size={14} className="motion-safe:animate-spin" />
               ) : (
-                "Create Contract"
+                "Create contract"
               )}
             </Button>
           </DialogFooter>

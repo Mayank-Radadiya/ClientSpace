@@ -7,7 +7,7 @@
 //   - Preview mode (resolves {{placeholders}} with actual data)
 //   - Autosave: debounced 1.5s, shows "Saving…" / "Saved ✓" indicator
 
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEditor, useEditorState, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import {
@@ -21,8 +21,8 @@ import {
 import { trpc } from "@/trpc/client";
 import { PLACEHOLDERS, resolvePlaceholders } from "../schemas";
 import type { PlaceholderKey } from "../schemas";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import styles from "./contract-document.module.css";
 import {
   Bold,
   Italic,
@@ -62,11 +62,16 @@ export interface ContractEditorHandle {
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
+const documentStyle = cn(
+  styles.document,
+  "mx-auto min-h-[25rem] w-full px-4 py-5 sm:px-8 sm:py-7",
+);
+
 const SAVE_INDICATOR: Record<SaveState, { text: string; className: string }> = {
   idle: { text: "", className: "" },
-  saving: { text: "Saving…", className: "text-neutral-400" },
-  saved: { text: "Saved ✓", className: "text-emerald-500" },
-  error: { text: "Save failed", className: "text-red-500" },
+  saving: { text: "Saving…", className: "text-muted-foreground" },
+  saved: { text: "Saved ✓", className: "text-success" },
+  error: { text: "Save failed", className: "text-danger" },
 };
 
 // ─── Editor Component ─────────────────────────────────────────────────────────
@@ -123,11 +128,14 @@ export function ContractEditor({
       Placeholder.configure({ placeholder: "Start drafting your contract…" }),
     ],
     content: initialHtml,
+    immediatelyRender: false,
     editable: !readOnly && !previewMode,
     editorProps: {
       attributes: {
-        class:
-          "prose prose-neutral dark:prose-invert max-w-none min-h-[400px] focus:outline-none p-6",
+        class: `${documentStyle} focus-visible:outline-offset-[-2px]`,
+        role: "textbox",
+        "aria-label": "Contract body",
+        "aria-multiline": "true",
       },
     },
     onUpdate({ editor }) {
@@ -166,13 +174,13 @@ export function ContractEditor({
 
   // Insert a placeholder chip at cursor position
   const insertPlaceholder = useCallback(
-    (key: PlaceholderKey, label: string) => {
+    (key: PlaceholderKey) => {
       if (!editor) return;
       editor
         .chain()
         .focus()
         .insertContent(
-          `<span data-placeholder="${key}" class="inline-flex items-center gap-1 rounded-md bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 text-sm px-2 py-0.5 font-mono cursor-default select-none">{{${key}}}</span>`,
+          `<span data-placeholder="${key}" class="inline-flex items-center gap-1 rounded-md bg-accent-blue-soft text-link text-sm px-2 py-0.5 font-mono cursor-default select-none">{{${key}}}</span>`,
         )
         .run();
       setShowPlaceholderMenu(false);
@@ -189,7 +197,7 @@ export function ContractEditor({
       resolvedData,
     );
     return (
-      <div className="flex flex-col">
+      <div className="bg-card flex min-w-0 flex-col rounded-xl border shadow-(--shadow-panel)">
         <EditorToolbar
           editor={null}
           previewMode={previewMode}
@@ -197,11 +205,10 @@ export function ContractEditor({
           onInsertPlaceholder={insertPlaceholder}
           showPlaceholderMenu={showPlaceholderMenu}
           onTogglePlaceholderMenu={() => setShowPlaceholderMenu((v) => !v)}
-          saveState={saveState}
           readOnly={readOnly}
         />
         <div
-          className="prose prose-neutral dark:prose-invert min-h-[400px] max-w-none rounded-b-lg border border-t-0 border-neutral-200 p-6 dark:border-neutral-800"
+          className={documentStyle}
           dangerouslySetInnerHTML={{ __html: resolvedHtml }}
         />
       </div>
@@ -209,7 +216,7 @@ export function ContractEditor({
   }
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
+    <div className="bg-card flex min-w-0 flex-col rounded-xl border shadow-(--shadow-panel)">
       <EditorToolbar
         editor={editor}
         previewMode={previewMode}
@@ -217,19 +224,13 @@ export function ContractEditor({
         onInsertPlaceholder={insertPlaceholder}
         showPlaceholderMenu={showPlaceholderMenu}
         onTogglePlaceholderMenu={() => setShowPlaceholderMenu((v) => !v)}
-        saveState={saveState}
         readOnly={readOnly}
       />
-      <EditorContent
-        editor={editor}
-        className="bg-white dark:bg-neutral-950/50"
-      />
+      <EditorContent editor={editor} className="min-h-[25rem] min-w-0" />
       {saveIndicator.text && (
         <div
-          className={cn(
-            "border-t border-neutral-200 px-4 py-2 text-xs dark:border-neutral-800",
-            saveIndicator.className,
-          )}
+          role="status"
+          className={cn("border-t px-4 py-2 text-xs", saveIndicator.className)}
         >
           {saveIndicator.text}
         </div>
@@ -244,10 +245,9 @@ interface EditorToolbarProps {
   editor: ReturnType<typeof useEditor> | null;
   previewMode: boolean;
   onTogglePreview: () => void;
-  onInsertPlaceholder: (key: PlaceholderKey, label: string) => void;
+  onInsertPlaceholder: (key: PlaceholderKey) => void;
   showPlaceholderMenu: boolean;
   onTogglePlaceholderMenu: () => void;
-  saveState: SaveState;
   readOnly: boolean;
 }
 
@@ -260,27 +260,38 @@ function EditorToolbar({
   onTogglePlaceholderMenu,
   readOnly,
 }: EditorToolbarProps) {
+  const marks = useEditorState({
+    editor,
+    selector: ({ editor: current }) => ({
+      bold: current?.isActive("bold") ?? false,
+      italic: current?.isActive("italic") ?? false,
+      heading: current?.isActive("heading", { level: 2 }) ?? false,
+      bulletList: current?.isActive("bulletList") ?? false,
+      orderedList: current?.isActive("orderedList") ?? false,
+    }),
+  });
+
   return (
-    <div className="flex flex-wrap items-center gap-1 border-b border-neutral-200 bg-neutral-50 p-2 dark:border-neutral-800 dark:bg-neutral-900">
+    <div className="bg-muted/50 relative flex flex-wrap items-center gap-1 rounded-t-xl border-b p-2">
       {/* Formatting buttons — only in edit mode */}
       {!previewMode && !readOnly && editor && (
         <>
           <ToolbarButton
-            active={editor.isActive("bold")}
+            active={marks?.bold ?? false}
             onClick={() => editor.chain().focus().toggleBold().run()}
             title="Bold"
           >
             <Bold size={14} />
           </ToolbarButton>
           <ToolbarButton
-            active={editor.isActive("italic")}
+            active={marks?.italic ?? false}
             onClick={() => editor.chain().focus().toggleItalic().run()}
             title="Italic"
           >
             <Italic size={14} />
           </ToolbarButton>
           <ToolbarButton
-            active={editor.isActive("heading", { level: 2 })}
+            active={marks?.heading ?? false}
             onClick={() =>
               editor.chain().focus().toggleHeading({ level: 2 }).run()
             }
@@ -289,51 +300,50 @@ function EditorToolbar({
             <Heading2 size={14} />
           </ToolbarButton>
           <ToolbarButton
-            active={editor.isActive("bulletList")}
+            active={marks?.bulletList ?? false}
             onClick={() => editor.chain().focus().toggleBulletList().run()}
-            title="Bullet List"
+            title="Bullet list"
           >
             <List size={14} />
           </ToolbarButton>
           <ToolbarButton
-            active={editor.isActive("orderedList")}
+            active={marks?.orderedList ?? false}
             onClick={() => editor.chain().focus().toggleOrderedList().run()}
-            title="Ordered List"
+            title="Ordered list"
           >
             <ListOrdered size={14} />
           </ToolbarButton>
           <ToolbarButton
-            active={false}
             onClick={() => editor.chain().focus().setHorizontalRule().run()}
-            title="Horizontal Rule"
+            title="Horizontal rule"
           >
             <Minus size={14} />
           </ToolbarButton>
 
           {/* Divider */}
-          <div className="mx-1 h-5 w-px bg-neutral-200 dark:bg-neutral-700" />
+          <div className="bg-border mx-1 h-5 w-px" />
 
           {/* Placeholder insertion dropdown */}
-          <div className="relative">
+          <div>
             <ToolbarButton
-              active={showPlaceholderMenu}
+              expanded={showPlaceholderMenu}
               onClick={onTogglePlaceholderMenu}
-              title="Insert Placeholder"
+              title="Insert variable"
             >
               <span className="font-mono text-xs">{"{ }"}</span>
               <ChevronDown size={10} className="ml-0.5" />
             </ToolbarButton>
             {showPlaceholderMenu && (
-              <div className="absolute top-full left-0 z-50 mt-1 min-w-[180px] rounded-lg border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+              <div className="bg-popover text-popover-foreground absolute top-full left-2 z-20 mt-1 w-max max-w-[calc(100%-1rem)] rounded-lg border py-1 shadow-(--shadow-popover)">
                 {PLACEHOLDERS.map(({ key, label }) => (
                   <button
                     key={key}
                     type="button"
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800"
-                    onClick={() => onInsertPlaceholder(key, label)}
+                    className="hover:bg-accent-blue-soft transition-control flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm focus-visible:outline-offset-[-2px] pointer-coarse:min-h-11"
+                    onClick={() => onInsertPlaceholder(key)}
                   >
-                    <span className="font-mono text-xs text-blue-600 dark:text-blue-400">{`{{${key}}}`}</span>
-                    <span className="text-neutral-500">{label}</span>
+                    <span className="bg-accent-blue-soft text-link rounded-sm px-1.5 py-0.5 font-mono text-xs">{`{{${key}}}`}</span>
+                    <span className="text-muted-foreground">{label}</span>
                   </button>
                 ))}
               </div>
@@ -363,11 +373,13 @@ function EditorToolbar({
 
 function ToolbarButton({
   active,
+  expanded,
   onClick,
   title,
   children,
 }: {
-  active: boolean;
+  active?: boolean;
+  expanded?: boolean;
   onClick: () => void;
   title: string;
   children: React.ReactNode;
@@ -376,12 +388,15 @@ function ToolbarButton({
     <button
       type="button"
       title={title}
+      aria-label={title}
+      aria-pressed={active}
+      aria-expanded={expanded}
       onClick={onClick}
       className={cn(
-        "flex h-7 items-center justify-center rounded-md px-2 text-sm transition-colors",
-        active
-          ? "bg-neutral-200 text-neutral-900 dark:bg-neutral-700 dark:text-neutral-100"
-          : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800",
+        "transition-control flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+        active || expanded
+          ? "bg-accent-blue-soft text-link"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
       {children}
