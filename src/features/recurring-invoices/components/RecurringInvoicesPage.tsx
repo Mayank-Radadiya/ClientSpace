@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, CalendarClock, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/trpc/client";
 import { reminderLabels, reminderStages } from "../schemas";
@@ -29,9 +30,19 @@ function CollectionStatus({
         aria-label={`Loading ${label}`}
       >
         {[1, 2, 3].map((row) => (
-          <div key={row} aria-hidden="true" className="space-y-2 px-4 py-4">
-            <div className="bg-muted h-4 w-44 max-w-full rounded" />
-            <div className="bg-muted h-3 w-32 rounded" />
+          <div
+            key={row}
+            aria-hidden="true"
+            className="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto]"
+          >
+            <div className="space-y-2">
+              <Skeleton className="h-5 w-44 max-w-full motion-reduce:animate-none" />
+              <Skeleton className="h-4 w-32 motion-reduce:animate-none" />
+            </div>
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-24 motion-reduce:animate-none" />
+              <Skeleton className="h-4 w-40 motion-reduce:animate-none" />
+            </div>
           </div>
         ))}
       </div>
@@ -144,11 +155,11 @@ export function RecurringInvoicesPage({ scope }: { scope: string }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11">
       <header className="space-y-3">
         <Link
           href="/invoices"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
+          className="text-link inline-flex items-center gap-1.5 rounded-sm text-sm underline-offset-4 hover:underline pointer-coarse:min-h-11"
         >
           <ArrowLeft size={16} aria-hidden="true" /> Invoices
         </Link>
@@ -164,11 +175,11 @@ export function RecurringInvoicesPage({ scope }: { scope: string }) {
 
       <section
         aria-labelledby="schedules-heading"
-        className="border-border bg-card rounded-xl border"
+        className="border-border bg-card overflow-hidden rounded-(--radius-panel) border shadow-(--shadow-panel)"
       >
         <h2
           id="schedules-heading"
-          className="border-border border-b px-4 py-3 text-base font-semibold"
+          className="border-border border-b px-4 py-3 text-sm font-semibold lg:px-5"
         >
           Schedules
         </h2>
@@ -193,7 +204,10 @@ export function RecurringInvoicesPage({ scope }: { scope: string }) {
             }}
           />
         ) : (
-          <div className="space-y-1 px-4 py-7">
+          <div className="space-y-1.5 px-4 py-6 lg:px-5">
+            <span className="bg-muted text-muted-foreground mb-1 inline-flex size-9 items-center justify-center rounded-lg">
+              <CalendarClock className="size-4" aria-hidden="true" />
+            </span>
             <p className="text-sm font-medium">No schedules yet</p>
             <p className="text-muted-foreground text-sm">
               Create a schedule to generate invoices on a regular cadence.
@@ -209,11 +223,11 @@ export function RecurringInvoicesPage({ scope }: { scope: string }) {
 
       <section
         aria-labelledby="reminders-heading"
-        className="border-border bg-card rounded-xl border"
+        className="border-border bg-card overflow-hidden rounded-(--radius-panel) border shadow-(--shadow-panel)"
       >
         <h2
           id="reminders-heading"
-          className="border-border border-b px-4 py-3 text-base font-semibold"
+          className="border-border border-b px-4 py-3 text-sm font-semibold lg:px-5"
         >
           Payment reminder history
         </h2>
@@ -236,9 +250,11 @@ export function RecurringInvoicesPage({ scope }: { scope: string }) {
                 >
                   <Link
                     href={`/invoices/${reminder.invoiceId}`}
-                    className="text-primary font-medium tabular-nums underline-offset-4 hover:underline"
+                    className="text-link inline-flex w-fit items-center rounded-sm font-medium tabular-nums underline-offset-4 hover:underline pointer-coarse:min-h-11"
                   >
-                    Invoice #{reminder.invoiceNumber}
+                    <span className="font-mono">
+                      INV-{reminder.invoiceNumber}
+                    </span>
                   </Link>
                   <p className="min-w-0 break-words">
                     {stage && reminderLabels[stage]} · {reminder.recipientEmail}
