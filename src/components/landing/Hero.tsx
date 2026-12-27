@@ -2,7 +2,8 @@
 
 import { motion, useScroll, useTransform } from "motion/react";
 import { Button } from "@/components/ui/button";
-import { FeatureTabs } from "./FeatureTabs";
+import { DashboardPreview } from "./DashboardPreview";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useRef, useSyncExternalStore } from "react";
 
@@ -43,29 +44,31 @@ export function Hero() {
     <section
       ref={ref}
       id="hero"
-      className="mx-auto max-w-6xl px-5 pt-16 pb-16 md:pt-24"
+      className="mx-auto max-w-6xl px-4 pt-14 pb-14 sm:px-6 md:pt-20 md:pb-20"
     >
       <motion.div
-        className="mx-auto max-w-4xl text-center"
+        className="mx-auto max-w-5xl text-center"
         style={{ opacity: copyOpacity, scale: copyScale }}
       >
-        <h1 className="text-[clamp(2.25rem,5.5vw,4.5rem)] leading-[1.05] font-semibold tracking-[-0.05em] text-balance">
+        <h1 className="text-[clamp(2.25rem,5.5vw,4.25rem)] leading-[1.05] font-semibold tracking-[-0.05em] text-balance">
           Manage client projects, reviews and invoices in one place.
         </h1>
         <p className="text-muted-foreground mx-auto mt-6 max-w-xl text-base leading-relaxed text-balance sm:text-lg">
-          Invoices, approvals, files and updates live in your client portal.
-          Share work for feedback and track each milestone.
+          Share files for feedback, track milestones and let clients pay
+          eligible invoices through your portal.
         </p>
         <div className="mt-8 flex justify-center gap-3">
           <Button asChild size="lg">
-            <Link href="/sign-up">Sign up</Link>
+            <Link href="/sign-up">
+              Sign up <ArrowRight aria-hidden="true" />
+            </Link>
           </Button>
           <Button asChild variant="outline" size="lg">
             <a href="#how-it-works">See how it works</a>
           </Button>
         </div>
       </motion.div>
-      <FeatureTabs />
+      <DashboardPreview />
     </section>
   );
 }
