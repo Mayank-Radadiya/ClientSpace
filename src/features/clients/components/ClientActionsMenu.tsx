@@ -38,7 +38,7 @@ export function ClientActionsMenu({
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         aria-label={`Actions for ${client.companyName || client.email}`}
-        className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-primary flex size-8 items-center justify-center rounded-full focus-visible:ring-2"
+        className="text-muted-foreground hover:bg-muted hover:text-foreground transition-control flex size-8 items-center justify-center rounded-lg pointer-coarse:size-11"
       >
         <MoreHorizontal className="size-4" aria-hidden="true" />
       </DropdownMenuTrigger>
