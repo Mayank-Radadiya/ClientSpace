@@ -112,8 +112,9 @@ function MoreMenu({
           <div key={item.label}>
             {hasDivider && <div className="bg-border mx-2 my-1 h-px" />}
             <button
+              type="button"
               onClick={item.onClick}
-              className="hover:bg-muted flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm duration-(--duration-fast) motion-safe:transition-colors pointer-coarse:min-h-11"
+              className="hover:bg-muted focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-colors pointer-coarse:min-h-11"
               style={{
                 color: item.danger
                   ? "var(--destructive)"
@@ -193,12 +194,14 @@ export function ProjectTopBar({
       <div className="mb-2 flex min-w-0 items-center gap-1.5">
         <Link
           href="/projects"
-          className="hover:bg-muted flex min-h-8 items-center gap-1 rounded-md px-1 text-sm text-(--link) duration-(--duration-fast) motion-safe:transition-colors pointer-coarse:min-h-11"
+          className="hover:bg-muted focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-8 items-center gap-1 rounded-md px-1 text-sm text-(--link) duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-colors pointer-coarse:min-h-11"
         >
           <ChevronLeft className="h-3 w-3" />
           Projects
         </Link>
-        <span className="text-muted-foreground text-[10px]">›</span>
+        <span className="text-muted-foreground text-xs" aria-hidden="true">
+          ›
+        </span>
         <span className="text-muted-foreground min-w-0 truncate text-sm">
           {project.name}
         </span>
@@ -366,8 +369,9 @@ export function ProjectTopBar({
           {/* Edit button — hidden while editing */}
           {onEdit && !isEditing && (
             <button
+              type="button"
               onClick={onEdit}
-              className="text-foreground hover:bg-muted flex min-h-9 items-center gap-1.5 rounded-lg border border-(--control) px-3 text-sm font-medium shadow-(--shadow-control) duration-(--duration-fast) motion-safe:transition-colors pointer-coarse:min-h-11"
+              className="text-foreground hover:bg-muted transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-(--control) px-3 text-sm font-medium shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:min-h-11"
             >
               <Pencil size={13} />
               Edit
@@ -377,8 +381,9 @@ export function ProjectTopBar({
           {/* Add Milestone CTA */}
           {onAddMilestone && (
             <button
+              type="button"
               onClick={onAddMilestone}
-              className="bg-primary text-primary-foreground hover:bg-primary/90 flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium duration-(--duration-fast) motion-safe:transition-colors pointer-coarse:min-h-11"
+              className="bg-primary text-primary-foreground hover:bg-primary-hover transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-sm font-medium shadow-(--shadow-primary) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:min-h-11"
             >
               <Plus size={14} />
               Add milestone
@@ -390,9 +395,10 @@ export function ProjectTopBar({
           {/* Kebab */}
           {(onArchive || onDelete || onGenerateReport) && (
             <button
+              type="button"
               aria-label="Project actions"
               onClick={() => setMenuOpen(!menuOpen)}
-              className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-9 items-center justify-center rounded-lg border border-(--control) shadow-(--shadow-control) duration-(--duration-fast) motion-safe:transition-colors pointer-coarse:size-11"
+              className="text-muted-foreground hover:text-foreground hover:bg-muted transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex size-9 cursor-pointer items-center justify-center rounded-lg border border-(--control) shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:size-11"
             >
               <MoreHorizontal size={16} />
             </button>

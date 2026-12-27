@@ -11,44 +11,17 @@ interface GuestPreviewBarProps {
 
 export function GuestPreviewBar({ onExitPreview }: GuestPreviewBarProps) {
   return (
-    <div
-      className="flex w-full items-center justify-center gap-3 px-8"
-      style={{
-        height: 48,
-        background: "hsla(38, 92%, 50%, 0.08)",
-        borderBottom: "1px solid hsla(38, 92%, 50%, 0.2)",
-      }}
-    >
-      <Eye size={14} style={{ color: "hsl(38, 80%, 45%)", flexShrink: 0 }} />
-      <span
-        style={{
-          fontFamily: "var(--font-data)",
-          fontSize: 13,
-          color: "hsl(38, 80%, 45%)",
-          fontWeight: 500,
-        }}
-      >
+    <div className="bg-warning-soft border-warning/25 text-warning flex h-12 w-full items-center justify-center gap-3 border-b px-6">
+      <Eye size={14} className="shrink-0" aria-hidden="true" />
+      <span className="text-sm font-medium">
         You&apos;re previewing this project as your client would see it
       </span>
       <button
+        type="button"
         onClick={onExitPreview}
-        className="flex items-center gap-1.5 rounded-md px-3 py-1 transition-colors"
-        style={{
-          fontFamily: "var(--font-data)",
-          fontSize: 12,
-          fontWeight: 500,
-          color: "hsl(38, 80%, 45%)",
-          background: "hsla(38, 92%, 50%, 0.1)",
-          border: "1px solid hsla(38, 92%, 50%, 0.25)",
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.background = "hsla(38, 92%, 50%, 0.2)";
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.background = "hsla(38, 92%, 50%, 0.1)";
-        }}
+        className="border-warning/30 bg-warning/10 hover:bg-warning/20 text-warning transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1 text-xs font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
       >
-        Exit preview →
+        Exit preview
       </button>
     </div>
   );

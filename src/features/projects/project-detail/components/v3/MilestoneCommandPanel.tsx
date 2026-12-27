@@ -198,8 +198,9 @@ export function MilestoneCommandPanel({
                 Milestone Details
               </span>
               <button
+                type="button"
                 onClick={onClose}
-                className="flex h-7 w-7 items-center justify-center rounded-lg transition-colors"
+                className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                 style={{ color: "var(--pd-text-muted)" }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.background = "var(--pd-accent-subtle)";
@@ -261,9 +262,10 @@ export function MilestoneCommandPanel({
                     const colors = statusSegmentColor(s.value, isActive);
                     return (
                       <button
+                        type="button"
                         key={s.value}
                         onClick={() => setStatus(s.value)}
-                        className="flex-1 py-2 text-center duration-(--duration-fast) motion-safe:transition-colors"
+                        className="focus-visible:ring-ring/70 focus-visible:ring-offset-background flex-1 cursor-pointer py-2 text-center duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-colors"
                         style={{
                           fontSize: 12,
                           fontWeight: isActive ? 600 : 400,
@@ -304,9 +306,10 @@ export function MilestoneCommandPanel({
                     const isActive = priority === p.value;
                     return (
                       <button
+                        type="button"
                         key={p.value}
                         onClick={() => setPriority(p.value)}
-                        className="flex items-center gap-1.5 rounded-lg px-3 py-2 duration-(--duration-fast) motion-safe:transition-colors"
+                        className="focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-colors"
                         style={{
                           fontSize: 12,
                           background: isActive
@@ -481,8 +484,9 @@ export function MilestoneCommandPanel({
                       }}
                     >
                       <button
+                        type="button"
                         onClick={() => toggleSubTask(st.id)}
-                        className="flex h-4 w-4 shrink-0 items-center justify-center rounded"
+                        className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                         style={{
                           border: st.completed
                             ? "none"
@@ -520,8 +524,9 @@ export function MilestoneCommandPanel({
                         {st.title}
                       </span>
                       <button
+                        type="button"
                         onClick={() => removeSubTask(st.id)}
-                        className="h-5 w-5 shrink-0 items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-60"
+                        className="focus-visible:ring-ring/70 focus-visible:ring-offset-background h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-60 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                         style={{
                           color: "var(--pd-text-muted)",
                           display: "flex",
@@ -551,8 +556,9 @@ export function MilestoneCommandPanel({
                   />
                   {newSubTask.trim() && (
                     <button
+                      type="button"
                       onClick={addSubTask}
-                      className="flex h-6 w-6 items-center justify-center rounded"
+                      className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-6 w-6 cursor-pointer items-center justify-center rounded focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                       style={{
                         background: "var(--primary)",
                         color: "var(--primary-foreground)",
@@ -572,9 +578,10 @@ export function MilestoneCommandPanel({
                 style={{ borderColor: "var(--pd-divider)" }}
               >
                 <button
+                  type="button"
                   onClick={handleDelete}
                   disabled={isSaving || !onDelete}
-                  className="flex items-center gap-1.5 transition-colors"
+                  className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
                   style={{
                     fontSize: 13,
                     color: "var(--pd-status-overdue)",
@@ -590,22 +597,10 @@ export function MilestoneCommandPanel({
                   Delete
                 </button>
                 <button
+                  type="button"
                   onClick={handleSave}
                   disabled={isSaving || !title.trim()}
-                  className="rounded-lg px-4 py-2 duration-(--duration-fast) motion-safe:transition-colors pointer-coarse:min-h-11"
-                  style={{
-                    background: "var(--primary)",
-                    color: "var(--primary-foreground)",
-
-                    fontSize: 13,
-                    fontWeight: 500,
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = "var(--primary)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = "var(--primary)";
-                  }}
+                  className="bg-primary text-primary-foreground hover:bg-primary-hover transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-lg px-4 py-2 text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
                 >
                   Save changes
                 </button>

@@ -85,9 +85,10 @@ export function InvoicesDetailTab({
               <TooltipTrigger asChild>
                 <span className="inline-block">
                   <button
+                    type="button"
                     onClick={onCreateInvoice}
                     disabled={hasClient === false}
-                    className="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 transition-all disabled:cursor-not-allowed disabled:opacity-50"
+                    className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                     style={{
                       background: "var(--pd-accent)",
                       color: "var(--primary-foreground)",
@@ -178,9 +179,10 @@ export function InvoicesDetailTab({
                 <TooltipTrigger asChild>
                   <span className="inline-block">
                     <button
+                      type="button"
                       onClick={onCreateInvoice}
                       disabled={hasClient === false}
-                      className="rounded-full px-4 py-1.5 transition-all disabled:cursor-not-allowed disabled:opacity-50"
+                      className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-full px-4 py-1.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                       style={{
                         background: "var(--pd-accent)",
                         color: "var(--primary-foreground)",

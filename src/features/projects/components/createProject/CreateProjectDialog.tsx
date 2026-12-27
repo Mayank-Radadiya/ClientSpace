@@ -42,19 +42,18 @@ export function CreateProjectDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="bg-background overflow-hidden rounded-3xl border p-0 shadow-2xl backdrop-blur-2xl sm:max-w-[580px]">
-        {/* Header section with vibrant accent */}
-        <div className="from-primary/10 bg-linear-to-b to-transparent p-8 pb-4">
-          <div className="mb-2 flex items-center gap-4">
-            <div className="bg-primary/10 text-primary ring-primary/30 flex h-12 w-12 items-center justify-center rounded-2xl shadow-inner ring-1">
-              <Sparkles className="h-6 w-6" />
+      <DialogContent className="bg-popover overflow-hidden rounded-xl border p-0 shadow-(--shadow-popover) sm:max-w-[580px]">
+        <div className="border-border bg-card border-b px-6 py-5">
+          <div className="flex items-center gap-3">
+            <div className="bg-accent-blue-soft text-accent-blue border-accent-blue/20 flex size-9 shrink-0 items-center justify-center rounded-lg border">
+              <Sparkles className="size-4" aria-hidden="true" />
             </div>
             <DialogHeader className="p-0">
-              <DialogTitle className="p-0 text-3xl font-black tracking-tighter uppercase sm:text-4xl">
-                Initialize Project
+              <DialogTitle className="p-0 text-lg font-semibold tracking-tight">
+                New project
               </DialogTitle>
-              <DialogDescription className="text-primary/60 text-[10px] font-bold tracking-[0.2em] uppercase">
-                Strategic Resource Allocation Matrix
+              <DialogDescription className="text-muted-foreground text-xs">
+                Set client assignment, timeline, budget, and scope details.
               </DialogDescription>
             </DialogHeader>
           </div>

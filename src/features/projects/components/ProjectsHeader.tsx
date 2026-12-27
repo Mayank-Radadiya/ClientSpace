@@ -131,7 +131,7 @@ export function ProjectsHeader({
   };
 
   const filterButton =
-    "focus-visible:outline-ring hover:bg-muted inline-flex min-h-8 items-center gap-1.5 rounded-md border border-transparent px-2.5 text-sm whitespace-nowrap outline-offset-2 focus-visible:outline-2 pointer-coarse:min-h-11 motion-safe:transition-[background-color,border-color] duration-(--duration-fast) ease-(--ease-out-quart)";
+    "hover:bg-muted inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2.5 text-sm whitespace-nowrap pointer-coarse:min-h-11 motion-safe:transition-[background-color,border-color,color] duration-(--duration-fast) ease-(--ease-out-quart)";
   const selected =
     "border-(--accent-blue) bg-(--accent-blue-soft) text-(--link) hover:bg-(--accent-blue-soft)";
 
@@ -248,7 +248,7 @@ export function ProjectsHeader({
                 aria-pressed={viewMode === mode}
                 className={cn(
                   filterButton,
-                  "justify-center pointer-coarse:min-w-11",
+                  "focus-visible:ring-ring/70 focus-visible:ring-offset-background justify-center focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:min-w-11",
                   viewMode === mode && selected,
                 )}
               >
@@ -275,6 +275,7 @@ export function ProjectsHeader({
               onClick={() => handleTabClick(tab.key)}
               className={cn(
                 filterButton,
+                "focus-visible:ring-ring/70 focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
                 activeTab === tab.key ? selected : "text-muted-foreground",
               )}
             >
@@ -307,6 +308,7 @@ export function ProjectsHeader({
                   onClick={() => handlePriorityToggle(priority)}
                   className={cn(
                     filterButton,
+                    "focus-visible:ring-ring/70 focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
                     filters.priority.includes(priority)
                       ? selected
                       : "border-border text-muted-foreground",

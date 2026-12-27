@@ -82,8 +82,9 @@ function ActionBtn({
 
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-2.5 transition-colors active:scale-[0.98]"
+      className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:active:scale-[0.98]"
       style={{
         color: styles.color,
 
@@ -163,8 +164,9 @@ export function ProjectRightPanel({
             </span>
             {onEdit && (
               <button
+                type="button"
                 onClick={onEdit}
-                className="transition-colors"
+                className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-md px-1.5 py-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                 style={{
                   fontSize: 12,
                   color: "var(--pd-accent)",
@@ -187,7 +189,7 @@ export function ProjectRightPanel({
             isLast={!project.tags || project.tags.length === 0}
           >
             <span className="text-foreground flex items-center gap-1.5 font-medium">
-              <span className="bg-primary text-primary-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold">
+              <span className="bg-primary text-primary-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
                 {clientName.charAt(0).toUpperCase()}
               </span>
               {clientName}
@@ -241,7 +243,7 @@ export function ProjectRightPanel({
                 <button
                   type="button"
                   onClick={onAddMember}
-                  className="flex items-center gap-1 transition-colors"
+                  className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                   style={{
                     fontSize: 12,
                     color: "var(--pd-accent)",
@@ -359,8 +361,9 @@ export function ProjectRightPanel({
 
             <div className="flex flex-col gap-1">
               <button
+                type="button"
                 onClick={onArchive}
-                className="text-destructive flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium duration-(--duration-fast) hover:bg-(--danger-soft) motion-safe:transition-colors pointer-coarse:min-h-11"
+                className="text-destructive focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium duration-(--duration-fast) hover:bg-(--danger-soft) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-colors pointer-coarse:min-h-11"
               >
                 <Archive size={14} />
                 {project.status === "archived"
@@ -368,8 +371,9 @@ export function ProjectRightPanel({
                   : "Archive project"}
               </button>
               <button
+                type="button"
                 onClick={onDelete}
-                className="text-destructive flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium duration-(--duration-fast) hover:bg-(--danger-soft) motion-safe:transition-colors pointer-coarse:min-h-11"
+                className="text-destructive focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium duration-(--duration-fast) hover:bg-(--danger-soft) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-colors pointer-coarse:min-h-11"
               >
                 <Trash2 size={14} />
                 Delete project
