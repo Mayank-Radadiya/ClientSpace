@@ -9,6 +9,7 @@ import { observable } from "@trpc/server/observable";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { trpc, type RouterOutputs } from "@/trpc/client";
 import type { ListedInvoice } from "../lib/invoice-list";
+import { InvoicePreview } from "./InvoicePreview";
 import { InvoiceCollection } from "./InvoiceCollection";
 import { InvoiceDetailPageClient } from "./InvoiceDetailPageClient";
 
@@ -434,4 +435,30 @@ it("keeps a failed invoice query distinct from an empty workspace", async () => 
   expect(container.textContent).not.toContain("No invoices yet");
   await act(() => findButton("Try again")?.click());
   expect(refresh).toHaveBeenCalledOnce();
+});
+
+it("shows the same rounded cents per line and in the preview totals", async () => {
+  await act(() =>
+    render(
+      <InvoicePreview
+        data={{
+          currency: "USD",
+          items: [
+            { description: "Design", quantity: 0.5, unitPriceCents: 101 },
+            { description: "Review", quantity: 0.5, unitPriceCents: 101 },
+          ],
+        }}
+        clients={[]}
+      />,
+    ),
+  );
+
+  const lineAmounts = [...container.querySelectorAll("tbody tr td:last-child")];
+  expect(lineAmounts.map((amount) => amount.textContent)).toEqual([
+    "$0.51",
+    "$0.51",
+  ]);
+  expect(
+    container.querySelector("dl:last-child dd:last-child")?.textContent,
+  ).toBe("$1.02");
 });

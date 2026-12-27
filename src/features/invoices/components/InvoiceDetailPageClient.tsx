@@ -46,12 +46,12 @@ interface InvoiceDetailPageClientProps {
 
 const STATUS_BADGE_VARIANTS: Record<
   string,
-  "secondary" | "default" | "outline" | "destructive"
+  "secondary" | "warning" | "success" | "error"
 > = {
   draft: "secondary",
-  sent: "default",
-  paid: "outline",
-  overdue: "destructive",
+  sent: "warning",
+  paid: "success",
+  overdue: "error",
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -96,9 +96,9 @@ export function InvoiceDetailPageClient({
 
   if (!invoice) {
     return (
-      <div className="mx-auto max-w-4xl p-6">
-        <Card>
-          <CardHeader>
+      <div className="mx-auto max-w-4xl p-6 pointer-coarse:[&_button]:min-h-11">
+        <Card className="rounded-(--radius-panel)">
+          <CardHeader className="px-4 sm:px-6">
             <CardTitle className="text-destructive">
               Invoice unavailable
             </CardTitle>
@@ -113,7 +113,7 @@ export function InvoiceDetailPageClient({
               onClick={() => router.push("/invoices")}
               className="ml-2"
             >
-              Back to Invoices
+              Back to invoices
             </Button>
           </CardFooter>
         </Card>
@@ -137,50 +137,51 @@ export function InvoiceDetailPageClient({
   const canMarkSent = canManage && status === "draft";
   const canMarkPaid = canManage && (status === "sent" || status === "overdue");
 
-  // FIX: Invoice line items from the detail query were not rendered
   return (
-    <div className="mx-auto w-full max-w-4xl min-w-0 space-y-6 p-4 sm:p-6">
+    <div className="mx-auto w-full max-w-4xl min-w-0 space-y-4 sm:space-y-6 pointer-coarse:[&_button]:min-h-11">
       {/* Back link */}
       <Link
         href="/invoices"
-        className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm transition-colors"
+        className="text-link inline-flex items-center gap-1.5 rounded-sm text-sm underline-offset-4 hover:underline pointer-coarse:min-h-11"
       >
         <ArrowLeft className="h-4 w-4" />
-        Back to Invoices
+        Back to invoices
       </Link>
 
       {/* Header card */}
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-          <div>
-            <CardTitle className="font-mono text-2xl">
+      <Card className="rounded-(--radius-panel)">
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 px-4 sm:px-6">
+          <div className="min-w-0">
+            <h1 className="font-mono text-2xl font-semibold tracking-tight">
               INV-{invoice.number}
-            </CardTitle>
-            <CardDescription className="mt-1">
+            </h1>
+            <CardDescription className="mt-1 break-words">
               {client?.companyName ||
                 client?.contactName ||
                 client?.email ||
-                "Unknown Client"}
+                "Unknown client"}
             </CardDescription>
           </div>
-          <Badge variant={statusBadgeVariant} className="capitalize">
+          <Badge variant={statusBadgeVariant} dot>
             {STATUS_LABELS[status] ?? status}
           </Badge>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <LifecycleRail kind="invoice" status={status} />
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <CardContent className="space-y-4 px-4 sm:px-6">
+          <div className="border-border bg-background rounded-lg border p-3 sm:p-4">
+            <LifecycleRail kind="invoice" status={status} />
+          </div>
+          <div className="border-border grid grid-cols-2 gap-3 rounded-lg border p-3 tabular-nums sm:grid-cols-4 sm:p-4">
             <div>
               <p className="text-muted-foreground text-xs font-medium">
                 Amount
               </p>
-              <p className="text-2xl font-bold tabular-nums">
+              <p className="text-lg font-semibold break-words sm:text-xl">
                 {formatCents(invoice.amountCents, currency)}
               </p>
             </div>
             <div>
               <p className="text-muted-foreground text-xs font-medium">
-                Due Date
+                Due date
               </p>
               <p className="text-sm font-medium">
                 {invoice.dueDate
@@ -188,13 +189,14 @@ export function InvoiceDetailPageClient({
                       month: "short",
                       day: "numeric",
                       year: "numeric",
+                      timeZone: "UTC",
                     })
                   : "—"}
               </p>
             </div>
             <div>
               <p className="text-muted-foreground text-xs font-medium">
-                Tax Rate
+                Tax rate
               </p>
               <p className="text-sm font-medium">
                 {((invoice.taxRateBasisPoints ?? 0) / 100).toFixed(2)}%
@@ -211,91 +213,95 @@ export function InvoiceDetailPageClient({
       </Card>
 
       {/* Line items table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Line Items</CardTitle>
+      <Card className="rounded-(--radius-panel)">
+        <CardHeader className="px-4 sm:px-6">
+          <CardTitle className="text-base">Line items</CardTitle>
         </CardHeader>
-        <CardContent className="overflow-x-auto">
+        <CardContent className="px-4 sm:px-6">
           {lineItems.length === 0 ? (
             <p className="text-muted-foreground py-4 text-center text-sm">
               No line items on this invoice.
             </p>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-muted-foreground border-b text-left text-xs font-medium tracking-wider uppercase">
-                  <th className="pr-4 pb-2">Description</th>
-                  <th className="pr-4 pb-2 text-right">Qty</th>
-                  <th className="pr-4 pb-2 text-right">Unit Price</th>
-                  <th className="pb-2 text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lineItems.map((item) => {
-                  const lineTotal = Math.round(
-                    Number(item.quantity) * item.unitPriceCents,
-                  );
-                  return (
-                    <tr
-                      key={item.id}
-                      className="border-border/50 border-b last:border-0"
-                    >
-                      <td className="py-3 pr-4">{item.description}</td>
-                      <td className="py-3 pr-4 text-right tabular-nums">
-                        {item.quantity}
-                      </td>
-                      <td className="py-3 pr-4 text-right tabular-nums">
-                        {formatCents(item.unitPriceCents, currency)}
-                      </td>
-                      <td className="py-3 text-right font-medium tabular-nums">
-                        {formatCents(lineTotal, currency)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr className="border-t font-medium">
-                  <td colSpan={3} className="py-2 pr-4 text-right text-sm">
-                    Subtotal
-                  </td>
-                  <td className="py-2 text-right tabular-nums">
-                    {formatCents(totals.subtotal, currency)}
-                  </td>
-                </tr>
-                {totals.tax > 0 && (
-                  <tr>
-                    <td colSpan={3} className="py-1 pr-4 text-right text-sm">
-                      Tax (
-                      {((invoice.taxRateBasisPoints ?? 0) / 100).toFixed(2)}%)
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm" aria-label="Invoice line items">
+                <thead>
+                  <tr className="text-muted-foreground border-b text-left text-xs font-medium">
+                    <th className="pr-2 pb-2 sm:pr-4">Description</th>
+                    <th className="pr-2 pb-2 text-right sm:pr-4">Qty</th>
+                    <th className="pr-2 pb-2 text-right sm:pr-4">Unit price</th>
+                    <th className="pb-2 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lineItems.map((item) => {
+                    const lineTotal = Math.round(
+                      Number(item.quantity) * item.unitPriceCents,
+                    );
+                    return (
+                      <tr
+                        key={item.id}
+                        className="border-border border-b last:border-0"
+                      >
+                        <td className="min-w-20 py-3 pr-2 break-words">
+                          {item.description}
+                        </td>
+                        <td className="py-3 pr-2 text-right whitespace-nowrap tabular-nums sm:pr-4">
+                          {item.quantity}
+                        </td>
+                        <td className="py-3 pr-2 text-right whitespace-nowrap tabular-nums sm:pr-4">
+                          {formatCents(item.unitPriceCents, currency)}
+                        </td>
+                        <td className="py-3 text-right font-medium whitespace-nowrap tabular-nums">
+                          {formatCents(lineTotal, currency)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t font-medium">
+                    <td colSpan={3} className="py-2 pr-4 text-right text-sm">
+                      Subtotal
                     </td>
-                    <td className="py-1 text-right tabular-nums">
-                      {formatCents(totals.tax, currency)}
+                    <td className="py-2 text-right whitespace-nowrap tabular-nums">
+                      {formatCents(totals.subtotal, currency)}
                     </td>
                   </tr>
-                )}
-                <tr className="text-lg font-bold">
-                  <td colSpan={3} className="py-3 pr-4 text-right">
-                    Total
-                  </td>
-                  <td className="py-3 text-right tabular-nums">
-                    {formatCents(totals.total, currency)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                  {totals.tax > 0 && (
+                    <tr>
+                      <td colSpan={3} className="py-1 pr-4 text-right text-sm">
+                        Tax (
+                        {((invoice.taxRateBasisPoints ?? 0) / 100).toFixed(2)}%)
+                      </td>
+                      <td className="py-1 text-right whitespace-nowrap tabular-nums">
+                        {formatCents(totals.tax, currency)}
+                      </td>
+                    </tr>
+                  )}
+                  <tr className="text-lg font-semibold">
+                    <td colSpan={3} className="py-3 pr-2 text-right sm:pr-4">
+                      Total
+                    </td>
+                    <td className="py-3 text-right whitespace-nowrap tabular-nums">
+                      {formatCents(totals.total, currency)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           )}
         </CardContent>
       </Card>
 
       {/* Notes */}
       {invoice.notes && (
-        <Card>
-          <CardHeader>
+        <Card className="rounded-(--radius-panel)">
+          <CardHeader className="px-4 sm:px-6">
             <CardTitle className="text-base">Notes</CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="text-muted-foreground text-sm whitespace-pre-wrap">
+          <CardContent className="px-4 sm:px-6">
+            <p className="text-muted-foreground text-sm break-words whitespace-pre-wrap">
               {invoice.notes}
             </p>
           </CardContent>
@@ -303,15 +309,42 @@ export function InvoiceDetailPageClient({
       )}
 
       {(pdfState !== "hidden" || canManage) && (
-        <Card>
-          <CardHeader>
+        <Card className="rounded-(--radius-panel)">
+          <CardHeader className="px-4 sm:px-6">
             <CardTitle className="text-base">Actions</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-wrap gap-3">
+          <CardContent className="flex flex-wrap gap-2 px-4 sm:px-6">
+            {canMarkSent && (
+              <Button
+                onClick={() => handleStatusUpdate("sent")}
+                disabled={isPending}
+              >
+                {isPending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                ) : (
+                  <Send className="mr-2 h-4 w-4" />
+                )}
+                Mark as sent
+              </Button>
+            )}
+            {canMarkPaid && (
+              <Button
+                onClick={() => handleStatusUpdate("paid")}
+                disabled={isPending}
+              >
+                {isPending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                ) : (
+                  <CheckCircle className="mr-2 h-4 w-4" />
+                )}
+                Mark as paid
+              </Button>
+            )}
             {canManage && (
               <Button
                 type="button"
                 variant="outline"
+                className="border-control"
                 onClick={() => void duplicate(invoiceId)}
                 disabled={isDuplicatePending}
               >
@@ -322,6 +355,7 @@ export function InvoiceDetailPageClient({
             {pdfState === "ready" && (
               <Button
                 variant="outline"
+                className="border-control"
                 onClick={() =>
                   window.open(
                     `/api/invoices/${invoice.id}/pdf`,
@@ -337,7 +371,7 @@ export function InvoiceDetailPageClient({
             {pdfState === "preparing" && (
               <p
                 role="status"
-                className="text-muted-foreground flex items-center gap-2 text-sm"
+                className="border-border bg-muted/40 text-muted-foreground flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm"
               >
                 <Loader2
                   aria-hidden
@@ -347,41 +381,20 @@ export function InvoiceDetailPageClient({
               </p>
             )}
             {pdfState === "failed" && (
-              <p role="status" className="text-destructive text-sm">
+              <p
+                role="status"
+                className="border-border bg-danger-soft text-danger w-full rounded-lg border px-3 py-2 text-sm"
+              >
                 PDF generation failed.
               </p>
             )}
             {pdfState === "unavailable" && (
-              <p role="status" className="text-muted-foreground text-sm">
+              <p
+                role="status"
+                className="border-border bg-muted/40 text-muted-foreground w-full rounded-lg border px-3 py-2 text-sm"
+              >
                 PDF is unavailable.
               </p>
-            )}
-            {canMarkSent && (
-              <Button
-                onClick={() => handleStatusUpdate("sent")}
-                disabled={isPending}
-              >
-                {isPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="mr-2 h-4 w-4" />
-                )}
-                Mark as sent
-              </Button>
-            )}
-            {canMarkPaid && (
-              <Button
-                onClick={() => handleStatusUpdate("paid")}
-                disabled={isPending}
-                variant="outline"
-              >
-                {isPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <CheckCircle className="mr-2 h-4 w-4" />
-                )}
-                Mark as paid
-              </Button>
             )}
           </CardContent>
         </Card>
