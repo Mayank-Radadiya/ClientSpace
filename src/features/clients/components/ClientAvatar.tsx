@@ -12,9 +12,9 @@ type ClientAvatarProps = {
 };
 
 const SIZE_CLASSES = {
-  sm: "h-8 w-8 text-[11px]",
-  md: "h-10 w-10 text-[14px]",
-  lg: "h-12 w-12 text-[16px]",
+  sm: "h-8 w-8 text-xs",
+  md: "h-10 w-10 text-sm",
+  lg: "h-12 w-12 text-base",
 };
 
 export function ClientAvatar({
@@ -31,35 +31,68 @@ export function ClientAvatar({
   const sizeClass = SIZE_CLASSES[size];
 
   if (avatarUrl) {
+    const img = (
+      /* eslint-disable-next-line @next/next/no-img-element */
+      <img
+        src={avatarUrl}
+        alt={displayName}
+        className="h-full w-full object-cover"
+      />
+    );
+
+    if (onClick) {
+      return (
+        <button
+          type="button"
+          className={cn(
+            "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background relative shrink-0 cursor-pointer overflow-hidden rounded-lg hover:opacity-90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:active:scale-[0.97]",
+            sizeClass,
+          )}
+          onClick={onClick}
+          aria-label={displayName}
+          title={displayName}
+        >
+          {img}
+        </button>
+      );
+    }
+
     return (
       <div
         className={cn(
           "relative shrink-0 overflow-hidden rounded-lg",
           sizeClass,
-          onClick && "cursor-pointer",
         )}
-        onClick={onClick}
+        title={displayName}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={avatarUrl}
-          alt={displayName}
-          className="h-full w-full object-cover"
-        />
+        {img}
       </div>
     );
   }
 
+  const fallbackBase =
+    "border-border relative flex shrink-0 items-center justify-center rounded-lg border bg-(--accent-blue-soft) font-semibold text-(--accent-blue) select-none";
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        className={cn(
+          fallbackBase,
+          "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer hover:opacity-90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:active:scale-[0.97]",
+          sizeClass,
+        )}
+        onClick={onClick}
+        aria-label={displayName}
+        title={displayName}
+      >
+        {initial}
+      </button>
+    );
+  }
+
   return (
-    <div
-      className={cn(
-        "border-border relative flex shrink-0 items-center justify-center rounded-lg border bg-(--accent-blue-soft) font-semibold text-(--accent-blue) select-none",
-        sizeClass,
-        onClick && "cursor-pointer transition-opacity hover:opacity-90",
-      )}
-      onClick={onClick}
-      title={displayName}
-    >
+    <div className={cn(fallbackBase, sizeClass)} title={displayName}>
       {initial}
     </div>
   );

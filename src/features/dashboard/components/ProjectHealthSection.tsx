@@ -38,7 +38,7 @@ export function ProjectHealthSection() {
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}
-            className="hover:bg-muted/60 focus-visible:ring-ring flex min-h-11 w-full items-center gap-2 rounded-xl px-4 py-3 text-left focus-visible:ring-2 focus-visible:outline-none"
+            className="hover:bg-muted/60 transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-xl px-4 py-3 text-left focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             aria-expanded={!collapsed}
             aria-controls="health-banners"
           >

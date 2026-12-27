@@ -77,7 +77,7 @@ export function ClientsList({
                     aria-checked={someSelected ? "mixed" : allSelected}
                     onClick={onToggleAll}
                     className={cn(
-                      "transition-control mx-auto flex h-5 w-5 cursor-pointer items-center justify-center rounded border-2 pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-3",
+                      "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background mx-auto flex h-5 w-5 cursor-pointer items-center justify-center rounded border-2 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-3",
                       allSelected
                         ? "border-primary bg-primary"
                         : someSelected
@@ -148,7 +148,7 @@ export function ClientsList({
                           onToggle(client.id, event.shiftKey);
                         }}
                         className={cn(
-                          "transition-control mx-auto flex h-5 w-5 cursor-pointer items-center justify-center rounded border-2 pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-3",
+                          "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background mx-auto flex h-5 w-5 cursor-pointer items-center justify-center rounded border-2 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-3",
                           isSelected
                             ? "border-primary bg-primary"
                             : "border-control hover:border-accent-blue bg-transparent",
@@ -234,7 +234,7 @@ export function ClientsList({
 
                   {/* Last active */}
                   <td className="px-3 py-3">
-                    <span className="text-muted-foreground text-[11px] tabular-nums">
+                    <span className="text-muted-foreground text-xs tabular-nums">
                       {formatRelative(client.lastActivityAt)}
                     </span>
                   </td>

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useQueryState } from "nuqs";
 import { trpc } from "@/trpc/client";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, Edit2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ClientAvatar } from "../components/ClientAvatar";
@@ -56,13 +56,13 @@ function MetricBlock({
     <div className="text-center">
       <p
         className={cn(
-          "text-[28px] leading-none font-(--font-metrics) tabular-nums",
-          highlight ? "text-amber-500" : "text-foreground",
+          "text-lg leading-tight font-semibold tabular-nums",
+          highlight ? "text-warning" : "text-foreground",
         )}
       >
         {value}
       </p>
-      <p className="text-muted-foreground mt-1 text-[10px] tracking-[0.18em] uppercase">
+      <p className="text-muted-foreground mt-0.5 text-xs font-medium">
         {label}
       </p>
     </div>
@@ -86,6 +86,7 @@ export function ClientDetailPage({
 }) {
   const router = useRouter();
   const utils = trpc.useUtils();
+  const reducedMotion = useReducedMotion();
   const validClientId = clientIdSchema.safeParse({ clientId }).success;
 
   // URL-persisted tab state via nuqs
@@ -210,8 +211,9 @@ export function ClientDetailPage({
             This client may have been deleted or you don&apos;t have access.
           </p>
           <button
+            type="button"
             onClick={() => router.push("/clients")}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground mt-6 rounded-xl px-6 py-2.5 text-sm font-bold transition-colors"
+            className="bg-primary hover:bg-primary-hover text-primary-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background mt-6 cursor-pointer rounded-lg px-5 py-2.5 text-sm font-medium shadow-(--shadow-primary) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:active:scale-[0.985] pointer-coarse:min-h-11"
           >
             Back to Clients
           </button>
@@ -227,21 +229,29 @@ export function ClientDetailPage({
       <div className="mx-auto max-w-5xl px-6 py-8 md:px-10">
         {/* Back nav */}
         <motion.button
-          initial={{ opacity: 0, x: -8 }}
+          type="button"
+          initial={reducedMotion ? false : { opacity: 0, x: -6 }}
           animate={{ opacity: 1, x: 0 }}
+          transition={{
+            duration: reducedMotion ? 0 : 0.16,
+            ease: [0.25, 1, 0.5, 1],
+          }}
           onClick={() => router.push("/clients")}
-          className="text-muted-foreground hover:text-foreground mb-6 flex items-center gap-2 text-[12px] font-semibold tracking-[0.15em] uppercase transition-colors"
+          className="text-link hover:text-link/80 transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background mb-4 inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-1 py-1 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:min-h-11"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          All Clients
+          All clients
         </motion.button>
 
         {/* Hero card */}
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={reducedMotion ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="border-border bg-card mb-4 overflow-hidden rounded-2xl border p-6"
+          transition={{
+            duration: reducedMotion ? 0 : 0.18,
+            ease: [0.25, 1, 0.5, 1],
+          }}
+          className="border-border bg-card mb-4 overflow-hidden rounded-(--radius-panel) border p-5 shadow-(--shadow-panel)"
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             {/* Identity */}
@@ -253,17 +263,15 @@ export function ClientDetailPage({
                 size="lg"
               />
               <div className="min-w-0 break-words">
-                <h1 className="text-foreground text-3xl font-extrabold tracking-tight">
+                <h1 className="text-foreground text-2xl font-semibold tracking-tight">
                   {client.companyName || client.email}
                 </h1>
                 {client.contactName && (
-                  <p className="text-muted-foreground text-[13px]">
+                  <p className="text-muted-foreground text-sm">
                     {client.contactName}
                   </p>
                 )}
-                <p className="text-muted-foreground text-[12px]">
-                  {client.email}
-                </p>
+                <p className="text-muted-foreground text-xs">{client.email}</p>
                 <div className="mt-2">
                   <ClientLifecycleSelector
                     clientId={clientId}
@@ -309,16 +317,18 @@ export function ClientDetailPage({
           {canManage && (
             <div className="border-border mt-4 flex items-center gap-2 border-t pt-4">
               <button
+                type="button"
                 id="client-edit-btn"
                 onClick={() => setEditOpen(true)}
-                className="border-border text-muted-foreground hover:text-foreground hover:border-foreground/15 flex items-center gap-1.5 rounded-xl border px-4 py-2 text-[11px] font-semibold tracking-[0.15em] uppercase transition-colors"
+                className="border-input bg-card text-foreground hover:bg-accent-blue-soft hover:border-accent-blue/45 transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:active:scale-[0.985] pointer-coarse:min-h-11"
               >
                 <Edit2 className="h-3.5 w-3.5" aria-hidden="true" /> Edit
               </button>
               <button
+                type="button"
                 id="client-delete-btn"
                 onClick={() => setDeleteOpen(true)}
-                className="border-destructive/20 text-destructive hover:bg-destructive/5 flex items-center gap-1.5 rounded-xl border px-4 py-2 text-[11px] font-semibold tracking-[0.15em] uppercase transition-colors"
+                className="border-danger/30 bg-card text-danger hover:bg-danger-soft hover:border-danger/50 transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:active:scale-[0.985] pointer-coarse:min-h-11"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete
               </button>
@@ -335,12 +345,13 @@ export function ClientDetailPage({
 
         {/* Tab nav */}
         <div
-          className="border-border mb-6 flex gap-1 overflow-x-auto border-b"
+          className="border-border mb-5 flex gap-1 overflow-x-auto border-b"
           role="tablist"
           aria-label="Client sections"
         >
           {TABS.map((tab) => (
             <button
+              type="button"
               key={tab.id}
               id={`tab-${tab.id}`}
               role="tab"
@@ -348,18 +359,22 @@ export function ClientDetailPage({
               aria-controls={`tabpanel-${tab.id}`}
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                "relative shrink-0 px-4 pt-1 pb-3 text-[12px] font-semibold tracking-[0.15em] uppercase transition-colors",
+                "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background relative shrink-0 cursor-pointer rounded-t-lg px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:min-h-11",
                 activeTab === tab.id
-                  ? "text-primary"
-                  : "text-muted-foreground hover:text-foreground",
+                  ? "bg-accent-blue-soft text-accent-blue"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
               {tab.label}
               {activeTab === tab.id && (
                 <motion.div
                   layoutId="tab-indicator"
-                  className="bg-primary absolute right-0 bottom-0 left-0 h-[2px]"
-                  transition={{ type: "spring", stiffness: 500, damping: 35 }}
+                  className="bg-accent-blue absolute right-0 bottom-0 left-0 h-[2px]"
+                  transition={
+                    reducedMotion
+                      ? { duration: 0 }
+                      : { duration: 0.16, ease: [0.25, 1, 0.5, 1] }
+                  }
                 />
               )}
             </button>
@@ -372,9 +387,12 @@ export function ClientDetailPage({
           id={`tabpanel-${activeTab}`}
           role="tabpanel"
           aria-labelledby={`tab-${activeTab}`}
-          initial={{ opacity: 0, y: 6 }}
+          initial={reducedMotion ? false : { opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={{
+            duration: reducedMotion ? 0 : 0.16,
+            ease: [0.25, 1, 0.5, 1],
+          }}
         >
           {/* ── OVERVIEW ── */}
           {activeTab === "overview" && (
@@ -440,9 +458,9 @@ export function ClientDetailPage({
               <section aria-labelledby="notes-heading">
                 <h2
                   id="notes-heading"
-                  className="text-muted-foreground mb-4 text-[10px] font-bold tracking-[0.2em] uppercase"
+                  className="text-foreground mb-3 text-sm font-semibold"
                 >
-                  Team Notes
+                  Team notes
                 </h2>
                 <NotesFeedSection clientId={clientId} role={role} />
               </section>
@@ -451,7 +469,7 @@ export function ClientDetailPage({
               <section aria-labelledby="activity-heading">
                 <h2
                   id="activity-heading"
-                  className="text-muted-foreground mb-4 text-[10px] font-bold tracking-[0.2em] uppercase"
+                  className="text-foreground mb-3 text-sm font-semibold"
                 >
                   Activity
                 </h2>

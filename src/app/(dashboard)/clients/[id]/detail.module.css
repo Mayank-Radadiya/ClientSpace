@@ -119,57 +119,8 @@
   overflow-wrap: anywhere;
 }
 
-.detail [role="tabpanel"] :is(div, li):global(.bg-card):global(.border) {
-  min-width: 0;
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-panel);
-}
-
-.detail [role="tabpanel"] :is(a, button):global(.text-primary) {
-  color: var(--link);
-  font-size: 0.8125rem;
-}
-
-.detail [role="tabpanel"] :global(.text-emerald-500) {
-  color: var(--success);
-}
-.detail [role="tabpanel"] :global(.text-amber-500),
-.detail [aria-label="Client metrics"] :global(.text-amber-500) {
-  color: var(--warning);
-}
-.detail [role="tabpanel"] :global(.text-muted-foreground\/40) {
-  color: var(--muted-foreground);
-}
-
 .detail [aria-label="Client metrics"] > div:not([aria-hidden]) p:first-child {
-  font-size: 1.125rem;
-  font-weight: 600;
   overflow-wrap: anywhere;
-}
-
-.detail [aria-label="Client metrics"] > div:not([aria-hidden]) p:last-child {
-  font-size: 0.75rem;
-}
-
-.detail :is([id="client-edit-btn"], [id="client-delete-btn"]) {
-  padding: 0.5rem 0.75rem;
-  border-color: var(--control);
-  border-radius: var(--radius);
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-
-.detail [id="client-delete-btn"] {
-  color: var(--danger);
-}
-
-.detail [id="tabpanel-overview"] dl > div:last-child dd:first-letter,
-.detail h3:first-letter {
-  text-transform: uppercase;
-}
-
-.detail dd {
-  text-transform: none;
 }
 
 @container client-detail (width < 42rem) {
@@ -209,150 +160,6 @@
   }
 }
 
-.detail [role="tabpanel"] td span:global(.rounded-full),
-.detail [role="tabpanel"] :global(.rounded-xl) > span:global(.capitalize) {
-  gap: 0.375rem;
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: normal;
-  text-transform: capitalize;
-  white-space: nowrap;
-}
-
-.detail [role="tabpanel"] td span:global(.rounded-full)::before {
-  content: "";
-  width: 0.375rem;
-  height: 0.375rem;
-  flex: none;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.detail
-  [role="tabpanel"]
-  :is([class~="text-[#6B6B7E]"], [class~="text-[#3D3D4E]"]) {
-  color: var(--muted-foreground);
-  background: var(--muted);
-}
-
-.detail [id="tabpanel-work"] [class~="text-[#4F7FFF]"] {
-  color: var(--info);
-  background: var(--muted);
-}
-
-.detail
-  [role="tabpanel"]
-  :is([class~="text-[#F59E0B]"], [class~="text-amber-500"]):global(
-    .rounded-full
-  ),
-.detail [id="tabpanel-billing"] [class~="text-[#4F7FFF]"] {
-  color: var(--warning);
-  background: var(--warning-soft);
-}
-
-.detail [role="tabpanel"] [class~="text-[#22C55E]"] {
-  color: var(--success);
-  background: var(--success-soft);
-}
-
-.detail [role="tabpanel"] [class~="text-[#EF4444]"] {
-  color: var(--danger);
-  background: var(--danger-soft);
-}
-
-.detail [role="tabpanel"] [class~="border-[#4F7FFF]"] {
-  border-color: var(--accent-blue);
-}
-
-.detail [role="tabpanel"] thead {
-  background: var(--muted);
-}
-
-.detail [role="tabpanel"] tbody tr {
-  border-color: var(--border);
-  transition: background-color var(--duration-fast) var(--ease-out-quart);
-}
-
-.detail [role="tabpanel"] tbody tr:hover {
-  background: var(--muted);
-}
-
-.detail
-  [id="tabpanel-overview"]
-  :global(.transition-colors)
-  > span:global(.uppercase),
-.detail [id="tabpanel-overview"] dl > div:last-child dd {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  border-radius: 999px;
-  padding: 0.125rem 0.5rem;
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: normal;
-  text-transform: capitalize;
-  white-space: nowrap;
-}
-
-.detail
-  [id="tabpanel-overview"]
-  :global(.transition-colors)
-  > span:global(.uppercase)::before,
-.detail [id="tabpanel-overview"] dl > div:last-child dd::before {
-  content: "";
-  width: 0.375rem;
-  height: 0.375rem;
-  flex: none;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.detail
-  [id="tabpanel-overview"]
-  :global(.transition-colors)
-  > span:global(.text-emerald-500) {
-  color: var(--success);
-  background: var(--success-soft);
-}
-
-.detail
-  [id="tabpanel-overview"]
-  :global(.transition-colors)
-  > span:global(.text-amber-500) {
-  color: var(--warning);
-  background: var(--warning-soft);
-}
-
-.detail
-  [id="tabpanel-overview"]
-  :global(.transition-colors)
-  > span:global(.text-destructive) {
-  color: var(--danger);
-  background: var(--danger-soft);
-}
-
-.detail
-  [id="tabpanel-overview"]
-  :global(.transition-colors)
-  > span:global(.text-primary) {
-  color: var(--info);
-}
-
-.detail
-  [id="tabpanel-overview"]
-  :global(.transition-colors)
-  > div
-  > span[aria-hidden] {
-  display: none;
-}
-
-.detail [id="tabpanel-overview"] :global(.transition-colors) > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 @container client-detail (width < 28rem) {
   .detail [id="tabpanel-overview"] dl > div:last-child {
     grid-column: 1 / -1;
@@ -388,11 +195,6 @@
 
 .detail [id="tabpanel-billing"] td {
   white-space: nowrap;
-}
-
-.detail [id="tabpanel-billing"] td:first-child {
-  font-family: var(--font-geist-mono);
-  font-size: 0.75rem;
 }
 
 @container client-detail (width < 42rem) {

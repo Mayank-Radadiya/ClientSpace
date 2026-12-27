@@ -217,14 +217,16 @@ function RiskBanner({
 
         {onRefresh && (
           <button
+            type="button"
             onClick={() => onRefresh(projectId)}
             disabled={isRefreshing}
-            className="text-muted-foreground hover:text-foreground flex items-center gap-1 rounded px-1.5 py-0.5 disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            className="text-muted-foreground hover:bg-muted hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             aria-label={`Refresh health analysis for ${projectName}`}
           >
             <RefreshCw
               size={12}
               className={isRefreshing ? "animate-spin" : ""}
+              aria-hidden="true"
             />
             Refresh
           </button>
