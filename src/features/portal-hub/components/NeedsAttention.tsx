@@ -1,34 +1,45 @@
 import type { ReactElement, ReactNode } from "react";
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, ChevronRight } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AttentionData } from "../server/attention";
 import { RetryButton } from "./RetryButton";
 
 const linkClass =
-  "text-foreground rounded-sm font-medium underline decoration-[color:var(--portal-accent,var(--primary))] underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "hover:bg-muted inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
 
 function AttentionGroup({
   title,
   items,
+  hasMore,
   summary,
   footer,
 }: {
   title: string;
   items: ReactElement[] | null;
+  hasMore?: boolean;
   summary?: ReactNode;
   footer?: ReactNode;
 }) {
   if (items?.length === 0) return null;
 
   return (
-    <div className="min-w-0 space-y-2 px-4 py-4 sm:px-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="text-sm font-semibold">{title}</h3>
+    <div className="min-w-0 px-3 py-3 sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 pb-2">
+        <h3 className="flex items-center gap-2 text-sm font-semibold">
+          {title}
+          {items && (
+            <span className="text-muted-foreground bg-muted rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums">
+              {items.length}
+              {hasMore ? " shown" : ""}
+            </span>
+          )}
+        </h3>
         {items && summary}
       </div>
       {items ? (
-        <ul className="divide-border/60 divide-y">{items}</ul>
+        <ul className="divide-y border-y">{items}</ul>
       ) : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <p role="status" className="text-muted-foreground text-sm">
@@ -37,7 +48,7 @@ function AttentionGroup({
           <RetryButton />
         </div>
       )}
-      {items && footer}
+      {items && footer && <div className="mt-2">{footer}</div>}
     </div>
   );
 }
@@ -46,26 +57,64 @@ function AttentionRow({
   title,
   href,
   detail,
+  status,
   aside,
+  monospaced,
 }: {
   title: string;
   href?: string;
   detail?: string;
+  status: "Overdue" | "Pending" | "Unsigned" | "Unread" | "Required";
   aside?: ReactNode;
+  monospaced?: boolean;
 }) {
-  return (
-    <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
-      <div className="min-w-0 space-y-0.5 wrap-break-word">
-        {href ? (
-          <Link href={href} className={linkClass}>
-            {title}
-          </Link>
-        ) : (
-          <p className="font-medium">{title}</p>
+  const variant =
+    status === "Overdue"
+      ? "error"
+      : status === "Unread"
+        ? "secondary"
+        : "warning";
+  const titleClass = monospaced
+    ? "font-mono font-medium tabular-nums"
+    : "font-medium";
+  const summary = (
+    <div className="min-w-0 text-left wrap-anywhere">
+      <p className={titleClass}>{title}</p>
+      {detail && <p className="text-muted-foreground text-xs">{detail}</p>}
+    </div>
+  );
+  const content = (
+    <>
+      {summary}
+      <span className="flex items-center justify-end gap-2">
+        {aside}
+        <Badge dot variant={variant} className="whitespace-nowrap">
+          {status}
+        </Badge>
+        {href && (
+          <ChevronRight
+            aria-hidden="true"
+            className="text-muted-foreground size-4 shrink-0"
+          />
         )}
-        {detail && <p className="text-muted-foreground text-sm">{detail}</p>}
-      </div>
-      {aside}
+      </span>
+    </>
+  );
+  const rowClass =
+    "grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-1.5 py-2 text-sm";
+
+  return (
+    <li>
+      {href ? (
+        <Link
+          href={href}
+          className={`${rowClass} hover:bg-muted/40 focus-visible:outline-ring focus-visible:outline-2 focus-visible:-outline-offset-2`}
+        >
+          {content}
+        </Link>
+      ) : (
+        <div className={rowClass}>{content}</div>
+      )}
     </li>
   );
 }
@@ -103,7 +152,7 @@ export function NeedsAttention({ data }: { data: AttentionResult }) {
             </p>
             <Link
               href={data.workspaceHref ?? "/login?next=%2Fportal"}
-              className={linkClass}
+              className={`${linkClass} border`}
             >
               {data.workspaceHref ? "Open workspace" : "Sign in"}
             </Link>
@@ -113,7 +162,7 @@ export function NeedsAttention({ data }: { data: AttentionResult }) {
             <div className="flex items-start gap-3 p-4 sm:p-5">
               <CheckCircle2
                 aria-hidden="true"
-                className="text-success size-5 shrink-0"
+                className="text-muted-foreground size-5 shrink-0"
               />
               <div className="space-y-1">
                 <p className="text-sm font-medium">All caught up</p>
@@ -126,11 +175,13 @@ export function NeedsAttention({ data }: { data: AttentionResult }) {
             <>
               <AttentionGroup
                 title="File approvals"
+                hasMore={data.files?.hasMore}
                 items={
                   data.files?.items.map((file) => (
                     <AttentionRow
                       key={file.id}
                       title={file.name}
+                      status="Pending"
                       detail={file.projectName}
                       href={`/portal/projects/${file.projectId}/files`}
                     />
@@ -138,22 +189,25 @@ export function NeedsAttention({ data }: { data: AttentionResult }) {
                 }
                 footer={
                   data.files?.hasMore && (
-                    <Link
-                      href="/portal/documents"
-                      className={`${linkClass} text-sm`}
-                    >
+                    <Link href="/portal/documents" className={linkClass}>
                       Browse documents
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="text-muted-foreground size-4"
+                      />
                     </Link>
                   )
                 }
               />
               <AttentionGroup
                 title="Unsigned contracts"
+                hasMore={data.contracts?.hasMore}
                 items={
                   data.contracts?.items.map((contract) => (
                     <AttentionRow
                       key={contract.id}
                       title={contract.title}
+                      status="Unsigned"
                       detail={
                         contract.hasActiveSigningLink
                           ? "Use the signing link your team shared."
@@ -172,6 +226,7 @@ export function NeedsAttention({ data }: { data: AttentionResult }) {
               />
               <AttentionGroup
                 title="Unpaid invoices"
+                hasMore={data.invoices?.hasMore}
                 summary={
                   data.invoices && (
                     <ul
@@ -190,11 +245,10 @@ export function NeedsAttention({ data }: { data: AttentionResult }) {
                       key={invoice.id}
                       title={`INV-${invoice.number}`}
                       href={`/portal/invoices/${invoice.id}`}
-                      detail={
-                        invoice.status === "overdue"
-                          ? "Overdue"
-                          : "Awaiting payment"
+                      status={
+                        invoice.status === "overdue" ? "Overdue" : "Pending"
                       }
+                      monospaced
                       aside={
                         <span className="tabular-nums">
                           {money(invoice.amountCents, invoice.currency)}
@@ -205,17 +259,19 @@ export function NeedsAttention({ data }: { data: AttentionResult }) {
                 }
                 footer={
                   data.invoices?.hasMore && (
-                    <Link
-                      href="/portal/invoices"
-                      className={`${linkClass} text-sm`}
-                    >
+                    <Link href="/portal/invoices" className={linkClass}>
                       View invoices
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="text-muted-foreground size-4"
+                      />
                     </Link>
                   )
                 }
               />
               <AttentionGroup
                 title="Unread messages"
+                hasMore={data.messages?.hasMore}
                 summary={
                   data.messages && (
                     <p className="text-muted-foreground text-sm tabular-nums">
@@ -228,6 +284,7 @@ export function NeedsAttention({ data }: { data: AttentionResult }) {
                     <AttentionRow
                       key={thread.id}
                       title={thread.subject}
+                      status="Unread"
                       href={`/portal/messages?thread=${thread.id}`}
                       aside={
                         <span className="text-muted-foreground tabular-nums">
@@ -239,22 +296,25 @@ export function NeedsAttention({ data }: { data: AttentionResult }) {
                 }
                 footer={
                   data.messages?.hasMore && (
-                    <Link
-                      href="/portal/messages"
-                      className={`${linkClass} text-sm`}
-                    >
+                    <Link href="/portal/messages" className={linkClass}>
                       View all conversations
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="text-muted-foreground size-4"
+                      />
                     </Link>
                   )
                 }
               />
               <AttentionGroup
                 title="Required onboarding steps"
+                hasMore={data.checklist?.hasMore}
                 items={
                   data.checklist?.items.map((task) => (
                     <AttentionRow
                       key={task.id}
                       title={task.title}
+                      status="Required"
                       detail={task.projectName}
                       href="/portal/onboarding"
                     />
@@ -262,11 +322,12 @@ export function NeedsAttention({ data }: { data: AttentionResult }) {
                 }
                 footer={
                   data.checklist?.hasMore && (
-                    <Link
-                      href="/portal/onboarding"
-                      className={`${linkClass} text-sm`}
-                    >
+                    <Link href="/portal/onboarding" className={linkClass}>
                       Open checklist
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="text-muted-foreground size-4"
+                      />
                     </Link>
                   )
                 }

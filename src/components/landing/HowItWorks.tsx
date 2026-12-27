@@ -21,24 +21,32 @@ export function HowItWorks() {
   return (
     <section
       id="how-it-works"
-      className="section-wrapper grid gap-8 md:grid-cols-2"
+      className="mx-auto max-w-6xl scroll-mt-16 px-4 py-14 sm:px-6 md:py-20"
     >
-      <div>
-        <h2 className="text-3xl font-semibold tracking-tight">How it works</h2>
-        <Button asChild className="mt-6">
-          <Link href="/sign-up">Sign up</Link>
-        </Button>
-      </div>
-      <ol className="marker:text-muted-foreground list-decimal divide-y pl-5">
-        {steps.map(([title, detail]) => (
-          <li key={title} className="py-5 pl-2 first:pt-0">
-            <h3 className="font-medium">{title}</h3>
+      <h2 className="text-center text-3xl font-semibold tracking-tight sm:text-4xl">
+        How it works
+      </h2>
+      <ol className="bg-card mt-8 grid divide-y rounded-xl border sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
+        {steps.map(([title, detail], index) => (
+          <li
+            key={title}
+            className="p-5 sm:even:border-l sm:nth-[n+3]:border-t lg:not-first:border-l lg:nth-[n+3]:border-t-0"
+          >
+            <span className="bg-sidebar text-muted-foreground grid size-8 place-items-center rounded-lg border font-mono text-sm tabular-nums">
+              {index + 1}
+            </span>
+            <h3 className="mt-4 font-semibold">{title}</h3>
             <p className="text-muted-foreground mt-1 text-sm leading-relaxed">
               {detail}
             </p>
           </li>
         ))}
       </ol>
+      <div className="mt-6 text-center">
+        <Button asChild variant="outline">
+          <Link href="/sign-up">Sign up</Link>
+        </Button>
+      </div>
     </section>
   );
 }

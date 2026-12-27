@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { format } from "date-fns";
-import { AlertTriangle, ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { cn } from "@/lib/utils";
 
 type Milestone = { id: string; completed: boolean };
 
@@ -48,40 +47,40 @@ export function ClientProjectCard({ project }: ClientProjectCardProps) {
   return (
     <Link
       href={`/portal/projects/${project.id}`}
-      className="group bg-card hover:border-control block rounded-xl border p-5 transition-colors"
+      className="bg-card hover:bg-muted/40 focus-visible:outline-ring block min-w-0 rounded-xl border p-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
     >
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <h3 className="text-base font-semibold wrap-anywhere">
+      <div className="mb-3 flex items-start gap-2">
+        <h3 className="min-w-0 flex-1 text-sm font-semibold wrap-anywhere">
           {project.name}
         </h3>
         <Badge
           dot
           variant={getStatusBadgeVariant(project.status)}
-          className="capitalize"
+          className="whitespace-nowrap capitalize"
         >
           {statusLabel(project.status)}
         </Badge>
+        <ChevronRight
+          aria-hidden="true"
+          className="text-muted-foreground size-4 shrink-0"
+        />
       </div>
 
-      <div className="mb-4 flex items-center gap-2 text-sm">
-        {overdue ? (
-          <AlertTriangle className="text-destructive h-4 w-4" />
-        ) : null}
-        <span
-          className={cn(
-            "text-muted-foreground",
-            overdue && "text-destructive font-medium",
-          )}
-        >
+      <div className="text-muted-foreground mb-3 flex flex-wrap items-center gap-2 text-sm">
+        <span className="tabular-nums">
           Due {format(deadlineDate, "MMM d, yyyy")}
-          {overdue ? " - Overdue" : ""}
         </span>
+        {overdue && (
+          <Badge dot variant="error">
+            Overdue
+          </Badge>
+        )}
       </div>
 
       <div className="space-y-2">
         <div className="text-muted-foreground flex items-center justify-between text-xs">
           <span>Milestones</span>
-          <span>
+          <span className="tabular-nums">
             {done}/{total}
           </span>
         </div>

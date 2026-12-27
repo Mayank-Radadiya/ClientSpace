@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { FolderKanban, FileText, CheckCircle2, Receipt } from "lucide-react";
+import {
+  FolderKanban,
+  FileText,
+  CheckCircle2,
+  Receipt,
+  ChevronRight,
+} from "lucide-react";
 import { formatCents } from "@/features/invoices/schemas";
 import type { CurrencyTotal } from "@/features/portal/lib/currency";
 
@@ -15,7 +21,7 @@ interface OverviewCards {
 
 function InvoiceTotals({ totals }: { totals: CurrencyTotal[] }) {
   return (
-    <ul className="space-y-1 tabular-nums">
+    <ul className="space-y-1 break-words tabular-nums">
       {totals.map(({ currency, cents }) => (
         <li key={currency} className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-semibold">{formatCents(cents, currency)}</span>
@@ -57,15 +63,21 @@ export function PortalDashboardClient({ cards }: { cards: OverviewCards }) {
   ];
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
       {overview.map(({ label, icon: Icon, href, count, totals, empty }) => (
         <Link
           key={label}
           href={href}
-          className="bg-card hover:border-control min-w-0 space-y-2 rounded-xl border p-4 transition-colors"
+          className="bg-card hover:bg-muted/40 focus-visible:outline-ring min-w-0 space-y-2 rounded-xl border p-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:p-4"
         >
-          <div className="bg-muted flex h-9 w-9 items-center justify-center rounded-lg">
-            <Icon aria-hidden="true" className="text-foreground h-4 w-4" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="bg-muted flex size-7 items-center justify-center rounded-md">
+              <Icon aria-hidden="true" className="text-foreground size-4" />
+            </div>
+            <ChevronRight
+              aria-hidden="true"
+              className="text-muted-foreground size-4 shrink-0"
+            />
           </div>
           <p className="text-muted-foreground text-sm">{label}</p>
           {count !== undefined && (
