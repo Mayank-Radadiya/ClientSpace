@@ -155,11 +155,11 @@ export function TimeEntryRows({
             <li
               key={entry.id}
               data-selected={isSelected || undefined}
-              className="transition-control data-[selected=true]:bg-accent-blue-soft grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-4 py-3 sm:px-5"
+              className="data-[selected=true]:bg-accent-blue-soft grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-4 py-3 sm:px-5"
             >
               <div className="flex min-w-0 items-start gap-2.5">
                 {canBill && entry.billable && !entry.billedInvoiceId && (
-                  <label className="flex size-5 shrink-0 cursor-pointer items-center justify-center pointer-coarse:size-11">
+                  <label className="flex size-5 shrink-0 cursor-pointer items-center justify-center has-disabled:cursor-not-allowed pointer-coarse:size-11">
                     <input
                       type="checkbox"
                       className="accent-primary focus-visible:outline-ring size-4 focus-visible:outline-2 focus-visible:outline-offset-2"

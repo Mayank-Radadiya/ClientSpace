@@ -2,13 +2,8 @@
 
 import { useState } from "react";
 import { PlusIcon, EyeIcon, XIcon } from "lucide-react";
-import {
-  Dialog,
-  DialogPopup,
-  DialogTrigger,
-  DialogPortal,
-  DialogBackdrop,
-} from "@/components/ui/dialog";
+import { Dialog, DialogTrigger, DialogPortal } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InvoiceBuilder } from "./InvoiceBuilder";
 
@@ -78,11 +73,9 @@ export function CreateInvoiceDialog({
       <DialogTrigger
         id={triggerId}
         render={
-          <Button className="group shadow-primary/25 hover:shadow-primary/40 text-primary-foreground relative overflow-hidden rounded-xl px-6 font-bold tracking-wide shadow-lg transition-[transform,shadow] duration-300 hover:scale-[1.02] hover:shadow-xl active:scale-95">
-            <PlusIcon className="text-primary-foreground hover:scale-105" />
-            <span className="text-primary-foreground relative z-10">
-              Create Invoice
-            </span>
+          <Button>
+            <PlusIcon />
+            Create Invoice
           </Button>
         }
       />
@@ -90,70 +83,77 @@ export function CreateInvoiceDialog({
       {/* We use a raw DialogPortal to completely customize the modal shell instead of the default DialogPopup */}
       {open && (
         <DialogPortal>
-          <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-[rgba(15,15,25,0.60)] p-4 backdrop-blur-[8px] duration-200 sm:p-6 dark:bg-[rgba(0,0,0,0.75)] dark:backdrop-blur-[12px]">
+          <div className="motion-safe:animate-in motion-safe:fade-in fixed inset-0 z-50 flex items-center justify-center bg-(--inv-backdrop) p-4 motion-safe:duration-(--duration-base) motion-safe:ease-(--ease-out-quart) sm:p-6">
             <div
-              className={`animate-inv-modal-enter relative flex max-h-[88vh] flex-col overflow-hidden rounded-[18px] border border-[var(--inv-input-border)] bg-[var(--inv-modal-bg)] shadow-[0_32px_80px_rgba(0,0,0,0.18)] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] dark:border-[rgba(255,255,255,0.07)] dark:shadow-[0_32px_80px_rgba(0,0,0,0.6)] ${previewOpen ? "w-full max-w-[1360px]" : "w-full max-w-[680px]"}`}
+              className={`bg-popover motion-safe:animate-in motion-safe:slide-in-from-bottom-2 relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-xl border shadow-(--shadow-popover) motion-safe:duration-(--duration-base) motion-safe:ease-(--ease-out-quart) ${previewOpen ? "max-w-[1360px]" : "max-w-[680px]"}`}
               role="dialog"
               aria-modal="true"
             >
               {/* Confirm Close Guard */}
               {showConfirmClose && (
-                <div className="animate-inv-slide-down absolute inset-x-0 top-0 z-50 flex items-center justify-between border-b border-[var(--inv-divider)] bg-[var(--inv-modal-bg)] p-4 shadow-lg">
-                  <span className="text-sm font-medium text-[var(--inv-text-primary)]">
-                    Discard changes?
-                  </span>
+                <div className="bg-popover motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 absolute inset-x-0 top-0 z-50 flex flex-wrap items-center justify-between gap-2 border-b p-4 shadow-(--shadow-popover) motion-safe:duration-(--duration-fast) motion-safe:ease-(--ease-out-quart)">
+                  <span className="text-sm font-medium">Discard changes?</span>
                   <div className="flex gap-2">
-                    <button
+                    <Button
+                      type="button"
+                      variant="outline"
                       onClick={() => setShowConfirmClose(false)}
-                      className="rounded-md px-3 py-1.5 text-sm font-medium text-(--inv-text-secondary) transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+                      className="pointer-coarse:min-h-11"
                     >
                       Keep editing
-                    </button>
-                    <button
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive"
                       onClick={forceClose}
-                      className="rounded-md bg-red-500 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-600"
+                      className="pointer-coarse:min-h-11"
                     >
                       Discard
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
 
               {/* Modal Header */}
-              <div className="sticky top-0 z-40 flex shrink-0 items-center justify-between border-b border-[var(--inv-divider)] bg-[var(--inv-modal-bg)] px-6 py-4">
+              <div className="bg-popover sticky top-0 z-40 flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
                 <div>
-                  <h2 className="font-syne text-[26px] leading-tight font-extrabold text-[var(--inv-text-primary)]">
+                  <h2 className="text-xl font-semibold tracking-tight">
                     Create Invoice
                   </h2>
-                  <div className="font-dm-mono mt-1 flex items-center gap-2 text-xs text-(--inv-text-secondary)">
-                    <span>INV-1002</span>
-                    <span className="h-1 w-1 rounded-full bg-[var(--inv-text-secondary)]/50" />
-                    <span className="rounded-full bg-[var(--inv-text-secondary)]/10 px-2 py-0.5 text-[10px] font-semibold tracking-wider uppercase">
+                  <div className="mt-1">
+                    <Badge variant="secondary" dot>
                       Draft
-                    </span>
+                    </Badge>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <button
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-lg"
                     onClick={() => setPreviewOpen(!previewOpen)}
-                    className="hidden h-10 w-10 items-center justify-center rounded-full text-(--inv-text-secondary) transition-colors hover:bg-[var(--inv-accent-primary)]/10 hover:text-(--inv-accent-primary) md:flex"
+                    className="text-muted-foreground aria-pressed:bg-accent-blue-soft aria-pressed:text-accent-blue hidden md:inline-flex pointer-coarse:size-11"
+                    aria-pressed={previewOpen}
                     title="Toggle Preview"
                   >
-                    <EyeIcon className="h-5 w-5" />
-                  </button>
-                  <button
+                    <EyeIcon />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-lg"
                     onClick={handleCloseAttempt}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-black/5 text-[var(--inv-text-primary)] transition-colors hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
+                    className="text-muted-foreground pointer-coarse:size-11"
                     title="Close"
                   >
-                    <XIcon className="h-4 w-4" />
-                  </button>
+                    <XIcon />
+                  </Button>
                 </div>
               </div>
 
               {/* Modal Body */}
-              <div className="obsidian-scroll relative flex flex-1 overflow-y-auto">
+              <div className="relative flex min-h-0 flex-1 overflow-y-auto">
                 <InvoiceBuilder
                   clients={clients}
                   projects={projects}

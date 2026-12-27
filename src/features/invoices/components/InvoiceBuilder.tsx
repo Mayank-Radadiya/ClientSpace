@@ -561,7 +561,7 @@ export function InvoiceBuilder({
                           <PopoverTrigger
                             id="dueDate"
                             className={cn(
-                              "border-control bg-background transition-control hover:border-accent-blue focus-visible:outline-ring flex h-8 w-full items-center rounded-lg border px-2.5 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11",
+                              "border-control bg-background hover:border-accent-blue focus-visible:outline-ring flex h-8 w-full items-center rounded-lg border px-2.5 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11",
                               !dateValue && "text-muted-foreground",
                             )}
                           >
@@ -673,7 +673,7 @@ export function InvoiceBuilder({
                   return (
                     <div
                       key={field.id}
-                      className="border-border bg-background transition-control focus-within:border-border-strong grid min-w-0 grid-cols-2 items-start gap-2 rounded-lg border p-3 @min-[640px]:grid-cols-[minmax(0,1fr)_9rem_6rem_minmax(6rem,auto)_2.75rem]"
+                      className="border-border bg-background focus-within:border-border-strong grid min-w-0 grid-cols-2 items-start gap-2 rounded-lg border p-3 @min-[640px]:grid-cols-[minmax(0,1fr)_9rem_6rem_minmax(6rem,auto)_2.75rem]"
                     >
                       {/* Description with Autocomplete */}
                       <div className="relative col-span-2 min-w-0 @min-[640px]:col-span-1">
@@ -850,7 +850,7 @@ export function InvoiceBuilder({
                 <ChevronDownIcon
                   aria-hidden="true"
                   className={cn(
-                    "transition-control",
+                    "motion-safe:transition-transform motion-safe:duration-(--duration-fast) motion-safe:ease-(--ease-out-quart)",
                     notesExpanded && "rotate-180",
                   )}
                 />

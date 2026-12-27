@@ -98,10 +98,11 @@ export function InvoiceRowMenu({
                   regeneratePdfMutation.mutate({ id: invoice.id });
                 }}
                 disabled={regeneratePdfMutation.isPending}
+                className="focus-visible:outline-ring focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:opacity-50"
                 id={`retry-pdf-${invoice.id}`}
               >
                 {regeneratePdfMutation.isPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" />
                 ) : (
                   <RefreshCw className="mr-2 h-4 w-4" />
                 )}
@@ -111,10 +112,10 @@ export function InvoiceRowMenu({
               <button
                 type="button"
                 disabled
-                className="cursor-not-allowed opacity-50"
+                className="focus-visible:outline-ring cursor-not-allowed opacity-50 focus-visible:outline-2 focus-visible:-outline-offset-2"
                 id={`pdf-pending-${invoice.id}`}
               >
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" />
                 Preparing PDF…
               </button>
             )}
@@ -138,7 +139,7 @@ export function InvoiceRowMenu({
           }}
         >
           {isDeleting ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" />
           ) : (
             <Trash2 className="mr-2 h-4 w-4" />
           )}

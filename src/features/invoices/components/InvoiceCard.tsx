@@ -72,7 +72,7 @@ export function InvoiceCard({
         </div>
       </div>
       {(canDownload || canManage) && (
-        <div className="flex flex-wrap items-center gap-2 border-t px-4 py-2">
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-t px-4 py-2">
           {canDownload && (
             <Button
               variant="ghost"

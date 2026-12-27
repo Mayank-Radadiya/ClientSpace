@@ -322,7 +322,7 @@ export function RecurringInvoicesPage({ scope }: { scope: string }) {
               )}
               {preview.data && (
                 <>
-                  <dl className="grid grid-cols-[1fr_auto] gap-2 tabular-nums">
+                  <dl className="[&_dt]:text-muted-foreground grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 tabular-nums [&_dd]:text-right">
                     <dt>Total</dt>
                     <dd>
                       {new Intl.NumberFormat("en", {

@@ -19,7 +19,7 @@ import { createScheduleInput } from "../schemas";
 import type { Schedule } from "./ScheduleList";
 
 const controlClass =
-  "border-control bg-background w-full min-w-0 rounded-lg border px-2.5 py-2 text-sm transition-control hover:border-accent-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
+  "border-control bg-background w-full min-w-0 rounded-lg border px-2.5 py-2 text-sm enabled:hover:border-accent-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11";
 const labelClass =
   "grid min-w-0 gap-1.5 text-xs font-medium [&_input[type=number]]:tabular-nums [&_input[type=datetime-local]]:tabular-nums pointer-coarse:[&_input]:min-h-11";
 export const billingDialogClass =
@@ -308,7 +308,7 @@ export function ScheduleDialog({
             return (
               <div
                 key={key}
-                className="border-border bg-background transition-control focus-within:border-border-strong grid grid-cols-2 items-end gap-2 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_5rem_7rem_auto]"
+                className="border-border bg-background focus-within:border-border-strong grid grid-cols-2 items-end gap-2 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_5rem_7rem_auto]"
               >
                 <label className={`${labelClass} col-span-2 sm:col-span-1`}>
                   Description
@@ -339,6 +339,7 @@ export function ScheduleDialog({
                     min="0.01"
                     step="0.01"
                     required
+                    className="[&_input]:text-right"
                     defaultValue={
                       item ? (item.unitPriceCents / 100).toFixed(2) : undefined
                     }
