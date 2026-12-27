@@ -105,7 +105,10 @@ export function TemplatePreview(source: Source) {
   }
 
   return (
-    <section aria-labelledby={`${id}-heading`} className="min-w-0">
+    <section
+      aria-labelledby={`${id}-heading`}
+      className="min-w-0 pointer-coarse:[&_input]:min-h-11"
+    >
       <div className="grid gap-4 border-b p-4 sm:p-5">
         <h3
           id={`${id}-heading`}
@@ -226,7 +229,7 @@ export function TemplatePreview(source: Source) {
               <ul className="mt-1 list-disc space-y-1 pl-5 wrap-anywhere">
                 {preview.data.warnings.map(({ key, reason }) => (
                   <li key={`${reason}:${key}`}>
-                    <code className="text-xs">{`{{${key}}}`}</code>{" "}
+                    <code className="bg-accent-blue-soft text-link rounded-sm px-1.5 py-0.5 font-mono text-xs">{`{{${key}}}`}</code>{" "}
                     {warningMessage[reason]}
                   </li>
                 ))}
@@ -263,7 +266,7 @@ export function TemplatePreview(source: Source) {
 }
 
 const selectClass =
-  "bg-background text-foreground focus-visible:ring-ring min-w-0 w-full rounded-md border px-2.5 h-9 text-sm focus-visible:ring-2 disabled:opacity-50";
+  "bg-card text-foreground focus-visible:ring-ring transition-control hover:border-accent-blue min-w-0 w-full rounded-md border border-control px-2.5 min-h-9 text-sm shadow-(--shadow-control) pointer-coarse:min-h-11 focus-visible:ring-2 disabled:opacity-50";
 
 function RecordSelect({
   label,
@@ -357,7 +360,7 @@ export function ContractBody({ source }: { source: string }) {
     );
   return (
     <div
-      className="text-foreground min-w-0 px-4 py-5 text-sm leading-relaxed wrap-anywhere sm:px-5 [&_a]:underline [&_blockquote]:border-l [&_blockquote]:pl-3 [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p+p]:mt-3 [&_pre]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-5"
+      className="text-foreground [&_a]:text-link min-w-0 px-4 py-5 text-sm leading-relaxed wrap-anywhere sm:px-5 [&_a]:underline [&_blockquote]:border-l [&_blockquote]:pl-3 [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p+p]:mt-3 [&_pre]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-5"
       dangerouslySetInnerHTML={{ __html: source }}
     />
   );

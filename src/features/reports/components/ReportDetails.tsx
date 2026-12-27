@@ -6,6 +6,7 @@ import {
   AreaChart,
   Bar,
   BarChart,
+  CartesianGrid,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -29,15 +30,26 @@ type DetailsProps = {
   outstandingInvoices: ReportInvoice[];
 };
 
+const chartInk = "var(--muted-foreground)";
+const tooltipStyle = {
+  background: "var(--popover)",
+  color: "var(--popover-foreground)",
+  borderColor: "var(--border-strong)",
+  borderRadius: "var(--radius)",
+  boxShadow: "var(--shadow-popover)",
+  fontSize: 12,
+};
+const tooltipItemStyle = { color: "var(--popover-foreground)" };
+
 export function ReportDetails(props: DetailsProps) {
   return (
     <Tabs defaultValue="revenue">
-      <TabsList className="no-print h-auto max-w-full flex-wrap">
+      <TabsList className="no-print [&_[data-active]]:bg-accent-blue-soft h-auto max-w-full flex-wrap gap-1 [&_[data-slot=tab-indicator]]:hidden pointer-coarse:[&_[role=tab]]:min-h-11">
         <TabsTrigger value="revenue">Paid revenue</TabsTrigger>
         <TabsTrigger value="aging">Outstanding aging</TabsTrigger>
         <TabsTrigger value="clients">Client rankings</TabsTrigger>
       </TabsList>
-      <div className="bg-card mt-3 rounded-xl border p-4">
+      <div className="bg-card mt-3 min-w-0 rounded-xl border p-4 shadow-(--shadow-panel)">
         <TabsContent value="revenue">
           <PaidRevenue
             currency={props.currency}
@@ -84,16 +96,30 @@ function PaidRevenue({
       {monthSeries.length > 0 ? (
         <div className="no-print w-full">
           <ResponsiveContainer width="100%" height={256}>
-            <AreaChart data={monthSeries}>
-              <XAxis dataKey="month" tickLine={false} fontSize={11} />
+            <AreaChart
+              data={monthSeries}
+              margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+            >
+              <CartesianGrid vertical={false} stroke="var(--border-strong)" />
+              <XAxis
+                dataKey="month"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11, fill: chartInk }}
+                minTickGap={16}
+              />
               <YAxis
                 tickLine={false}
                 tickFormatter={(cents: number) =>
                   (cents / 100).toLocaleString("en-US")
                 }
-                fontSize={11}
+                axisLine={false}
+                tick={{ fontSize: 11, fill: chartInk }}
               />
               <Tooltip
+                isAnimationActive={false}
+                contentStyle={tooltipStyle}
+                itemStyle={tooltipItemStyle}
                 formatter={(value) => [
                   formatReportAmount(Number(value), currency),
                   "Paid",
@@ -102,10 +128,14 @@ function PaidRevenue({
               <Area
                 type="monotone"
                 dataKey="amountCents"
-                stroke="var(--primary)"
-                fill="var(--primary)"
-                fillOpacity={0.15}
-                dot
+                stroke="var(--accent-blue)"
+                fill="var(--accent-blue-soft)"
+                isAnimationActive={false}
+                dot={{
+                  r: 4,
+                  fill: "var(--accent-blue)",
+                  stroke: "var(--card)",
+                }}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -120,11 +150,11 @@ function PaidRevenue({
 
       {recentPaid.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <caption className="sr-only">
               Recent paid invoices in {currency}
             </caption>
-            <thead className="text-muted-foreground">
+            <thead className="text-muted-foreground bg-muted/50 text-xs">
               <tr className="border-b">
                 <th scope="col" className="p-2">
                   Invoice
@@ -148,7 +178,7 @@ function PaidRevenue({
                 return (
                   <tr key={invoice.id}>
                     <td className="p-2 tabular-nums">
-                      INV-{invoice.number}
+                      <span className="font-mono">INV-{invoice.number}</span>
                       <span className="text-muted-foreground block text-xs sm:hidden">
                         {paidDate}
                       </span>
@@ -238,15 +268,29 @@ function OutstandingAging({
             <div className="no-print w-full max-w-lg">
               <ResponsiveContainer width="100%" height={224}>
                 <BarChart data={buckets}>
-                  <XAxis dataKey="short" tickLine={false} fontSize={10} />
+                  <CartesianGrid
+                    vertical={false}
+                    stroke="var(--border-strong)"
+                  />
+                  <XAxis
+                    dataKey="short"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 10, fill: chartInk }}
+                  />
                   <YAxis
                     tickLine={false}
                     tickFormatter={(cents: number) =>
                       (cents / 100).toLocaleString("en-US")
                     }
-                    fontSize={11}
+                    axisLine={false}
+                    tick={{ fontSize: 11, fill: chartInk }}
                   />
                   <Tooltip
+                    isAnimationActive={false}
+                    cursor={{ fill: "var(--muted)" }}
+                    contentStyle={tooltipStyle}
+                    itemStyle={tooltipItemStyle}
                     formatter={(value) => [
                       formatReportAmount(Number(value), currency),
                       "Outstanding",
@@ -254,7 +298,10 @@ function OutstandingAging({
                   />
                   <Bar
                     dataKey="amountCents"
-                    fill="var(--primary)"
+                    fill="var(--control)"
+                    activeBar={{ fill: "var(--accent-blue)" }}
+                    isAnimationActive={false}
+                    maxBarSize={48}
                     radius={[6, 6, 0, 0]}
                   />
                 </BarChart>
@@ -303,11 +350,11 @@ function ClientRankings({
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm tabular-nums">
             <caption className="sr-only">
               Client invoice amounts in {currency}
             </caption>
-            <thead className="text-muted-foreground">
+            <thead className="text-muted-foreground bg-muted/50 text-xs">
               <tr className="border-b">
                 <th scope="col" className="p-2">
                   Rank

@@ -111,9 +111,9 @@ export function LibraryEditor({
   }
 
   return (
-    <div className="bg-card min-w-0 rounded-lg border">
+    <div className="bg-card min-w-0 rounded-xl border shadow-(--shadow-panel)">
       <form
-        className="grid gap-4 p-4 sm:p-5"
+        className="grid gap-4 p-4 sm:p-5 pointer-coarse:[&_input]:min-h-11"
         onSubmit={(event) => void save(event)}
       >
         <h2 className="text-foreground text-xl font-semibold">
@@ -176,7 +176,7 @@ export function LibraryEditor({
                     type="button"
                     variant="outline"
                     size="xs"
-                    className="font-mono"
+                    className="bg-accent-blue-soft text-link border-accent-blue/50 font-mono text-xs pointer-coarse:min-h-11"
                     onClick={() => void insert(`{{${key}}}`)}
                   >
                     {key}
@@ -258,7 +258,7 @@ function InsertClause({
       <div className="flex min-w-0 flex-wrap gap-2">
         <select
           id={id}
-          className="bg-background focus-visible:ring-ring h-9 min-w-0 flex-1 rounded-md border px-2 text-sm focus-visible:ring-2"
+          className="bg-card focus-visible:ring-ring border-control transition-control hover:border-accent-blue min-h-9 min-w-0 flex-1 rounded-md border px-2 text-sm shadow-(--shadow-control) focus-visible:ring-2 pointer-coarse:min-h-11"
           value={selected}
           disabled={clauses.isPending || clauses.isError || inserting}
           onChange={(event) => setSelected(event.target.value)}

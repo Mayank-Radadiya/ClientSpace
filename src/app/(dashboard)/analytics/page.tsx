@@ -4,6 +4,8 @@
 import { createTRPCContext } from "@/lib/trpc/init";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { MessageSquareText } from "lucide-react";
 import { isSurveyTeamRole } from "@/features/csat/server/send-survey";
 import { AnalyticsPageClient } from "./_components/AnalyticsPageClient";
 
@@ -19,12 +21,12 @@ export default async function AnalyticsPage() {
     <AnalyticsPageClient
       pulseLink={
         isSurveyTeamRole(ctx.role) && (
-          <Link
-            href="/analytics/pulse"
-            className="border-input bg-background hover:bg-accent focus-visible:ring-ring inline-flex min-h-10 items-center rounded-md border px-3 text-sm font-medium focus-visible:ring-2"
-          >
-            Client pulse
-          </Link>
+          <Button asChild variant="outline" className="border-control">
+            <Link href="/analytics/pulse">
+              <MessageSquareText className="text-link" />
+              Client pulse
+            </Link>
+          </Button>
         )
       }
     />
