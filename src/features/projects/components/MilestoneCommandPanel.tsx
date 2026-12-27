@@ -17,14 +17,23 @@ import {
   Trash2,
 } from "lucide-react";
 import { useMilestones } from "./hooks/useMilestones";
-import type { Milestone, MilestoneStatus, MilestonePriority, SubTask } from "./types";
+import type {
+  Milestone,
+  MilestoneStatus,
+  MilestonePriority,
+  SubTask,
+} from "./types";
 import { cn } from "@/lib/utils";
 
-const PRIORITY_OPTIONS: { value: MilestonePriority; label: string; color: string }[] = [
-  { value: "low", label: "Low", color: "text-slate-500" },
-  { value: "medium", label: "Medium", color: "text-blue-500" },
-  { value: "high", label: "High", color: "text-orange-500" },
-  { value: "urgent", label: "Urgent", color: "text-red-600" },
+const PRIORITY_OPTIONS: {
+  value: MilestonePriority;
+  label: string;
+  color: string;
+}[] = [
+  { value: "low", label: "Low", color: "text-muted-foreground" },
+  { value: "medium", label: "Medium", color: "text-accent-blue" },
+  { value: "high", label: "High", color: "text-warning" },
+  { value: "urgent", label: "Urgent", color: "text-danger" },
 ];
 
 const STATUS_OPTIONS: { value: MilestoneStatus; label: string }[] = [
@@ -47,16 +56,23 @@ export function MilestoneCommandPanel({
   onClose,
   members = [],
 }: MilestoneCommandPanelProps) {
-  const { update, updateStatus, updateSubTasks, delete: deleteMilestone } = useMilestones(projectId);
+  const {
+    update,
+    updateStatus,
+    updateSubTasks,
+    delete: deleteMilestone,
+  } = useMilestones(projectId);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [newSubTask, setNewSubTask] = useState("");
 
   // Update title on open (controlled contenteditable)
+  const milestoneId = milestone?.id;
+  const milestoneTitle = milestone?.title;
   useEffect(() => {
-    if (milestone && titleRef.current) {
-      titleRef.current.textContent = milestone.title;
+    if (milestoneId && milestoneTitle !== undefined && titleRef.current) {
+      titleRef.current.textContent = milestoneTitle;
     }
-  }, [milestone?.id]);
+  }, [milestoneId, milestoneTitle]);
 
   // Close on Escape
   useEffect(() => {
@@ -109,33 +125,36 @@ export function MilestoneCommandPanel({
           exit={{ x: "100%" }}
           transition={{ type: "spring", stiffness: 380, damping: 38 }}
           // Fix 5: absolute positioning inside relative min-h-screen wrapper
-          className="absolute right-0 top-0 h-full w-full max-w-sm overflow-y-auto border-l border-border bg-background shadow-2xl"
+          className="border-border bg-popover absolute top-0 right-0 h-full w-full max-w-sm overflow-y-auto border-l shadow-(--shadow-popover)"
           aria-label="Milestone details panel"
           role="complementary"
         >
           {/* Header */}
-          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background/95 px-4 py-3 backdrop-blur">
+          <div className="border-border bg-popover/95 sticky top-0 z-10 flex items-center justify-between border-b px-4 py-3 backdrop-blur">
             <button
+              type="button"
               onClick={onClose}
-              className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="text-muted-foreground hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-xs focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
               aria-label="Close milestone panel"
             >
               <ChevronRight size={14} />
               Hide
             </button>
             <button
+              type="button"
               onClick={() => {
                 deleteMilestone(milestone.id);
                 onClose();
               }}
-              className="text-muted-foreground transition-colors hover:text-red-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="text-muted-foreground hover:text-danger transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded p-1 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
               aria-label="Delete milestone"
             >
               <Trash2 size={14} />
             </button>
             <button
+              type="button"
               onClick={onClose}
-              className="text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="text-muted-foreground hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded p-1 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
               aria-label="Close panel"
             >
               <X size={16} />
@@ -150,16 +169,18 @@ export function MilestoneCommandPanel({
               contentEditable
               suppressContentEditableWarning
               onBlur={handleTitleBlur}
-              className="min-h-[1.5rem] text-base font-semibold text-foreground outline-none ring-0 focus:border-b focus:border-ring"
+              className="text-foreground focus:border-ring min-h-[1.5rem] text-base font-semibold ring-0 outline-none focus:border-b"
               data-placeholder="Milestone title"
             />
 
             {/* Status */}
             <FieldRow icon={<CheckSquare size={13} />} label="Status">
               <select
-                className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                className="border-border bg-background text-foreground focus:ring-ring w-full rounded-md border px-2 py-1 text-sm focus:ring-1 focus:outline-none"
                 value={milestone.status}
-                onChange={(e) => updateStatus(milestone.id, e.target.value as MilestoneStatus)}
+                onChange={(e) =>
+                  updateStatus(milestone.id, e.target.value as MilestoneStatus)
+                }
                 aria-label="Milestone status"
               >
                 {STATUS_OPTIONS.map((s) => (
@@ -173,7 +194,7 @@ export function MilestoneCommandPanel({
             {/* Priority */}
             <FieldRow icon={<Flag size={13} />} label="Priority">
               <select
-                className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                className="border-border bg-background text-foreground focus:ring-ring w-full rounded-md border px-2 py-1 text-sm focus:ring-1 focus:outline-none"
                 value={milestone.priority}
                 onChange={(e) =>
                   update(milestone.id, {
@@ -195,7 +216,7 @@ export function MilestoneCommandPanel({
             <FieldRow icon={<Calendar size={13} />} label="Due date">
               <input
                 type="date"
-                className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                className="border-border bg-background text-foreground focus:ring-ring w-full rounded-md border px-2 py-1 text-sm focus:ring-1 focus:outline-none"
                 value={milestone.dueDate ?? ""}
                 onChange={(e) =>
                   update(milestone.id, {
@@ -211,7 +232,7 @@ export function MilestoneCommandPanel({
             {members.length > 0 && (
               <FieldRow icon={<User size={13} />} label="Assignee">
                 <select
-                  className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                  className="border-border bg-background text-foreground focus:ring-ring w-full rounded-md border px-2 py-1 text-sm focus:ring-1 focus:outline-none"
                   value={milestone.assigneeId ?? ""}
                   onChange={(e) =>
                     update(milestone.id, {
@@ -233,9 +254,11 @@ export function MilestoneCommandPanel({
 
             {/* Description */}
             <div className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-muted-foreground">Notes</span>
+              <span className="text-muted-foreground text-xs font-medium">
+                Notes
+              </span>
               <textarea
-                className="min-h-[80px] resize-y rounded-md border border-border bg-background px-2.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                className="border-border bg-background text-foreground placeholder:text-muted-foreground focus:ring-ring min-h-[80px] resize-y rounded-md border px-2.5 py-2 text-sm focus:ring-1 focus:outline-none"
                 placeholder="Add notes or context…"
                 defaultValue={milestone.description ?? ""}
                 onBlur={(e) =>
@@ -250,34 +273,36 @@ export function MilestoneCommandPanel({
 
             {/* Sub-tasks */}
             <div className="flex flex-col gap-2">
-              <span className="text-xs font-medium text-muted-foreground">
-                Sub-tasks ({milestone.subTasks.filter((s) => s.completed).length}/
+              <span className="text-muted-foreground text-xs font-medium">
+                Sub-tasks (
+                {milestone.subTasks.filter((s) => s.completed).length}/
                 {milestone.subTasks.length})
               </span>
               <ul className="flex flex-col gap-1" role="list">
                 {milestone.subTasks.map((st) => (
                   <li
                     key={st.id}
-                    className="group flex items-center gap-2 rounded-md px-2 py-1 hover:bg-muted"
+                    className="group hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1"
                   >
                     <input
                       type="checkbox"
                       checked={st.completed}
                       onChange={() => handleToggleSubTask(st.id)}
-                      className="h-3.5 w-3.5 accent-primary"
+                      className="accent-primary h-3.5 w-3.5"
                       aria-label={`Sub-task: ${st.title}`}
                     />
                     <span
                       className={cn(
                         "flex-1 text-sm",
-                        st.completed && "line-through text-muted-foreground",
+                        st.completed && "text-muted-foreground line-through",
                       )}
                     >
                       {st.title}
                     </span>
                     <button
+                      type="button"
                       onClick={() => handleDeleteSubTask(st.id)}
-                      className="hidden text-muted-foreground hover:text-red-500 group-hover:block focus-visible:block focus-visible:outline-none"
+                      className="text-muted-foreground hover:text-danger focus-visible:ring-ring/70 focus-visible:ring-offset-background hidden cursor-pointer rounded p-0.5 group-hover:block focus-visible:block focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                       aria-label={`Delete sub-task ${st.title}`}
                     >
                       <X size={12} />
@@ -299,12 +324,13 @@ export function MilestoneCommandPanel({
                     }
                   }}
                   placeholder="Add sub-task…"
-                  className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                  className="border-border bg-background text-foreground placeholder:text-muted-foreground focus:ring-ring flex-1 rounded-md border px-2.5 py-1.5 text-sm focus:ring-1 focus:outline-none"
                   aria-label="New sub-task name"
                 />
                 <button
+                  type="button"
                   onClick={handleAddSubTask}
-                  className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="bg-primary text-primary-foreground hover:bg-primary-hover transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-7 w-7 cursor-pointer items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                   aria-label="Add sub-task"
                 >
                   <Plus size={13} />
@@ -329,7 +355,7 @@ function FieldRow({
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+      <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
         {icon}
         {label}
       </div>

@@ -11,7 +11,6 @@ import {
   sendReportToClient,
 } from "@/features/projects/server/reportActions";
 import type { Project, Milestone, Invoice } from "./types";
-import { cn } from "@/lib/utils";
 
 type ReportSectionKey =
   | "overview"
@@ -85,7 +84,7 @@ export function ReportBuilderPanel({
       a.click();
       URL.revokeObjectURL(url);
       setLastAction("downloaded");
-    } catch (err) {
+    } catch {
       setError("An unexpected error occurred.");
     } finally {
       setGenerating(false);
@@ -118,7 +117,7 @@ export function ReportBuilderPanel({
         <>
           {/* Backdrop */}
           <motion.div
-            className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm"
+            className="fixed inset-0 z-40 bg-(--inv-backdrop) backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -132,7 +131,7 @@ export function ReportBuilderPanel({
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ type: "spring", stiffness: 380, damping: 38 }}
-            className="border-border bg-background fixed top-0 right-0 z-50 flex h-full w-full max-w-sm flex-col border-l shadow-2xl"
+            className="border-border bg-popover fixed top-0 right-0 z-50 flex h-full w-full max-w-sm flex-col border-l shadow-(--shadow-popover)"
             role="dialog"
             aria-modal
             aria-label="Report builder"
@@ -148,8 +147,9 @@ export function ReportBuilderPanel({
                 </p>
               </div>
               <button
+                type="button"
                 onClick={onClose}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring rounded-md p-1 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                className="text-muted-foreground hover:bg-muted hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-md p-1 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                 aria-label="Close report builder"
               >
                 <X size={16} />
@@ -182,13 +182,13 @@ export function ReportBuilderPanel({
               </ul>
 
               {error && (
-                <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-400">
+                <p className="bg-danger-soft text-danger border-danger/20 mt-4 rounded-md border px-3 py-2 text-xs">
                   {error}
                 </p>
               )}
 
               {lastAction !== "none" && (
-                <div className="mt-4 flex items-center gap-2 rounded-md bg-green-50 px-3 py-2 text-xs text-green-700 dark:bg-green-950/30 dark:text-green-400">
+                <div className="bg-success-soft text-success border-success/20 mt-4 flex items-center gap-2 rounded-md border px-3 py-2 text-xs">
                   <Check size={12} />
                   {lastAction === "downloaded"
                     ? "PDF downloaded."
@@ -200,10 +200,11 @@ export function ReportBuilderPanel({
             {/* Actions */}
             <div className="border-border flex flex-col gap-2 border-t px-5 py-4">
               <button
+                type="button"
                 id="report-download-btn"
                 onClick={handleDownload}
                 disabled={generating || selectedSections.size === 0}
-                className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-primary flex w-full items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="bg-primary text-primary-foreground hover:bg-primary-hover transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {generating ? (
                   <>
@@ -219,10 +220,11 @@ export function ReportBuilderPanel({
               </button>
 
               <button
+                type="button"
                 id="report-send-btn"
                 onClick={handleSendToClient}
                 disabled={sending || selectedSections.size === 0}
-                className="border-border bg-background text-foreground hover:bg-muted focus-visible:ring-ring flex w-full items-center justify-center gap-2 rounded-md border px-4 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="border-border bg-background text-foreground hover:bg-muted transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {sending ? (
                   <>

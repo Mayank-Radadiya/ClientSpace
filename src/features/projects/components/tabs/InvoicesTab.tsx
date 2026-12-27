@@ -10,23 +10,23 @@ import { cn } from "@/lib/utils";
 
 const STATUS_STYLES = {
   draft: {
-    bg: "bg-slate-100 dark:bg-slate-800",
-    text: "text-slate-600 dark:text-slate-400",
+    bg: "bg-muted",
+    text: "text-muted-foreground",
     label: "Draft",
   },
   sent: {
-    bg: "bg-blue-50 dark:bg-blue-950/40",
-    text: "text-blue-700 dark:text-blue-400",
+    bg: "bg-warning-soft",
+    text: "text-warning",
     label: "Sent",
   },
   paid: {
-    bg: "bg-green-50 dark:bg-green-950/40",
-    text: "text-green-700 dark:text-green-400",
+    bg: "bg-success-soft",
+    text: "text-success",
     label: "Paid",
   },
   overdue: {
-    bg: "bg-red-50 dark:bg-red-950/40",
-    text: "text-red-700 dark:text-red-400",
+    bg: "bg-danger-soft",
+    text: "text-danger",
     label: "Overdue",
   },
 } as const;
@@ -42,7 +42,7 @@ export function InvoicesTab({ projectId, currency = "USD" }: InvoicesTabProps) {
     { staleTime: Infinity, gcTime: 10 * 60 * 1000 },
   );
 
-  const invoices = data?.items ?? [];
+  const invoices = useMemo(() => data?.items ?? [], [data?.items]);
 
   const totals = useMemo(() => {
     const total = invoices.reduce((s, i) => s + i.amountCents, 0);
@@ -89,29 +89,27 @@ export function InvoicesTab({ projectId, currency = "USD" }: InvoicesTabProps) {
             value: fmt(totals.total),
             color: "text-foreground",
           },
-          { label: "Paid", value: fmt(totals.paid), color: "text-green-600" },
+          { label: "Paid", value: fmt(totals.paid), color: "text-success" },
           {
             label: "Outstanding",
             value: fmt(totals.outstanding),
-            color: "text-amber-600",
+            color: "text-warning",
           },
           ...(totals.overdue > 0
             ? [
                 {
                   label: "Overdue",
                   value: fmt(totals.overdue),
-                  color: "text-red-600",
+                  color: "text-danger",
                 },
               ]
             : []),
         ].map((chip) => (
           <div
             key={chip.label}
-            className="border-border bg-card flex flex-col rounded-lg border px-4 py-2.5 shadow-sm"
+            className="border-border bg-card flex flex-col rounded-xl border px-4 py-2.5 shadow-(--shadow-panel)"
           >
-            <span className="text-muted-foreground text-[11px]">
-              {chip.label}
-            </span>
+            <span className="text-muted-foreground text-xs">{chip.label}</span>
             <span
               className={cn("text-base font-semibold tabular-nums", chip.color)}
             >
@@ -122,14 +120,14 @@ export function InvoicesTab({ projectId, currency = "USD" }: InvoicesTabProps) {
       </div>
 
       {/* Table */}
-      <div className="border-border overflow-x-auto rounded-lg border">
+      <div className="border-border overflow-x-auto rounded-xl border">
         <table className="w-full text-sm" aria-label="Project invoices">
           <thead>
             <tr className="border-border bg-muted/50 border-b">
               {["#", "Status", "Due", "Amount", ""].map((h) => (
                 <th
                   key={h}
-                  className="text-muted-foreground px-4 py-2.5 text-left text-xs font-medium tracking-wide uppercase"
+                  className="text-muted-foreground px-4 py-2.5 text-left text-xs font-medium"
                 >
                   {h}
                 </th>
@@ -153,11 +151,15 @@ export function InvoicesTab({ projectId, currency = "USD" }: InvoicesTabProps) {
                   <td className="px-4 py-3">
                     <span
                       className={cn(
-                        "rounded-full px-2 py-0.5 text-[10px] font-medium",
+                        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium",
                         st.bg,
                         st.text,
                       )}
                     >
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full bg-current"
+                      />
                       {st.label}
                     </span>
                   </td>

@@ -3,8 +3,7 @@
 // Animated SVG ring showing composite project health score 0-100.
 // Fix 12: Tailwind semantic classes only — no --pd-* tokens.
 
-import { useEffect, useRef } from "react";
-import { motion, useMotionValue, useTransform, animate } from "motion/react";
+import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 
 const RADIUS = 40;
@@ -88,13 +87,13 @@ export function HealthScoreRing({
           >
             {clampedScore}
           </motion.span>
-          <span className="text-muted-foreground text-[9px] font-medium tracking-wide uppercase">
+          <span className="text-muted-foreground font-mono text-xs font-medium">
             /100
           </span>
         </div>
       </div>
 
-      <span className="text-[11px] font-medium" style={{ color }}>
+      <span className="text-xs font-medium" style={{ color }}>
         {scoreLabel(clampedScore)}
       </span>
     </div>
