@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { FileText } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/trpc/client";
 import type { DigestItem } from "../server/drafts";
@@ -9,9 +11,8 @@ import { digestStatus, type DigestPeriod } from "../schemas";
 import { DigestDates } from "./DigestContent";
 import { DigestEditor } from "./DigestEditor";
 import { DigestGenerationForm } from "./DigestGenerationForm";
-
-const selectClass =
-  "border-input bg-background text-foreground focus-visible:ring-ring/50 h-9 min-w-0 rounded-md border px-2 text-sm outline-none focus-visible:ring-[3px]";
+import { DigestStatus } from "./DigestStatus";
+import styles from "./digests.module.css";
 
 export function AgencyDigests({
   scope,
@@ -39,7 +40,7 @@ export function AgencyDigests({
   return (
     <section
       aria-labelledby="agency-digests"
-      className="mx-auto w-full max-w-7xl min-w-0 space-y-5 px-4 py-5 sm:px-6"
+      className="mx-auto w-full max-w-7xl min-w-0 space-y-5"
     >
       <header>
         <h1
@@ -65,12 +66,12 @@ export function AgencyDigests({
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(17rem,1fr)_minmax(0,2fr)]">
         <section
           aria-label="Digest queue"
-          className="bg-card h-fit min-w-0 rounded-lg border"
+          className={cn(styles.panel, "h-fit overflow-hidden")}
         >
-          <label className="flex min-w-0 items-center justify-between gap-3 border-b p-3 text-sm font-medium">
+          <label className="flex min-w-0 items-center justify-between gap-3 border-b px-4 py-3 text-sm font-medium">
             Status
             <select
-              className={selectClass}
+              className={cn(styles.select, "max-w-36")}
               value={status ?? "all"}
               onChange={(event) => {
                 setStatus(digestStatus.safeParse(event.target.value).data);
@@ -86,10 +87,20 @@ export function AgencyDigests({
             <div
               role="status"
               aria-label="Loading digest queue"
-              className="space-y-3 p-4"
+              className="divide-y"
             >
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
+              {[1, 2].map((row) => (
+                <div
+                  key={row}
+                  className="flex items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div className="w-2/3 space-y-2">
+                    <Skeleton className="h-4 w-4/5" />
+                    <Skeleton className="h-3 w-2/3" />
+                  </div>
+                  <Skeleton className="h-5 w-12 rounded-full" />
+                </div>
+              ))}
             </div>
           )}
           {list.isError && (
@@ -108,11 +119,20 @@ export function AgencyDigests({
             </div>
           )}
           {list.isSuccess && !list.data.items.length && (
-            <p className="text-muted-foreground p-4 text-sm">
-              {status === "sent"
-                ? "No digests have been sent yet."
-                : "No drafts here yet. Choose a project to generate one."}
-            </p>
+            <div className="space-y-1 px-4 py-5 text-sm" role="status">
+              <p className="font-medium">
+                {status === "sent"
+                  ? "No sent digests"
+                  : status === "draft"
+                    ? "No drafts"
+                    : "No digests yet"}
+              </p>
+              <p className="text-muted-foreground">
+                {status === "sent"
+                  ? "Published digests will appear here."
+                  : "Choose a project to generate a draft."}
+              </p>
+            </div>
           )}
           {list.data?.items.length ? (
             <ul className="divide-y" aria-label="Digests">
@@ -122,7 +142,7 @@ export function AgencyDigests({
                     type="button"
                     aria-pressed={selected === item.id}
                     onClick={() => setSelected(item.id)}
-                    className="hover:bg-muted aria-pressed:bg-muted focus-visible:ring-ring flex w-full min-w-0 items-center justify-between gap-3 p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                    className="transition-control hover:bg-muted aria-pressed:bg-accent-blue-soft focus-visible:ring-ring aria-pressed:border-s-accent-blue flex w-full min-w-0 items-center justify-between gap-3 border-s-2 border-transparent px-3.5 py-3 text-left focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
                   >
                     <span className="grid min-w-0 gap-1">
                       <span className="truncate text-sm font-medium">
@@ -130,9 +150,7 @@ export function AgencyDigests({
                       </span>
                       <DigestDates {...item} />
                     </span>
-                    <span className="text-muted-foreground shrink-0 text-xs">
-                      {item.status === "draft" ? "Draft" : "Sent"}
-                    </span>
+                    <DigestStatus status={item.status} />
                   </button>
                 </li>
               ))}
@@ -161,18 +179,32 @@ export function AgencyDigests({
             </div>
           )}
         </section>
+        {!selected && Boolean(list.data?.items.length) && (
+          <div
+            className={cn(
+              styles.panel,
+              "text-muted-foreground flex min-h-40 flex-col items-center justify-center gap-3 p-5 text-center text-sm",
+            )}
+          >
+            <span className="bg-muted text-foreground grid size-10 place-items-center rounded-md border">
+              <FileText className="size-4" aria-hidden />
+            </span>
+            <p>Select a digest to review its contents.</p>
+          </div>
+        )}
         {selected && detail.isPending && (
           <div
             role="status"
             aria-label="Loading digest"
-            className="space-y-3 rounded-lg border p-5"
+            className={cn(styles.panel, "space-y-5 p-5")}
           >
             <Skeleton className="h-6 w-1/2" />
             <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-16 w-full" />
           </div>
         )}
         {selected && detail.isError && (
-          <div className="space-y-2 rounded-lg border p-5">
+          <div className={cn(styles.panel, "space-y-2 p-5")}>
             <p role="alert" className="text-destructive text-sm">
               Could not open this digest.
             </p>
@@ -186,7 +218,10 @@ export function AgencyDigests({
           </div>
         )}
         {selected && detail.isSuccess && !digest && (
-          <p role="status" className="text-muted-foreground text-sm">
+          <p
+            role="status"
+            className={cn(styles.panel, "text-muted-foreground p-5 text-sm")}
+          >
             This digest is no longer available.
           </p>
         )}
