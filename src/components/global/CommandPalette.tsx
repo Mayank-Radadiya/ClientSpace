@@ -60,13 +60,13 @@ export function CommandPalette() {
           shouldFilter={false}
         >
           {/* Search input */}
-          <div className="border-border transition-control focus-within:border-accent-blue/50 flex items-center gap-3 border-b px-4">
+          <div className="border-border flex items-center gap-3 border-b px-4">
             <Search size={16} className="text-muted-foreground shrink-0" />
             <Command.Input
               value={search}
               onValueChange={setSearch}
               placeholder="Search pages…"
-              className="placeholder:text-muted-foreground flex h-12 w-full bg-transparent py-3 text-sm outline-none"
+              className="placeholder:text-muted-foreground my-1.5 h-9 min-w-0 flex-1 rounded-sm bg-transparent px-1 text-sm pointer-coarse:h-11"
               autoFocus
             />
             <kbd className="border-border bg-muted text-muted-foreground hidden rounded border px-1.5 py-0.5 font-mono text-xs sm:inline-flex">
