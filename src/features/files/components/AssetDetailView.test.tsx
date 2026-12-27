@@ -33,6 +33,9 @@ it.each([
       />,
     );
     expect(
+      container.querySelector('[aria-label="File preview"]')?.textContent,
+    ).toContain("Preview unavailable");
+    expect(
       container.querySelector(
         '[aria-label="File review lifecycle"] [aria-current="step"]',
       )?.textContent,

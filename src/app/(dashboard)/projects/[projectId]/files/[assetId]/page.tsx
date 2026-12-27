@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { getUser } from "@/lib/auth/getUser";
 import { getSessionContext } from "@/lib/auth/session";
@@ -26,11 +28,17 @@ export default async function AssetPage({ params }: AssetPageProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {ctx.role !== "client" && (
-        <div className="bg-background flex justify-end border-b px-4 py-2 sm:px-6">
+      <header className="bg-background flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 sm:px-6">
+        <Link
+          href={`/projects/${projectId}/files`}
+          className="flex min-h-8 items-center gap-1 rounded-md text-sm text-(--link) underline-offset-4 hover:underline pointer-coarse:min-h-11"
+        >
+          <ChevronLeft aria-hidden className="size-4" /> Project files
+        </Link>
+        {ctx.role !== "client" && (
           <ShareLinksDialog entityType="asset" entityId={assetId} />
-        </div>
-      )}
+        )}
+      </header>
       <div className="min-h-0 flex-1">
         <AssetDetailView
           projectId={projectId}

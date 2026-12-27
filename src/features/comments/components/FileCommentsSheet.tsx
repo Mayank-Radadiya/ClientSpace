@@ -31,16 +31,18 @@ export function FileCommentsSheet({
 }: FileCommentsSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="flex flex-col gap-0 p-0">
-        <SheetHeader className="border-b pb-4">
+      <SheetContent className="bg-popover flex w-full max-w-full flex-col gap-0 p-0 shadow-(--shadow-popover) sm:max-w-md">
+        <SheetHeader className="border-b pr-14 pb-4">
           <SheetTitle className="flex items-center gap-2">
             <MessageSquare className="h-5 w-5" />
             Comments
           </SheetTitle>
-          <SheetDescription className="truncate">{assetName}</SheetDescription>
+          <SheetDescription className="wrap-anywhere">
+            {assetName}
+          </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 min-h-0">
+        <div className="min-h-0 flex-1">
           <CommentThread
             assetId={assetId}
             currentUserId={currentUserId}
