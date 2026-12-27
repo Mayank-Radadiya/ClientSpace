@@ -5,6 +5,7 @@
 // Uses existing useProjectNotes hook and projectNotesRouter.
 
 import { useState, useRef, useCallback, useEffect } from "react";
+import { Lock } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { trpc } from "@/trpc/client";
 
@@ -77,17 +78,12 @@ export function TeamNotes({ projectId }: TeamNotesProps) {
     <div className="flex flex-col gap-2">
       {!isRevealed ? (
         <button
+          type="button"
           onClick={() => setIsRevealed(true)}
-          className="flex h-20 w-full items-center justify-center rounded-lg border border-dashed transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-          style={{
-            borderColor: "var(--pd-border)",
-          }}
+          className="hover:bg-muted focus-visible:outline-ring flex h-20 w-full items-center justify-center rounded-lg border border-dashed border-(--control) outline-offset-2 duration-(--duration-fast) hover:border-(--accent-blue) focus-visible:outline-2 motion-safe:transition-[background-color,border-color]"
         >
-          <span
-            className="flex items-center gap-2 text-sm font-medium"
-            style={{ color: "var(--pd-text-muted)" }}
-          >
-            <span className="text-lg">🔒</span>
+          <span className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
+            <Lock className="size-4 shrink-0" aria-hidden="true" />
             Click to reveal team notes
           </span>
         </button>
@@ -98,11 +94,11 @@ export function TeamNotes({ projectId }: TeamNotesProps) {
             contentEditable
             suppressContentEditableWarning
             onInput={handleInput}
-            className="team-notes-editor max-h-[200px] min-h-[80px] overflow-y-auto rounded-lg p-3 transition-colors outline-none focus:ring-1"
+            className="team-notes-editor focus-visible:outline-ring max-h-[200px] min-h-[80px] overflow-y-auto rounded-lg p-3 outline-offset-2 focus-visible:outline-2"
             style={{
               background: "var(--pd-elevated)",
-              border: "1px solid var(--pd-border)",
-              fontFamily: "var(--font-data)",
+              border: "1px solid var(--control)",
+
               fontSize: 13,
               color: "var(--pd-text-primary)",
               lineHeight: 1.5,
@@ -137,7 +133,6 @@ export function TeamNotes({ projectId }: TeamNotesProps) {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.15 }}
                 style={{
-                  fontFamily: "var(--font-data)",
                   fontSize: 11,
                   color:
                     saveState === "error"

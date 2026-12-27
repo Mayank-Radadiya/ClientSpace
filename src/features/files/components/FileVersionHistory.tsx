@@ -5,9 +5,9 @@
 
 import { trpc } from "@/trpc/client";
 import { Button } from "@/components/ui/button";
+import { FileTimestamp } from "./FileTimestamp";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDistanceToNow } from "date-fns";
 import { History, RotateCcw, RefreshCw } from "lucide-react";
 
 // FIX: File version history was never displayed — no component consumed fileRouter.getVersionHistory
@@ -22,11 +22,11 @@ export function FileVersionHistory({ assetId }: FileVersionHistoryProps) {
 
   if (isLoading) {
     return (
-      <Card>
+      <Card className="rounded-(--radius-panel) shadow-(--shadow-panel)">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm font-medium">
             <History className="h-4 w-4" />
-            Version History
+            Version history
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -41,15 +41,17 @@ export function FileVersionHistory({ assetId }: FileVersionHistoryProps) {
 
   if (error) {
     return (
-      <Card>
+      <Card className="rounded-(--radius-panel) shadow-(--shadow-panel)">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm font-medium">
             <History className="h-4 w-4" />
-            Version History
+            Version history
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-destructive text-sm">{error.message}</p>
+          <p role="alert" className="text-destructive text-sm">
+            {error.message}
+          </p>
           <Button
             variant="outline"
             size="sm"
@@ -68,38 +70,37 @@ export function FileVersionHistory({ assetId }: FileVersionHistoryProps) {
 
   if (versions.length === 0) {
     return (
-      <Card>
+      <Card className="rounded-(--radius-panel) shadow-(--shadow-panel)">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm font-medium">
             <History className="h-4 w-4" />
-            Version History
+            Version history
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-muted-foreground py-4 text-center text-sm">
-            No previous versions — upload a new version to build history.
-          </p>
+          <p className="text-muted-foreground text-sm">No previous versions.</p>
         </CardContent>
       </Card>
     );
   }
 
   return (
-    <Card>
+    <Card className="rounded-(--radius-panel) shadow-(--shadow-panel)">
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
           <History className="h-4 w-4" />
-          Version History ({versions.length})
+          Version history ({versions.length})
         </CardTitle>
         <Button
           variant="ghost"
           size="icon"
-          className="h-7 w-7"
+          aria-label="Refresh version history"
+          className="size-8 pointer-coarse:size-11"
           onClick={() => refetch()}
           disabled={isRefetching}
         >
           <RefreshCw
-            className={`h-3.5 w-3.5 ${isRefetching ? "animate-spin" : ""}`}
+            className={`h-3.5 w-3.5 ${isRefetching ? "motion-safe:animate-spin" : ""}`}
           />
         </Button>
       </CardHeader>
@@ -108,16 +109,14 @@ export function FileVersionHistory({ assetId }: FileVersionHistoryProps) {
           {versions.map((version) => (
             <div
               key={version.id}
-              className="flex items-center justify-between rounded-lg border p-3 text-sm"
+              className="flex items-center justify-between border-b py-2 text-sm last:border-b-0"
             >
               <div className="flex items-center gap-3">
                 <RotateCcw className="text-muted-foreground h-4 w-4 shrink-0" />
                 <div>
                   <p className="font-medium">Version {version.versionNumber}</p>
-                  <p className="text-muted-foreground text-xs">
-                    {formatDistanceToNow(new Date(version.createdAt), {
-                      addSuffix: true,
-                    })}
+                  <p className="text-muted-foreground text-xs tabular-nums">
+                    <FileTimestamp value={version.createdAt} />
                   </p>
                 </div>
               </div>

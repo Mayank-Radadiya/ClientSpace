@@ -91,29 +91,27 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
   const joinedAt = new Date().getTime();
 
   return (
-    <>
-      <div className="bg-background flex justify-end border-b px-4 py-2 sm:px-6">
+    <ProjectDetailPage
+      orgId={orgId}
+      projectId={projectId}
+      role={role}
+      initialProject={project}
+      shareAction={
         <ShareLinksDialog entityType="project" entityId={projectId} />
-      </div>
-      <ProjectDetailPage
-        orgId={orgId}
-        projectId={projectId}
-        role={role}
-        initialProject={project}
-        initialMilestones={milestones}
-        initialMembers={members}
-        initialAssets={assets}
-        initialInvoices={invoices}
-        initialActivity={activity}
-        currentUser={{
-          userId: ctx.userId,
-          name: currentUserName,
-          avatarUrl: currentUserAvatarUrl,
-          activeTab: "milestones",
-          joinedAt,
-          isClient: false,
-        }}
-      />
-    </>
+      }
+      initialMilestones={milestones}
+      initialMembers={members}
+      initialAssets={assets}
+      initialInvoices={invoices}
+      initialActivity={activity}
+      currentUser={{
+        userId: ctx.userId,
+        name: currentUserName,
+        avatarUrl: currentUserAvatarUrl,
+        activeTab: "milestones",
+        joinedAt,
+        isClient: false,
+      }}
+    />
   );
 }

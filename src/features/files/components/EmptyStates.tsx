@@ -1,10 +1,10 @@
 "use client";
 
-import { motion } from "motion/react";
+import { Button } from "@/components/ui/button";
 import { FolderOpen, SearchX, UploadCloud } from "lucide-react";
 
 type EmptyStateProps = {
-  type: "no-files" | "no-results" | "no-recent" | "no-filters";
+  type: "no-files" | "no-results" | "no-recent" | "empty-folder";
   onUploadClick?: () => void;
 };
 
@@ -13,7 +13,7 @@ const stateConfig = {
     icon: FolderOpen,
     title: "No files yet",
     description: "Upload your first deliverable to get started",
-    action: { label: "Upload Files", show: true },
+    action: { label: "Upload files", show: true },
   },
   "no-results": {
     icon: SearchX,
@@ -27,11 +27,11 @@ const stateConfig = {
     description: "Files you upload will appear here",
     action: { label: "", show: false },
   },
-  "no-filters": {
-    icon: SearchX,
-    title: "No matching files",
-    description: "Try adjusting your search or filters",
-    action: { label: "", show: false },
+  "empty-folder": {
+    icon: FolderOpen,
+    title: "This folder is empty",
+    description: "Files uploaded to this folder will appear here.",
+    action: { label: "Upload files", show: true },
   },
 };
 
@@ -40,42 +40,42 @@ export function EmptyState({ type, onUploadClick }: EmptyStateProps) {
   const Icon = config.icon;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className="flex flex-col items-center justify-center py-20 text-center"
-    >
-      <div className="bg-muted mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border">
-        <Icon className="text-muted-foreground h-7 w-7" strokeWidth={1.5} />
+    <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
+      <div className="bg-muted mb-3 flex size-10 items-center justify-center rounded-lg border">
+        <Icon className="text-muted-foreground size-5" strokeWidth={1.5} />
       </div>
       <p className="text-sm font-semibold">{config.title}</p>
       <p className="text-muted-foreground mt-1.5 max-w-xs text-sm leading-relaxed">
         {config.description}
       </p>
       {config.action.show && onUploadClick && (
-        <button
-          onClick={onUploadClick}
-          className="text-primary mt-4 text-sm font-medium underline-offset-2 hover:underline"
-        >
+        <Button variant="outline" className="mt-3" onClick={onUploadClick}>
           {config.action.label}
-        </button>
+        </Button>
       )}
-    </motion.div>
+    </div>
   );
 }
 
 export function FileListEmpty({
   hasFilters,
+  folderSelected,
   onUploadClick,
 }: {
   hasFilters: boolean;
+  folderSelected: boolean;
   onUploadClick?: () => void;
 }) {
   return (
-    <div className="rounded-xl border">
+    <div className="bg-card rounded-(--radius-panel) border shadow-(--shadow-panel)">
       <EmptyState
-        type={hasFilters ? "no-results" : "no-files"}
+        type={
+          hasFilters
+            ? "no-results"
+            : folderSelected
+              ? "empty-folder"
+              : "no-files"
+        }
         onUploadClick={onUploadClick}
       />
     </div>

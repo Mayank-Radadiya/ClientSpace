@@ -1,55 +1,38 @@
 import { cn } from "@/lib/utils";
-import { STATUS_CONFIG, type ProjectStatus } from "./ProjectCard.constants";
+import type { ProjectStatus } from "./ProjectCard.constants";
 
-interface StatusBadgeProps {
-  status: ProjectStatus;
-  isOverdue?: boolean;
-  className?: string;
-}
-
-const STATUS_LABELS: Record<ProjectStatus, string> = {
-  not_started: "NOT STARTED",
-  in_progress: "IN PROGRESS",
-  review: "IN REVIEW",
-  completed: "COMPLETED",
-  on_hold: "ON HOLD",
-  archived: "ARCHIVED",
+const statuses: Record<ProjectStatus, { label: string; tone: string }> = {
+  not_started: { label: "Not started", tone: "bg-muted text-muted-foreground" },
+  in_progress: { label: "In progress", tone: "bg-muted text-(--link)" },
+  review: { label: "In review", tone: "bg-(--warning-soft) text-warning" },
+  completed: { label: "Completed", tone: "bg-(--success-soft) text-success" },
+  on_hold: { label: "On hold", tone: "bg-muted text-(--info)" },
+  archived: { label: "Archived", tone: "bg-muted text-muted-foreground" },
 };
 
 export function StatusBadge({
   status,
   isOverdue,
   className,
-}: StatusBadgeProps) {
-  // If overdue, override to show red "OVERDUE" badge
-  const displayStatus = isOverdue ? "OVERDUE" : STATUS_LABELS[status];
-  const config = isOverdue
-    ? {
-        text: "text-destructive",
-        border: "border-destructive/20",
-        dot: "bg-destructive",
-        lightBg: "bg-destructive/6",
-      }
-    : STATUS_CONFIG[status];
+}: {
+  status: ProjectStatus;
+  isOverdue?: boolean;
+  className?: string;
+}) {
+  const { label, tone } = isOverdue
+    ? { label: "Overdue", tone: "bg-(--danger-soft) text-destructive" }
+    : statuses[status];
 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1",
-        "text-[10px] font-(--font-data) tracking-widest uppercase",
-        "transition-colors duration-200",
-        // Light: very faint tinted bg
-        "lightBg" in config && config.lightBg,
-        "dark:bg-transparent",
-        config.text,
-        config.border,
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-xs leading-none font-medium whitespace-nowrap",
+        tone,
         className,
       )}
     >
-      <span
-        className={cn("h-[5px] w-[5px] shrink-0 rounded-full", config.dot)}
-      />
-      {displayStatus}
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
+      {label}
     </span>
   );
 }

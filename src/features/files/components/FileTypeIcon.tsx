@@ -8,6 +8,7 @@ import {
   Presentation,
   File,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import type { FileKind } from "../types";
 
 type FileTypeIconProps = {
@@ -19,53 +20,34 @@ export function FileTypeIcon({
   kind,
   className = "h-5 w-5",
 }: FileTypeIconProps) {
-  const iconProps = { className, strokeWidth: 1.5 };
+  const iconProps = {
+    className: cn("text-muted-foreground", className),
+    strokeWidth: 1.5,
+    "aria-hidden": true,
+  } as const;
 
   switch (kind) {
     case "pdf":
-      return (
-        <FileText {...iconProps} className={`${className} text-red-600`} />
-      );
     case "doc":
-      return (
-        <FileText {...iconProps} className={`${className} text-blue-600`} />
-      );
+      return <FileText {...iconProps} />;
     case "image":
-      return (
-        <FileImage {...iconProps} className={`${className} text-purple-600`} />
-      );
+      return <FileImage {...iconProps} />;
     case "video":
-      return (
-        <FileVideo {...iconProps} className={`${className} text-pink-600`} />
-      );
+      return <FileVideo {...iconProps} />;
     case "audio":
-      return (
-        <FileAudio {...iconProps} className={`${className} text-indigo-600`} />
-      );
+      return <FileAudio {...iconProps} />;
     case "xls":
     case "xlsx":
     case "csv":
-      return (
-        <FileSpreadsheet
-          {...iconProps}
-          className={`${className} text-green-600`}
-        />
-      );
+      return <FileSpreadsheet {...iconProps} />;
     case "ppt":
     case "pptx":
-      return (
-        <Presentation
-          {...iconProps}
-          className={`${className} text-orange-600`}
-        />
-      );
+      return <Presentation {...iconProps} />;
     case "zip":
     case "rar":
     case "archive":
-      return (
-        <FileArchive {...iconProps} className={`${className} text-amber-600`} />
-      );
+      return <FileArchive {...iconProps} />;
     default:
-      return <File {...iconProps} className={`${className} text-gray-600`} />;
+      return <File {...iconProps} />;
   }
 }

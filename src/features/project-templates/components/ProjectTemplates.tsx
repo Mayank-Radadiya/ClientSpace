@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowLeft, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -114,10 +115,10 @@ export function ProjectTemplates({
 
   return (
     <section
-      className="mx-auto max-w-5xl min-w-0 space-y-5"
+      className="mx-auto max-w-5xl min-w-0 space-y-5 pointer-coarse:[&_a]:min-h-11 pointer-coarse:[&_button]:min-h-11"
       aria-labelledby="project-templates-title"
     >
-      <Button asChild variant="ghost" size="sm">
+      <Button asChild variant="ghost" size="sm" className="-ml-2 text-(--link)">
         <Link href="/projects">
           <ArrowLeft aria-hidden="true" />
           Projects
@@ -127,7 +128,7 @@ export function ProjectTemplates({
         <div>
           <h1
             id="project-templates-title"
-            className="text-2xl font-semibold tracking-tight sm:text-[28px]"
+            className="text-2xl font-semibold tracking-tight"
           >
             Project templates
           </h1>
@@ -137,30 +138,36 @@ export function ProjectTemplates({
           </p>
         </div>
         {canManage && (
-          <Button
-            className="bg-foreground text-background hover:bg-foreground/90"
-            onClick={() => open({ kind: "new" })}
-          >
+          <Button onClick={() => open({ kind: "new" })}>
             <Plus aria-hidden="true" /> New template
           </Button>
         )}
       </header>
       {query.isPending && (
-        <div role="status" className="bg-card space-y-3 rounded-xl border p-5">
+        <div
+          role="status"
+          className="bg-card divide-y rounded-(--radius-panel) border shadow-(--shadow-panel)"
+        >
           <span className="sr-only">Loading templates</span>
           {[0, 1, 2].map((row) => (
             <div
               key={row}
-              aria-hidden="true"
-              className="bg-muted h-12 rounded motion-safe:animate-pulse"
-            />
+              aria-hidden
+              className="flex min-h-24 flex-wrap items-center justify-between gap-3 p-4"
+            >
+              <div className="space-y-2">
+                <Skeleton className="h-5 w-40" />
+                <Skeleton className="h-3 w-48 max-w-full" />
+              </div>
+              <Skeleton className="h-8 w-44" />
+            </div>
           ))}
         </div>
       )}
       {query.isError && rows.length === 0 && (
         <div
           role="alert"
-          className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border p-5 text-sm"
+          className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-(--radius-panel) border p-5 text-sm shadow-(--shadow-panel)"
         >
           <p>Could not load project templates.</p>
           <Button
@@ -173,7 +180,7 @@ export function ProjectTemplates({
         </div>
       )}
       {!query.isPending && !query.isError && rows.length === 0 && (
-        <div className="bg-card space-y-1 rounded-xl border p-5">
+        <div className="bg-card space-y-1 rounded-(--radius-panel) border p-5 shadow-(--shadow-panel)">
           <h2 className="text-base font-semibold">No project templates yet</h2>
           <p className="text-muted-foreground text-sm">
             {canManage
@@ -183,7 +190,7 @@ export function ProjectTemplates({
         </div>
       )}
       {rows.length > 0 && (
-        <ul className="bg-card divide-y rounded-xl border">
+        <ul className="bg-card divide-y rounded-(--radius-panel) border shadow-(--shadow-panel)">
           {rows.map((template) => {
             const result = readBlueprint(template);
             const counts = result.data;
@@ -232,6 +239,7 @@ export function ProjectTemplates({
                     <Button
                       size="sm"
                       variant="ghost"
+                      className="text-destructive"
                       aria-label={`Delete ${template.name}`}
                       onClick={() => open({ kind: "delete", template })}
                     >
@@ -286,7 +294,7 @@ export function ProjectTemplates({
         }}
       >
         {dialog && dialog.kind !== "delete" && (
-          <DialogPopup className="sm:max-w-2xl">
+          <DialogPopup className="shadow-(--shadow-popover) sm:max-w-2xl pointer-coarse:[&_button]:min-h-11">
             <DialogHeader>
               <DialogTitle>
                 {dialog.kind === "instantiate"

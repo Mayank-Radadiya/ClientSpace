@@ -41,7 +41,7 @@ function Entries<T>({
   const [keys, setKeys] = useState(() => rows.map((_, index) => index));
   const [nextKey, setNextKey] = useState(rows.length);
   return (
-    <fieldset className="grid min-w-0 gap-3 rounded-lg border p-3 sm:p-4">
+    <fieldset className="bg-card grid min-w-0 gap-3 rounded-(--radius-panel) border p-3 sm:p-4">
       <legend className="px-1 text-sm font-semibold">{label}</legend>
       {rows.length === 0 && (
         <p className="text-muted-foreground text-sm">{empty}</p>
@@ -49,7 +49,7 @@ function Entries<T>({
       {rows.map((row, index) => (
         <div
           key={keys[index]}
-          className="bg-muted/45 grid min-w-0 gap-2 rounded-md p-3"
+          className="bg-muted/50 grid min-w-0 gap-2 rounded-lg border p-3"
         >
           {render(row, (updated) =>
             onChange(rows.map((entry, i) => (i === index ? updated : entry))),
@@ -115,7 +115,7 @@ export function TemplateEditor({
 
   return (
     <form
-      className="space-y-4"
+      className="space-y-5"
       onSubmit={async (event) => {
         event.preventDefault();
         if (saving || dispatching.current) return;
@@ -264,7 +264,7 @@ export function TemplateEditor({
                 }
               />
             </Field>
-            <label className="flex w-fit items-center gap-2 text-sm">
+            <label className="flex w-fit items-center gap-2 text-sm pointer-coarse:min-h-11">
               <input
                 type="checkbox"
                 className="accent-primary"
@@ -292,11 +292,7 @@ export function TemplateEditor({
         >
           Cancel
         </Button>
-        <Button
-          type="submit"
-          className="bg-foreground text-background hover:bg-foreground/90"
-          disabled={saving}
-        >
+        <Button type="submit" disabled={saving}>
           {saving ? "Saving…" : "Save template"}
         </Button>
       </div>

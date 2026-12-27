@@ -1,7 +1,6 @@
 "use client";
 
 import { Upload } from "lucide-react";
-import { motion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { FilterPanel } from "./FilterPanel";
 import { StatusFilterPanel } from "./StatusFilterPanel";
@@ -101,17 +100,18 @@ export function FilesSidebar({
   const totalSize = files.reduce((sum, f) => sum + (f.sizeBytes ?? 0), 0);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -8 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: 0.2 }}
-      className="bg-sidebar/50 flex w-[280px] shrink-0 flex-col border-r"
+    <aside
+      aria-label="File filters"
+      className="bg-sidebar flex min-w-0 shrink-0 flex-col border-b lg:w-56 lg:border-r lg:border-b-0"
     >
-      <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-6">
+      <div className="flex flex-1 flex-col gap-3 p-4 lg:gap-5 lg:overflow-y-auto">
         {/* Upload CTA */}
-        <Button size="lg" className="w-full" onClick={onUploadClick}>
+        <Button
+          className="self-start lg:w-full pointer-coarse:min-h-11"
+          onClick={onUploadClick}
+        >
           <Upload className="mr-2 h-4 w-4" />
-          Upload Files
+          Upload files
         </Button>
 
         {/* Type Filters */}
@@ -128,12 +128,12 @@ export function FilesSidebar({
           statusCounts={statusCounts}
         />
 
-        {/* Stats */}
-        <div className="border-t pt-4">
-          <p className="text-muted-foreground mb-2 text-xs font-medium tracking-wider uppercase">
-            Stats
+        {/* Storage */}
+        <div className="hidden border-t pt-3 lg:block">
+          <p className="text-muted-foreground mb-2 text-xs font-medium">
+            Storage
           </p>
-          <div className="space-y-1">
+          <div className="space-y-1 tabular-nums">
             <p className="text-sm">
               <span className="text-muted-foreground">Files: </span>
               <span className="font-medium">{files.length}</span>
@@ -145,6 +145,6 @@ export function FilesSidebar({
           </div>
         </div>
       </div>
-    </motion.div>
+    </aside>
   );
 }
