@@ -42,6 +42,9 @@ const stepLabels: Record<Step, string> = {
 };
 
 const currentStepColors: Partial<Record<Status, string>> = {
+  pending_review: "text-warning",
+  sent: "text-warning",
+  draft: "text-muted-foreground",
   overdue: "text-danger",
   declined: "text-danger",
   expired: "text-danger",
@@ -82,7 +85,7 @@ export function LifecycleRail(props: LifecycleRailProps) {
       role="list"
       aria-label={railLabels[kind]}
       className={cn(
-        "flex flex-wrap items-center gap-y-1 text-xs tabular-nums",
+        "flex flex-col items-start gap-y-2 text-xs tabular-nums sm:flex-row sm:flex-wrap sm:items-center",
         className,
       )}
     >
@@ -95,9 +98,9 @@ export function LifecycleRail(props: LifecycleRailProps) {
             key={step}
             aria-current={current ? "step" : undefined}
             className={cn(
-              "not-first:before:bg-border flex items-center gap-1.5 not-first:ps-1.5 not-first:before:h-px not-first:before:w-2 not-first:before:shrink-0",
+              "sm:not-first:before:bg-border flex items-center gap-1.5 sm:not-first:ps-1.5 sm:not-first:before:h-px sm:not-first:before:w-2 sm:not-first:before:shrink-0",
               current
-                ? (currentStepColors[status] ?? "text-primary")
+                ? (currentStepColors[status] ?? "text-link")
                 : "text-muted-foreground",
               current && "font-semibold",
             )}

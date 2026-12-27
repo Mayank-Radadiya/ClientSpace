@@ -19,7 +19,7 @@ export function BreadcrumbList({
   return (
     <ol
       className={cn(
-        "text-muted-foreground flex flex-wrap items-center gap-1.5 text-sm wrap-break-word sm:gap-2.5",
+        "text-muted-foreground flex flex-wrap items-center gap-1.5 text-sm wrap-anywhere sm:gap-2.5",
         className,
       )}
       data-slot="breadcrumb-list"
@@ -34,7 +34,7 @@ export function BreadcrumbItem({
 }: React.ComponentProps<"li">): React.ReactElement {
   return (
     <li
-      className={cn("inline-flex items-center gap-1.5", className)}
+      className={cn("inline-flex min-w-0 items-center gap-1.5", className)}
       data-slot="breadcrumb-item"
       {...props}
     />
@@ -65,7 +65,7 @@ export function BreadcrumbPage({
   return (
     <span
       aria-current="page"
-      className={cn("text-foreground font-normal", className)}
+      className={cn("text-foreground font-medium", className)}
       data-slot="breadcrumb-page"
       {...props}
     />

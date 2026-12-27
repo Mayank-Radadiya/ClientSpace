@@ -27,7 +27,7 @@ function DialogBackdrop({
   return (
     <DialogPrimitive.Backdrop
       className={cn(
-        "fixed inset-0 z-50 bg-black/32 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:transition-opacity motion-safe:duration-180",
+        "fixed inset-0 z-50 bg-(--inv-backdrop) data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:transition-opacity motion-safe:duration-180",
         className,
       )}
       data-slot="dialog-backdrop"
@@ -87,7 +87,7 @@ function DialogPopup({
           {showCloseButton && (
             <DialogPrimitive.Close
               aria-label="Close"
-              className="absolute end-2 top-2"
+              className="absolute end-2 top-2 pointer-coarse:size-11"
               render={<Button size="icon" variant="ghost" />}
               {...closeProps}
             >

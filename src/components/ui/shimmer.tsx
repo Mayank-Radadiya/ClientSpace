@@ -1,18 +1,6 @@
-import { cn } from "@/lib/utils";
+import { Skeleton } from "./skeleton";
 
-/**
- * Shimmer skeleton block — use for text/image placeholders.
- * No layout shift: always pass explicit width/height via className.
- */
+// Keep the legacy loading API while sharing the static placeholder.
 export function Shimmer({ className }: { className?: string }) {
-  return (
-    <div
-      className={cn(
-        "relative overflow-hidden rounded bg-neutral-200 dark:bg-neutral-800",
-        className,
-      )}
-    >
-      <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-linear-to-r from-transparent via-white/70 to-transparent dark:via-white/10" />
-    </div>
-  );
+  return <Skeleton className={className} />;
 }

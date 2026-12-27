@@ -46,7 +46,7 @@ export function ProgressTrack({
   return (
     <ProgressPrimitive.Track
       className={cn(
-        "bg-input block h-1.5 w-full overflow-hidden rounded-full",
+        "bg-muted block h-1.5 w-full overflow-hidden rounded-full",
         className,
       )}
       data-slot="progress-track"
@@ -61,7 +61,10 @@ export function ProgressIndicator({
 }: ProgressPrimitive.Indicator.Props): React.ReactElement {
   return (
     <ProgressPrimitive.Indicator
-      className={cn("bg-primary transition-all duration-500", className)}
+      className={cn(
+        "bg-foreground duration-500 motion-safe:transition-all",
+        className,
+      )}
       data-slot="progress-indicator"
       {...props}
     />

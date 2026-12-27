@@ -23,7 +23,7 @@ function Input({
   ...props
 }: InputProps) {
   const inputClassName = cn(
-    "h-8.5 w-full min-w-0 rounded-[inherit] px-[calc(--spacing(3)-1px)] leading-8.5 outline-none placeholder:text-muted-foreground sm:h-7.5 sm:leading-7.5 [transition:background-color_5000000s_ease-in-out_0s] ",
+    "h-8.5 w-full min-w-0 rounded-[inherit] px-[calc(--spacing(3)-1px)] leading-8.5 outline-none placeholder:text-muted-foreground sm:h-7.5 sm:leading-7.5",
     size === "sm" &&
       "h-7.5 px-[calc(--spacing(2.5)-1px)] leading-7.5 sm:h-6.5 sm:leading-6.5",
     size === "lg" && "h-9.5 leading-9.5 sm:h-8.5 sm:leading-8.5",
@@ -38,7 +38,7 @@ function Input({
       className={
         cn(
           !unstyled &&
-            "border-input bg-background text-foreground ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-destructive has-autofill:bg-foreground/4 dark:bg-input/32 dark:has-autofill:bg-foreground/8 relative inline-flex w-full items-center rounded-md border text-base has-focus-visible:ring-2 has-disabled:opacity-64 sm:text-sm",
+            "border-control bg-background text-foreground ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-destructive has-autofill:bg-foreground/4 dark:has-autofill:bg-foreground/8 relative inline-flex w-full items-center rounded-md border text-base has-focus-visible:ring-2 has-disabled:opacity-64 sm:text-sm",
           className,
         ) || undefined
       }

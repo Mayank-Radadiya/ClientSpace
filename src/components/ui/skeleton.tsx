@@ -3,10 +3,7 @@ import { cn } from "@/lib/utils";
 function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      className={cn(
-        "bg-muted motion-safe:animate-skeleton rounded-md motion-safe:[--skeleton-highlight:--alpha(var(--color-white)/64%)] motion-safe:[background:linear-gradient(120deg,transparent_40%,var(--skeleton-highlight),transparent_60%)_var(--color-muted)_0_0/200%_100%_fixed] dark:motion-safe:[--skeleton-highlight:--alpha(var(--color-white)/4%)]",
-        className,
-      )}
+      className={cn("bg-muted rounded-md", className)}
       data-slot="skeleton"
       {...props}
     />
