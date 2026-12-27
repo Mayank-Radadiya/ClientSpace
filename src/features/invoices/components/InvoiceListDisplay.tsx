@@ -82,7 +82,7 @@ export function InvoiceProjectLink({
   return (
     <Link
       href={`/projects/${id}`}
-      className="text-muted-foreground hover:text-foreground inline-block max-w-full text-xs wrap-anywhere hover:underline"
+      className="text-muted-foreground hover:text-foreground inline-block max-w-full text-xs wrap-anywhere hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center"
       onClick={(event) => event.stopPropagation()}
     >
       {name ?? "View project"}

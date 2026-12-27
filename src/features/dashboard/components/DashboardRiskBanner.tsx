@@ -167,7 +167,7 @@ function RiskBanner({
           {/* Project link */}
           <Link
             href={`/projects/${projectId}`}
-            className="w-full text-sm font-medium wrap-anywhere hover:underline"
+            className="w-full text-sm font-medium wrap-anywhere hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center"
           >
             {projectName}
           </Link>

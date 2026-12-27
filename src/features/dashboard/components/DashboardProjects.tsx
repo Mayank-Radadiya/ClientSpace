@@ -186,7 +186,7 @@ export function DashboardProjects({ query }: { query: RecentProjectsQuery }) {
                     <TableCell className="px-5 py-3 whitespace-normal">
                       <Link
                         href={`/projects/${project.id}`}
-                        className="font-medium wrap-anywhere hover:underline"
+                        className="font-medium wrap-anywhere hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center"
                       >
                         {project.name}
                       </Link>
@@ -216,7 +216,7 @@ export function DashboardProjects({ query }: { query: RecentProjectsQuery }) {
               <li key={project.id} className="space-y-2 px-4 py-3">
                 <Link
                   href={`/projects/${project.id}`}
-                  className="text-sm font-medium wrap-anywhere hover:underline"
+                  className="text-sm font-medium wrap-anywhere hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center"
                 >
                   {project.name}
                 </Link>

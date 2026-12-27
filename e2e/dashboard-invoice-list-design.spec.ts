@@ -253,6 +253,16 @@ test.describe("Dashboard and invoice list design fixture", () => {
           page.getByRole("button", { name: "Project health warnings" }),
         );
 
+        await expectTouchTarget(
+          page.getByRole("link", { name: "Retail Lookbook", exact: true }),
+        );
+        await expectTouchTarget(
+          page
+            .getByRole("alert")
+            .filter({ hasText: "High risk" })
+            .getByRole("link", { name: "Packaging Proofs", exact: true }),
+        );
+
         await open(page, "/invoices");
         await expectTouchTarget(page.getByRole("link", { name: "Recurring" }));
         await expectTouchTarget(
@@ -262,7 +272,34 @@ test.describe("Dashboard and invoice list design fixture", () => {
           page.getByRole("button", { name: "Export CSV" }),
         );
 
+        await expectTouchTarget(
+          page.getByRole("searchbox", { name: "Search invoices" }),
+        );
+        await expectTouchTarget(
+          page
+            .getByRole("link", {
+              name: "Juniper Spring Collection",
+              exact: true,
+            })
+            .first(),
+        );
+
+        await page
+          .getByRole("button", { name: "Created date: All dates" })
+          .click();
+        await page.getByRole("menuitem", { name: /custom/i }).click();
+        await expectTouchTarget(
+          page.getByLabel("Created from", { exact: true }),
+        );
+        await expectTouchTarget(
+          page.getByLabel("Created through", { exact: true }),
+        );
+        await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
         if (width === 390) {
+          await expectTouchTarget(
+            page.getByRole("link", { name: "#1004", exact: true }),
+          );
           await expectTouchTarget(
             page.getByRole("button", { name: /Mark as sent.*Invoice/i }),
           );

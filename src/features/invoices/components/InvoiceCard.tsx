@@ -41,7 +41,7 @@ export function InvoiceCard({
           <div className="min-w-0 flex-1">
             <Link
               href={`/invoices/${invoice.id}`}
-              className="font-mono text-sm font-semibold tabular-nums hover:underline"
+              className="font-mono text-sm font-semibold tabular-nums hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center"
             >
               #{invoice.number}
             </Link>

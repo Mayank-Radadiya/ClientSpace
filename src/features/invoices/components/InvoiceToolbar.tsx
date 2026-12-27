@@ -161,7 +161,7 @@ export function InvoiceToolbar({
                 placeholder="Search invoices…"
                 value={search}
                 onChange={(event) => onSearchChange(event.target.value)}
-                className="bg-card pl-5 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                className="bg-card pl-5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:[&_input]:min-h-11"
               />
             </div>
 
@@ -252,6 +252,7 @@ export function InvoiceToolbar({
                     nativeInput
                     name="from"
                     type="date"
+                    className="pointer-coarse:[&_input]:min-h-11"
                     required
                     defaultValue={
                       dateRange.preset === "custom" ? dateRange.from : undefined
@@ -264,6 +265,7 @@ export function InvoiceToolbar({
                     nativeInput
                     name="to"
                     type="date"
+                    className="pointer-coarse:[&_input]:min-h-11"
                     required
                     defaultValue={
                       dateRange.preset === "custom" ? dateRange.to : undefined
