@@ -37,13 +37,13 @@ async function expectNoHorizontalOverflow(page: Page) {
   ).toBeLessThanOrEqual(0);
 }
 
-async function actionCardReadability(card: Locator) {
-  return card.evaluate((element) => {
+async function featureReadability(copy: Locator) {
+  return copy.evaluate((element) => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     const context = canvas.getContext("2d")!;
     const background = getComputedStyle(
-      element.closest(".landing")!,
+      element.closest("section")!,
     ).backgroundColor;
     const luminance = (color: Uint8ClampedArray) =>
       [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
@@ -66,22 +66,9 @@ async function actionCardReadability(card: Locator) {
       return luminance(context.getImageData(0, 0, 1, 1).data);
     };
 
-    // Check every decorative gradient endpoint over the page background,
-    // including the untinted background, rather than assuming a flat card.
-    const backgrounds = [sample(background)];
-    for (const child of element.children) {
-      const style = getComputedStyle(child);
-      if (style.backgroundImage === "none") continue;
-      for (const stop of ["from", "via", "to"]) {
-        const color = style.getPropertyValue(`--tw-gradient-${stop}`).trim();
-        if (color && CSS.supports("color", color)) {
-          backgrounds.push(sample(color, Number(style.opacity)));
-        }
-      }
-    }
-
+    const surface = sample(background);
     const bounds = element.getBoundingClientRect();
-    return Array.from(element.querySelectorAll("p, h3, span")).map((text) => {
+    return Array.from(element.querySelectorAll("h3, li")).map((text) => {
       const range = document.createRange();
       range.selectNodeContents(text);
       const lines = Array.from(range.getClientRects());
@@ -95,56 +82,43 @@ async function actionCardReadability(card: Locator) {
             line.left >= bounds.left &&
             line.right <= bounds.right,
         ),
-        contrast: Math.min(
-          ...backgrounds.map(
-            (value) =>
-              (Math.max(foreground, value) + 0.05) /
-              (Math.min(foreground, value) + 0.05),
-          ),
-        ),
+        contrast:
+          (Math.max(foreground, surface) + 0.05) /
+          (Math.min(foreground, surface) + 0.05),
       };
     });
   });
 }
 
-async function expectComparisonHeadingsToFit(page: Page, width: number) {
-  const product = page.getByRole("heading", {
-    name: "Your team",
-    exact: true,
+async function expectComparisonToFit(page: Page, width: number) {
+  const section = page.getByRole("region", {
+    name: "Your team and your client",
   });
-  const legacy = page.getByRole("heading", {
-    name: "Your client",
-    exact: true,
-  });
-  await expect(product).toBeVisible();
-  await expect(legacy).toBeVisible();
-
-  const headings = await product.or(legacy).evaluateAll(async (elements) => {
-    await document.fonts.ready;
-    return elements.map((heading) => {
-      const text = document.createRange();
-      text.selectNodeContents(heading);
-      const { left, right } = text.getBoundingClientRect();
-      const column = heading.getBoundingClientRect();
-      return { left, right, columnWidth: column.width };
+  const table = section.getByRole("table");
+  if (width < 640) {
+    await expect(table).toBeHidden();
+    const workflow = section.getByRole("heading", {
+      name: "Files",
+      exact: true,
     });
-  });
-  for (const heading of headings) {
-    expect(heading.left).toBeGreaterThanOrEqual(0);
-    expect(heading.right).toBeLessThanOrEqual(width);
-  }
-
-  const [productBounds, legacyBounds] = headings;
-  expect(productBounds!.right).toBeLessThanOrEqual(legacyBounds!.left);
-  if (width === 360) {
-    expect(productBounds!.columnWidth).toBeCloseTo(legacyBounds!.columnWidth);
+    await expect(workflow).toBeVisible();
+    const comparison = workflow.locator("..");
+    await expect(
+      comparison.getByText("Your team", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      comparison.getByText("Your client", { exact: true }),
+    ).toBeVisible();
   } else {
-    expect(productBounds!.columnWidth).toBeGreaterThan(
-      2 * legacyBounds!.columnWidth,
-    );
+    await expect(
+      table.getByRole("columnheader", { name: "Your team" }),
+    ).toBeVisible();
+    await expect(
+      table.getByRole("columnheader", { name: "Your client" }),
+    ).toBeVisible();
+    await expect(table.getByRole("row")).toHaveCount(5);
   }
 }
-
 for (const width of [360, 1440]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test.describe(`Public shell at ${width}px in ${colorScheme} mode`, () => {
@@ -154,7 +128,7 @@ for (const width of [360, 1440]) {
         test.describe(`With motion ${reducedMotion}`, () => {
           test.use({ reducedMotion });
 
-          test("keeps all client action cards readable and contained", async ({
+          test("keeps all four feature showcases readable and contained", async ({
             page,
           }, testInfo) => {
             const errors = collectBrowserErrors(page);
@@ -162,44 +136,32 @@ for (const width of [360, 1440]) {
             await expect(page.locator("html")).toHaveClass(
               new RegExp(`\\b${colorScheme}\\b`),
             );
-            const section = page.locator("section").filter({
-              has: page.getByRole("heading", { name: /^What clients can do/ }),
-            });
-            const cards = section.locator(".carousel-track > div");
-            await expect(cards).toHaveCount(3);
+            await page.evaluate(() => document.fonts.ready);
+            const articles = page.locator("#features article");
+            await expect(articles).toHaveCount(4);
 
-            for (const card of await cards.all()) {
-              expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(
-                180,
-              );
-              await card.scrollIntoViewIfNeeded();
-              await expect(card).toHaveCSS("opacity", "1");
-              const quote = card.locator("p");
-              await expect(quote).toBeVisible();
-              await expect(quote).toBeInViewport({ ratio: 1 });
-              const readability = await actionCardReadability(card);
-              expect(readability).toHaveLength(3);
+            for (const article of await articles.all()) {
+              await article.scrollIntoViewIfNeeded();
+              await expect(article.getByText("Example preview")).toBeVisible();
+              const copy = article
+                .getByRole("heading", { level: 3 })
+                .locator("..");
+              await expect(copy).toBeInViewport({ ratio: 1 });
+              const readability = await featureReadability(copy);
+              expect(readability).toHaveLength(4);
               for (const text of readability) {
                 expect(text.contained, text.text ?? "").toBe(true);
                 expect(text.contrast, text.text ?? "").toBeGreaterThanOrEqual(
                   4.5,
                 );
               }
-              await testInfo.attach("actionCard-readability", {
+              await testInfo.attach("feature-readability", {
                 body: JSON.stringify(readability),
                 contentType: "application/json",
               });
-              await expectNoHorizontalOverflow(page);
             }
+            await expectNoHorizontalOverflow(page);
             expect(errors).toEqual([]);
-            if (reducedMotion === "reduce") {
-              await cards.first().scrollIntoViewIfNeeded();
-              await page.screenshot({
-                path: testInfo.outputPath(
-                  `actionCards-${width}-${colorScheme}.png`,
-                ),
-              });
-            }
           });
 
           test("hydrates without browser errors or horizontal overflow", async ({
@@ -259,7 +221,15 @@ for (const width of [360, 1440]) {
           }
 
           await expectNoHorizontalOverflow(page);
-          await expectComparisonHeadingsToFit(page, width);
+          await expectComparisonToFit(page, width);
+          const preview = hero.getByRole("group", { name: "Example preview" });
+          await expect(
+            preview.getByRole("list", { name: "File review lifecycle" }),
+          ).toBeVisible();
+          await expect(preview.getByText("INV-001")).toBeVisible();
+          await expect(
+            page.getByRole("table", { name: "Compare plans" }).getByRole("row"),
+          ).toHaveCount(5);
           expect(errors).toEqual([]);
           await page.screenshot({
             path: testInfo.outputPath(`landing-${width}-${colorScheme}.png`),
@@ -275,7 +245,7 @@ test.describe("First paint of the reduced-motion hero", () => {
 
   test("serves visible hero copy before hydration", async ({ page }) => {
     expect((await page.goto("/"))?.ok()).toBe(true);
-    const intro = page.getByText(/^Invoices, approvals, files and updates/);
+    const intro = page.getByText(/^Share files for feedback/);
     await expect(intro).toBeAttached();
     expect(
       await intro.evaluate((element) => {

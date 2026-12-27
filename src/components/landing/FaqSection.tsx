@@ -28,25 +28,34 @@ const questions = [
 
 export function FaqSection() {
   return (
-    <section id="faq" className="section-wrapper">
-      <h2 className="mb-8 text-3xl font-semibold tracking-tight">
-        Frequently asked questions
-      </h2>
-      <Accordion.Root type="single" collapsible className="divide-y">
-        {questions.map(([question, answer]) => (
-          <Accordion.Item key={question} value={question}>
-            <Accordion.Header>
-              <Accordion.Trigger className="group flex w-full items-center justify-between gap-4 py-5 text-left font-medium">
-                {question}
-                <ChevronDown className="size-4 shrink-0 group-data-[state=open]:rotate-180" />
-              </Accordion.Trigger>
-            </Accordion.Header>
-            <Accordion.Content className="text-muted-foreground max-w-prose pb-5 text-sm leading-relaxed">
-              {answer}
-            </Accordion.Content>
-          </Accordion.Item>
-        ))}
-      </Accordion.Root>
+    <section
+      id="faq"
+      className="bg-sidebar scroll-mt-16 border-y px-4 py-14 sm:px-6 md:py-20"
+    >
+      <div className="mx-auto max-w-2xl">
+        <h2 className="mb-8 text-center text-3xl font-semibold tracking-tight sm:text-4xl">
+          Frequently asked questions
+        </h2>
+        <Accordion.Root type="single" collapsible className="space-y-2">
+          {questions.map(([question, answer]) => (
+            <Accordion.Item
+              key={question}
+              value={question}
+              className="bg-card rounded-xl border"
+            >
+              <Accordion.Header>
+                <Accordion.Trigger className="group hover:bg-muted/40 focus-visible:outline-ring flex w-full items-center justify-between gap-4 rounded-xl px-4 py-4 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2">
+                  {question}
+                  <ChevronDown className="size-4 shrink-0 group-data-[state=open]:rotate-180" />
+                </Accordion.Trigger>
+              </Accordion.Header>
+              <Accordion.Content className="text-muted-foreground max-w-prose px-4 pt-1 pb-4 text-sm leading-relaxed">
+                {answer}
+              </Accordion.Content>
+            </Accordion.Item>
+          ))}
+        </Accordion.Root>
+      </div>
     </section>
   );
 }
