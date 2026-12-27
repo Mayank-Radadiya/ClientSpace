@@ -2,18 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
-import { AnimatePresence, motion } from "motion/react";
-import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  MessageSquare,
-  Send,
-  X,
-} from "lucide-react";
+import { motion } from "motion/react";
+import { Check, ChevronDown, ChevronRight, Send, X } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { MAX_PROOFING_BODY_LENGTH, type Annotation } from "./types";
 
 // ─── Utility: User Initials ──────────────────────────────────────────────────
@@ -69,7 +61,7 @@ export function InlinePopover({
 
   return (
     <div
-      className="bg-background/90 absolute z-50 flex w-[280px] flex-col rounded-xl border border-white/20 p-3 shadow-xl backdrop-blur-md transition-all duration-200"
+      className="bg-popover border-border transition-popup absolute z-50 flex w-[280px] flex-col rounded-xl border p-3 shadow-(--shadow-popover)"
       style={{
         top: isBottomHalf ? undefined : `${y}%`,
         bottom: isBottomHalf ? `${100 - y}%` : undefined,
@@ -82,7 +74,7 @@ export function InlinePopover({
         <textarea
           ref={textareaRef}
           maxLength={MAX_PROOFING_BODY_LENGTH}
-          className="border-border bg-background/50 placeholder:text-muted-foreground w-full resize-none rounded-lg border px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none"
+          className="border-input bg-background text-foreground placeholder:text-muted-foreground transition-control focus-visible:border-ring focus-visible:ring-ring/70 focus-visible:ring-offset-background w-full resize-none rounded-lg border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           rows={3}
           placeholder="Add a comment..."
           value={body}
@@ -108,7 +100,7 @@ export function InlinePopover({
           <Button
             type="submit"
             size="xs"
-            className="bg-blue-600 font-medium text-white shadow-sm transition-all hover:bg-blue-700"
+            className="font-medium"
             disabled={!body.trim() || isSaving}
           >
             {isSaving ? "Saving..." : "Add Pin"}
@@ -135,8 +127,6 @@ export function ThreadSidePanel({
   onClose,
   onReply,
   onResolve,
-  currentUserId,
-  currentUserRole,
   isAgency,
 }: ThreadSidePanelProps) {
   const [replyText, setReplyText] = useState("");
@@ -165,13 +155,17 @@ export function ThreadSidePanel({
 
   return (
     <>
-      {/* Dim overlay over the canvas (10% black) */}
-      <motion.div
+      {/* Dim overlay over the canvas */}
+      <motion.button
+        type="button"
+        tabIndex={-1}
+        aria-label="Close thread"
         initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
+        animate={{ opacity: 0.25 }}
         exit={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
         onClick={onClose}
-        className="absolute inset-0 z-40 bg-black/10 backdrop-blur-[1px]"
+        className="focus-visible:ring-ring absolute inset-0 z-40 cursor-default bg-(--inv-backdrop) backdrop-blur-[1px] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
       />
 
       {/* Drawer Container */}
@@ -180,35 +174,40 @@ export function ThreadSidePanel({
         animate={{ x: 0 }}
         exit={{ x: 320 }}
         transition={{ type: "spring", damping: 25, stiffness: 220 }}
-        className="border-border bg-background absolute top-0 right-0 bottom-0 z-50 flex w-[320px] flex-col border-l shadow-2xl"
+        className="border-border bg-card absolute top-0 right-0 bottom-0 z-50 flex w-[320px] max-w-full flex-col border-l shadow-(--shadow-popover)"
       >
         {/* Header */}
-        <div className="border-border bg-muted/20 flex items-center justify-between border-b px-4 py-3">
+        <div className="border-border bg-muted/30 flex items-center justify-between border-b px-4 py-3">
           <div className="flex items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-500 text-[11px] font-bold text-white ring-2 ring-white">
+            <span className="portal-accent-bg ring-background flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums ring-2">
               {annotation.metadata?.pinNumber}
             </span>
-            <span className="text-sm font-semibold">Feedback Thread</span>
+            <span className="text-foreground text-sm font-semibold">
+              Feedback Thread
+            </span>
           </div>
           <div className="flex items-center gap-1.5">
             {isAgency && !annotation.resolved && (
               <Button
+                type="button"
                 variant="outline"
                 size="xs"
-                className="gap-1 border-emerald-200/50 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20"
+                className="border-success/35 text-success hover:bg-success-soft hover:border-success/50 gap-1"
                 onClick={onResolve}
               >
-                <Check className="h-3 w-3" />
+                <Check className="size-3" aria-hidden="true" />
                 Resolve
               </Button>
             )}
             <Button
+              type="button"
               variant="ghost"
               size="icon-xs"
               onClick={onClose}
+              aria-label="Close thread"
               className="text-muted-foreground hover:text-foreground"
             >
-              <X className="h-4 w-4" />
+              <X className="size-4" aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -216,29 +215,29 @@ export function ThreadSidePanel({
         {/* Chronological Message Feed */}
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
           {/* Main Original Comment */}
-          <div className="flex gap-2">
-            <Avatar className="ring-border h-7 w-7 ring-1">
+          <div className="flex gap-2.5">
+            <Avatar className="ring-border size-7 ring-1">
               <AvatarImage src={annotation.author.avatarUrl ?? ""} />
-              <AvatarFallback className="bg-blue-100 text-[10px] font-medium text-blue-800">
+              <AvatarFallback className="bg-accent-blue-soft text-accent-blue text-xs font-medium">
                 {initials(annotation.author.name, annotation.author.email)}
               </AvatarFallback>
             </Avatar>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <span className="truncate text-xs font-semibold">
+                <span className="text-foreground truncate text-xs font-semibold">
                   {annotation.author.name || annotation.author.email}
                 </span>
                 {annotation.author.role === "client" ? (
-                  <span className="bg-muted py-0.2 text-muted-foreground rounded px-1 text-[9px] font-medium uppercase">
+                  <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-xs font-medium">
                     Client
                   </span>
                 ) : (
-                  <span className="py-0.2 rounded bg-blue-50 px-1 text-[9px] font-medium text-blue-600 uppercase dark:bg-blue-950/50 dark:text-blue-400">
+                  <span className="bg-accent-blue-soft text-accent-blue rounded px-1.5 py-0.5 text-xs font-medium">
                     Agency
                   </span>
                 )}
               </div>
-              <p className="text-muted-foreground mt-0.5 text-[11px]">
+              <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
                 {formatCommentTime(annotation.createdAt)}
               </p>
               <p className="text-foreground mt-1.5 text-sm leading-relaxed whitespace-pre-wrap">
@@ -249,31 +248,31 @@ export function ThreadSidePanel({
 
           {/* Replies */}
           {annotation.replies && annotation.replies.length > 0 && (
-            <div className="border-muted/80 mt-4 ml-3 space-y-4 border-l-2 pl-3">
+            <div className="border-border mt-4 ml-3 space-y-4 border-l-2 pl-3">
               {annotation.replies.map((reply) => (
                 <div key={reply.id} className="flex gap-2">
-                  <Avatar className="ring-border h-6 w-6 ring-1">
+                  <Avatar className="ring-border size-6 ring-1">
                     <AvatarImage src={reply.author.avatarUrl ?? ""} />
-                    <AvatarFallback className="bg-muted text-[9px] font-semibold">
+                    <AvatarFallback className="bg-muted text-muted-foreground text-xs font-semibold">
                       {initials(reply.author.name, reply.author.email)}
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate text-xs font-semibold">
+                      <span className="text-foreground truncate text-xs font-semibold">
                         {reply.author.name || reply.author.email}
                       </span>
                       {reply.author.role === "client" ? (
-                        <span className="bg-muted py-0.2 text-muted-foreground rounded px-1 text-[8px] font-medium uppercase">
+                        <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-xs font-medium">
                           Client
                         </span>
                       ) : (
-                        <span className="py-0.2 rounded bg-blue-50 px-1 text-[8px] font-medium text-blue-600 uppercase dark:bg-blue-950/50">
+                        <span className="bg-accent-blue-soft text-accent-blue rounded px-1.5 py-0.5 text-xs font-medium">
                           Agency
                         </span>
                       )}
                     </div>
-                    <p className="text-muted-foreground text-[10px]">
+                    <p className="text-muted-foreground text-xs tabular-nums">
                       {formatCommentTime(reply.createdAt)}
                     </p>
                     <p className="text-foreground mt-1 text-xs leading-relaxed whitespace-pre-wrap">
@@ -288,11 +287,11 @@ export function ThreadSidePanel({
         </div>
 
         {/* Reply Footer Input */}
-        <div className="border-border bg-muted/5 border-t p-3">
+        <div className="border-border bg-muted/20 border-t p-3">
           <form onSubmit={handleSendReply} className="flex items-center gap-2">
             <textarea
               maxLength={MAX_PROOFING_BODY_LENGTH}
-              className="border-border bg-background placeholder:text-muted-foreground max-h-[72px] min-h-[36px] flex-1 resize-none rounded-lg border px-3 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+              className="border-input bg-background text-foreground placeholder:text-muted-foreground transition-control focus-visible:border-ring focus-visible:ring-ring/70 focus-visible:ring-offset-background max-h-[72px] min-h-[36px] flex-1 resize-none rounded-lg border px-3 py-1.5 text-xs focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
               placeholder="Reply to this thread..."
               rows={1}
               value={replyText}
@@ -308,10 +307,11 @@ export function ThreadSidePanel({
             <Button
               type="submit"
               size="icon-xs"
-              className="shrink-0 rounded-lg bg-blue-600 text-white shadow-sm hover:bg-blue-700"
+              aria-label="Send reply"
+              className="shrink-0"
               disabled={!replyText.trim() || isSubmitting}
             >
-              <Send className="h-3.5 w-3.5" />
+              <Send className="size-3.5" aria-hidden="true" />
             </Button>
           </form>
         </div>
@@ -334,14 +334,15 @@ export function AnnotationsSidebar({
   onSelectPin,
   openCount,
 }: AnnotationsSidebarProps) {
-  const [isOpen, setIsOpen] = useState(false);
   const [resolvedExpanded, setResolvedExpanded] = useState(false);
 
   return (
-    <div className="border-border bg-muted/10 flex h-full w-64 shrink-0 flex-col gap-3 overflow-y-auto border-r p-4">
+    <div className="border-border bg-sidebar flex max-h-48 w-full shrink-0 flex-col gap-3 overflow-y-auto border-b p-4 md:h-full md:max-h-none md:w-64 md:border-r md:border-b-0">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold tracking-tight">Annotations</h3>
-        <span className="flex h-5 items-center justify-center rounded-full bg-amber-500/10 px-2 text-[10px] font-bold text-amber-700 dark:text-amber-400">
+        <h3 className="text-foreground text-sm font-semibold tracking-tight">
+          Annotations
+        </h3>
+        <span className="bg-warning-soft text-warning inline-flex h-5 items-center justify-center rounded-full px-2 text-xs font-semibold tabular-nums">
           {openCount} Open
         </span>
       </div>
@@ -349,17 +350,18 @@ export function AnnotationsSidebar({
       {/* Unresolved feed */}
       <div className="flex-1 space-y-2">
         {annotations.length === 0 ? (
-          <p className="text-muted-foreground p-4 text-center text-xs italic">
+          <p className="text-muted-foreground p-4 text-center text-xs">
             No active pins on this file.
           </p>
         ) : (
           annotations.map((ann) => (
             <button
               key={ann.id}
+              type="button"
               onClick={() => onSelectPin(ann.id, ann.metadata?.page ?? null)}
-              className="border-border bg-background hover:bg-muted/40 group flex w-full gap-2.5 rounded-lg border p-2.5 text-left transition-all"
+              className="border-border bg-card hover:bg-muted/60 hover:border-border-strong transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background group flex w-full gap-2.5 rounded-lg border p-2.5 text-left shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.99] pointer-coarse:min-h-11"
             >
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-500 text-[10px] font-bold text-white transition-all group-hover:scale-105">
+              <span className="portal-accent-bg flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums transition-transform duration-150 ease-out group-hover:scale-105">
                 {ann.metadata?.pinNumber}
               </span>
               <div className="min-w-0 flex-1">
@@ -368,7 +370,7 @@ export function AnnotationsSidebar({
                     {ann.author.name || ann.author.email}
                   </span>
                   {ann.metadata?.page && (
-                    <span className="bg-muted py-0.1 text-muted-foreground shrink-0 rounded px-1 text-[9px] font-medium">
+                    <span className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 text-xs font-medium tabular-nums">
                       Pg {ann.metadata.page}
                     </span>
                   )}
@@ -386,14 +388,16 @@ export function AnnotationsSidebar({
       {resolvedAnnotations.length > 0 && (
         <div className="border-border mt-auto border-t pt-3">
           <button
+            type="button"
+            aria-expanded={resolvedExpanded}
             onClick={() => setResolvedExpanded(!resolvedExpanded)}
-            className="text-muted-foreground hover:text-foreground flex w-full items-center justify-between py-1 text-left text-xs font-medium"
+            className="text-muted-foreground hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full items-center justify-between rounded-md px-1 py-1 text-left text-xs font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.99] pointer-coarse:min-h-11"
           >
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 tabular-nums">
               {resolvedExpanded ? (
-                <ChevronDown className="h-3.5 w-3.5" />
+                <ChevronDown className="size-3.5" aria-hidden="true" />
               ) : (
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="size-3.5" aria-hidden="true" />
               )}
               <span>Resolved ({resolvedAnnotations.length})</span>
             </div>
@@ -404,16 +408,16 @@ export function AnnotationsSidebar({
               {resolvedAnnotations.map((ann) => (
                 <div
                   key={ann.id}
-                  className="border-border bg-muted/20 flex w-full gap-2 rounded border border-dashed p-2 opacity-60"
+                  className="border-border bg-muted/30 flex w-full gap-2 rounded-lg border border-dashed p-2 opacity-70"
                 >
-                  <span className="bg-muted-foreground flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white">
+                  <span className="bg-muted-foreground text-background flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums">
                     {ann.metadata?.pinNumber}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-muted-foreground truncate text-[10px] font-semibold">
+                    <p className="text-muted-foreground truncate text-xs font-semibold">
                       {ann.author.name || ann.author.email}
                     </p>
-                    <p className="text-muted-foreground line-clamp-1 truncate text-[10px]">
+                    <p className="text-muted-foreground line-clamp-1 truncate text-xs">
                       {ann.body}
                     </p>
                   </div>

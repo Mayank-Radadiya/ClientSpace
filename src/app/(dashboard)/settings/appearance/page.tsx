@@ -77,7 +77,7 @@ export default function AppearanceSettingsPage() {
                 onClick={() => setTheme(id)}
                 disabled={!mounted}
                 className={cn(
-                  "transition-control relative flex min-h-28 flex-col items-start gap-3 rounded-xl border p-4 text-left shadow-(--shadow-control) disabled:opacity-60",
+                  "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background relative flex min-h-28 flex-col items-start gap-3 rounded-xl border p-4 text-left shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60",
                   isSelected
                     ? "border-accent-blue bg-accent-blue-soft/60 ring-accent-blue/30 ring-1"
                     : "border-border bg-card hover:border-border-strong hover:shadow-(--shadow-lift)",
