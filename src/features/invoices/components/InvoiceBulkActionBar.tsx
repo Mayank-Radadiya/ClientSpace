@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Send, FileDown, Trash2, CheckCircle2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -26,20 +26,25 @@ export function InvoiceBulkActionBar({
   onDelete,
   onMarkPaid,
 }: InvoiceBulkActionBarProps) {
+  const reducedMotion = useReducedMotion();
+  const hidden = { y: reducedMotion ? 0 : 8, opacity: 0 };
   const canSelectAll = selectedCount > 0 && selectedCount < totalCount;
 
   return (
     <AnimatePresence>
       {selectedCount > 0 && (
         <motion.div
-          initial={{ y: 40, opacity: 0, scale: 0.95 }}
-          animate={{ y: 0, opacity: 1, scale: 1 }}
-          exit={{ y: 40, opacity: 0, scale: 0.95 }}
-          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+          initial={hidden}
+          animate={{ y: 0, opacity: 1 }}
+          exit={hidden}
+          transition={{
+            duration: reducedMotion ? 0 : 0.2,
+            ease: [0.165, 0.84, 0.44, 1],
+          }}
           className={cn(
-            "fixed right-4 bottom-6 left-4 z-50 rounded-xl p-1.5 shadow-sm md:right-auto md:left-1/2 md:w-max md:-translate-x-1/2",
+            "fixed right-4 bottom-6 left-4 z-50 rounded-xl p-1.5 shadow-(--shadow-popover) md:right-auto md:left-1/2 md:w-max md:-translate-x-1/2",
             "bg-popover text-popover-foreground border",
-            "motion-reduce:transform-none motion-reduce:transition-none",
+            "motion-reduce:transition-none",
           )}
         >
           <div className="relative flex flex-wrap items-center justify-center gap-1 md:flex-nowrap">
@@ -104,7 +109,7 @@ export function InvoiceBulkActionBar({
             <button
               type="button"
               onClick={onClearSelection}
-              className="hidden h-9 w-9 items-center justify-center rounded-full text-[var(--inv-text-muted)] transition-colors hover:bg-[var(--inv-surface-elevated)] hover:text-[var(--inv-text-primary)] md:flex pointer-coarse:size-11"
+              className="text-muted-foreground transition-control hover:bg-accent-blue-soft hover:text-foreground hidden h-9 w-9 items-center justify-center rounded-md md:flex pointer-coarse:size-11"
               aria-label="Clear invoice selection"
             >
               <X className="h-4 w-4" />

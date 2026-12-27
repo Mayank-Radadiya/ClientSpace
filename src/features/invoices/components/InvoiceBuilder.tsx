@@ -21,8 +21,6 @@ import {
   Loader2,
   CalendarIcon,
   ChevronDownIcon,
-  ChevronUpIcon,
-  ArrowRightIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -83,6 +81,7 @@ interface InvoiceBuilderProps {
   onSuccess?: (invoiceId: string) => void;
   onCancel?: () => void;
   previewOpen?: boolean;
+  stackPreview?: boolean;
   setIsDirty?: (dirty: boolean) => void;
   invoiceId?: string;
   initialData?: CreateInvoiceInput;
@@ -162,7 +161,7 @@ function useDescriptionHistory() {
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
-  return <p className="font-dm-mono mt-1 text-xs text-red-500">{message}</p>;
+  return <p className="text-destructive mt-1 text-xs">{message}</p>;
 }
 
 // ─── Client Schema for both Edit and Create Form ──────────────────────────────
@@ -179,6 +178,7 @@ export function InvoiceBuilder({
   onSuccess,
   onCancel,
   previewOpen = false,
+  stackPreview = false,
   setIsDirty,
   invoiceId,
   initialData,
@@ -207,7 +207,7 @@ export function InvoiceBuilder({
     register,
     control,
     handleSubmit,
-    watch,
+    getValues,
     reset,
     setValue,
     setError,
@@ -249,11 +249,26 @@ export function InvoiceBuilder({
 
   // ── Live Preview Data ─────────────────────────────────────────────
 
-  const watchedItems = useWatch({ control, name: "items" });
-  const watchedTax = useWatch({ control, name: "taxRateBasisPoints" });
-  const watchedCurrency = useWatch({ control, name: "currency" }) as Currency;
-  const watchedClientId = watch("clientId");
-  const formValues = watch();
+  const [
+    watchedItems,
+    watchedTax,
+    watchedCurrency,
+    watchedClientId,
+    watchedProjectId,
+    watchedDueDate,
+    watchedNotes,
+  ] = useWatch({
+    control,
+    name: [
+      "items",
+      "taxRateBasisPoints",
+      "currency",
+      "clientId",
+      "projectId",
+      "dueDate",
+      "notes",
+    ] as const,
+  });
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
@@ -281,11 +296,10 @@ export function InvoiceBuilder({
       selectedClient.companyName ??
       selectedClient.contactName ??
       selectedClient.email ??
-      "Unnamed Client"
+      "Unnamed client"
     );
   }, [clients, watchedClientId]);
 
-  const watchedProjectId = watch("projectId");
   const selectedProjectLabel = useMemo(() => {
     if (!watchedProjectId) return "";
     return (
@@ -347,26 +361,24 @@ export function InvoiceBuilder({
 
   return (
     <>
-      <div
-        className={`flex min-w-0 flex-1 flex-col transition-all duration-300 ${previewOpen ? "w-full md:w-1/2 md:border-r md:border-[var(--inv-divider)]" : "w-full"}`}
-      >
+      <div className="@container w-full min-w-0 flex-1 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11">
         <form
-          onSubmit={handleSubmit(onSubmit, () =>
-            toast.error("Review the highlighted fields and try again."),
-          )}
-          className="relative flex flex-1 flex-col"
+          onSubmit={(event) => {
+            void handleSubmit(onSubmit, () =>
+              toast.error("Review the highlighted fields and try again."),
+            )(event);
+          }}
+          className="flex min-w-0 flex-col"
           id={formId}
           ref={formRef}
         >
-          <div className="flex-1 space-y-12 p-6 pb-[140px]">
-            {/* SECTION 1 */}
-            <section>
-              <h3 className="font-dm-mono mb-4 text-[11px] tracking-[0.10em] text-(--inv-accent-primary) uppercase">
-                01 — Details
-              </h3>
+          <div className="divide-border divide-y px-4 sm:px-6">
+            <section className="py-5">
+              <h3 className="mb-4 text-base font-semibold">Details</h3>
 
-              <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-4 @min-[390px]:grid-cols-2">
                 <div className="space-y-1.5">
+                  <Label htmlFor="clientId">Client (required)</Label>
                   <Controller
                     control={control}
                     name="clientId"
@@ -374,7 +386,7 @@ export function InvoiceBuilder({
                       <Select
                         onValueChange={(value) => {
                           field.onChange(value);
-                          const currentProject = watch("projectId");
+                          const currentProject = getValues("projectId");
                           if (
                             currentProject &&
                             !projects.some(
@@ -392,19 +404,18 @@ export function InvoiceBuilder({
                           id="clientId"
                           aria-label="Client"
                           aria-invalid={!!errors.clientId}
-                          className="inv-input-focus h-12 rounded-[10px] border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-[var(--inv-text-primary)]"
+                          className="bg-background w-full min-w-0 rounded-lg pointer-coarse:min-h-11"
                         >
                           <span
                             className={cn(
-                              "font-dm-mono block flex-1 truncate pr-2 text-left text-sm",
-                              !selectedClientLabel &&
-                                "text-[var(--inv-text-muted)]",
+                              "block flex-1 truncate pr-2 text-left text-sm",
+                              !selectedClientLabel && "text-muted-foreground",
                             )}
                           >
-                            {selectedClientLabel || "Client * (required)"}
+                            {selectedClientLabel || "Select client"}
                           </span>
                         </SelectTrigger>
-                        <SelectContent className="w-(--anchor-width) max-w-(--anchor-width) border-[var(--inv-divider)] bg-[var(--inv-modal-section)] shadow-xl">
+                        <SelectContent className="border-border bg-popover w-(--anchor-width) max-w-(--anchor-width) shadow-(--shadow-popover)">
                           {clients.length === 0 ? (
                             <SelectItem value="_none" disabled>
                               No clients found
@@ -414,14 +425,14 @@ export function InvoiceBuilder({
                               const label =
                                 c.companyName ??
                                 c.contactName ??
-                                "Unnamed Client";
+                                "Unnamed client";
                               return (
                                 <SelectItem
                                   key={c.id}
                                   value={c.id}
-                                  className="focus:bg-[var(--inv-input-bg)]"
+                                  className="pointer-coarse:min-h-11"
                                 >
-                                  <span className="font-dm-mono block truncate text-sm">
+                                  <span className="block truncate text-sm">
                                     {`${label} (${c.email})`}
                                   </span>
                                 </SelectItem>
@@ -435,13 +446,14 @@ export function InvoiceBuilder({
                   <FieldError message={errors.clientId?.message} />
                   <Link
                     href="/clients"
-                    className="inline-flex text-sm text-(--inv-accent-primary) underline-offset-4 hover:underline"
+                    className="text-link inline-flex items-center rounded-sm text-sm underline-offset-4 hover:underline pointer-coarse:min-h-11"
                   >
-                    Add new client
+                    Add a client
                   </Link>
                 </div>
 
                 <div className="space-y-1.5">
+                  <Label htmlFor="projectId">Project (optional)</Label>
                   <Controller
                     control={control}
                     name="projectId"
@@ -456,22 +468,21 @@ export function InvoiceBuilder({
                         <SelectTrigger
                           id="projectId"
                           aria-label="Project"
-                          className="inv-input-focus h-12 rounded-[10px] border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-[var(--inv-text-primary)] disabled:opacity-50"
+                          className="bg-background w-full min-w-0 rounded-lg disabled:opacity-50 pointer-coarse:min-h-11"
                         >
                           <span
                             className={cn(
-                              "font-dm-mono block flex-1 truncate pr-2 text-left text-sm",
-                              !selectedProjectLabel &&
-                                "text-[var(--inv-text-muted)]",
+                              "block flex-1 truncate pr-2 text-left text-sm",
+                              !selectedProjectLabel && "text-muted-foreground",
                             )}
                           >
                             {selectedProjectLabel || "Select project"}
                           </span>
                         </SelectTrigger>
-                        <SelectContent className="w-(--anchor-width) max-w-(--anchor-width) border-[var(--inv-divider)] bg-[var(--inv-modal-section)] shadow-xl">
+                        <SelectContent className="border-border bg-popover w-(--anchor-width) max-w-(--anchor-width) shadow-(--shadow-popover)">
                           <SelectItem
                             value="__none"
-                            className="font-dm-mono text-sm"
+                            className="text-sm pointer-coarse:min-h-11"
                           >
                             No project
                           </SelectItem>
@@ -479,7 +490,7 @@ export function InvoiceBuilder({
                             <SelectItem
                               key={project.id}
                               value={project.id}
-                              className="font-dm-mono text-sm"
+                              className="text-sm pointer-coarse:min-h-11"
                             >
                               <span className="block truncate">
                                 {project.name}
@@ -494,6 +505,7 @@ export function InvoiceBuilder({
                 </div>
 
                 <div className="space-y-1.5">
+                  <Label htmlFor="currency">Currency</Label>
                   <Controller
                     control={control}
                     name="currency"
@@ -505,13 +517,17 @@ export function InvoiceBuilder({
                         <SelectTrigger
                           id="currency"
                           aria-label="Currency"
-                          className="inv-input-focus font-dm-mono h-12 rounded-[10px] border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)]"
+                          className="bg-background w-full min-w-0 rounded-lg pointer-coarse:min-h-11"
                         >
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent className="font-dm-mono border-[var(--inv-divider)] bg-[var(--inv-modal-section)] text-sm shadow-xl">
+                        <SelectContent className="border-border bg-popover text-sm shadow-(--shadow-popover)">
                           {CURRENCIES.map((c) => (
-                            <SelectItem key={c} value={c}>
+                            <SelectItem
+                              key={c}
+                              value={c}
+                              className="pointer-coarse:min-h-11"
+                            >
                               {c === "USD"
                                 ? "🇺🇸 USD"
                                 : c === "EUR"
@@ -529,6 +545,7 @@ export function InvoiceBuilder({
                 </div>
 
                 <div className="space-y-1.5">
+                  <Label htmlFor="dueDate">Due date</Label>
                   <Controller
                     control={control}
                     name="dueDate"
@@ -544,20 +561,21 @@ export function InvoiceBuilder({
                           <PopoverTrigger
                             id="dueDate"
                             className={cn(
-                              "inv-input-focus font-dm-mono flex h-12 w-full items-center rounded-[10px] border border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] px-3 text-sm text-[var(--inv-text-primary)] transition-all",
-                              !dateValue && "text-[var(--inv-text-muted)]",
+                              "border-control bg-background transition-control hover:border-accent-blue focus-visible:outline-ring flex h-8 w-full items-center rounded-lg border px-2.5 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11",
+                              !dateValue && "text-muted-foreground",
                             )}
                           >
                             <CalendarIcon className="mr-3 h-4 w-4 opacity-70" />
                             {dateValue
                               ? format(dateValue, "MMM d, yyyy")
-                              : "Due Date"}
+                              : "Select date"}
                           </PopoverTrigger>
                           <PopoverContent
-                            className="w-auto border-[var(--inv-divider)] bg-[var(--inv-modal-section)] p-0 shadow-xl"
+                            className="border-border bg-popover w-auto p-0 shadow-(--shadow-popover)"
                             align="start"
                           >
                             <Calendar
+                              className="pointer-coarse:[--cell-size:--spacing(11)]"
                               mode="single"
                               selected={dateValue}
                               onSelect={(date) => {
@@ -567,12 +585,14 @@ export function InvoiceBuilder({
                                 setDueDateOpen(false);
                               }}
                             />
-                            <div className="flex justify-center gap-2 border-t border-[var(--inv-divider)] p-2">
+                            <div className="border-border flex justify-center gap-2 border-t p-2">
                               {[15, 30, 60].map((days) => (
-                                <button
+                                <Button
                                   key={days}
                                   type="button"
-                                  className="font-dm-mono rounded-full border border-[var(--inv-divider)] bg-[var(--inv-input-bg)] px-2 py-1 text-[10px] text-[var(--inv-text-primary)] transition-colors hover:border-[var(--inv-accent-primary)] hover:text-(--inv-accent-primary)"
+                                  variant="outline"
+                                  size="sm"
+                                  className="border-control tabular-nums pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                                   onClick={() => {
                                     const d = new Date();
                                     d.setDate(d.getDate() + days);
@@ -581,7 +601,7 @@ export function InvoiceBuilder({
                                   }}
                                 >
                                   Net {days}
-                                </button>
+                                </Button>
                               ))}
                             </div>
                           </PopoverContent>
@@ -592,7 +612,8 @@ export function InvoiceBuilder({
                   <FieldError message={errors.dueDate?.message} />
                 </div>
 
-                <div className="space-y-1.5 sm:col-span-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="taxRate">Tax rate</Label>
                   <Controller
                     control={control}
                     name="taxRateBasisPoints"
@@ -604,8 +625,8 @@ export function InvoiceBuilder({
                           step={INVOICE_DECIMAL_STEP}
                           min="0"
                           max="100"
-                          placeholder="Tax Rate"
-                          className="inv-input-focus no-spinners font-dm-mono h-12 w-full rounded-[10px] border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] pr-8 pl-3 text-right text-sm text-[var(--inv-text-primary)]"
+                          placeholder="0"
+                          className="no-spinners rounded-lg [&_input]:pr-8 [&_input]:text-right [&_input]:tabular-nums pointer-coarse:[&_input]:min-h-11"
                           value={
                             !field.value || field.value === 0
                               ? ""
@@ -615,7 +636,7 @@ export function InvoiceBuilder({
                             field.onChange(taxBasisPoints(event.target.value))
                           }
                         />
-                        <span className="font-dm-mono absolute top-1/2 right-3 -translate-y-1/2 text-sm text-[var(--inv-text-muted)]">
+                        <span className="text-muted-foreground absolute top-1/2 right-3 -translate-y-1/2 text-sm">
                           %
                         </span>
                       </div>
@@ -626,21 +647,18 @@ export function InvoiceBuilder({
               </div>
             </section>
 
-            {/* SECTION 2 */}
-            <section>
+            <section className="py-5">
               <div className="mb-4 flex items-center justify-between">
-                <h3 className="font-dm-mono text-[11px] tracking-[0.10em] text-(--inv-accent-primary) uppercase">
-                  02 — Line Items
-                </h3>
-                <span className="font-dm-mono text-xs text-[var(--inv-text-muted)]">
+                <h3 className="text-base font-semibold">Line items</h3>
+                <span className="text-muted-foreground text-xs">
                   {fields.length} {fields.length === 1 ? "item" : "items"}
                 </span>
               </div>
 
-              <div className="font-dm-mono hidden grid-cols-[minmax(0,1fr)_64px_88px_80px_32px] gap-3 border-b border-[var(--inv-divider)] px-3 pb-2 text-[10px] tracking-wide text-[var(--inv-text-muted)] uppercase sm:grid">
+              <div className="border-border text-muted-foreground hidden grid-cols-[minmax(0,1fr)_9rem_6rem_minmax(6rem,auto)_2.75rem] gap-2 border-b px-3 pb-2 text-xs @min-[640px]:grid">
                 <span>Description</span>
                 <span className="text-center">Qty</span>
-                <span className="text-right">Unit Price</span>
+                <span className="text-right">Unit price</span>
                 <span className="text-right">Total</span>
                 <span />
               </div>
@@ -655,18 +673,18 @@ export function InvoiceBuilder({
                   return (
                     <div
                       key={field.id}
-                      className="group animate-inv-slide-down flex flex-col gap-3 rounded-[10px] border border-[var(--inv-divider)]/50 bg-[var(--inv-modal-section)] p-3 sm:grid sm:grid-cols-[minmax(0,1fr)_64px_88px_80px_32px] sm:items-start"
+                      className="border-border bg-background transition-control focus-within:border-border-strong grid min-w-0 grid-cols-2 items-start gap-2 rounded-lg border p-3 @min-[640px]:grid-cols-[minmax(0,1fr)_9rem_6rem_minmax(6rem,auto)_2.75rem]"
                     >
                       {/* Description with Autocomplete */}
-                      <div className="relative">
-                        <Label className="font-dm-mono mb-1 text-[10px] text-[var(--inv-text-muted)] uppercase sm:hidden">
+                      <div className="relative col-span-2 min-w-0 @min-[640px]:col-span-1">
+                        <Label className="text-muted-foreground mb-1.5 @min-[640px]:hidden">
                           Description
                         </Label>
                         <Input
                           placeholder="Service or item description"
                           aria-label={`Item ${idx + 1} description`}
                           {...register(`items.${idx}.description`)}
-                          className="inv-input-focus font-dm-mono h-10 rounded-lg border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)]"
+                          className="h-9 rounded-lg pointer-coarse:h-auto pointer-coarse:[&_input]:min-h-11"
                           list={`desc-history-${idx}`}
                           autoComplete="off"
                         />
@@ -682,19 +700,20 @@ export function InvoiceBuilder({
 
                       {/* Qty with Custom Stepper */}
                       <div>
-                        <Label className="font-dm-mono mb-1 text-[10px] text-[var(--inv-text-muted)] uppercase sm:hidden">
+                        <Label className="text-muted-foreground mb-1.5 @min-[640px]:hidden">
                           Quantity
                         </Label>
                         <Controller
                           control={control}
                           name={`items.${idx}.quantity`}
                           render={({ field: f }) => (
-                            <div className="inv-input-focus flex h-10 items-center rounded-lg border border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] p-1 focus-within:border-[var(--inv-input-border-focus)]">
+                            <div className="border-control bg-background focus-within:border-ring flex h-9 items-center rounded-lg border pointer-coarse:min-h-11">
                               <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="flex h-full w-5 items-center justify-center rounded-[6px] text-(--inv-text-secondary)"
+                                className="text-muted-foreground size-8 shrink-0 pointer-coarse:size-11"
+                                aria-label={`Decrease quantity for item ${idx + 1}`}
                                 onClick={() =>
                                   f.onChange(stepInvoiceQuantity(f.value, -1))
                                 }
@@ -707,7 +726,7 @@ export function InvoiceBuilder({
                                 min={INVOICE_DECIMAL_STEP}
                                 inputMode="decimal"
                                 aria-label={`Item ${idx + 1} quantity`}
-                                className="no-spinners font-dm-mono h-full w-full min-w-0 flex-1 appearance-none border-none bg-transparent p-0 text-center text-sm text-[var(--inv-text-primary)] shadow-none outline-none focus:ring-0 focus:outline-none"
+                                className="no-spinners focus-visible:outline-ring h-full w-full min-w-0 flex-1 appearance-none rounded-sm border-none bg-transparent p-0 text-center text-sm tabular-nums focus-visible:outline-2"
                                 value={f.value === 0 ? "" : f.value}
                                 onChange={(e) => {
                                   const val = parseFloat(e.target.value);
@@ -718,7 +737,8 @@ export function InvoiceBuilder({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="flex h-full w-5 items-center justify-center rounded-[6px] text-(--inv-text-secondary)"
+                                className="text-muted-foreground size-8 shrink-0 pointer-coarse:size-11"
+                                aria-label={`Increase quantity for item ${idx + 1}`}
                                 onClick={() =>
                                   f.onChange(stepInvoiceQuantity(f.value, 1))
                                 }
@@ -733,10 +753,10 @@ export function InvoiceBuilder({
                         />
                       </div>
 
-                      {/* Unit Price */}
+                      {/* Unit price */}
                       <div>
-                        <Label className="font-dm-mono mb-1 text-[10px] text-[var(--inv-text-muted)] uppercase sm:hidden">
-                          Unit Price
+                        <Label className="text-muted-foreground mb-1.5 @min-[640px]:hidden">
+                          Unit price
                         </Label>
                         <Controller
                           control={control}
@@ -749,7 +769,7 @@ export function InvoiceBuilder({
                                 min="0"
                                 placeholder="0.00"
                                 aria-label={`Item ${idx + 1} unit price in ${watchedCurrency}`}
-                                className="inv-input-focus no-spinners font-dm-mono h-10 rounded-lg border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-right text-sm text-[var(--inv-text-primary)]"
+                                className="no-spinners h-9 rounded-lg pointer-coarse:h-auto [&_input]:text-right [&_input]:tabular-nums pointer-coarse:[&_input]:min-h-11"
                                 value={
                                   f.value === 0
                                     ? ""
@@ -773,29 +793,28 @@ export function InvoiceBuilder({
                       </div>
 
                       {/* Total */}
-                      <div className="flex h-10 items-center justify-between px-2 sm:justify-end sm:px-0">
-                        <Label className="font-dm-mono mb-1 text-[10px] text-[var(--inv-text-muted)] uppercase sm:hidden">
+                      <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 @min-[640px]:justify-end">
+                        <span className="text-muted-foreground text-xs @min-[640px]:hidden">
                           Total
-                        </Label>
-                        <span
-                          className="font-barlow-condensed animate-inv-scale-bounce text-lg text-[var(--inv-text-primary)]"
-                          key={lineTotal}
-                        >
+                        </span>
+                        <span className="text-sm font-medium tabular-nums">
                           {formatCents(lineTotal, watchedCurrency)}
                         </span>
                       </div>
 
                       {/* Remove Button */}
-                      <div className="mt-2 flex h-10 items-center justify-center sm:mt-0 sm:w-8">
-                        <button
+                      <div className="flex justify-end">
+                        <Button
                           type="button"
-                          className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--inv-text-muted)] transition-all group-hover:opacity-100 hover:bg-red-500/10 hover:text-red-500 sm:opacity-0"
+                          variant="ghost"
+                          size="icon"
+                          className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
                           onClick={() => remove(idx)}
                           disabled={fields.length === 1}
-                          title="Remove item"
+                          aria-label={`Remove item ${idx + 1}`}
                         >
-                          <TrashIcon className="h-4 w-4" />
-                        </button>
+                          <TrashIcon />
+                        </Button>
                       </div>
                     </div>
                   );
@@ -806,132 +825,121 @@ export function InvoiceBuilder({
                 message={errors.items?.root?.message ?? errors.items?.message}
               />
               {fields.length < 50 && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => append({ ...DEFAULT_ITEM })}
-                  className="font-dm-mono mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-[var(--inv-accent-primary)]/30 text-sm text-(--inv-accent-primary) transition-all hover:border-[var(--inv-accent-primary)] hover:bg-[var(--inv-accent-subtle)]"
+                  className="border-control text-link hover:border-accent-blue mt-3"
                 >
                   <PlusIcon className="h-4 w-4 stroke-[1.5px]" />
-                  Add Line Item
-                </button>
+                  Add line item
+                </Button>
               )}
             </section>
 
-            {/* SECTION 3 */}
-            <section>
-              <div
-                className="group flex cursor-pointer items-center justify-between"
+            <section className="py-5">
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full justify-between px-2"
+                aria-expanded={notesExpanded}
+                aria-controls={`${formId}-notes`}
                 onClick={() => setNotesExpanded(!notesExpanded)}
               >
-                <h3 className="font-dm-mono text-[11px] tracking-[0.10em] text-(--inv-accent-primary) uppercase transition-opacity group-hover:opacity-80">
-                  03 — Notes
-                </h3>
-                <div className="flex items-center gap-2 text-[var(--inv-text-muted)]">
-                  {!notesExpanded && (
-                    <span className="font-dm-mono max-w-[200px] truncate text-xs">
-                      {watch("notes") || "Optional payment terms..."}
-                    </span>
+                <span>Notes</span>
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className={cn(
+                    "transition-control",
+                    notesExpanded && "rotate-180",
                   )}
-                  {notesExpanded ? (
-                    <ChevronUpIcon className="h-4 w-4" />
-                  ) : (
-                    <ChevronDownIcon className="h-4 w-4" />
-                  )}
-                </div>
-              </div>
-
+                />
+              </Button>
               <div
-                className={cn(
-                  "overflow-hidden transition-[max-height] duration-200 ease-out",
-                  notesExpanded ? "mt-4 max-h-[300px]" : "max-h-0",
-                )}
+                id={`${formId}-notes`}
+                hidden={!notesExpanded}
+                className="mt-3"
               >
                 <div className="relative">
                   <Textarea
-                    placeholder="Add payment terms, references, or delivery details..."
+                    aria-label="Invoice notes"
+                    placeholder="Add payment terms, references, or delivery details…"
                     maxLength={500}
                     rows={5}
-                    className="inv-input-focus font-dm-mono min-h-[120px] resize-y rounded-[10px] border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] p-4 pb-8 text-sm text-[var(--inv-text-primary)]"
+                    className="border-control bg-background text-foreground min-h-[120px] resize-y rounded-lg p-4 pb-8 text-sm pointer-coarse:min-h-11"
                     {...register("notes")}
                   />
-                  <span className="font-dm-mono absolute right-4 bottom-3 text-[11px] text-[var(--inv-text-muted)]">
-                    {watch("notes")?.length || 0} / 500
+                  <span className="text-muted-foreground absolute right-4 bottom-3 text-xs tabular-nums">
+                    {watchedNotes?.length || 0} / 500
                   </span>
                 </div>
               </div>
             </section>
           </div>
 
-          {/* SECTION 4: SUMMARY (Sticky Bottom) */}
-          <div className="absolute right-0 bottom-0 left-0 z-10 border-t border-[var(--inv-divider)] bg-[var(--inv-modal-section)] p-6">
-            <div className="flex justify-end">
-              <div className="w-[60%] space-y-2">
-                <div className="font-dm-mono flex items-center justify-between text-sm">
-                  <span className="text-[var(--inv-text-primary)]">
-                    Subtotal
-                  </span>
-                  <span className="text-[var(--inv-text-primary)]">
-                    {formatCents(totals.subtotal, watchedCurrency)}
-                  </span>
-                </div>
-                <div className="font-dm-mono flex items-center justify-between text-sm text-[var(--inv-text-muted)]">
-                  <span>Tax ({taxPercent}%)</span>
-                  <span>{formatCents(totals.tax, watchedCurrency)}</span>
-                </div>
-                {/* Optional Discount Hook */}
-                <div className="my-2 flex items-end justify-between border-t border-[var(--inv-divider)] pt-2">
-                  <span className="font-dm-mono text-sm text-[var(--inv-text-primary)]">
-                    Total
-                  </span>
-                  <span
-                    className="font-barlow-condensed animate-inv-scale-bounce text-[32px] leading-none font-bold text-[var(--inv-text-primary)]"
-                    key={totals.total}
-                  >
-                    {formatCents(totals.total, watchedCurrency)}
-                  </span>
-                </div>
+          <div className="border-border border-t p-4 sm:p-6">
+            <dl className="border-border bg-background ml-auto grid w-full max-w-xs grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 rounded-(--radius-panel) border p-4 text-sm tabular-nums">
+              <dt className="text-muted-foreground">Subtotal</dt>
+              <dd className="text-right">
+                {formatCents(totals.subtotal, watchedCurrency)}
+              </dd>
+              <dt className="text-muted-foreground">Tax ({taxPercent}%)</dt>
+              <dd className="text-right">
+                {formatCents(totals.tax, watchedCurrency)}
+              </dd>
+              <div className="border-border col-span-2 flex flex-wrap items-baseline justify-between gap-2 border-t pt-2 font-semibold">
+                <dt>Total</dt>
+                <dd className="text-xl">
+                  {formatCents(totals.total, watchedCurrency)}
+                </dd>
               </div>
-            </div>
+            </dl>
           </div>
         </form>
 
-        {/* FOOTER */}
-        <div className="flex shrink-0 items-center justify-end border-t border-[var(--inv-divider)] bg-[var(--inv-modal-bg)] p-4 px-6">
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="h-10 rounded-full border border-[var(--inv-input-border)] px-6 text-sm font-medium text-[var(--inv-text-muted)] transition-colors hover:bg-[var(--inv-text-primary)]/5"
-              disabled={isSubmitting}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form={formId}
-              disabled={isSubmitting}
-              className="group text-primary-foreground flex h-10 min-w-[160px] items-center justify-center gap-2 rounded-full bg-[var(--inv-accent-primary)] px-6 text-sm font-medium transition-all hover:bg-[var(--inv-accent-hover)] disabled:opacity-70 dark:shadow-[0_0_15px_rgba(79,127,255,0.4)]"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Saving…
-                </>
-              ) : (
-                <>
-                  {invoiceId ? "Save changes" : "Save as draft"}
-                  <ArrowRightIcon className="h-4 w-4 transition-transform group-hover:translate-x-[3px]" />
-                </>
-              )}
-            </button>
-          </div>
+        <div className="border-border bg-card flex flex-wrap justify-end gap-2 border-t p-4 sm:px-6">
+          <Button
+            type="button"
+            variant="outline"
+            className="border-control"
+            onClick={onCancel}
+            disabled={isSubmitting}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} disabled={isSubmitting}>
+            {isSubmitting && (
+              <Loader2 className="animate-spin motion-reduce:animate-none" />
+            )}
+            {isSubmitting
+              ? "Saving…"
+              : invoiceId
+                ? "Save changes"
+                : "Save draft"}
+          </Button>
         </div>
       </div>
 
-      {/* PREVIEW PANE */}
       {previewOpen && (
-        <div className="animate-in fade-in slide-in-from-left-4 hidden w-1/2 min-w-0 border-l border-[var(--inv-divider)] bg-[var(--inv-modal-section)] duration-300 md:block">
-          <InvoicePreview data={formValues} clients={clients} />
+        <div
+          className={cn(
+            "bg-muted/35 border-border min-w-0",
+            stackPreview
+              ? "border-t lg:w-2/5 lg:shrink-0 lg:border-t-0 lg:border-l"
+              : "hidden md:block md:w-2/5 md:shrink-0 md:border-l",
+          )}
+        >
+          <InvoicePreview
+            data={{
+              items: safeItems,
+              taxRateBasisPoints: watchedTax,
+              currency: watchedCurrency,
+              clientId: watchedClientId,
+              dueDate: watchedDueDate,
+              notes: watchedNotes,
+            }}
+            clients={clients}
+          />
         </div>
       )}
     </>

@@ -52,11 +52,11 @@ export function ProjectBurn({
   return (
     <aside
       aria-labelledby="project-burn-title"
-      className="bg-card text-card-foreground min-w-0 rounded-lg border"
+      className="bg-card text-card-foreground min-w-0 rounded-(--radius-panel) border shadow-(--shadow-panel)"
     >
       <div className="border-border flex items-center gap-2 border-b px-4 py-3">
         <ChartNoAxesColumn
-          className="text-muted-foreground size-4"
+          className="text-accent-blue size-4"
           aria-hidden="true"
         />
         <h2 id="project-burn-title" className="text-sm font-semibold">

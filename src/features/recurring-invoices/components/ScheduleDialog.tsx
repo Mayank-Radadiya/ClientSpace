@@ -19,10 +19,11 @@ import { createScheduleInput } from "../schemas";
 import type { Schedule } from "./ScheduleList";
 
 const controlClass =
-  "border-input bg-background focus-visible:border-ring focus-visible:ring-ring/40 w-full min-w-0 rounded-md border px-2 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none";
-const labelClass = "grid min-w-0 gap-1.5 text-sm font-medium";
+  "border-control bg-background w-full min-w-0 rounded-lg border px-2.5 py-2 text-sm transition-control hover:border-accent-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
+const labelClass =
+  "grid min-w-0 gap-1.5 text-xs font-medium [&_input[type=number]]:tabular-nums [&_input[type=datetime-local]]:tabular-nums pointer-coarse:[&_input]:min-h-11";
 export const billingDialogClass =
-  "bg-card text-card-foreground border-border m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-auto overscroll-contain rounded-xl border p-4 shadow-xl backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/50 sm:p-6";
+  "bg-popover text-popover-foreground border-border-strong m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-auto overscroll-contain rounded-(--radius-panel) border p-4 shadow-(--shadow-popover) backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-(--inv-backdrop) sm:p-6 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11";
 
 export function ScheduleDialog({
   schedule,
@@ -120,7 +121,10 @@ export function ScheduleDialog({
       onClose={onClose}
       className={`max-w-2xl ${billingDialogClass}`}
     >
-      <h1 id="schedule-dialog-title" className="text-xl font-semibold">
+      <h1
+        id="schedule-dialog-title"
+        className="border-border border-b pb-3 text-xl font-semibold tracking-tight"
+      >
         {schedule ? "Edit schedule" : "Create schedule"}
       </h1>
       <form className="mt-4 space-y-4" onSubmit={submit}>
@@ -298,13 +302,13 @@ export function ScheduleDialog({
           </label>
         </div>
         <fieldset className="space-y-2">
-          <legend className="text-sm font-semibold">Line items</legend>
+          <legend className="mb-2 text-sm font-semibold">Line items</legend>
           {lines.map((key, index) => {
             const item = schedule?.lineItems[key];
             return (
               <div
                 key={key}
-                className="border-border grid grid-cols-2 items-end gap-2 rounded-md border p-2 sm:grid-cols-[1fr_5rem_7rem_auto]"
+                className="border-border bg-background transition-control focus-within:border-border-strong grid grid-cols-2 items-end gap-2 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_5rem_7rem_auto]"
               >
                 <label className={`${labelClass} col-span-2 sm:col-span-1`}>
                   Description
@@ -345,6 +349,7 @@ export function ScheduleDialog({
                     type="button"
                     size="sm"
                     variant="ghost"
+                    className="hover:bg-danger-soft hover:text-danger justify-self-start"
                     aria-label={`Remove item ${index + 1}`}
                     onClick={() =>
                       setLines((current) =>
@@ -381,11 +386,11 @@ export function ScheduleDialog({
             defaultValue={schedule?.notes ?? ""}
           />
         </label>
-        <label className="flex items-start gap-2 text-sm">
+        <label className="flex cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11">
           <input
             type="checkbox"
             name="autoSend"
-            className="accent-primary mt-0.5 size-4"
+            className="accent-primary focus-visible:outline-ring size-4 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2"
             defaultChecked={schedule?.autoSend}
           />
           Email invoices automatically when the client can receive them
@@ -395,7 +400,7 @@ export function ScheduleDialog({
             {validation}
           </p>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="border-border flex flex-wrap justify-end gap-2 border-t pt-4">
           <Button
             type="button"
             variant="outline"

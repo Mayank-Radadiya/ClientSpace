@@ -7,7 +7,7 @@ import { createTRPCContext } from "@/lib/trpc/init";
 import { getInvoiceDetail } from "@/features/invoices/server/queries";
 import { InvoiceEditClient } from "./InvoiceEditClient";
 
-export const metadata = { title: "Edit Invoice" };
+export const metadata = { title: "Edit invoice" };
 
 interface EditInvoicePageProps {
   params: Promise<{ invoiceId: string }>;
@@ -57,8 +57,8 @@ export default async function EditInvoicePage({
 
   if (invoice.status === "paid") {
     return (
-      <section className="border-border bg-card text-card-foreground space-y-4 rounded-lg border p-6">
-        <h1 className="text-xl font-semibold">
+      <section className="border-border bg-card text-card-foreground mx-auto w-full max-w-2xl space-y-3 rounded-(--radius-panel) border p-4 shadow-(--shadow-panel) sm:p-6">
+        <h1 className="text-2xl font-semibold tracking-tight">
           Paid invoices cannot be edited
         </h1>
         <p className="text-muted-foreground text-sm">
@@ -66,7 +66,7 @@ export default async function EditInvoicePage({
         </p>
         <Link
           href={`/invoices/${invoiceId}`}
-          className="text-primary text-sm font-medium underline focus-visible:outline-2"
+          className="text-link focus-visible:outline-ring inline-flex items-center rounded-sm text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
         >
           Back to invoice
         </Link>

@@ -104,7 +104,7 @@ it("clears conflicting selections and keeps the error after refreshing entries",
       root.render(
         <trpc.Provider client={client} queryClient={queryClient}>
           <QueryClientProvider client={queryClient}>
-            <TimeWorkspace canManage scope="local-test" fontClassName="" />
+            <TimeWorkspace canManage scope="local-test" />
           </QueryClientProvider>
         </trpc.Provider>,
       ),
