@@ -231,8 +231,10 @@ export function CreateOrganizationForm() {
                       aria-pressed={selected}
                       onClick={() => setOrgType(value)}
                       className={cn(
-                        "bg-background hover:border-accent-blue transition-control relative flex min-w-0 flex-col items-start gap-2 rounded-md border p-3 text-left shadow-(--shadow-control)",
-                        selected ? "border-accent-blue" : "border-control",
+                        "bg-background transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background relative flex min-w-0 cursor-pointer flex-col items-start gap-2 rounded-md border p-3 text-left shadow-(--shadow-control) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 motion-safe:active:scale-[0.985]",
+                        selected
+                          ? "border-accent-blue bg-accent-blue-soft/40"
+                          : "border-control hover:border-accent-blue hover:bg-accent-blue-soft/30",
                       )}
                     >
                       <span
