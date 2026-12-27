@@ -13,11 +13,6 @@ import {
   signedContractTitle,
 } from "./design-demo";
 
-const studio = {
-  name: "Northwind Studio",
-  logoUrl: null,
-  accentColor: "#3b82f6",
-};
 const customer = {
   companyName: "Juniper Goods",
   contactName: "Sam Chen",
@@ -41,6 +36,12 @@ export async function makeDesignStorage(
   appOrigin: string,
   clientToken: string,
 ) {
+  const [studio] = await isolationPool<
+    { name: string; accentColor: string | null }[]
+  >`
+    SELECT name, accent_color AS "accentColor"
+    FROM organizations WHERE id = ${a.id}
+  `;
   const [invoice] = await isolationPool`
     SELECT due_date::text, created_at, notes FROM invoices WHERE id = ${a.invoice}
   `;
@@ -48,6 +49,13 @@ export async function makeDesignStorage(
     SELECT signed_at, signature_hash FROM contracts WHERE id = ${a.contract}
   `;
   if (!invoice || !contract) throw new Error("Demo PDF records are missing.");
+  if (!studio?.accentColor)
+    throw new Error("Demo organization accent is missing.");
+  const brandedStudio = {
+    name: studio.name,
+    logoUrl: null,
+    accentColor: studio.accentColor,
+  };
 
   const items = [invoiceItem];
   const [invoicePdf, contractPdf, concepts, brief, proof, dieline] =
@@ -66,7 +74,7 @@ export async function makeDesignStorage(
           items,
           totals: calculateTotals(items, 0),
           client: customer,
-          org: studio,
+          org: brandedStudio,
         }),
       ),
       renderToBuffer(
@@ -82,7 +90,7 @@ export async function makeDesignStorage(
             signatureHash: contract.signature_hash,
             signatureImage: null,
           },
-          org: studio,
+          org: brandedStudio,
         }),
       ),
       projectPdf("Packaging concepts v1"),

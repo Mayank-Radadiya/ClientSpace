@@ -12,6 +12,14 @@ scripts/agent/heavy.sh node scripts/agent/design-baseline.mjs
 
 This runs the loopback portal fixture with a fresh temporary PostgreSQL cluster and the fake auth and Redis services on port 3171. Chromium opens the app on port 3170. The runner writes `.design-shots/before/index.html`, individual galleries, and JSON reports. The reports include the requested URL, terminal browser URL, HTTP redirects and status, heading, console and page exceptions, and document-level horizontal overflow. The runner stops Next and PostgreSQL on exit.
 
+The capture browser uses a loopback HTTP origin and blocks external requests. Its proxy checks each HTTP redirect before the browser follows it. Expected error pages, including outage responses, still count if their screenshots are written. A required image or PDF that is missing makes the run exit non-zero and leaves the reports available.
+
+Use the following command after an initial run to capture the supplementary views, retry routes with missing images, and fetch the two private PDFs again. It starts a new fixture with fresh token URLs. It retains the first run’s report and adds results for the supplementary and retry groups.
+
+```sh
+scripts/agent/heavy.sh node scripts/agent/design-baseline.mjs --supplement
+```
+
 For interactive exploration, run the fixture and prepare the browser states from a second terminal.
 
 ```sh
@@ -176,7 +184,7 @@ Literal colors surfaced in `src/app/_components/SidebarLink.tsx`, `src/app/layou
 
 ## Capture results
 
-The gallery is at `.design-shots/before/index.html` in this worktree. Across the initial sweep and targeted recapture, 140 route/account/state scenarios produced 810 PNGs and two downloadable PDFs. Every one of the 66 `src/app` page routes has all six viewport/theme variants across the galleries. The initial owner sweep missed 30 variants during cold compile or streamed navigation. The owner supplement recovered every affected variant. The baseline retains the initial evidence.
+The gallery is at `.design-shots/before/index.html` in this worktree. The historical Phase 0 evidence below records 840 attempts across 140 route, account and state combinations, with 810 PNGs and two downloadable PDFs. The initial owner sweep missed 30 variants during cold compile or streamed navigation. The owner supplement recovered all 30. All 66 `src/app` page routes have six viewport and theme variants across the historical galleries. A fresh replay generates new fixture URLs, includes routes added to the primary sweep since the historical run, and creates retry groups according to its own failures. Its attempt and image counts can differ.
 
 The invoice and contract PDF handlers each returned HTTP 302 to the loopback store. Each redirect returned HTTP 200 with a PDF. The owner also switched from Northwind to Fieldwork through the normal workspace picker and received the Fieldwork session selection.
 

@@ -6,6 +6,11 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium, expect } from "@playwright/test";
 import { z } from "zod";
+import {
+  restrictBrowserRequests,
+  sameOriginUrl,
+  startCaptureProxy,
+} from "./capture-network.mjs";
 
 const appPort = 3170;
 const authPort = 3171;
@@ -13,6 +18,8 @@ const base = `http://127.0.0.1:${appPort}`;
 const auth = `http://127.0.0.1:${authPort}`;
 const root = resolve(".design-shots");
 const output = join(root, "before");
+const reportPath = join(output, "report.json");
+const replayPath = join(output, "replay-input.json");
 const shutdown = new AbortController();
 const session = z.object({
   session: z.string().min(1),
@@ -50,7 +57,14 @@ const manifest = z.object({
 
 async function getManifest() {
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    const response = await fetch(`${auth}/design-demo`).catch(() => null);
+    const response = await fetch(sameOriginUrl("/design-demo", auth), {
+      redirect: "manual",
+      signal: shutdown.signal,
+    }).catch(() => null);
+    if (response && response.status >= 300 && response.status < 400) {
+      await response.body?.cancel();
+      throw new Error("Unexpected redirect from the fixture manifest.");
+    }
     if (response?.ok) return manifest.parse(await response.json());
     await delay(500, undefined, { signal: shutdown.signal });
   }
@@ -134,42 +148,57 @@ async function saveDocuments(ids, owner) {
     [`/api/invoices/${ids.invoice}/pdf`, "invoice.pdf"],
     [`/api/contracts/${ids.contract}/pdf`, "signed-contract.pdf"],
   ]) {
-    const response = await fetch(base + route, {
-      redirect: "manual",
-      headers: {
-        cookie: `sb-127-auth-token=${owner.session}; active_org_id=${owner.orgId}; has_org=true`,
-      },
-    });
-    const location = response.headers.get("location");
-    const entry = { route, status: response.status };
-    if (
-      response.status === 302 &&
-      location &&
-      new URL(location).origin === auth
-    ) {
-      const file = await fetch(location, { redirect: "error" });
+    const entry = { route };
+    result.push(entry);
+    try {
+      const response = await fetch(sameOriginUrl(route, base), {
+        redirect: "manual",
+        signal: shutdown.signal,
+        headers: {
+          cookie: `sb-127-auth-token=${owner.session}; active_org_id=${owner.orgId}; has_org=true`,
+        },
+      });
+      entry.status = response.status;
+      const location = response.headers.get("location");
+      await response.body?.cancel();
+      if (response.status !== 302 || !location) {
+        throw new Error("Expected a redirect to the local PDF store.");
+      }
+      const file = await fetch(sameOriginUrl(location, auth), {
+        redirect: "error",
+        signal: shutdown.signal,
+      });
       entry.storageStatus = file.status;
       const bytes = Buffer.from(await file.arrayBuffer());
-      if (file.ok && bytes.subarray(0, 5).toString() === "%PDF-") {
-        await writeFile(join(folder, name), bytes);
-        entry.file = name;
+      if (!file.ok || bytes.subarray(0, 5).toString() !== "%PDF-") {
+        throw new Error("Local storage did not return a PDF.");
       }
+      await writeFile(join(folder, name), bytes);
+      entry.file = name;
+    } catch (error) {
+      entry.failure = error.message;
     }
-    result.push(entry);
   }
   return result;
 }
 
 async function verifyWorkspaceSwitch(accounts) {
-  const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_PATH || undefined,
-  });
+  const proxy = await startCaptureProxy();
+  let browser;
   try {
+    browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH || undefined,
+      proxy: proxy.config,
+    });
     const context = await browser.newContext({
       storageState: join(root, "owner.json"),
+      serviceWorkers: "block",
     });
+    await restrictBrowserRequests(context, base);
     const page = await context.newPage();
-    await page.goto(`${base}/switch-org`, { timeout: 60000 });
+    await page.goto(sameOriginUrl("/switch-org", base).href, {
+      timeout: 60000,
+    });
     await page.getByRole("button", { name: /Fieldwork Studio/ }).click();
     await expect(page).toHaveURL(`${base}/dashboard`, { timeout: 60000 });
     expect(
@@ -180,12 +209,51 @@ async function verifyWorkspaceSwitch(accounts) {
       "Workspace switch passed: Northwind Studio to Fieldwork Studio.",
     );
   } finally {
-    await browser.close();
+    await browser?.close();
+    await proxy.close();
   }
 }
 
+async function writeGallery(reports) {
+  await writeFile(reportPath, JSON.stringify(reports, null, 2));
+  const indexes = Object.keys(reports).map(
+    (key) => `<li><a href="${key}/index.html">${key}</a></li>`,
+  );
+  await writeFile(
+    join(output, "index.html"),
+    `<!doctype html><meta charset="utf-8"><title>ClientSpace before</title><h1>ClientSpace before</h1><ul>${indexes.join("")}</ul><p><a href="documents/index.html">Invoice and contract PDFs</a></p><a href="report.json">Capture report</a>`,
+  );
+}
+
+async function setRedisOutage(outage) {
+  const url = sameOriginUrl(outage ? "/redis/outage" : "/redis/recover", auth);
+  const response = await fetch(url, {
+    method: "POST",
+    redirect: "error",
+    signal: shutdown.signal,
+  });
+  await response.body?.cancel();
+  if (!response.ok)
+    throw new Error(`Could not set fixture Redis state at ${url.pathname}.`);
+}
+
 async function captureBaseline() {
+  const supplemental = process.argv.includes("--supplement");
+  await mkdir(output, { recursive: true });
+  const reports = supplemental
+    ? JSON.parse(await readFile(reportPath, "utf8"))
+    : {};
+  const previous = supplemental
+    ? await readFile(replayPath, "utf8").then(JSON.parse, (error) => {
+        if (error.code !== "ENOENT") throw error;
+        return {};
+      })
+    : {};
+  await writeGallery(reports);
   const { ids, tokens, accounts } = await prepare();
+  if (!supplemental) {
+    await writeFile(replayPath, JSON.stringify({ ids, tokens }, null, 2));
+  }
   const project = `/projects/${ids.project}`;
   const sign = `/sign/${tokens.sign}`;
   const success = `/sign/${tokens.signed}/success`;
@@ -193,7 +261,6 @@ async function captureBaseline() {
   const clientThread = `/portal/messages?thread=${ids.thread}`;
   const handoff = (next) =>
     `/switch-org/open?${new URLSearchParams({ orgId: accounts.owner.orgId, next })}`;
-  const supplemental = process.argv.includes("--supplement");
   const supplementalGroups = [
     [
       "public-extra",
@@ -324,28 +391,47 @@ async function captureBaseline() {
     ["outage-owner", ["/dashboard"]],
   ];
 
-  await mkdir(output, { recursive: true });
-  const reportPath = join(output, "report.json");
-  const reports = supplemental
-    ? JSON.parse(await readFile(reportPath, "utf8"))
-    : {};
-  const missing = (group) =>
-    (reports[group] ?? [])
-      .filter((entry) => !entry.file)
-      .map((entry) => entry.route);
-  const groups = supplemental
-    ? supplementalGroups.map(([group, routes, account, origin]) => [
-        group,
-        [...new Set([...routes, ...missing(account)])],
+  const retries = baselineGroups.flatMap(([group, routes, state, origin]) => {
+    const entries = reports[group];
+    if (!entries) return [];
+    const missed = entries.filter((entry) => !entry.file);
+    if (entries.length && missed.length === 0) return [];
+    const replacements = Object.entries({
+      ...previous.ids,
+      ...previous.tokens,
+    });
+    const current = { ...ids, ...tokens };
+    const paths = missed.map(({ route }) =>
+      replacements.reduce(
+        (path, [key, oldValue]) =>
+          current[key] ? path.replaceAll(oldValue, current[key]) : path,
+        route,
+      ),
+    );
+    const account = state ?? (group === "outage-owner" ? "owner" : group);
+    // With a historical report and no saved manifest the old token routes
+    // cannot be replayed verbatim. Use this run's generated URLs for the group.
+    const retryRoutes =
+      paths.length && paths.every((path) => routes.includes(path))
+        ? paths
+        : routes;
+    return [
+      [
+        `retry-${group}`,
+        [...new Set(retryRoutes)],
         account,
         origin,
-      ])
+        group.startsWith("outage"),
+      ],
+    ];
+  });
+  const groups = supplemental
+    ? [...supplementalGroups, ...retries]
     : baselineGroups;
-  for (const [group, routes, state, origin = base] of groups) {
-    if (group === "outage") {
-      const result = await fetch(`${auth}/redis/outage`, { method: "POST" });
-      if (!result.ok) throw new Error("Could not start fixture Redis outage.");
-    }
+  let failed = false;
+  for (const [group, routes, state, origin = base, retryOutage] of groups) {
+    const outage = retryOutage || group.startsWith("outage");
+    if (outage) await setRedisOutage(true);
     const account = state ?? (group === "outage-owner" ? "owner" : group);
     const stateArgs = ["owner", "client", "empty", "onboarding"].includes(
       account,
@@ -376,11 +462,26 @@ async function captureBaseline() {
       { stdio: "inherit", signal: shutdown.signal },
     );
     const [code] = await once(child, "exit");
-    if (code !== 0) throw new Error(`Capture failed for ${group}.`);
-    reports[group] = JSON.parse(
-      await readFile(join(output, group, "report.json"), "utf8"),
-    );
-    await writeFile(reportPath, JSON.stringify(reports, null, 2));
+    if (outage) await setRedisOutage(false);
+    const entries = await readFile(
+      join(output, group, "report.json"),
+      "utf8",
+    ).then(JSON.parse, (error) => {
+      if (error.code !== "ENOENT") throw error;
+      return [];
+    });
+    reports[group] = entries;
+    await writeGallery(reports);
+    if (
+      code !== 0 ||
+      entries.length !== routes.length * 6 ||
+      entries.some((entry) => !entry.file)
+    ) {
+      failed = true;
+      console.error(
+        `Required screenshots missing for ${group}. See its capture report.`,
+      );
+    }
     if (group === "domain-rewrite") {
       const documents = await saveDocuments(ids, accounts.owner);
       await writeFile(
@@ -394,16 +495,19 @@ async function captureBaseline() {
         join(output, "documents", "index.html"),
         `<!doctype html><meta charset="utf-8"><title>Demo PDFs</title><h1>Demo PDFs</h1><ul>${links.join("")}</ul><a href="report.json">Download report</a>`,
       );
-      await verifyWorkspaceSwitch(accounts);
+      if (documents.some((entry) => !entry.file)) {
+        failed = true;
+        console.error("Required demo PDFs missing. See documents/report.json.");
+      }
+      try {
+        await verifyWorkspaceSwitch(accounts);
+      } catch (error) {
+        failed = true;
+        console.error(error);
+      }
     }
-    const indexes = Object.keys(reports).map(
-      (key) => `<li><a href="${key}/index.html">${key}</a></li>`,
-    );
-    await writeFile(
-      join(output, "index.html"),
-      `<!doctype html><meta charset="utf-8"><title>ClientSpace before</title><h1>ClientSpace before</h1><ul>${indexes.join("")}</ul><p><a href="documents/index.html">Invoice and contract PDFs</a></p><a href="report.json">Capture report</a>`,
-    );
   }
+  if (failed) process.exitCode = 1;
 }
 
 if (process.argv.includes("--prepare")) {

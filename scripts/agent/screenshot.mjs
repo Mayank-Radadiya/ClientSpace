@@ -9,12 +9,23 @@
  */
 import { execSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { chromium } from "@playwright/test";
+import {
+  captureFailureHeader,
+  loopbackUrl,
+  restrictBrowserRequests,
+  sameOriginUrl,
+  startCaptureProxy,
+  waitForLocalServer,
+} from "./capture-network.mjs";
 
 const WIDTHS = [390, 768, 1440];
 const THEMES = ["light", "dark"];
+const variants = WIDTHS.flatMap((width) =>
+  THEMES.map((theme) => ({ width, theme })),
+);
 
 function parseArgs(argv) {
   const options = {
@@ -31,27 +42,21 @@ function parseArgs(argv) {
   return options;
 }
 
-async function waitFor(url, attempts = 120) {
-  for (let i = 0; i < attempts; i += 1) {
-    try {
-      await fetch(url);
-      return;
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    }
-  }
-  throw new Error(`Server did not answer at ${url}`);
-}
-
 async function capture(browser, options, route, width, theme) {
   const entry = { route, width, theme, errors: [], pageErrors: [] };
-  const context = await browser.newContext({
-    viewport: { width, height: width < 500 ? 844 : 900 },
-    colorScheme: theme,
-    reducedMotion: "reduce",
-    storageState: options.state,
-  });
+  let context;
   try {
+    context = await browser.newContext({
+      viewport: { width, height: width < 500 ? 844 : 900 },
+      colorScheme: theme,
+      reducedMotion: "reduce",
+      storageState: options.state,
+      serviceWorkers: "block",
+    });
+    let blockedNavigation;
+    await restrictBrowserRequests(context, options.base, (message) => {
+      blockedNavigation = message;
+    });
     await context.addInitScript(
       (value) => localStorage.setItem("theme", value),
       theme,
@@ -61,8 +66,14 @@ async function capture(browser, options, route, width, theme) {
       if (message.type() === "error") entry.errors.push(message.text());
     });
     page.on("pageerror", (error) => entry.pageErrors.push(error.message));
+    page.on("response", (response) => {
+      const failure = response.headers()[captureFailureHeader];
+      if (!failure) return;
+      if (response.request().isNavigationRequest()) blockedNavigation = failure;
+      else entry.errors.push(failure);
+    });
 
-    const response = await page.goto(options.base + route, {
+    const response = await page.goto(sameOriginUrl(route, options.base).href, {
       waitUntil: "domcontentloaded",
       timeout: 60000,
     });
@@ -124,6 +135,8 @@ async function capture(browser, options, route, width, theme) {
       })),
     );
     entry.finalUrl = page.url();
+    if (blockedNavigation) throw new Error(blockedNavigation);
+    sameOriginUrl(entry.finalUrl, options.base);
     const slug =
       route.replace(/^\/|\/$/g, "").replace(/[^a-z0-9]+/gi, "-") || "home";
     const safeSlug =
@@ -137,15 +150,34 @@ async function capture(browser, options, route, width, theme) {
       timeout: 15000,
       style: "nextjs-portal { display: none !important; }",
     });
+    if (blockedNavigation) throw new Error(blockedNavigation);
     entry.file = file;
   } catch (error) {
     entry.failure = error.message;
   } finally {
-    await context.close();
+    await context?.close();
   }
   entry.errors = [...new Set(entry.errors)];
   entry.pageErrors = [...new Set(entry.pageErrors)];
   return entry;
+}
+
+function writeReports(options, report) {
+  writeFileSync(
+    join(options.out, "report.json"),
+    JSON.stringify(report, null, 2),
+  );
+  const figures = report
+    .filter((r) => r.file)
+    .map(
+      (r) =>
+        `<figure><figcaption>${r.route.replaceAll("&", "&amp;").replaceAll("<", "&lt;")} ${r.width}px ${r.theme}</figcaption><a href="${r.file}"><img src="${r.file}" width="320" loading="lazy"></a></figure>`,
+    )
+    .join("\n");
+  writeFileSync(
+    join(options.out, "index.html"),
+    `<!doctype html><meta charset="utf-8"><title>Screenshot capture</title><a href="report.json">Capture report</a><main style="display:flex;flex-wrap:wrap;gap:16px;align-items:start;font-family:sans-serif">${figures}</main>`,
+  );
 }
 
 async function main() {
@@ -166,20 +198,33 @@ async function main() {
   }
   mkdirSync(options.out, { recursive: true });
 
-  const server = options.serve
-    ? spawn(options.serve, { shell: true, detached: true, stdio: "inherit" })
-    : null;
+  const report = [];
+  let server;
+  let proxy;
   let browser;
   try {
-    await waitFor(options.ready ?? options.base);
+    options.base = loopbackUrl(options.base).origin;
+    if (!options.base.startsWith("http:")) {
+      throw new Error(
+        "The browser capture proxy requires a loopback HTTP base.",
+      );
+    }
+    const ready = loopbackUrl(options.ready ?? options.base);
+    for (const route of options.routes) sameOriginUrl(route, options.base);
+    if (options.serve) {
+      server = spawn(options.serve, {
+        shell: true,
+        detached: true,
+        stdio: "inherit",
+      });
+    }
+    await waitForLocalServer(ready);
+    proxy = await startCaptureProxy();
     browser = await chromium.launch({
       executablePath: process.env.CHROMIUM_PATH || undefined,
+      proxy: proxy.config,
     });
-    const report = [];
     for (const route of options.routes) {
-      const variants = WIDTHS.flatMap((width) =>
-        THEMES.map((theme) => ({ width, theme })),
-      );
       const routeReport = [];
       for (let index = 0; index < variants.length; index += parallel) {
         const entries = await Promise.all(
@@ -206,22 +251,15 @@ async function main() {
         );
         report.push({ ...retry, firstFailure: entry.failure });
       }
-      writeFileSync(
-        join(options.out, "report.json"),
-        JSON.stringify(report, null, 2),
-      );
+      writeReports(options, report);
     }
-    const figures = report
-      .filter((r) => r.file)
-      .map(
-        (r) =>
-          `<figure><figcaption>${r.route.replaceAll("&", "&amp;").replaceAll("<", "&lt;")} ${r.width}px ${r.theme}</figcaption><a href="${r.file}"><img src="${r.file}" width="320" loading="lazy"></a></figure>`,
-      )
-      .join("\n");
-    writeFileSync(
-      join(options.out, "index.html"),
-      `<!doctype html><meta charset="utf-8"><title>${options.label}</title><body style="display:flex;flex-wrap:wrap;gap:16px;align-items:start;font-family:sans-serif">${figures}`,
-    );
+    const required = options.routes.length * variants.length;
+    for (const entry of report) {
+      if (entry.file && !existsSync(join(options.out, entry.file))) {
+        delete entry.file;
+        entry.failure = "Screenshot file is missing.";
+      }
+    }
     const bad = report.filter(
       (r) =>
         r.failure ||
@@ -230,12 +268,51 @@ async function main() {
         r.pageErrors.length ||
         r.status >= 400,
     );
+    const files = report.filter((r) => r.file).length;
     console.log(
-      `${report.filter((r) => r.file).length}/${report.length} screenshots, ${bad.length} flagged: ${options.out}/index.html`,
+      `${files}/${required} screenshots, ${bad.length} flagged: ${options.out}/index.html`,
     );
+    if (files !== required) {
+      process.exitCode = 1;
+    }
+  } catch (error) {
+    for (const route of options.routes) {
+      for (const { width, theme } of variants) {
+        if (
+          report.some(
+            (entry) =>
+              entry.route === route &&
+              entry.width === width &&
+              entry.theme === theme,
+          )
+        ) {
+          continue;
+        }
+        report.push({
+          route,
+          width,
+          theme,
+          errors: [],
+          pageErrors: [],
+          failure: error.message,
+        });
+      }
+    }
+    throw error;
   } finally {
-    await browser?.close();
-    if (server) process.kill(-server.pid, "SIGTERM");
+    try {
+      writeReports(options, report);
+    } finally {
+      await browser?.close();
+      await proxy?.close();
+      if (
+        server?.pid &&
+        server.exitCode === null &&
+        server.signalCode === null
+      ) {
+        process.kill(-server.pid, "SIGTERM");
+      }
+    }
   }
 }
 
