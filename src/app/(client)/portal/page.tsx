@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { Suspense } from "react";
 import Link from "next/link";
 import { TRPCError } from "@trpc/server";
@@ -5,6 +6,7 @@ import { redirect } from "next/navigation";
 import { workspacePortalPath } from "@/lib/auth/portal-destination";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { getServerCaller } from "@/trpc/server";
+import { Button } from "@/components/ui/button";
 import { ClientProjectCard } from "@/features/portal/components/ClientProjectCard";
 import { ClientInvoiceList } from "@/features/portal/components/ClientInvoiceList";
 import { ActivityFeed } from "@/features/portal/components/ActivityFeed";
@@ -61,18 +63,20 @@ export default async function PortalHomePage() {
   };
 
   return (
-    <div className="space-y-8 [contain:inline-size]">
-      <section>
-        <h1 className="text-2xl font-semibold tracking-tight">Your Portal</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Review project progress, files, and billing in one place.
-        </p>
-        <Link
-          href="/portal/timeline"
-          className="text-foreground focus-visible:outline-ring mt-3 inline-block rounded-sm text-sm font-medium underline decoration-[color:var(--portal-accent,var(--primary))] underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
-        >
-          View milestone timeline
-        </Link>
+    <div className="min-w-0 space-y-7">
+      <section className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Your portal</h1>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Review project progress, files, and billing in one place.
+          </p>
+        </div>
+        <Button asChild>
+          <Link href="/portal/timeline">
+            View milestone timeline
+            <ChevronRight aria-hidden="true" />
+          </Link>
+        </Button>
       </section>
 
       <Suspense fallback={<NeedsAttentionSkeleton />}>
@@ -83,14 +87,14 @@ export default async function PortalHomePage() {
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Active Projects</h2>
+          <h2 className="text-lg font-semibold">Active projects</h2>
         </div>
         {projects.length === 0 ? (
           <div className="text-muted-foreground bg-card rounded-xl border p-6 text-sm">
             No active projects yet.
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             {projects.map((project) => (
               <ClientProjectCard key={project.id} project={project} />
             ))}
@@ -100,13 +104,17 @@ export default async function PortalHomePage() {
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Open Invoices</h2>
+          <h2 className="text-lg font-semibold">Open invoices</h2>
           {openInvoices.length > 0 && (
             <Link
               href="/portal/invoices"
-              className="text-primary text-sm font-medium"
+              className="hover:bg-muted focus-visible:outline-ring inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-sm font-medium focus-visible:outline-2 pointer-coarse:min-h-11"
             >
               View all
+              <ChevronRight
+                aria-hidden="true"
+                className="text-muted-foreground size-4"
+              />
             </Link>
           )}
         </div>
@@ -117,7 +125,7 @@ export default async function PortalHomePage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Recent Activity</h2>
+        <h2 className="text-lg font-semibold">Recent activity</h2>
         <ActivityFeed events={recentActivity} />
       </section>
     </div>
