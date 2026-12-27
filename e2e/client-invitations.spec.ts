@@ -1,3 +1,4 @@
+import { createHmac, randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { z } from "zod";
 import { DEFAULT_APP_ORIGIN } from "../src/lib/app-url";
@@ -25,7 +26,7 @@ for (const width of [360, 1440]) {
         colorScheme,
       });
 
-      test("resends a pending invitation with a public link and a saved token", async ({
+      test("resends after a temporary content rejection with a public link and a saved token", async ({
         page,
         context,
         request,
@@ -69,6 +70,29 @@ for (const width of [360, 1440]) {
           ),
           style: "nextjs-portal { display: none; }",
         });
+        const id = randomUUID();
+        const timestamp = String(Math.floor(Date.now() / 1000));
+        const body = JSON.stringify({
+          type: "email.bounced",
+          data: {
+            to: [email],
+            bounce: { type: "Transient", subType: "ContentRejected" },
+          },
+        });
+        const signature = createHmac("sha256", "local-invite-webhook")
+          .update(`${id}.${timestamp}.${body}`)
+          .digest("base64");
+        const bounce = await request.post("/api/webhooks/resend", {
+          headers: {
+            "content-type": "application/json",
+            "svix-id": id,
+            "svix-timestamp": timestamp,
+            "svix-signature": `v1,${signature}`,
+          },
+          data: body,
+        });
+        expect(bounce.ok()).toBe(true);
+
         await resend.click();
         await expect(modal).toBeHidden();
 

@@ -91,3 +91,7 @@ skills-lock.json
 !.agents/skills/section-design/**
 !.agents/skills/design-review/
 !.agents/skills/design-review/**
+
+# local kits
+/clientspace-design-kit/
+/clientspace-orca-kit/
