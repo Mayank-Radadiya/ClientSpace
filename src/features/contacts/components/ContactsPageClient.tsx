@@ -1,131 +1,43 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { useForm, Controller } from "react-hook-form";
+import { useState, useMemo } from "react";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import {
-  LayoutGrid,
-  List,
-  Search,
-  Plus,
-  Mail,
-  Phone,
-  Building2,
-  Link as LinkIcon,
-  MoreVertical,
-  Pencil,
-  Trash2,
-  X,
-  User,
-  ArrowUpDown,
-} from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { LayoutGrid, List, Plus, Search, User } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select";
+import { Card } from "@/components/ui/card";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Dialog, DialogPortal, DialogContent } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
+  ContactDialog,
+  contactFormSchema,
+  type ContactFormValues,
+  type LinkedClient,
+} from "./ContactDialog";
+import { ContactResults, type Contact } from "./ContactResults";
 import { trpc, type RouterOutputs } from "@/trpc/client";
 
-// ─── Zod Form Schema ──────────────────────────────────────────────────────────
-
-const contactFormSchema = z.object({
-  name: z.string().min(1, "Name is required").max(100, "Name is too long"),
-  email: z.string().email("Invalid email address").max(150),
-  phone: z.string().max(30).optional().or(z.literal("")),
-  company: z.string().max(100).optional().or(z.literal("")),
-  category: z.enum(["lead", "vendor", "partner", "other"]),
-  clientId: z.string().optional().or(z.literal("")),
-});
-
-type ContactFormValues = z.infer<typeof contactFormSchema>;
-
-// ─── Constants & Category Configs ─────────────────────────────────────────────
+const CONTACT_SORT = {
+  name: "Name",
+  company: "Company",
+  category: "Category",
+  date: "Newest",
+} as const;
 
 const CATEGORIES = [
-  { key: "all", label: "All Contacts" },
-  {
-    key: "lead",
-    label: "Leads",
-    color: "text-amber-500 bg-amber-500/10 border-amber-500/20",
-  },
-  {
-    key: "vendor",
-    label: "Vendors",
-    color: "text-sky-500 bg-sky-500/10 border-sky-500/20",
-  },
-  {
-    key: "partner",
-    label: "Partners",
-    color: "text-violet-500 bg-violet-500/10 border-violet-500/20",
-  },
-  {
-    key: "other",
-    label: "Others",
-    color: "text-zinc-500 bg-zinc-500/10 border-zinc-500/20",
-  },
+  { key: "all", label: "All contacts" },
+  { key: "lead", label: "Leads" },
+  { key: "vendor", label: "Vendors" },
+  { key: "partner", label: "Partners" },
+  { key: "other", label: "Others" },
 ] as const;
-
-function getCategoryStyles(category: string) {
-  const match = CATEGORIES.find((c) => c.key === category);
-  return match && "color" in match
-    ? match.color
-    : "text-zinc-500 bg-zinc-500/10 border-zinc-500/20";
-}
-
-function getAvatarGradient(name: string) {
-  const colors = [
-    "from-pink-500 to-rose-500",
-    "from-purple-500 to-indigo-500",
-    "from-blue-500 to-sky-500",
-    "from-emerald-500 to-teal-500",
-    "from-amber-500 to-orange-500",
-  ];
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const index = Math.abs(hash) % colors.length;
-  return colors[index]!;
-}
-
-// ─── Interfaces ───────────────────────────────────────────────────────────────
-
-interface LinkedClient {
-  id: string;
-  companyName: string | null;
-  contactName: string | null;
-  email: string;
-}
-
-interface Contact {
-  id: string;
-  name: string;
-  email: string;
-  phone: string | null;
-  company: string | null;
-  category: "lead" | "vendor" | "partner" | "other";
-  clientId: string | null;
-  createdAt: string | Date;
-  client?: LinkedClient | null;
-}
 
 interface ContactsPageClientProps {
   clients: LinkedClient[];
@@ -147,7 +59,12 @@ export function ContactsPageClient({
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
 
   // tRPC Operations
-  const { data: contactsList } = trpc.contacts.getAll.useQuery(undefined, {
+  const {
+    data: contactsList,
+    isError,
+    isFetching,
+    refetch,
+  } = trpc.contacts.getAll.useQuery(undefined, {
     initialData: initialContacts,
   });
 
@@ -184,13 +101,7 @@ export function ContactsPageClient({
   });
 
   // React Hook Form
-  const {
-    register,
-    handleSubmit,
-    control,
-    reset,
-    formState: { errors },
-  } = useForm<ContactFormValues>({
+  const form = useForm<ContactFormValues>({
     resolver: zodResolver(contactFormSchema),
     defaultValues: {
       name: "",
@@ -205,7 +116,7 @@ export function ContactsPageClient({
   // Handle open dialog (create mode / edit mode)
   const openCreateModal = () => {
     setEditingContact(null);
-    reset({
+    form.reset({
       name: "",
       email: "",
       phone: "",
@@ -218,7 +129,7 @@ export function ContactsPageClient({
 
   const openEditModal = (contact: Contact) => {
     setEditingContact(contact);
-    reset({
+    form.reset({
       name: contact.name,
       email: contact.email,
       phone: contact.phone || "",
@@ -295,48 +206,42 @@ export function ContactsPageClient({
     return list;
   }, [contactsList, search, selectedCategory, sortBy]);
 
+  const empty = contactsList.length === 0;
   return (
-    <>
-      {/* HEADER SECTION */}
-      <div className="flex flex-col gap-4 border-b border-[var(--inv-divider)] pb-6 md:flex-row md:items-center md:justify-between">
+    <div className="@container mx-auto max-w-7xl space-y-4">
+      <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--inv-text-primary)]">
-            Contact Book
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Contact book
           </h1>
-          <p className="mt-1 font-sans text-sm text-[var(--inv-text-muted)]">
-            Manage organization leads, vendors, partners, and linked clients in
-            a unified system.
+          <p className="text-muted-foreground mt-1 text-sm">
+            Manage leads, vendors, partners and linked clients.
           </p>
         </div>
-        <div>
-          <Button
-            onClick={openCreateModal}
-            className="group shadow-primary/25 hover:shadow-primary/40 text-primary-foreground relative overflow-hidden rounded-xl px-6 font-bold tracking-wide shadow-lg transition-[transform,shadow] duration-300 hover:scale-[1.02] hover:shadow-xl active:scale-95"
-          >
-            <Plus className="text-primary-foreground mr-2 h-4 w-4" />
-            <span className="text-primary-foreground relative z-10">
-              Add Contact
-            </span>
-          </Button>
-        </div>
-      </div>
+        <Button onClick={openCreateModal} className="pointer-coarse:min-h-11">
+          <Plus aria-hidden="true" /> Add contact
+        </Button>
+      </header>
 
-      {/* FILTER & TOOLBAR */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-[var(--inv-divider)] bg-[var(--inv-modal-section)] p-4 sm:flex-row sm:items-center sm:justify-between">
-        {/* Search */}
-        <div className="relative max-w-md flex-1">
-          <Search className="absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--inv-text-muted)]" />
-          <Input
-            placeholder="Search contacts..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="inv-input-focus h-10 rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] pl-10 text-sm text-[var(--inv-text-primary)]"
-          />
-        </div>
-
-        {/* View mode toggle, Sort & Filters */}
-        <div className="flex items-center gap-3 self-end sm:self-auto">
-          {/* Sort Selection */}
+      <section
+        aria-label="Contact filters"
+        className="bg-card border-border space-y-3 rounded-(--radius-panel) border p-3"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-[1_1_12rem]">
+            <Search
+              className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2"
+              aria-hidden="true"
+            />
+            <Input
+              aria-label="Search contacts"
+              type="search"
+              placeholder="Search contacts…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className="border-control bg-background pl-9 pointer-coarse:min-h-11"
+            />
+          </div>
           <Select
             value={sortBy}
             onValueChange={(value) => {
@@ -345,547 +250,152 @@ export function ContactsPageClient({
                 value === "company" ||
                 value === "category" ||
                 value === "date"
-              ) {
+              )
                 setSortBy(value);
-              }
             }}
           >
-            <SelectTrigger className="inv-input-focus font-dm-mono h-10 w-[140px] rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-xs text-[var(--inv-text-primary)]">
-              <div className="flex items-center gap-1.5">
-                <ArrowUpDown className="h-3 w-3" />
-                <SelectValue placeholder="Sort By" />
-              </div>
+            <SelectTrigger
+              aria-label="Sort contacts"
+              className="border-control bg-background w-auto min-w-36 pointer-coarse:min-h-11"
+            >
+              {CONTACT_SORT[sortBy]}
             </SelectTrigger>
-            <SelectContent className="font-dm-mono border-[var(--inv-divider)] bg-[var(--inv-modal-section)] text-xs shadow-xl">
-              <SelectItem value="name">Sort by Name</SelectItem>
-              <SelectItem value="company">Sort by Company</SelectItem>
-              <SelectItem value="category">Sort by Category</SelectItem>
-              <SelectItem value="date">Sort by Newest</SelectItem>
+            <SelectContent>
+              {Object.entries(CONTACT_SORT).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
-
-          {/* Toggle buttons */}
-          <div className="flex items-center rounded-lg border border-[var(--inv-divider)] bg-[var(--inv-input-bg)] p-0.5">
-            <button
-              onClick={() => setViewMode("grid")}
-              className={cn(
-                "rounded-md p-1.5 transition-colors",
-                viewMode === "grid"
-                  ? "text-primary-foreground bg-[var(--inv-accent-primary)] shadow-sm"
-                  : "text-[var(--inv-text-muted)] hover:text-[var(--inv-text-primary)]",
-              )}
-              title="Grid View"
-            >
-              <LayoutGrid className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => setViewMode("list")}
-              className={cn(
-                "rounded-md p-1.5 transition-colors",
-                viewMode === "list"
-                  ? "text-primary-foreground bg-[var(--inv-accent-primary)] shadow-sm"
-                  : "text-[var(--inv-text-muted)] hover:text-[var(--inv-text-primary)]",
-              )}
-              title="List View"
-            >
-              <List className="h-4 w-4" />
-            </button>
+          <div
+            role="group"
+            aria-label="Contact view"
+            className="border-control flex gap-0.5 rounded-lg border p-0.5"
+          >
+            {(
+              [
+                { mode: "grid", label: "Grid view", icon: LayoutGrid },
+                { mode: "list", label: "List view", icon: List },
+              ] as const
+            ).map(({ mode, label, icon: Icon }) => (
+              <Button
+                key={mode}
+                variant="ghost"
+                size="icon-sm"
+                aria-label={label}
+                aria-pressed={viewMode === mode}
+                onClick={() => setViewMode(mode)}
+                className="aria-pressed:bg-accent-blue-soft aria-pressed:text-accent-blue pointer-coarse:size-11"
+              >
+                <Icon aria-hidden="true" />
+              </Button>
+            ))}
           </div>
         </div>
-      </div>
-
-      {/* CATEGORY TABS BAR */}
-      <div className="hide-scrollbar flex gap-2 overflow-x-auto border-b border-[var(--inv-divider)] pb-2">
-        {CATEGORIES.map((cat) => (
-          <button
-            key={cat.key}
-            onClick={() => setSelectedCategory(cat.key)}
-            className={cn(
-              "shrink-0 rounded-full border px-4 py-2 text-xs font-semibold tracking-wide uppercase transition-all duration-200",
-              selectedCategory === cat.key
-                ? "text-primary-foreground border-[var(--inv-accent-primary)] bg-[var(--inv-accent-primary)] shadow-md"
-                : "border-[var(--inv-divider)] bg-[var(--inv-surface)] text-[var(--inv-text-muted)] hover:border-[var(--inv-text-primary)] hover:text-[var(--inv-text-primary)]",
-            )}
+        <div className="border-border flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+          <div
+            role="group"
+            aria-label="Contact category"
+            className="flex flex-wrap gap-1"
           >
-            {cat.label}
-          </button>
-        ))}
-      </div>
-
-      {/* CONTACTS DISPLAY AREA */}
-      <AnimatePresence mode="wait">
-        {processedContacts.length === 0 ? (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="flex min-h-[300px] flex-col items-center justify-center rounded-2xl border border-[var(--inv-divider)] bg-[var(--inv-surface)] p-12 text-center"
-          >
-            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-[var(--inv-divider)] bg-[var(--inv-surface-elevated)]">
-              <User className="h-6 w-6 text-[var(--inv-text-muted)]" />
-            </div>
-            <h3 className="font-display text-lg font-bold text-[var(--inv-text-primary)]">
-              No contacts found
-            </h3>
-            <p className="mt-2 max-w-sm font-sans text-xs text-[var(--inv-text-muted)]">
-              We couldn&apos;t find any contacts matching your selection. Try
-              adding one or adjusting your filters.
-            </p>
-            <Button
-              onClick={openCreateModal}
-              className="text-primary-foreground mt-6 h-9 rounded-full bg-[var(--inv-accent-primary)] px-5 text-xs font-medium transition-all hover:bg-[var(--inv-accent-hover)]"
-            >
-              Add first contact
-            </Button>
-          </motion.div>
-        ) : viewMode === "grid" ? (
-          /* GRID VIEW */
-          <motion.div
-            layout
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
-          >
-            {processedContacts.map((contact) => {
-              const initials = contact.name
-                .split(" ")
-                .map((n) => n[0])
-                .join("")
-                .slice(0, 2)
-                .toUpperCase();
-              const categoryStyles = getCategoryStyles(contact.category);
-              const avatarGradient = getAvatarGradient(contact.name);
-
-              return (
-                <motion.div
-                  key={contact.id}
-                  layout
-                  className="group relative flex flex-col justify-between rounded-2xl border border-[var(--inv-divider)] bg-[var(--inv-surface)] p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[var(--inv-accent-primary)]/40 hover:shadow-lg"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      {/* Avatar */}
-                      <div
-                        className={cn(
-                          "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-sm font-semibold text-white shadow-md",
-                          avatarGradient,
-                        )}
-                      >
-                        {initials}
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="font-display truncate text-sm font-bold text-[var(--inv-text-primary)]">
-                          {contact.name}
-                        </h4>
-                        {contact.company ? (
-                          <div className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-[var(--inv-text-muted)]">
-                            <Building2 className="h-3 w-3 shrink-0" />
-                            <span className="truncate">{contact.company}</span>
-                          </div>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {/* Action dropdown */}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--inv-text-muted)] hover:bg-[var(--inv-surface-elevated)] hover:text-[var(--inv-text-primary)]">
-                          <MoreVertical className="h-4 w-4" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        className="w-[140px] border-[var(--inv-divider)] bg-[var(--inv-surface)] shadow-lg"
-                      >
-                        <DropdownMenuItem
-                          onClick={() => openEditModal(contact)}
-                          className="cursor-pointer text-xs text-[var(--inv-text-primary)] focus:bg-[var(--inv-accent-subtle)] focus:text-(--inv-accent-primary)"
-                        >
-                          <Pencil className="mr-2 h-3.5 w-3.5" />
-                          Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator className="bg-[var(--inv-divider)]" />
-                        <DropdownMenuItem
-                          onClick={() => handleDelete(contact.id, contact.name)}
-                          className="cursor-pointer text-xs text-red-500 focus:bg-red-500/10 focus:text-red-600"
-                        >
-                          <Trash2 className="mr-2 h-3.5 w-3.5" />
-                          Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-
-                  {/* Badges */}
-                  <div className="mt-4 flex flex-wrap items-center gap-2">
-                    <span
-                      className={cn(
-                        "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase",
-                        categoryStyles,
-                      )}
-                    >
-                      {contact.category}
-                    </span>
-                    {contact.client ? (
-                      <div className="inline-flex items-center gap-1 rounded-full border border-[var(--inv-divider)] bg-[var(--inv-input-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--inv-text-muted)]">
-                        <LinkIcon className="h-2.5 w-2.5 shrink-0" />
-                        <span className="max-w-[120px] truncate">
-                          {contact.client.companyName ||
-                            contact.client.contactName}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* Contact Details */}
-                  <div className="mt-5 space-y-2 border-t border-[var(--inv-divider)] pt-4 text-xs font-medium text-[var(--inv-text-muted)]">
-                    <a
-                      href={`mailto:${contact.email}`}
-                      className="flex items-center gap-2 transition-colors hover:text-[var(--inv-accent-primary)]"
-                    >
-                      <Mail className="h-3.5 w-3.5 text-[var(--inv-text-muted)] group-hover:text-[var(--inv-accent-primary)]/70" />
-                      <span className="truncate">{contact.email}</span>
-                    </a>
-                    {contact.phone ? (
-                      <a
-                        href={`tel:${contact.phone}`}
-                        className="flex items-center gap-2 transition-colors hover:text-[var(--inv-accent-primary)]"
-                      >
-                        <Phone className="h-3.5 w-3.5 text-[var(--inv-text-muted)]" />
-                        <span>{contact.phone}</span>
-                      </a>
-                    ) : null}
-                  </div>
-                </motion.div>
-              );
-            })}
-          </motion.div>
-        ) : (
-          /* LIST VIEW */
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="overflow-hidden rounded-2xl border border-[var(--inv-divider)] bg-[var(--inv-surface)] shadow-sm"
-          >
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
-                <thead>
-                  <tr className="font-dm-mono border-b border-[var(--inv-divider)] bg-[var(--inv-surface-elevated)] text-[10px] tracking-wider text-[var(--inv-text-muted)] uppercase">
-                    <th className="px-6 py-4 font-semibold">Name</th>
-                    <th className="px-6 py-4 font-semibold">Company</th>
-                    <th className="px-6 py-4 font-semibold">Email</th>
-                    <th className="px-6 py-4 font-semibold">Phone</th>
-                    <th className="px-6 py-4 font-semibold">Category</th>
-                    <th className="px-6 py-4 font-semibold">Linked Client</th>
-                    <th className="px-6 py-4 text-right font-semibold">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--inv-divider)] text-xs text-[var(--inv-text-primary)]">
-                  {processedContacts.map((contact) => {
-                    const initials = contact.name
-                      .split(" ")
-                      .map((n) => n[0])
-                      .join("")
-                      .slice(0, 2)
-                      .toUpperCase();
-                    const categoryStyles = getCategoryStyles(contact.category);
-                    const avatarGradient = getAvatarGradient(contact.name);
-
-                    return (
-                      <tr
-                        key={contact.id}
-                        className="transition-colors hover:bg-[var(--inv-accent-subtle)]"
-                      >
-                        <td className="px-6 py-3.5">
-                          <div className="flex items-center gap-3">
-                            <div
-                              className={cn(
-                                "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-[10px] font-bold text-white shadow-sm",
-                                avatarGradient,
-                              )}
-                            >
-                              {initials}
-                            </div>
-                            <span className="font-display font-semibold">
-                              {contact.name}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-6 py-3.5 font-medium text-[var(--inv-text-muted)]">
-                          {contact.company || "—"}
-                        </td>
-                        <td className="px-6 py-3.5 font-medium">
-                          <a
-                            href={`mailto:${contact.email}`}
-                            className="hover:text-[var(--inv-accent-primary)]"
-                          >
-                            {contact.email}
-                          </a>
-                        </td>
-                        <td className="px-6 py-3.5 font-medium text-[var(--inv-text-muted)]">
-                          {contact.phone || "—"}
-                        </td>
-                        <td className="px-6 py-3.5">
-                          <span
-                            className={cn(
-                              "inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-bold tracking-wider uppercase",
-                              categoryStyles,
-                            )}
-                          >
-                            {contact.category}
-                          </span>
-                        </td>
-                        <td className="px-6 py-3.5">
-                          {contact.client ? (
-                            <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--inv-text-muted)]">
-                              <LinkIcon className="h-3 w-3 text-[var(--inv-text-muted)]" />
-                              <span>
-                                {contact.client.companyName ||
-                                  contact.client.contactName}
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-[var(--inv-text-muted)]">
-                              —
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-6 py-3.5 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-8 w-8 p-0 text-[var(--inv-text-muted)] hover:text-(--inv-accent-primary)"
-                              onClick={() => openEditModal(contact)}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-8 w-8 p-0 text-red-500 hover:bg-red-500/10 hover:text-red-600"
-                              onClick={() =>
-                                handleDelete(contact.id, contact.name)
-                              }
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* CREATE & EDIT MODAL DIALOG */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogPortal>
-          {/* Backdrop */}
-          <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-[rgba(15,15,25,0.60)] p-4 backdrop-blur-[8px] duration-200">
-            {/* Modal Body */}
-            <DialogContent className="animate-in zoom-in-95 relative w-full max-w-[480px] rounded-2xl border border-[var(--inv-input-border)] bg-[var(--inv-modal-bg)] p-6 shadow-2xl duration-200">
-              <div className="mb-5 flex items-center justify-between border-b border-[var(--inv-divider)] pb-4">
-                <h3 className="font-display text-lg font-bold text-[var(--inv-text-primary)]">
-                  {editingContact ? "Edit Contact" : "Add New Contact"}
-                </h3>
-                <button
-                  onClick={() => setIsDialogOpen(false)}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--inv-text-muted)] hover:bg-[var(--inv-surface-elevated)]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <form onSubmit={handleSubmit(onSubmitForm)} className="space-y-4">
-                {/* Name */}
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor="name"
-                    className="text-xs font-semibold text-[var(--inv-text-muted)]"
-                  >
-                    Name *
-                  </Label>
-                  <Input
-                    id="name"
-                    placeholder="E.g. Sarah Jenkins"
-                    className="inv-input-focus h-11 rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)]"
-                    {...register("name")}
-                  />
-                  {errors.name && (
-                    <p className="text-xs font-medium text-red-500">
-                      {errors.name.message}
-                    </p>
-                  )}
-                </div>
-
-                {/* Email */}
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor="email"
-                    className="text-xs font-semibold text-[var(--inv-text-muted)]"
-                  >
-                    Email Address *
-                  </Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="sarah@example.com"
-                    className="inv-input-focus h-11 rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)]"
-                    {...register("email")}
-                  />
-                  {errors.email && (
-                    <p className="text-xs font-medium text-red-500">
-                      {errors.email.message}
-                    </p>
-                  )}
-                </div>
-
-                {/* Phone & Company */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="phone"
-                      className="text-xs font-semibold text-[var(--inv-text-muted)]"
-                    >
-                      Phone Number
-                    </Label>
-                    <Input
-                      id="phone"
-                      placeholder="+1 (555) 019-2834"
-                      className="inv-input-focus h-11 rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)]"
-                      {...register("phone")}
-                    />
-                    {errors.phone && (
-                      <p className="text-xs font-medium text-red-500">
-                        {errors.phone.message}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="company"
-                      className="text-xs font-semibold text-[var(--inv-text-muted)]"
-                    >
-                      Company
-                    </Label>
-                    <Input
-                      id="company"
-                      placeholder="Acme Corp"
-                      className="inv-input-focus h-11 rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)]"
-                      {...register("company")}
-                    />
-                    {errors.company && (
-                      <p className="text-xs font-medium text-red-500">
-                        {errors.company.message}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Category & Client Link */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="category"
-                      className="text-xs font-semibold text-[var(--inv-text-muted)]"
-                    >
-                      Category *
-                    </Label>
-                    <Controller
-                      control={control}
-                      name="category"
-                      render={({ field }) => (
-                        <Select
-                          onValueChange={field.onChange}
-                          value={field.value}
-                        >
-                          <SelectTrigger className="inv-input-focus h-11 rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)]">
-                            <SelectValue placeholder="Category" />
-                          </SelectTrigger>
-                          <SelectContent className="border-[var(--inv-divider)] bg-[var(--inv-modal-section)] text-sm shadow-xl">
-                            <SelectItem value="lead">Lead</SelectItem>
-                            <SelectItem value="vendor">Vendor</SelectItem>
-                            <SelectItem value="partner">Partner</SelectItem>
-                            <SelectItem value="other">Other</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      )}
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="clientId"
-                      className="text-xs font-semibold text-[var(--inv-text-muted)]"
-                    >
-                      Link Client Account
-                    </Label>
-                    <Controller
-                      control={control}
-                      name="clientId"
-                      render={({ field }) => (
-                        <Select
-                          onValueChange={field.onChange}
-                          value={field.value || "_none"}
-                        >
-                          <SelectTrigger className="inv-input-focus h-11 rounded-xl border-[var(--inv-input-border)] bg-[var(--inv-input-bg)] text-sm text-[var(--inv-text-primary)]">
-                            <SelectValue placeholder="Link Client" />
-                          </SelectTrigger>
-                          <SelectContent className="max-h-[200px] overflow-y-auto border-[var(--inv-divider)] bg-[var(--inv-modal-section)] text-sm shadow-xl">
-                            <SelectItem value="_none">None</SelectItem>
-                            {clients.map((c) => {
-                              const label =
-                                c.companyName || c.contactName || c.email;
-                              return (
-                                <SelectItem key={c.id} value={c.id}>
-                                  {label}
-                                </SelectItem>
-                              );
-                            })}
-                          </SelectContent>
-                        </Select>
-                      )}
-                    />
-                  </div>
-                </div>
-
-                {/* Form Buttons */}
-                <div className="mt-6 flex justify-end gap-3 border-t border-[var(--inv-divider)] pt-4">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsDialogOpen(false)}
-                    className="h-10 rounded-xl border-[var(--inv-input-border)] px-5 text-sm font-medium text-[var(--inv-text-muted)] hover:bg-[var(--inv-surface-elevated)]"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={
-                      createMutation.isPending || updateMutation.isPending
-                    }
-                    className="text-primary-foreground h-10 rounded-xl bg-[var(--inv-accent-primary)] px-6 text-sm font-bold hover:bg-[var(--inv-accent-hover)]"
-                  >
-                    {createMutation.isPending || updateMutation.isPending
-                      ? "Saving..."
-                      : "Save Contact"}
-                  </Button>
-                </div>
-              </form>
-            </DialogContent>
+            {CATEGORIES.map(({ key, label }) => (
+              <Button
+                key={key}
+                variant="ghost"
+                size="sm"
+                aria-pressed={selectedCategory === key}
+                onClick={() => setSelectedCategory(key)}
+                className="aria-pressed:bg-accent-blue-soft aria-pressed:text-accent-blue pointer-coarse:min-h-11"
+              >
+                {label}
+              </Button>
+            ))}
           </div>
-        </DialogPortal>
-      </Dialog>
-    </>
+          <span
+            className="text-muted-foreground text-xs tabular-nums"
+            aria-live="polite"
+          >
+            {processedContacts.length === contactsList.length
+              ? contactsList.length
+              : `${processedContacts.length} of ${contactsList.length}`}{" "}
+            {contactsList.length === 1 ? "contact" : "contacts"}
+          </span>
+        </div>
+      </section>
+
+      {isError && (
+        <Card className="flex-row flex-wrap items-center justify-between gap-3 p-4">
+          <p role="alert" className="text-sm">
+            Could not refresh contacts.
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+          >
+            {isFetching ? "Retrying…" : "Try again"}
+          </Button>
+        </Card>
+      )}
+
+      {processedContacts.length > 0 ? (
+        <ContactResults
+          contacts={processedContacts}
+          view={viewMode}
+          onEdit={openEditModal}
+          onDelete={handleDelete}
+        />
+      ) : (
+        !(isError && empty) && (
+          <Card className="min-h-52 items-center justify-center p-6 text-center">
+            <span className="bg-muted text-muted-foreground mb-3 rounded-lg p-2.5">
+              {empty ? (
+                <User className="size-5" aria-hidden="true" />
+              ) : (
+                <Search className="size-5" aria-hidden="true" />
+              )}
+            </span>
+            <h2 className="font-semibold">
+              {empty ? "No contacts yet" : "No matching contacts"}
+            </h2>
+            <p className="text-muted-foreground mt-1 text-sm">
+              {empty
+                ? "Contacts added to this workspace will appear here."
+                : "Try another search or clear your filters."}
+            </p>
+            {empty ? (
+              <Button
+                className="mt-4 pointer-coarse:min-h-11"
+                onClick={openCreateModal}
+              >
+                <Plus aria-hidden="true" /> Add first contact
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                className="mt-4 pointer-coarse:min-h-11"
+                onClick={() => {
+                  setSearch("");
+                  setSelectedCategory("all");
+                }}
+              >
+                Clear filters
+              </Button>
+            )}
+          </Card>
+        )
+      )}
+
+      <ContactDialog
+        open={isDialogOpen}
+        onOpenChange={setIsDialogOpen}
+        editing={Boolean(editingContact)}
+        clients={clients}
+        form={form}
+        onSubmit={onSubmitForm}
+        saving={createMutation.isPending || updateMutation.isPending}
+      />
+    </div>
   );
 }
