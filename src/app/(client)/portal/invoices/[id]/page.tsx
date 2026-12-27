@@ -1,14 +1,16 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { format } from "date-fns";
+import { ArrowLeft } from "lucide-react";
 import { z } from "zod";
+import { Badge } from "@/components/ui/badge";
 import { getSessionContext } from "@/lib/auth/session";
 import { InvoicePaidState } from "@/features/portal/invoice/InvoicePaidState";
 import { PaymentPanel } from "@/features/portal/invoice/PaymentPanel";
 import { InvoicePaymentSkeleton } from "@/features/portal/invoice/InvoicePaymentSkeleton";
 import { getPortalInvoice } from "@/features/portal/server/invoice-data";
 import { LifecycleRail } from "@/components/ui/lifecycle-rail";
-import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +24,19 @@ function formatAmount(cents: number, currency: string): string {
     }).format(cents / 100);
   } catch {
     return `${(cents / 100).toFixed(2)} ${currency.toUpperCase()}`;
+  }
+}
+
+function getInvoiceBadge(status: string) {
+  switch (status) {
+    case "paid":
+      return { variant: "success" as const, label: "Paid" };
+    case "overdue":
+      return { variant: "error" as const, label: "Overdue" };
+    case "sent":
+      return { variant: "warning" as const, label: "Sent" };
+    default:
+      return { variant: "outline" as const, label: status };
   }
 }
 
@@ -46,41 +61,40 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
     (invoice.amountCents * (invoice.taxRateBasisPoints ?? 0)) / 10000,
   );
   const subtotalCents = invoice.amountCents - taxCents;
+  const badge = getInvoiceBadge(invoice.status);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      <Link
+        href="/portal/invoices"
+        className="portal-accent-text inline-flex items-center gap-1.5 text-sm font-medium"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Back to invoices
+      </Link>
+
       {/* Page heading */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <header className="border-border flex flex-wrap items-start justify-between gap-4 border-b pb-5">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+          <h1 className="text-foreground text-2xl font-semibold tracking-tight tabular-nums">
             Invoice #{invoice.number}
           </h1>
           {org?.name && (
-            <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+            <p className="text-muted-foreground mt-1 text-sm">
               From {org.name}
             </p>
           )}
         </div>
 
-        {/* Status badge */}
-        <span
-          className={cn(
-            "mt-1 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold tracking-wide uppercase",
-            isPaid
-              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
-              : invoice.status === "overdue"
-                ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
-                : "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
-          )}
-        >
-          {invoice.status}
-        </span>
-      </div>
+        <Badge dot variant={badge.variant} className="mt-1 capitalize">
+          {badge.label}
+        </Badge>
+      </header>
 
       <LifecycleRail
         kind="invoice"
         status={invoice.status}
-        className="bg-background"
+        className="bg-card shadow-(--shadow-panel)"
       />
 
       {/* Paid confirmation — full width */}
@@ -93,31 +107,25 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
         />
       ) : (
         /* Two-column layout: invoice details + payment panel */
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
           {/* ── Left: Invoice details (3/5) ── */}
           <div className="space-y-6 lg:col-span-3">
-            <div
-              className={cn(
-                "overflow-hidden rounded-2xl border",
-                "border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900",
-                "shadow-sm",
-              )}
-            >
+            <div className="border-border bg-card overflow-hidden rounded-xl border shadow-(--shadow-panel)">
               {/* Invoice meta */}
-              <div className="flex flex-col gap-1 border-b border-neutral-100 px-6 py-5 sm:flex-row sm:items-center sm:justify-between dark:border-neutral-800">
-                <div className="text-sm text-neutral-500 dark:text-neutral-400">
+              <div className="border-border flex flex-col gap-1.5 border-b px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <div className="text-muted-foreground text-sm tabular-nums">
                   {invoice.dueDate && (
                     <>
                       Due{" "}
-                      <span className="font-medium text-neutral-800 dark:text-neutral-200">
+                      <span className="text-foreground font-medium">
                         {format(new Date(invoice.dueDate), "MMMM d, yyyy")}
                       </span>
                     </>
                   )}
                 </div>
-                <div className="text-sm text-neutral-500 dark:text-neutral-400">
+                <div className="text-muted-foreground text-sm tabular-nums">
                   Issued{" "}
-                  <span className="font-medium text-neutral-800 dark:text-neutral-200">
+                  <span className="text-foreground font-medium">
                     {format(new Date(invoice.createdAt), "MMMM d, yyyy")}
                   </span>
                 </div>
@@ -127,40 +135,47 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b border-neutral-100 text-left dark:border-neutral-800">
-                      <th className="px-6 py-3 font-medium text-neutral-500 dark:text-neutral-400">
+                    <tr className="border-border bg-muted/35 border-b text-left">
+                      <th className="text-muted-foreground px-4 py-3 text-xs font-medium sm:px-6">
                         Description
                       </th>
-                      <th className="px-6 py-3 text-right font-medium text-neutral-500 dark:text-neutral-400">
+                      <th className="text-muted-foreground px-2.5 py-3 text-right text-xs font-medium sm:px-4">
                         Qty
                       </th>
-                      <th className="px-6 py-3 text-right font-medium text-neutral-500 dark:text-neutral-400">
+                      <th className="text-muted-foreground hidden px-4 py-3 text-right text-xs font-medium sm:table-cell">
                         Unit price
                       </th>
-                      <th className="px-6 py-3 text-right font-medium text-neutral-500 dark:text-neutral-400">
+                      <th className="text-muted-foreground px-4 py-3 text-right text-xs font-medium sm:px-6">
                         Amount
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-neutral-50 dark:divide-neutral-800/50">
+                  <tbody className="divide-border divide-y">
                     {(invoice.lineItems ?? []).map((item) => {
                       const qty = parseFloat(String(item.quantity));
                       const lineTotal = Math.round(qty * item.unitPriceCents);
                       return (
                         <tr key={item.id}>
-                          <td className="px-6 py-4 text-neutral-800 dark:text-neutral-200">
-                            {item.description}
+                          <td className="text-foreground px-4 py-3.5 sm:px-6">
+                            <div>{item.description}</div>
+                            <div className="text-muted-foreground mt-0.5 text-xs tabular-nums sm:hidden">
+                              {formatAmount(
+                                item.unitPriceCents,
+                                invoice.currency,
+                              )}{" "}
+                              each
+                            </div>
                           </td>
-                          <td className="px-6 py-4 text-right text-neutral-600 tabular-nums dark:text-neutral-400">
+                          <td className="text-muted-foreground px-2.5 py-3.5 text-right tabular-nums sm:px-4">
                             {qty % 1 === 0 ? qty.toFixed(0) : qty.toFixed(2)}
                           </td>
-                          <td className="px-6 py-4 text-right text-neutral-600 tabular-nums dark:text-neutral-400">
+                          <td className="text-muted-foreground hidden px-4 py-3.5 text-right tabular-nums sm:table-cell">
                             {formatAmount(
                               item.unitPriceCents,
                               invoice.currency,
                             )}
                           </td>
-                          <td className="px-6 py-4 text-right font-medium text-neutral-800 tabular-nums dark:text-neutral-200">
+                          <td className="text-foreground px-4 py-3.5 text-right font-medium tabular-nums sm:px-6">
                             {formatAmount(lineTotal, invoice.currency)}
                           </td>
                         </tr>
@@ -171,15 +186,15 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
               </div>
 
               {/* Totals section */}
-              <div className="space-y-2 border-t border-neutral-100 px-6 py-5 dark:border-neutral-800">
-                <div className="flex justify-between text-sm text-neutral-500">
+              <div className="border-border space-y-2 border-t px-5 py-5 sm:px-6">
+                <div className="text-muted-foreground flex justify-between text-sm">
                   <span>Subtotal</span>
                   <span className="tabular-nums">
                     {formatAmount(subtotalCents, invoice.currency)}
                   </span>
                 </div>
                 {(invoice.taxRateBasisPoints ?? 0) > 0 && (
-                  <div className="flex justify-between text-sm text-neutral-500">
+                  <div className="text-muted-foreground flex justify-between text-sm">
                     <span>
                       Tax (
                       {((invoice.taxRateBasisPoints ?? 0) / 100).toFixed(0)}%)
@@ -189,11 +204,11 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
                     </span>
                   </div>
                 )}
-                <div className="flex items-baseline justify-between border-t border-neutral-100 pt-3 dark:border-neutral-800">
-                  <span className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                <div className="border-border flex items-baseline justify-between border-t pt-3">
+                  <span className="text-foreground text-sm font-semibold">
                     Total due
                   </span>
-                  <span className="text-2xl font-bold tracking-tight text-neutral-900 tabular-nums dark:text-neutral-100">
+                  <span className="text-foreground text-2xl font-semibold tracking-tight tabular-nums">
                     {formatAmount(invoice.amountCents, invoice.currency)}
                   </span>
                 </div>
@@ -201,8 +216,10 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
 
               {/* Notes */}
               {invoice.notes && (
-                <div className="border-t border-neutral-100 px-6 py-4 dark:border-neutral-800">
-                  <p className="text-xs text-neutral-400">{invoice.notes}</p>
+                <div className="border-border bg-muted/20 border-t px-5 py-4 sm:px-6">
+                  <p className="text-muted-foreground text-xs leading-relaxed">
+                    {invoice.notes}
+                  </p>
                 </div>
               )}
             </div>
@@ -210,13 +227,7 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
 
           {/* ── Right: Payment panel (2/5) ── */}
           <div className="lg:col-span-2">
-            <div
-              className={cn(
-                "rounded-2xl border p-6",
-                "border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900",
-                "shadow-sm",
-              )}
-            >
+            <div className="border-border bg-card rounded-xl border p-5 shadow-(--shadow-panel) sm:p-6">
               {canPay ? (
                 <PaymentPanel
                   invoiceId={invoice.id}
@@ -224,13 +235,13 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
                   currency={invoice.currency}
                 />
               ) : (
-                <div className="space-y-3 text-center">
-                  <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                <div className="space-y-2 py-2 text-center">
+                  <p className="text-foreground text-sm font-medium">
                     {invoice.status === "draft"
                       ? "This invoice has not been sent yet."
-                      : "Online payment is not available for this invoice."}
+                      : "Online payment is not enabled for this invoice."}
                   </p>
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-muted-foreground text-xs">
                     Contact your agency to arrange payment.
                   </p>
                 </div>

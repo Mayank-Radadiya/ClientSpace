@@ -2,7 +2,6 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 
 type Milestone = { id: string; completed: boolean };
 
@@ -47,10 +46,11 @@ export function ClientProjectCard({ project }: ClientProjectCardProps) {
   return (
     <Link
       href={`/portal/projects/${project.id}`}
-      className="bg-card hover:bg-muted/40 focus-visible:outline-ring block min-w-0 rounded-xl border p-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+      data-interactive="true"
+      className="group bg-card border-border transition-control hover:border-border-strong focus-visible:outline-ring block min-w-0 rounded-xl border p-4 shadow-(--shadow-panel) hover:shadow-(--shadow-lift) focus-visible:outline-2 focus-visible:outline-offset-2"
     >
       <div className="mb-3 flex items-start gap-2">
-        <h3 className="min-w-0 flex-1 text-sm font-semibold wrap-anywhere">
+        <h3 className="text-foreground min-w-0 flex-1 text-sm font-semibold wrap-anywhere">
           {project.name}
         </h3>
         <Badge
@@ -62,35 +62,40 @@ export function ClientProjectCard({ project }: ClientProjectCardProps) {
         </Badge>
         <ChevronRight
           aria-hidden="true"
-          className="text-muted-foreground size-4 shrink-0"
+          className="text-muted-foreground size-4 shrink-0 transition-transform group-hover:translate-x-0.5"
         />
       </div>
 
-      <div className="text-muted-foreground mb-3 flex flex-wrap items-center gap-2 text-sm">
+      <div className="text-muted-foreground mb-3 flex flex-wrap items-center gap-2 text-xs">
         <span className="tabular-nums">
           Due {format(deadlineDate, "MMM d, yyyy")}
         </span>
         {overdue && (
-          <Badge dot variant="error">
+          <Badge dot variant="error" size="sm">
             Overdue
           </Badge>
         )}
       </div>
 
-      <div className="space-y-2">
-        <div className="text-muted-foreground flex items-center justify-between text-xs">
+      <div className="space-y-1.5">
+        <div className="text-muted-foreground flex items-center justify-between text-xs tabular-nums">
           <span>Milestones</span>
-          <span className="tabular-nums">
+          <span className="text-foreground font-medium">
             {done}/{total}
           </span>
         </div>
-        <Progress value={progress} />
+        <div className="bg-muted h-1.5 w-full overflow-hidden rounded-full">
+          <div
+            className="portal-accent-fill h-full rounded-full transition-[width] duration-200"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
       </div>
 
       {project.status === "completed" ? (
-        <div className="text-primary mt-4 inline-flex items-center text-sm font-medium">
+        <div className="portal-accent-text mt-4 inline-flex items-center gap-1 text-xs font-medium">
           Need revisions? Request a follow-up
-          <ArrowRight className="ml-1 h-4 w-4" />
+          <ArrowRight className="size-3.5" aria-hidden="true" />
         </div>
       ) : null}
     </Link>

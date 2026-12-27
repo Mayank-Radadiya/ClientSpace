@@ -38,51 +38,64 @@ export function SettingsNavigation({
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 md:flex-row md:gap-8 md:px-8">
-      {/* Mobile navigation: horizontal scrolling menu */}
-      <div className="hide-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-[var(--inv-divider)] pb-2 md:hidden">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:flex-row lg:gap-8 lg:px-8 lg:py-8">
+      {/* Mobile and tablet navigation: horizontal scrolling tab bar */}
+      <nav
+        aria-label="Settings navigation"
+        className="hide-scrollbar border-border -mx-4 flex shrink-0 gap-1.5 overflow-x-auto border-b px-4 pb-3 sm:-mx-6 sm:px-6 lg:hidden"
+      >
         {nav.map(({ label, href, icon: Icon }) => {
-          const isActive = pathname === href;
+          const isActive = pathname === href || pathname.startsWith(`${href}/`);
           return (
             <Link
               key={href}
               href={href}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold tracking-wide uppercase transition-all",
+                "transition-control inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium whitespace-nowrap pointer-coarse:min-h-11",
                 isActive
-                  ? "dark:border-accent dark:bg-accent dark:text-accent-foreground border-[var(--inv-accent-hover)] bg-[var(--inv-accent-hover)] text-white shadow-sm"
-                  : "border-[var(--inv-divider)] bg-[var(--inv-surface)] text-[var(--inv-text-muted)] hover:border-[var(--inv-text-primary)] hover:text-[var(--inv-text-primary)]",
+                  ? "border-accent-blue/35 bg-accent-blue-soft text-accent-blue shadow-(--shadow-control)"
+                  : "border-border bg-card text-muted-foreground hover:border-border-strong hover:bg-muted hover:text-foreground",
               )}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon className="size-3.5 shrink-0" aria-hidden="true" />
               {label}
             </Link>
           );
         })}
-      </div>
+      </nav>
 
       {/* Desktop side navigation */}
-      <nav className="hidden w-56 shrink-0 flex-col gap-1 md:flex">
-        <p className="mb-4 px-3 text-[11px] font-bold tracking-widest text-[var(--inv-text-muted)] uppercase">
+      <nav
+        aria-label="Settings navigation"
+        className="hidden w-52 shrink-0 flex-col gap-1 lg:flex"
+      >
+        <p className="text-muted-foreground mb-2 px-3 text-xs font-medium">
           Settings
         </p>
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           {nav.map(({ label, href, icon: Icon }) => {
-            const isActive = pathname === href;
+            const isActive =
+              pathname === href || pathname.startsWith(`${href}/`);
             return (
               <Link
                 key={href}
                 href={href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold tracking-wide transition-all",
+                  "transition-control relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium",
                   isActive
-                    ? "dark:bg-accent dark:text-accent-foreground bg-[var(--inv-accent-hover)] text-white shadow-md"
-                    : "text-[var(--inv-text-muted)] hover:bg-[var(--inv-surface-elevated)] hover:text-[var(--inv-text-primary)]",
+                    ? "bg-accent-blue-soft text-accent-blue before:bg-accent-blue shadow-(--shadow-control) before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon
+                  className={cn(
+                    "size-4 shrink-0",
+                    isActive ? "text-accent-blue" : "text-muted-foreground",
+                  )}
+                  aria-hidden="true"
+                />
                 {label}
               </Link>
             );
@@ -93,7 +106,7 @@ export function SettingsNavigation({
       {/* Content pane */}
       <div
         className={cn(
-          "min-w-0 flex-1 rounded-2xl border border-[var(--inv-divider)] bg-[var(--inv-surface)] p-6 shadow-sm md:p-8",
+          "bg-card border-border min-w-0 flex-1 rounded-xl border p-5 shadow-(--shadow-panel) sm:p-6 lg:p-8",
           pathname === "/settings/webhooks" && "max-sm:p-4",
         )}
       >

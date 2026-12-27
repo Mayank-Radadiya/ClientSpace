@@ -2,14 +2,8 @@
 
 import { useState, useTransition, useRef, useCallback } from "react";
 import Image from "next/image";
-import {
-  Upload,
-  X,
-  Check,
-  AlertTriangle,
-  AlertCircle,
-  RefreshCw,
-} from "lucide-react";
+import { Upload, X, Check, AlertCircle, RefreshCw } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,6 +37,17 @@ interface BrandingSettingsProps {
   orgId: string;
 }
 
+function rgbToHex(r: number, g: number, b: number) {
+  return (
+    "#" +
+    [r, g, b].map((channel) => channel.toString(16).padStart(2, "0")).join("")
+  );
+}
+
+const DEFAULT_BRAND_ACCENT = rgbToHex(37, 99, 235);
+const LIGHT_CONTRAST_HEX = rgbToHex(255, 255, 255);
+const DARK_CONTRAST_HEX = rgbToHex(26, 26, 26);
+
 // ─── WCAG Contrast calculation ───────────────────────────────────────────────
 
 function getRelativeLuminance(hex: string): number | null {
@@ -75,24 +80,24 @@ function getContrastRatio(hex1: string, hex2: string): number | null {
 interface ContrastResult {
   ratio: number | null;
   label: string;
-  variant: "pass" | "warn" | "fail";
+  variant: "success" | "warning" | "error";
 }
 
 function evaluateContrast(accentColor: string): ContrastResult {
   if (!accentColor.startsWith("#")) {
-    return { ratio: null, label: "N/A (oklch)", variant: "pass" };
+    return { ratio: null, label: "OKLCH color", variant: "success" };
   }
   const textColor = getContrastTextColor(accentColor);
   const ratio = getContrastRatio(
     accentColor,
-    textColor === "#ffffff" ? "#ffffff" : "#1a1a1a",
+    textColor === LIGHT_CONTRAST_HEX ? LIGHT_CONTRAST_HEX : DARK_CONTRAST_HEX,
   );
   if (ratio === null)
-    return { ratio: null, label: "Invalid color", variant: "fail" };
-  if (ratio >= 4.5) return { ratio, label: "AA pass", variant: "pass" };
+    return { ratio: null, label: "Invalid color", variant: "error" };
+  if (ratio >= 4.5) return { ratio, label: "AA pass", variant: "success" };
   if (ratio >= 3.0)
-    return { ratio, label: "AA fail (large text only)", variant: "warn" };
-  return { ratio, label: "AAA fail", variant: "fail" };
+    return { ratio, label: "Large text only", variant: "warning" };
+  return { ratio, label: "Low contrast", variant: "error" };
 }
 
 // ─── Upload Zone ──────────────────────────────────────────────────────────────
@@ -137,30 +142,32 @@ function UploadZone({
   );
 
   return (
-    <div className="space-y-2">
-      <Label className="text-sm font-medium">{label}</Label>
-      <p className="text-muted-foreground text-xs">{hint}</p>
+    <div className="flex flex-col gap-2">
+      <div className="space-y-0.5">
+        <Label className="text-foreground text-xs font-medium">{label}</Label>
+        <p className="text-muted-foreground text-xs">{hint}</p>
+      </div>
 
       {currentUrl ? (
-        <div className="bg-muted/30 flex items-center gap-3 rounded-lg border p-3">
-          <div className="bg-checkerboard flex h-12 w-20 items-center justify-center rounded border">
+        <div className="border-border bg-muted/35 flex items-center gap-3 rounded-xl border p-3 shadow-(--shadow-control)">
+          <div className="border-border bg-background flex h-12 w-20 shrink-0 items-center justify-center rounded-lg border p-1.5">
             <Image
               src={currentUrl}
               alt={label}
               width={80}
               height={48}
-              className="h-10 w-auto max-w-[76px] object-contain"
+              className="h-9 w-auto max-w-[72px] object-contain"
             />
           </div>
-          <div className="flex flex-1 flex-col gap-1">
-            <span className="text-xs font-medium text-green-600 dark:text-green-400">
-              <Check className="mr-1 inline h-3 w-3" />
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+            <Badge variant="success" size="sm">
               Uploaded
-            </span>
+            </Badge>
             <Button
+              type="button"
               variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-xs text-red-500 hover:text-red-600"
+              size="xs"
+              className="text-danger hover:bg-danger-soft hover:text-danger -ml-2 pointer-coarse:min-h-11"
               onClick={() => {
                 startTransition(async () => {
                   await removeLogoAction(variant);
@@ -169,19 +176,20 @@ function UploadZone({
               }}
               disabled={isPending}
             >
-              <X className="mr-1 h-3 w-3" />
+              <X className="size-3" aria-hidden="true" />
               Remove
             </Button>
           </div>
         </div>
       ) : (
-        <div
+        <button
+          type="button"
           className={cn(
-            "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-6 transition-colors",
+            "transition-control flex min-h-24 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-5 text-center",
             isDragging
-              ? "border-blue-500 bg-blue-50 dark:bg-blue-950/20"
-              : "border-border hover:border-muted-foreground/50 hover:bg-muted/20",
-            isPending && "pointer-events-none opacity-50",
+              ? "border-accent-blue bg-accent-blue-soft text-accent-blue"
+              : "border-border-strong bg-muted/20 text-muted-foreground hover:border-accent-blue/60 hover:bg-accent-blue-soft/40 hover:text-foreground",
+            isPending && "pointer-events-none opacity-55",
           )}
           onClick={() => inputRef.current?.click()}
           onDragOver={(e) => {
@@ -197,14 +205,14 @@ function UploadZone({
           }}
         >
           {isPending ? (
-            <RefreshCw className="text-muted-foreground h-5 w-5 animate-spin" />
+            <RefreshCw className="size-4 animate-spin" aria-hidden="true" />
           ) : (
-            <Upload className="text-muted-foreground h-5 w-5" />
+            <Upload className="size-4" aria-hidden="true" />
           )}
-          <p className="text-muted-foreground text-xs">
+          <span className="text-xs font-medium">
             {isPending ? "Uploading…" : "Drop file or click to browse"}
-          </p>
-        </div>
+          </span>
+        </button>
       )}
 
       <input
@@ -220,8 +228,8 @@ function UploadZone({
       />
 
       {error && (
-        <p className="flex items-center gap-1 text-xs text-red-500">
-          <AlertCircle className="h-3 w-3" />
+        <p role="alert" className="text-danger flex items-center gap-1 text-xs">
+          <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
           {error}
         </p>
       )}
@@ -243,64 +251,65 @@ function PortalPreview({
   const textColor = getContrastTextColor(accentColor);
 
   return (
-    <div className="overflow-hidden rounded-xl border shadow-sm">
+    <div className="border-border bg-background overflow-hidden rounded-xl border shadow-(--shadow-panel)">
       {/* Mock portal header */}
-      <div className="flex items-center justify-between border-b bg-white px-4 py-3 dark:bg-zinc-900">
+      <div className="bg-sidebar border-border flex min-w-0 items-center justify-between gap-3 border-b px-4 py-3">
         {logoUrl ? (
           <Image
             src={logoUrl}
             alt={brandName}
             width={100}
             height={28}
-            className="h-7 w-auto max-w-[120px] object-contain"
+            className="h-6 w-auto max-w-[120px] shrink-0 object-contain"
           />
         ) : (
-          <span className="text-sm font-medium text-zinc-800 dark:text-zinc-100">
+          <span className="text-foreground min-w-0 flex-1 truncate text-sm font-semibold">
             {brandName}
           </span>
         )}
-        <div className="flex gap-2">
-          <div className="h-2 w-12 rounded bg-zinc-100 dark:bg-zinc-700" />
-          <div className="h-2 w-10 rounded bg-zinc-100 dark:bg-zinc-700" />
+        <div className="flex shrink-0 items-center gap-2" aria-hidden="true">
+          <div className="bg-muted h-2 w-10 rounded-full" />
+          <div className="bg-muted h-2 w-8 rounded-full" />
         </div>
       </div>
 
       {/* Mock portal content */}
-      <div className="space-y-4 bg-zinc-50 p-4 dark:bg-zinc-800">
-        {/* CTA button preview */}
-        <div className="flex items-center gap-3">
-          <button
+      <div className="bg-background space-y-4 p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <span
             style={{ backgroundColor: accentColor, color: textColor }}
-            className="rounded-md px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90"
+            className="inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium shadow-(--shadow-control)"
           >
-            Approve Files
-          </button>
-          <button
-            style={{ color: accentColor }}
-            className="text-sm font-medium underline-offset-2 hover:underline"
+            Approve files
+          </span>
+          <span
+            style={{
+              textDecorationColor: accentColor,
+            }}
+            className="text-foreground text-xs font-medium underline underline-offset-4"
           >
             View invoice
-          </button>
+          </span>
         </div>
 
-        {/* Progress bar */}
-        <div className="space-y-1">
-          <div className="flex justify-between text-xs text-zinc-500">
+        <div className="space-y-1.5">
+          <div className="text-muted-foreground flex justify-between text-xs tabular-nums">
             <span>Project progress</span>
             <span>65%</span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
+          <div className="bg-muted h-1.5 w-full overflow-hidden rounded-full">
             <div
               style={{ backgroundColor: accentColor, width: "65%" }}
-              className="h-2 rounded-full transition-all"
+              className="h-full rounded-full transition-[width] duration-200"
             />
           </div>
         </div>
 
-        {/* Active nav item */}
         <div
-          style={{ borderLeftColor: accentColor, color: accentColor }}
-          className="border-l-2 bg-white/60 px-3 py-2 text-sm font-medium dark:bg-zinc-900/60"
+          style={{
+            boxShadow: `inset 2px 0 ${accentColor}`,
+          }}
+          className="bg-muted text-foreground rounded-md px-3 py-2 text-xs font-medium"
         >
           Overview
         </div>
@@ -316,11 +325,12 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  // Local state mirrors org values and updates live as user types
   const [brandName, setBrandName] = useState(org.brandName ?? "");
-  const [accentColor, setAccentColor] = useState(org.accentColor ?? "#3b82f6");
+  const [accentColor, setAccentColor] = useState(
+    org.accentColor ?? DEFAULT_BRAND_ACCENT,
+  );
   const [accentColorInput, setAccentColorInput] = useState(
-    org.accentColor ?? "#3b82f6",
+    org.accentColor ?? DEFAULT_BRAND_ACCENT,
   );
   const [poweredByHidden, setPoweredByHidden] = useState(org.poweredByHidden);
   const [customEmailFromName, setCustomEmailFromName] = useState(
@@ -354,7 +364,6 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
 
   const syncColorInputs = (value: string) => {
     setAccentColorInput(value);
-    // Only update the live preview color if it looks valid
     if (
       /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(value) ||
       /oklch\(\s*[\d.]+%?\s+[\d.]+\s+[\d.]+\s*\)/i.test(value)
@@ -364,21 +373,22 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
   };
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       {/* ─── Section 1: Logos ─────────────────────────────────────────────── */}
-      <section>
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold">Logo &amp; Assets</h2>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Upload your agency logo. Clients will see this instead of
-            &quot;ClientSpace&quot; in the portal header.
+      <section className="space-y-4">
+        <div className="space-y-0.5">
+          <h2 className="text-foreground text-base font-semibold">
+            Logo &amp; assets
+          </h2>
+          <p className="text-muted-foreground text-sm">
+            Upload your agency logo. Clients see this in the portal header.
           </p>
         </div>
 
-        <div className="grid gap-6 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <UploadZone
-            label="Primary Logo"
-            hint="PNG, SVG, or WebP · max 5MB · shown in portal header"
+            label="Primary logo"
+            hint="PNG, SVG, or WebP up to 5 MB"
             currentUrl={logoUrl}
             variant="logo"
             accept="image/png,image/svg+xml,image/webp"
@@ -386,8 +396,8 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
             onRemoved={() => setLogoUrl(null)}
           />
           <UploadZone
-            label="Logo Mark"
-            hint="Square icon version · shown in small contexts"
+            label="Logo mark"
+            hint="Square icon for compact layouts"
             currentUrl={logoMarkUrl}
             variant="logoMark"
             accept="image/png,image/svg+xml,image/webp"
@@ -396,7 +406,7 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
           />
           <UploadZone
             label="Favicon"
-            hint=".ico or 32×32 / 64×64 PNG · shown in browser tab"
+            hint="ICO, PNG, or SVG for browser tabs"
             currentUrl={faviconUrl}
             variant="favicon"
             accept="image/x-icon,image/png,image/svg+xml"
@@ -409,67 +419,59 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
       <hr className="border-border" />
 
       {/* ─── Section 2: Brand Colors ──────────────────────────────────────── */}
-      <section>
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold">Brand Colors</h2>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Set your accent color for buttons, links, and active nav items in
-            the client portal.
+      <section className="space-y-4">
+        <div className="space-y-0.5">
+          <h2 className="text-foreground text-base font-semibold">
+            Brand color
+          </h2>
+          <p className="text-muted-foreground text-sm">
+            Applied to primary actions and active navigation markers in the
+            client portal while keeping panels neutral.
           </p>
         </div>
 
-        <div className="flex flex-col gap-6 sm:flex-row">
-          <div className="space-y-3">
-            <Label htmlFor="colorPicker">Accent color</Label>
-            <div className="flex items-center gap-3">
+        <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-3">
+            <Label htmlFor="colorInput" className="text-xs font-medium">
+              Accent color
+            </Label>
+            <div className="flex min-w-0 items-center gap-2.5">
               <input
                 id="colorPicker"
                 type="color"
-                value={accentColor.startsWith("#") ? accentColor : "#3b82f6"}
+                aria-label="Pick brand accent color"
+                value={
+                  accentColor.startsWith("#")
+                    ? accentColor
+                    : DEFAULT_BRAND_ACCENT
+                }
                 onChange={(e) => {
                   setAccentColor(e.target.value);
                   setAccentColorInput(e.target.value);
                 }}
-                className="h-10 w-14 cursor-pointer rounded border p-0.5"
+                className="border-input bg-card h-9 w-12 shrink-0 cursor-pointer rounded-md border p-1 shadow-(--shadow-control)"
               />
               <Input
                 id="colorInput"
                 value={accentColorInput}
                 onChange={(e) => syncColorInputs(e.target.value)}
-                placeholder="#3b82f6 or oklch(0.6 0.2 280)"
-                className="w-56 font-mono text-sm"
+                placeholder={`${DEFAULT_BRAND_ACCENT} or oklch(0.6 0.2 250)`}
+                className="min-w-0 flex-1 font-mono text-sm"
               />
             </div>
 
-            {/* WCAG contrast badge */}
-            <div className="flex items-center gap-2">
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium",
-                  contrast.variant === "pass" &&
-                    "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
-                  contrast.variant === "warn" &&
-                    "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
-                  contrast.variant === "fail" &&
-                    "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
-                )}
-              >
-                {contrast.variant === "pass" && <Check className="h-3 w-3" />}
-                {contrast.variant === "warn" && (
-                  <AlertTriangle className="h-3 w-3" />
-                )}
-                {contrast.variant === "fail" && (
-                  <AlertCircle className="h-3 w-3" />
-                )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={contrast.variant}>
                 {contrast.label}
-                {contrast.ratio && ` (${contrast.ratio.toFixed(2)}:1)`}
-              </span>
+                {contrast.ratio ? ` (${contrast.ratio.toFixed(2)}:1)` : ""}
+              </Badge>
             </div>
           </div>
 
-          {/* Live preview */}
-          <div className="flex-1">
-            <Label className="mb-2 block">Live preview</Label>
+          <div className="min-w-0 space-y-2">
+            <span className="text-foreground block text-xs font-medium">
+              Live portal preview
+            </span>
             <PortalPreview
               brandName={effectiveBrandName}
               logoUrl={logoUrl}
@@ -482,17 +484,21 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
       <hr className="border-border" />
 
       {/* ─── Section 3: Brand Name ────────────────────────────────────────── */}
-      <section>
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold">Portal Display Name</h2>
-          <p className="text-muted-foreground mt-1 text-sm">
-            What clients see in the portal header when no logo is set. Defaults
-            to your organization name.
+      <section className="space-y-4">
+        <div className="space-y-0.5">
+          <h2 className="text-foreground text-base font-semibold">
+            Portal display name
+          </h2>
+          <p className="text-muted-foreground text-sm">
+            Shown in the portal header when no logo is uploaded. Defaults to
+            your organization name.
           </p>
         </div>
 
-        <div className="max-w-sm space-y-2">
-          <Label htmlFor="brandName">Display name</Label>
+        <div className="max-w-sm space-y-1.5">
+          <Label htmlFor="brandName" className="text-xs font-medium">
+            Display name
+          </Label>
           <Input
             id="brandName"
             value={brandName}
@@ -500,7 +506,7 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
             placeholder={org.name}
             maxLength={50}
           />
-          <p className="text-muted-foreground text-right text-xs">
+          <p className="text-muted-foreground text-right text-xs tabular-nums">
             {brandName.length}/50
           </p>
         </div>
@@ -509,18 +515,22 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
       <hr className="border-border" />
 
       {/* ─── Section 4: Email Branding ────────────────────────────────────── */}
-      <section>
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold">Email Branding</h2>
-          <p className="text-muted-foreground mt-1 text-sm">
+      <section className="space-y-4">
+        <div className="space-y-0.5">
+          <h2 className="text-foreground text-base font-semibold">
+            Email branding
+          </h2>
+          <p className="text-muted-foreground text-sm">
             Customize how your agency appears in outgoing emails. Configure a
-            custom domain in the Email Domain section below.
+            custom sending domain in Domain settings.
           </p>
         </div>
 
-        <div className="max-w-sm space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="fromName">From name</Label>
+        <div className="max-w-md space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="fromName" className="text-xs font-medium">
+              From name
+            </Label>
             <Input
               id="fromName"
               value={customEmailFromName}
@@ -530,38 +540,31 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
             />
           </div>
 
-          {/* Email preview */}
-          <div className="bg-muted/40 space-y-1 rounded-lg border p-3">
-            <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-              Preview
+          <div className="border-border bg-muted/40 space-y-1 rounded-xl border p-3.5">
+            <p className="text-muted-foreground text-xs font-medium">
+              Sender preview
             </p>
-            <p className="text-sm">
+            <p className="text-foreground text-sm break-all">
               <span className="font-medium">
                 {customEmailFromName.trim() || org.name}
               </span>{" "}
-              <span className="text-muted-foreground">
+              <span className="text-muted-foreground font-mono text-xs">
                 &lt;
                 {org.customEmailVerified && org.customEmailDomain
                   ? `hello@${org.customEmailDomain}`
-                  : `noreply@clientspace.qzz.io`}
+                  : "noreply@clientspace.qzz.io"}
                 &gt;
               </span>
             </p>
           </div>
 
           {org.customEmailDomain && (
-            <div className="flex items-center gap-2 text-xs">
-              {org.customEmailVerified ? (
-                <span className="flex items-center gap-1 text-green-600">
-                  <Check className="h-3 w-3" />
-                  {org.customEmailDomain} verified
-                </span>
-              ) : (
-                <span className="flex items-center gap-1 text-amber-600">
-                  <AlertTriangle className="h-3 w-3" />
-                  {org.customEmailDomain} — DNS verification pending
-                </span>
-              )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={org.customEmailVerified ? "success" : "warning"}>
+                {org.customEmailVerified
+                  ? `${org.customEmailDomain} verified`
+                  : `${org.customEmailDomain} — DNS pending`}
+              </Badge>
             </div>
           )}
         </div>
@@ -569,63 +572,80 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
 
       <hr className="border-border" />
 
-      {/* ─── Section 5: Enterprise Controls ──────────────────────────────── */}
-      <section>
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold">Enterprise Controls</h2>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Remove ClientSpace attribution from client-facing pages.
+      {/* ─── Section 5: Portal Attribution ───────────────────────────────── */}
+      <section className="space-y-4">
+        <div className="space-y-0.5">
+          <h2 className="text-foreground text-base font-semibold">
+            Portal attribution
+          </h2>
+          <p className="text-muted-foreground text-sm">
+            Control ClientSpace attribution in the client portal footer.
           </p>
         </div>
 
-        <label className="flex cursor-pointer items-start gap-3">
+        <label
+          htmlFor="poweredByHidden"
+          className="border-border bg-muted/25 hover:border-border-strong transition-control flex max-w-xl cursor-pointer items-start gap-3 rounded-xl border p-4"
+        >
           <input
             type="checkbox"
             id="poweredByHidden"
             checked={poweredByHidden}
             onChange={(e) => setPoweredByHidden(e.target.checked)}
-            className="mt-1 h-4 w-4 rounded"
+            className="accent-primary mt-0.5 size-4 shrink-0 rounded"
           />
-          <div>
-            <p className="text-sm font-medium">
+          <div className="space-y-0.5">
+            <span className="text-foreground block text-sm font-medium">
               Hide &quot;Powered by ClientSpace&quot; footer
-            </p>
-            <p className="text-muted-foreground mt-0.5 text-xs">
-              When enabled, the ClientSpace attribution is completely removed
-              from the client portal footer.
-            </p>
+            </span>
+            <span className="text-muted-foreground block text-xs leading-relaxed">
+              Removes the ClientSpace attribution link from your client portal
+              footer.
+            </span>
           </div>
         </label>
       </section>
 
-      {/* ─── Save button ─────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-3 border-t pt-6">
+      {/* ─── Save bar ─────────────────────────────────────────────────────── */}
+      <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-5">
+        <div role="status" aria-live="polite" className="text-sm">
+          {saved && (
+            <span className="text-success inline-flex items-center gap-1.5 text-xs font-medium">
+              <Check className="size-3.5" aria-hidden="true" />
+              Branding saved
+            </span>
+          )}
+          {saveError && (
+            <p
+              role="alert"
+              className="text-danger flex items-center gap-1.5 text-xs"
+            >
+              <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+              {saveError}
+            </p>
+          )}
+        </div>
+
         <Button
+          type="button"
           onClick={handleSave}
           disabled={isPending}
-          className="min-w-[120px]"
+          className="min-w-32 pointer-coarse:min-h-11"
         >
           {isPending ? (
             <>
-              <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+              <RefreshCw className="size-4 animate-spin" aria-hidden="true" />
               Saving…
             </>
           ) : saved ? (
             <>
-              <Check className="mr-2 h-4 w-4" />
+              <Check className="size-4" aria-hidden="true" />
               Saved
             </>
           ) : (
             "Save branding"
           )}
         </Button>
-
-        {saveError && (
-          <p className="flex items-center gap-1 text-sm text-red-500">
-            <AlertCircle className="h-4 w-4" />
-            {saveError}
-          </p>
-        )}
       </div>
     </div>
   );
