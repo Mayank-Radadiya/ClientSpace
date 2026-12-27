@@ -1,75 +1,60 @@
-// src/features/dashboard/components/DashboardSkeleton.tsx
-// Loading skeleton for dashboard page
-
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
+export const dashboardGrid =
+  "grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
+export const dashboardMetricGrid = "grid grid-cols-2 gap-3 lg:grid-cols-4";
+
+export function DashboardMetricSkeleton() {
+  return (
+    <div className={dashboardMetricGrid}>
+      {Array.from({ length: 4 }, (_, i) => (
+        <Card key={i} className="gap-3 p-3 sm:p-4">
+          <div className="flex items-start justify-between gap-2">
+            <Skeleton className="mt-1 h-4 w-24 max-w-full" />
+            <Skeleton className="size-7 shrink-0 sm:size-8" />
+          </div>
+          <Skeleton className="h-6 w-20" />
+          <Skeleton className="h-3 w-24 max-w-full" />
+        </Card>
+      ))}
+    </div>
+  );
+}
+
 export function DashboardSkeleton() {
   return (
-    <div className="space-y-6 p-6 md:p-8">
-      {/* Header */}
-      <div className="space-y-2">
-        <Skeleton className="h-9 w-64" />
-        <Skeleton className="h-4 w-96" />
+    <div aria-busy="true" aria-label="Loading dashboard" className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-2">
+          <Skeleton className="h-7 w-52" />
+          <Skeleton className="h-4 w-56" />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Skeleton className="h-9 w-24" />
+          <Skeleton className="h-9 w-28" />
+          <Skeleton className="h-9 w-28" />
+        </div>
       </div>
-
-      {/* Metrics Grid */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {[...Array(4)].map((_, i) => (
-          <Card key={i} className="p-6">
-            <div className="flex items-start justify-between">
-              <div className="flex-1 space-y-3">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-8 w-32" />
-                <Skeleton className="h-3 w-40" />
-              </div>
-              <Skeleton className="h-10 w-10 rounded-lg" />
-            </div>
-          </Card>
-        ))}
+      <DashboardMetricSkeleton />
+      <div className={dashboardGrid}>
+        <Card className="gap-4 p-4 sm:p-5">
+          <Skeleton className="h-12 w-44" />
+          <Skeleton className="h-52" />
+        </Card>
+        <Card className="gap-4 p-4 sm:p-5">
+          <Skeleton className="h-6 w-40" />
+          {Array.from({ length: 5 }, (_, i) => (
+            <Skeleton key={i} className="h-5" />
+          ))}
+        </Card>
       </div>
-
-      {/* Two Column Layout */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Recent Projects */}
-        <Card className="p-6">
-          <div className="mb-4 flex items-center justify-between">
-            <Skeleton className="h-6 w-32" />
-            <Skeleton className="h-4 w-16" />
-          </div>
-          <div className="space-y-3">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="border-border rounded-lg border p-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-3 w-1/2" />
-                  </div>
-                  <Skeleton className="h-4 w-16" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        {/* Activity Feed */}
-        <Card className="p-6">
-          <div className="mb-4 flex items-center justify-between">
-            <Skeleton className="h-6 w-32" />
-            <Skeleton className="h-4 w-16" />
-          </div>
-          <div className="space-y-4">
-            {[...Array(6)].map((_, i) => (
-              <div key={i} className="flex items-start gap-3">
-                <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-3 w-24" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
+      <div className={dashboardGrid}>
+        <Skeleton className="h-56" />
+        <div className="grid gap-4">
+          <Skeleton className="h-28" />
+          <Skeleton className="h-24" />
+        </div>
       </div>
     </div>
   );

@@ -21,7 +21,7 @@ import {
   invoiceDateRanges,
   type InvoiceDateRange,
 } from "../lib/invoice-list";
-import { INVOICE_STATUSES, STATUS_LABELS } from "../schemas";
+import { STATUS_LABELS } from "../schemas";
 
 const DATE_OPTIONS = ["all", "week", "month", "quarter", "custom"] as const;
 const SORT_LABELS = {
@@ -40,7 +40,7 @@ interface InvoiceToolbarProps {
   onDateRangeChange: (range: InvoiceDateRange) => void;
   hasActiveFilters: boolean;
   onResetFilters: () => void;
-  totalCount: number;
+  totalCount: number | null;
   hasRowLimit: boolean;
   counts: Record<InvoiceFilterStatus, number>;
   sortBy: InvoiceSortBy;
@@ -92,13 +92,13 @@ export function InvoiceToolbar({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-semibold text-[var(--inv-text-primary)]">
-            Invoices
-          </h1>
-          <p className="mt-1 text-sm text-(--inv-text-muted) tabular-nums">
-            {hasRowLimit
-              ? "Showing the latest 100 loaded invoices"
-              : `${totalCount} ${totalCount === 1 ? "invoice" : "invoices"}`}
+          <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
+          <p className="text-muted-foreground mt-1 text-sm tabular-nums">
+            {totalCount === null
+              ? "Track client billing and payments."
+              : hasRowLimit
+                ? "Showing the latest 100 loaded invoices"
+                : `${totalCount} ${totalCount === 1 ? "invoice" : "invoices"}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -106,165 +106,197 @@ export function InvoiceToolbar({
             variant="outline"
             onClick={onExportCSV}
             disabled={exportDisabled}
+            className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
             <Download className="h-4 w-4" />
-            {hasRowLimit ? "Export filtered rows as CSV" : "Export CSV"}
+            Export CSV
           </Button>
           {children}
         </div>
       </div>
 
       {hasRowLimit && (
-        <p className="text-sm text-(--inv-text-secondary)">
+        <p className="text-muted-foreground text-sm">
           Filters and CSV export apply to the latest 100 loaded invoices.
         </p>
       )}
 
-      <div className="flex flex-wrap gap-1 overflow-hidden rounded-lg border border-(--inv-border) bg-[var(--inv-surface)] p-1">
-        {(["all", ...INVOICE_STATUSES] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => onStatusChange(key)}
-            aria-pressed={status === key}
-            className={cn(
-              "focus-visible:ring-ring flex items-center gap-2 rounded-md px-3 py-1.5 text-sm focus-visible:ring-2 focus-visible:outline-none",
-              status === key
-                ? "text-primary-foreground bg-[var(--inv-accent-primary)]"
-                : "text-(--inv-text-secondary) hover:bg-[var(--inv-surface-elevated)]",
-            )}
+      {totalCount !== null && (
+        <>
+          <div
+            role="group"
+            aria-label="Invoice status"
+            className="bg-muted inline-flex max-w-full flex-wrap gap-0.5 rounded-lg border p-0.5"
           >
-            {key === "all" ? "All" : STATUS_LABELS[key]}
-            <span className="text-xs tabular-nums">{counts[key]}</span>
-          </button>
-        ))}
-      </div>
+            {(["all", "draft", "sent", "overdue", "paid"] as const).map(
+              (key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onStatusChange(key)}
+                  aria-pressed={status === key}
+                  className={cn(
+                    "focus-visible:ring-ring flex items-center gap-1 rounded-md border border-transparent px-1.5 py-1.5 text-xs font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none sm:px-2.5 sm:text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+                    status === key
+                      ? "bg-card text-foreground border-border"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {key === "all" ? "All" : STATUS_LABELS[key]}
+                  <span className="text-muted-foreground text-[11px] tabular-nums">
+                    {counts[key]}
+                  </span>
+                </button>
+              ),
+            )}
+          </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-36 flex-1 sm:max-w-sm">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-(--inv-text-muted)" />
-          <Input
-            type="search"
-            aria-label="Search invoices"
-            placeholder="Search invoices…"
-            value={search}
-            onChange={(event) => onSearchChange(event.target.value)}
-            className="pl-9"
-          />
-        </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 z-10 h-4 w-4 -translate-y-1/2" />
+              <Input
+                nativeInput
+                type="search"
+                aria-label="Search invoices"
+                placeholder="Search invoices…"
+                value={search}
+                onChange={(event) => onSearchChange(event.target.value)}
+                className="bg-card pl-5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:[&_input]:min-h-11"
+              />
+            </div>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              aria-label={`Created date: ${invoiceDateRanges[dateRange.preset]}`}
-            >
-              <Calendar className="h-4 w-4" />
-              {invoiceDateRanges[dateRange.preset]}
-              <ChevronDown className="h-3 w-3" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {DATE_OPTIONS.map((preset) => (
-              <DropdownMenuItem
-                key={preset}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  className="border-dashed pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                  aria-label={`Created date: ${invoiceDateRanges[dateRange.preset]}`}
+                >
+                  <Calendar className="h-4 w-4" />
+                  {invoiceDateRanges[dateRange.preset]}
+                  <ChevronDown className="h-3 w-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {DATE_OPTIONS.map((preset) => (
+                  <DropdownMenuItem
+                    key={preset}
+                    onClick={() => {
+                      setDateError(false);
+                      setShowCustom(preset === "custom");
+                      if (preset !== "custom") onDateRangeChange({ preset });
+                    }}
+                  >
+                    {invoiceDateRanges[preset]}
+                    {dateRange.preset === preset && (
+                      <Check className="ml-auto h-4 w-4" />
+                    )}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  className="border-dashed pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                >
+                  Sort by {SORT_LABELS[sortBy].toLowerCase()}
+                  {sortDir === "asc" ? " ↑" : " ↓"}
+                  <ChevronDown className="h-3 w-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {(["number", "issued", "due", "amount"] as const).map((key) => (
+                  <DropdownMenuItem
+                    key={key}
+                    onClick={() => onSortByChange(key)}
+                  >
+                    {SORT_LABELS[key]}
+                    {sortBy === key && <Check className="ml-auto h-4 w-4" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            {hasActiveFilters && (
+              <Button
+                variant="ghost"
+                className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 onClick={() => {
-                  setDateError(false);
-                  setShowCustom(preset === "custom");
-                  if (preset !== "custom") onDateRangeChange({ preset });
+                  setShowCustom(false);
+                  onResetFilters();
                 }}
               >
-                {invoiceDateRanges[preset]}
-                {dateRange.preset === preset && (
-                  <Check className="ml-auto h-4 w-4" />
-                )}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline">
-              Sort by {SORT_LABELS[sortBy].toLowerCase()}
-              {sortDir === "asc" ? " ↑" : " ↓"}
-              <ChevronDown className="h-3 w-3" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {(["number", "issued", "due", "amount"] as const).map((key) => (
-              <DropdownMenuItem key={key} onClick={() => onSortByChange(key)}>
-                {SORT_LABELS[key]}
-                {sortBy === key && <Check className="ml-auto h-4 w-4" />}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        {hasActiveFilters && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setShowCustom(false);
-              onResetFilters();
-            }}
-          >
-            Clear filters
-          </Button>
-        )}
-      </div>
-
-      {dateRange.preset === "custom" && !showCustom && (
-        <p className="text-sm text-(--inv-text-secondary) tabular-nums">
-          Created {dateRange.from} through {dateRange.to}
-        </p>
-      )}
-
-      {showCustom && (
-        <form
-          onSubmit={applyCustomRange}
-          className="space-y-2 rounded-lg border border-(--inv-border) bg-[var(--inv-surface)] p-3"
-        >
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="space-y-1 text-sm">
-              <span>Created from</span>
-              <Input
-                name="from"
-                type="date"
-                required
-                defaultValue={
-                  dateRange.preset === "custom" ? dateRange.from : undefined
-                }
-              />
-            </label>
-            <label className="space-y-1 text-sm">
-              <span>Created through</span>
-              <Input
-                name="to"
-                type="date"
-                required
-                defaultValue={
-                  dateRange.preset === "custom" ? dateRange.to : undefined
-                }
-              />
-            </label>
-            <div className="flex gap-2">
-              <Button type="submit">Apply dates</Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setShowCustom(false)}
-              >
-                Cancel
+                Clear filters
               </Button>
-            </div>
+            )}
           </div>
-          {dateError && (
-            <p role="alert" className="text-destructive text-sm">
-              Enter valid dates in chronological order.
+
+          {dateRange.preset === "custom" && !showCustom && (
+            <p className="text-muted-foreground text-sm tabular-nums">
+              Created {dateRange.from} through {dateRange.to}
             </p>
           )}
-        </form>
+
+          {showCustom && (
+            <form
+              onSubmit={applyCustomRange}
+              className="bg-card space-y-2 rounded-lg border p-3"
+            >
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="space-y-1 text-sm">
+                  <span>Created from</span>
+                  <Input
+                    nativeInput
+                    name="from"
+                    type="date"
+                    className="pointer-coarse:[&_input]:min-h-11"
+                    required
+                    defaultValue={
+                      dateRange.preset === "custom" ? dateRange.from : undefined
+                    }
+                  />
+                </label>
+                <label className="space-y-1 text-sm">
+                  <span>Created through</span>
+                  <Input
+                    nativeInput
+                    name="to"
+                    type="date"
+                    className="pointer-coarse:[&_input]:min-h-11"
+                    required
+                    defaultValue={
+                      dateRange.preset === "custom" ? dateRange.to : undefined
+                    }
+                  />
+                </label>
+                <div className="flex gap-2">
+                  <Button
+                    type="submit"
+                    className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                  >
+                    Apply dates
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    onClick={() => setShowCustom(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+              {dateError && (
+                <p role="alert" className="text-destructive text-sm">
+                  Enter valid dates in chronological order.
+                </p>
+              )}
+            </form>
+          )}
+        </>
       )}
     </div>
   );

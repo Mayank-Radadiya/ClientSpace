@@ -1,6 +1,8 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { InvoicesPageClient } from "@/features/invoices/components/InvoicesPageClient";
+import { InvoiceTableSkeleton } from "@/features/invoices/components/InvoiceTableSkeleton";
 import { getInvoiceList } from "@/features/invoices/server/queries";
 import { PageLayout } from "../_components/PageLayout";
 
@@ -13,13 +15,28 @@ export default async function InvoicesPage() {
   const ctx = await createTRPCContext();
   if (!ctx || !ctx.orgId) redirect("/onboarding");
 
-  const items = await getInvoiceList(ctx.orgId, ctx.userId).catch(
-    () => undefined,
-  );
-
   return (
     <PageLayout bleed>
-      <InvoicesPageClient userRole={ctx.role} invoices={items ?? null} />
+      <Suspense fallback={<InvoiceTableSkeleton />}>
+        <InvoiceListContent
+          orgId={ctx.orgId}
+          userId={ctx.userId}
+          role={ctx.role}
+        />
+      </Suspense>
     </PageLayout>
   );
+}
+
+async function InvoiceListContent({
+  orgId,
+  userId,
+  role,
+}: {
+  orgId: string;
+  userId: string;
+  role: string;
+}) {
+  const items = await getInvoiceList(orgId, userId).catch(() => undefined);
+  return <InvoicesPageClient userRole={role} invoices={items ?? null} />;
 }

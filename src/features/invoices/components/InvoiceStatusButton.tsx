@@ -43,7 +43,12 @@ export function InvoiceStatusButton({
   // Terminal state — no further transitions
   if (!nextStatus || !label) {
     return (
-      <Button variant="outline" size={size} disabled>
+      <Button
+        variant="outline"
+        size={size}
+        className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        disabled
+      >
         Paid
       </Button>
     );
@@ -81,6 +86,7 @@ export function InvoiceStatusButton({
     <Button
       variant={variant}
       size={size}
+      className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
       onClick={handleClick}
       disabled={isPending}
       aria-label={`${label} — Invoice ${invoice.number}`}

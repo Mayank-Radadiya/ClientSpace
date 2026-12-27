@@ -23,11 +23,13 @@ export function InvoiceCollection({
   invoices: snapshot,
   userRole,
   onCreateClick,
+  projectNames,
   children,
 }: {
   invoices: ListedInvoice[] | null;
   userRole: string;
   onCreateClick?: () => void;
+  projectNames?: ReadonlyMap<string, string>;
   children?: ReactNode;
 }) {
   const {
@@ -81,6 +83,7 @@ export function InvoiceCollection({
 
       return (
         `inv-${invoice.number}`.includes(query) ||
+        `#${invoice.number}`.includes(query) ||
         clientName.includes(query) ||
         String(invoice.amountCents).includes(query)
       );
@@ -143,7 +146,7 @@ export function InvoiceCollection({
           resetFilters();
           setDateRange({ preset: "all" });
         }}
-        totalCount={invoices.length}
+        totalCount={snapshot === null ? null : invoices.length}
         hasRowLimit={hasRowLimit}
         counts={counts}
         sortBy={sortBy}
@@ -159,6 +162,7 @@ export function InvoiceCollection({
         statusFilter={status}
         hasRowLimit={hasRowLimit}
         rows={visibleInvoices}
+        projectNames={projectNames}
         summaries={summaries}
         isError={snapshot === null}
         onRefresh={refresh}

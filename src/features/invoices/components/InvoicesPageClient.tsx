@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { trpc } from "@/trpc/client";
 import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ListedInvoice } from "../lib/invoice-list";
@@ -14,26 +14,37 @@ export function InvoicesPageClient({
   userRole: string;
   invoices: ListedInvoice[] | null;
 }) {
-  const router = useRouter();
+  const projects = trpc.projects.list.useQuery(
+    { limit: 100 },
+    { enabled: !!invoices?.some(({ projectId }) => projectId) },
+  );
+  const projectNames = new Map(
+    projects.data?.items.map(({ id, name }) => [id, name]),
+  );
   const canCreate = userRole === "owner" || userRole === "admin";
 
   return (
     <InvoiceCollection
       userRole={userRole}
       invoices={invoices}
-      onCreateClick={
-        canCreate ? () => router.push("/invoices/create") : undefined
-      }
+      projectNames={projectNames}
     >
       {canCreate && (
         <>
-          <Button variant="ghost" asChild>
+          <Button
+            variant="outline"
+            className="px-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            asChild
+          >
             <Link href="/invoices/recurring">Recurring</Link>
           </Button>
-          <Button asChild>
+          <Button
+            className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            asChild
+          >
             <Link href="/invoices/create">
               <PlusIcon className="h-4 w-4" />
-              Create invoice
+              New invoice
             </Link>
           </Button>
         </>

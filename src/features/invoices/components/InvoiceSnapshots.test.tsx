@@ -177,30 +177,27 @@ it("shows retry without a lifecycle when the invoice is unavailable", async () =
   ).toBeNull();
 });
 
-it.each([0, 1])(
-  "opens the copied editor from row layout %s",
-  async (layout) => {
-    copyRequest.mockResolvedValue({ id: copyId });
-    await act(() => renderCopySurface("list"));
-    const trigger = container.querySelectorAll(
-      '[aria-label="Open actions for INV-17"]',
-    )[layout];
-    expect(trigger).toBeDefined();
-    await act(() =>
-      trigger?.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-      ),
-    );
-    const action = [
-      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
-    ].find((item) => item.textContent?.trim() === "Duplicate invoice");
-    expect(action).toBeDefined();
-    await act(() => action?.click());
-    expect(copyRequest).toHaveBeenCalledExactlyOnceWith({ id: draft.id });
-    expect(push).toHaveBeenCalledExactlyOnceWith(`/invoices/${copyId}/edit`);
-    expect(toast.success).toHaveBeenCalledOnce();
-  },
-);
+it("opens the copied editor from the invoice row menu", async () => {
+  copyRequest.mockResolvedValue({ id: copyId });
+  await act(() => renderCopySurface("list"));
+  const trigger = container.querySelector(
+    '[aria-label="Open actions for INV-17"]',
+  );
+  expect(trigger).not.toBeNull();
+  await act(() =>
+    trigger?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    ),
+  );
+  const action = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ].find((item) => item.textContent?.trim() === "Duplicate invoice");
+  expect(action).toBeDefined();
+  await act(() => action?.click());
+  expect(copyRequest).toHaveBeenCalledExactlyOnceWith({ id: draft.id });
+  expect(push).toHaveBeenCalledExactlyOnceWith(`/invoices/${copyId}/edit`);
+  expect(toast.success).toHaveBeenCalledOnce();
+});
 
 it.each(["list", "detail"] as const)(
   "guards rapid duplicate clicks from the %s button",
@@ -402,4 +399,39 @@ it("keeps the detail sent and unlocks download from the server even when the bro
   expect(container.textContent).not.toContain("Preparing PDF");
   await act(() => vi.advanceTimersByTime(6000));
   expect(refresh).toHaveBeenCalledTimes(2);
+});
+
+it("shows the display number and original currency in both invoice layouts", async () => {
+  await act(() =>
+    render(
+      <InvoiceCollection
+        userRole="owner"
+        invoices={[{ ...ready, currency: "EUR", amountCents: 240000 }]}
+      />,
+    ),
+  );
+
+  const row = container.querySelector("tbody tr");
+  expect(row?.textContent).toContain("#17");
+  expect(row?.textContent).toContain("EUR\u00a02,400.00");
+  expect(
+    row?.querySelector('[data-slot="badge"][aria-label="Invoice status Sent"]')
+      ?.textContent,
+  ).toBe("Sent");
+  expect(
+    container.querySelectorAll('[aria-label="Invoice status Sent"]'),
+  ).toHaveLength(3);
+});
+
+it("keeps a failed invoice query distinct from an empty workspace", async () => {
+  await act(() =>
+    render(<InvoiceCollection userRole="owner" invoices={null} />),
+  );
+
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    "Failed to load invoices.",
+  );
+  expect(container.textContent).not.toContain("No invoices yet");
+  await act(() => findButton("Try again")?.click());
+  expect(refresh).toHaveBeenCalledOnce();
 });

@@ -1,31 +1,12 @@
 "use client";
 
 import { useMemo, useState, useTransition, type ComponentProps } from "react";
-import {
-  AlertCircleIcon,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  FileText,
-} from "lucide-react";
-import { motion } from "motion/react";
-import {
-  AnimatedListItem,
-  listContainerVariants,
-} from "@/components/AnimatedListItem";
+import { FileText } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Table,
-  TableBody,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { QueryError } from "@/components/global/QueryError";
 import { bulkUpdateInvoiceStatus, deleteInvoices } from "../server/actions";
-import { InvoiceRow } from "./InvoiceRow";
+import { InvoiceListTable } from "./InvoiceListTable";
 import { InvoiceCard } from "./InvoiceCard";
 import { InvoiceBulkActionBar } from "./InvoiceBulkActionBar";
 import { InvoiceFinancialSummary } from "./InvoiceFinancialSummary";
@@ -38,16 +19,12 @@ import type {
 import type { ListedInvoice } from "../lib/invoice-list";
 import { useDuplicateInvoice } from "../hooks/useDuplicateInvoice";
 
-function tableLayoutClass(view: "desktop" | "tablet"): string {
-  if (view === "desktop") return "hidden lg:block";
-  return "hidden md:block lg:hidden";
-}
-
 interface InvoiceListProps {
   statusFilter: InvoiceFilterStatus;
   hasActiveFilters: boolean;
   hasRowLimit: boolean;
   rows: ListedInvoice[];
+  projectNames?: ReadonlyMap<string, string>;
   summaries: ComponentProps<typeof InvoiceFinancialSummary>["summaries"];
   isError: boolean;
   onRefresh: () => void;
@@ -93,7 +70,7 @@ function EmptyTabState({
     },
     overdue: {
       title: "No overdue invoices",
-      subtitle: "Great news - you currently have no overdue invoices.",
+      subtitle: "There are no overdue invoices in the loaded list.",
     },
   };
 
@@ -107,28 +84,17 @@ function EmptyTabState({
     : copyMap[status];
 
   return (
-    <div className="flex min-h-[360px] flex-col items-center justify-center rounded-xl border border-(--inv-border) bg-[var(--inv-surface)] px-6 py-12 text-center shadow-sm">
-      <div className="relative mb-6 flex h-24 w-24 items-center justify-center rounded-full border border-(--inv-border) bg-[var(--inv-surface-elevated)]">
-        {/* Geometric Line Art Abstract */}
-        <div className="absolute inset-2 rounded-full border border-[var(--inv-accent-primary)] opacity-20" />
-        <div className="absolute inset-4 rounded-full border border-[var(--inv-accent-primary)] opacity-40" />
-        <FileText
-          className="h-8 w-8 text-(--inv-accent-primary)"
-          strokeWidth={1.5}
-        />
-      </div>
-      <h3 className="font-display text-xl font-bold tracking-tight text-[var(--inv-text-primary)]">
-        {copy.title}
-      </h3>
-      <p className="font-data mt-3 max-w-sm text-[13px] leading-relaxed text-(--inv-text-secondary)">
+    <div className="bg-card flex min-h-48 flex-col items-center justify-center rounded-xl border px-5 py-8 text-center">
+      <span className="bg-muted text-muted-foreground mb-3 grid size-9 place-items-center rounded-lg border">
+        <FileText aria-hidden="true" className="size-4" />
+      </span>
+      <h2 className="text-base font-semibold">{copy.title}</h2>
+      <p className="text-muted-foreground mt-1 max-w-sm text-sm">
         {copy.subtitle}
       </p>
       {(!hasActiveFilters || status === "draft") && onCreateClick && (
-        <Button
-          className="text-primary-foreground mt-8 h-10 rounded-full bg-[var(--inv-accent-primary)] px-6 font-medium tracking-wide transition-all hover:scale-105 hover:bg-[var(--inv-accent-hover)] active:scale-95"
-          onClick={onCreateClick}
-        >
-          Create Invoice
+        <Button className="mt-4" onClick={onCreateClick}>
+          New invoice
         </Button>
       )}
     </div>
@@ -140,6 +106,7 @@ export function InvoiceList({
   hasActiveFilters,
   hasRowLimit,
   rows,
+  projectNames,
   summaries,
   isError,
   onRefresh,
@@ -151,6 +118,7 @@ export function InvoiceList({
 }: InvoiceListProps) {
   const [selection, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBulkPending, startBulkTransition] = useTransition();
+  const [isRetrying, startRetry] = useTransition();
   const [previewInvoiceId, setPreviewInvoiceId] = useState<string | null>(null);
   const { duplicate, pendingIds } = useDuplicateInvoice();
 
@@ -162,18 +130,16 @@ export function InvoiceList({
         clientCompanyName: invoice.client?.companyName ?? null,
         clientContactName: invoice.client?.contactName ?? null,
         clientEmail: invoice.client?.email ?? null,
+        projectName: invoice.projectId
+          ? projectNames?.get(invoice.projectId)
+          : undefined,
       })),
-    [rows],
+    [rows, projectNames],
   );
 
   const selectedIds = new Set(
     sortedData.filter(({ id }) => selection.has(id)).map(({ id }) => id),
   );
-
-  const allSelected =
-    sortedData.length > 0 && selectedIds.size === sortedData.length;
-  const indeterminate =
-    selectedIds.size > 0 && selectedIds.size < sortedData.length;
 
   const handleSelectAllChange = (checked: boolean) => {
     if (!checked) {
@@ -192,63 +158,20 @@ export function InvoiceList({
 
   const selectedTotal = selectedIds.size;
 
-  const renderSortHeader = (label: string, key: InvoiceSortBy) => {
-    const active = sortBy === key;
-    return (
-      <button
-        type="button"
-        onClick={() => onSortChange?.(key)}
-        className="group font-data inline-flex items-center gap-1 text-left text-[11px] tracking-[0.08em] uppercase transition-colors hover:text-[var(--inv-text-primary)]"
-        aria-label={`Sort by ${label}`}
-      >
-        <span
-          className={cn(
-            active
-              ? "font-bold text-(--inv-accent-primary)"
-              : "text-(--inv-text-secondary)",
-          )}
-        >
-          {label}
-        </span>
-        {active ? (
-          sortDir === "asc" ? (
-            <ArrowUp className="h-3 w-3 text-(--inv-accent-primary)" />
-          ) : (
-            <ArrowDown className="h-3 w-3 text-(--inv-accent-primary)" />
-          )
-        ) : (
-          <ArrowUpDown className="h-3 w-3 text-[var(--inv-text-muted)] opacity-0 transition-opacity group-hover:opacity-50" />
-        )}
-      </button>
-    );
-  };
-
   if (isError) {
     return (
-      <div className="flex items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400">
-        <AlertCircleIcon className="h-4 w-4 shrink-0" />
-        <span className="font-medium">Failed to load invoices.</span>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onRefresh}
-          className="ml-auto border-red-500/30 text-red-600 hover:bg-red-500/10 dark:text-red-400"
-        >
-          Try again
-        </Button>
-      </div>
+      <QueryError
+        className="bg-card rounded-xl border p-4"
+        message="Failed to load invoices."
+        onRetry={() => startRetry(onRefresh)}
+        isRetrying={isRetrying}
+      />
     );
   }
 
   const showEmpty = sortedData.length === 0;
-
   return (
-    <div className="space-y-6">
-      <InvoiceFinancialSummary
-        summaries={summaries}
-        hasRowLimit={hasRowLimit}
-      />
-
+    <div className="space-y-4">
       {canManage && (
         <InvoiceBulkActionBar
           selectedCount={selectedTotal}
@@ -322,202 +245,48 @@ export function InvoiceList({
         />
       )}
 
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.15, ease: "easeOut" }}
-        className={cn(
-          "overflow-hidden rounded-xl border border-(--inv-border) bg-[var(--inv-surface)] shadow-md",
-          tableLayoutClass("desktop"),
-        )}
-      >
-        {showEmpty ? (
-          <EmptyTabState
-            status={statusFilter}
-            hasActiveFilters={hasActiveFilters}
-            hasRowLimit={hasRowLimit}
-            onCreateClick={onCreateClick}
+      {showEmpty ? (
+        <EmptyTabState
+          status={statusFilter}
+          hasActiveFilters={hasActiveFilters}
+          hasRowLimit={hasRowLimit}
+          onCreateClick={onCreateClick}
+        />
+      ) : (
+        <>
+          <InvoiceListTable
+            rows={sortedData}
+            canManage={canManage}
+            selectedIds={selectedIds}
+            pendingIds={pendingIds}
+            sortBy={sortBy}
+            sortDir={sortDir}
+            onSortChange={onSortChange}
+            onSelectAll={handleSelectAllChange}
+            onSelectRow={handleRowSelectChange}
+            onDuplicate={(id) => void duplicate(id)}
+            onRefresh={onRefresh}
+            onPreview={setPreviewInvoiceId}
           />
-        ) : (
-          <Table>
-            <TableHeader className="border-b border-(--inv-border) bg-[var(--inv-surface-elevated)]">
-              <TableRow className="border-0 hover:bg-transparent">
-                <TableHead scope="col" className="w-[40px] pl-4">
-                  {canManage && (
-                    <Checkbox
-                      checked={allSelected}
-                      indeterminate={indeterminate}
-                      onCheckedChange={handleSelectAllChange}
-                      aria-label="Select all invoices"
-                      className="text-primary-foreground border-(--inv-border) data-checked:border-[var(--inv-accent-primary)] data-checked:bg-[var(--inv-accent-primary)]"
-                    />
-                  )}
-                </TableHead>
-                <TableHead scope="col" className="w-[140px]">
-                  {renderSortHeader("Invoice #", "number")}
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  className="font-data min-w-[180px] text-[11px] tracking-[0.08em] text-(--inv-text-secondary) uppercase"
-                >
-                  Client
-                </TableHead>
-                <TableHead scope="col">
-                  {renderSortHeader("Issued", "issued")}
-                </TableHead>
-                <TableHead scope="col">
-                  {renderSortHeader("Due", "due")}
-                </TableHead>
-                <TableHead scope="col" className="text-right">
-                  {renderSortHeader("Amount", "amount")}
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  className="font-data text-[11px] tracking-[0.08em] text-(--inv-text-secondary) uppercase"
-                >
-                  Status
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  className="font-data text-right text-[11px] tracking-[0.08em] text-(--inv-text-secondary) uppercase"
-                >
-                  Actions
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sortedData.map((invoice) => (
-                <InvoiceRow
-                  key={invoice.id}
-                  invoice={invoice}
-                  canManage={canManage}
-                  onDuplicate={() => void duplicate(invoice.id)}
-                  isDuplicatePending={pendingIds.has(invoice.id)}
-                  isSelected={selectedIds.has(invoice.id)}
-                  onSelectChange={
-                    canManage
-                      ? (checked) => handleRowSelectChange(invoice.id, checked)
-                      : undefined
-                  }
-                  onStatusUpdate={onRefresh}
-                  onClickRow={() => setPreviewInvoiceId(invoice.id)}
-                />
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </motion.div>
-
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.15, ease: "easeOut" }}
-        className={cn(
-          "overflow-hidden rounded-xl border border-(--inv-border) bg-[var(--inv-surface)] shadow-md",
-          tableLayoutClass("tablet"),
-        )}
-      >
-        {showEmpty ? (
-          <EmptyTabState
-            status={statusFilter}
-            hasActiveFilters={hasActiveFilters}
-            hasRowLimit={hasRowLimit}
-            onCreateClick={onCreateClick}
-          />
-        ) : (
-          <Table>
-            <TableHeader className="border-b border-(--inv-border) bg-[var(--inv-surface-elevated)]">
-              <TableRow className="border-0 hover:bg-transparent">
-                <TableHead scope="col" className="w-[40px] pl-4">
-                  {canManage && (
-                    <Checkbox
-                      checked={allSelected}
-                      indeterminate={indeterminate}
-                      onCheckedChange={handleSelectAllChange}
-                      aria-label="Select all invoices"
-                      className="text-primary-foreground border-(--inv-border) data-checked:border-[var(--inv-accent-primary)] data-checked:bg-[var(--inv-accent-primary)]"
-                    />
-                  )}
-                </TableHead>
-                <TableHead scope="col" className="w-[140px]">
-                  {renderSortHeader("Invoice #", "number")}
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  className="font-data min-w-[180px] text-[11px] tracking-[0.08em] text-(--inv-text-secondary) uppercase"
-                >
-                  Client
-                </TableHead>
-                <TableHead scope="col">
-                  {renderSortHeader("Due", "due")}
-                </TableHead>
-                <TableHead scope="col" className="text-right">
-                  {renderSortHeader("Amount", "amount")}
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  className="font-data text-[11px] tracking-[0.08em] text-(--inv-text-secondary) uppercase"
-                >
-                  Status
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  className="font-data text-right text-[11px] tracking-[0.08em] text-(--inv-text-secondary) uppercase"
-                >
-                  Action
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sortedData.map((invoice) => (
-                <InvoiceRow
-                  key={`tablet-${invoice.id}`}
-                  invoice={invoice}
-                  canManage={canManage}
-                  onDuplicate={() => void duplicate(invoice.id)}
-                  isDuplicatePending={pendingIds.has(invoice.id)}
-                  isSelected={selectedIds.has(invoice.id)}
-                  onSelectChange={
-                    canManage
-                      ? (checked) => handleRowSelectChange(invoice.id, checked)
-                      : undefined
-                  }
-                  onStatusUpdate={onRefresh}
-                  onClickRow={() => setPreviewInvoiceId(invoice.id)}
-                />
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </motion.div>
-
-      <motion.div
-        variants={listContainerVariants}
-        initial="hidden"
-        animate="show"
-        className="grid gap-3 md:hidden"
-      >
-        {showEmpty ? (
-          <EmptyTabState
-            status={statusFilter}
-            hasActiveFilters={hasActiveFilters}
-            hasRowLimit={hasRowLimit}
-            onCreateClick={onCreateClick}
-          />
-        ) : (
-          sortedData.map((invoice) => (
-            <AnimatedListItem key={invoice.id}>
+          <div className="grid gap-3 md:hidden">
+            {sortedData.map((invoice) => (
               <InvoiceCard
+                key={invoice.id}
                 invoice={invoice}
                 canManage={canManage}
                 onDuplicate={() => void duplicate(invoice.id)}
                 isDuplicatePending={pendingIds.has(invoice.id)}
                 onStatusUpdate={onRefresh}
               />
-            </AnimatedListItem>
-          ))
-        )}
-      </motion.div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <InvoiceFinancialSummary
+        summaries={summaries}
+        hasRowLimit={hasRowLimit}
+      />
 
       <InvoicePreviewPanel
         invoiceId={previewInvoiceId}
