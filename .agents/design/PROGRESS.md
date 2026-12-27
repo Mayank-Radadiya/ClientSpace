@@ -1,16 +1,18 @@
-# Design progress (v2.2.0 — pure neutral + Geist + crisp blue)
+# Design progress (v2.2.0 — app-wide UI refinement, landing excluded)
 
-Current phase: **Live Owner Preview** (all core surfaces merged on `design/v2.2.0`; waiting for owner sign-off before remaining route rollout)
+Current phase: **App-Wide Refinement — Stage 1** (foundation, subtle dark shades, selective light-blue accents, shadows, motion, shared primitives, app & portal shells; landing page excluded per owner)
 Done:
 - Phase 0: Local PG 18 demo fixture, 810 `before` PNGs, 2 PDFs, `INVENTORY.md`, `IDEAS.md`, loopback-pinned capture scripts (`a564750`)
-- Phase 1–2: `BRIEF.md`, `REFERENCES.md`, **`REFERENCES_V2.md`** (all 4 owner references visited & screenshotted: Emporium, AdminCN, Chronicle MIT, `dashboard12`)
-- **v2.2.0 Step 1 (Foundation & Shells):** Pure neutral `#0a0a0a`/`#121212` obsidian dark & `#fff`/`#fafafa` light, `Geist` + `Geist Mono`, crisp `#2563eb` accent, 31 shared primitives (dot badges, fixed `LifecycleRail`, 44 px coarse targets), expanded collapsible 240 px grouped sidebar, neutral portal w/ single SSR favicon, minimal marketing shell (`cd8cdcf`, merged; 1,472/1,472 unit incl. 82 contrast checks, 122/122 Playwright E2E)
-- **v2.2.0 Step 2B (`/`, `/portal`, `/portal/invoices`):** Chronicle-neutral framed dashboard hero preview, alternating showcases, crisp portal `Needs attention` + dot pills, zero-overflow 390 px `/portal/invoices` (`c45595a`, merged at `5ef4f5a`, round-2 `MERGE` — scores 5/5/5/4/5/4/5/4)
-- **v2.2.0 Step 2A (`/dashboard`, `/invoices`):** Emporium/`dashboard12` KPI cards, monochrome capsule `BarChart` across all months, horizontal project status breakdown, persistent `Warnings dismissed`, filter-pill `/invoices` table + USD summary, 44 px touch targets across all links/buttons/inputs (`83f4437`, merged at `4d73dca`, round-3 `MERGE` — accessibility 5/5, every score >= 4/5)
+- v2.2.0 Foundation & Core (`cd8cdcf`, `5ef4f5a`, `4d73dca`, `53f14c4`): Neutral `#0a0a0a`/`#121212` obsidian dark & `#fff`/`#fafafa` light, `Geist` + `Geist Mono`, 31 shared primitives, grouped collapsible 240 px sidebar, `/dashboard`, `/invoices`, `/portal`, `/portal/invoices`
 Running:
-- Live demo server on `http://127.0.0.1:3170` + one-click local demo login on `http://127.0.0.1:3172`
+- Stage 1: Foundation, tokens, motion, shared primitives & workspace/portal shells (`v2-refine-foundation`, excluding `src/app/(marketing)` and `src/components/landing`)
+Queued Stage 2 batches (2 workers max, zero file overlap, landing excluded):
+- Batch A: Auth & Onboarding + Public Token & System pages (`/login`, `/sign-up`, `/verify`, `/forgot-password`, `/update-password`, `/onboarding*`, `/client/auth`, `/invite/accept`, `/share/[token]`, `/sign/[token]*`, `/csat/[token]`, `/domain-not-found`, `not-found`, `error`, `global-error`, `loading`)
+- Batch B: Clients, Client Detail, Contacts + Dashboard refinement
+- Batch C: Projects, Project Detail, Files, File Review, Project Invoices & Project Templates
+- Batch D: Invoices (list, create, edit, detail, recurring) & Time Tracking
+- Batch E: Contracts, Editor, Templates + Analytics, Pulse & Reports
+- Batch F: Messages, Notifications, Activity & Digests
+- Batch G: All Settings pages & Org Switching + Remaining Client Portal pages
 Needs owner:
-- Live preview approval in Brave (`/` landing, `/dashboard`, `/invoices`, `/portal`, `/portal/invoices`) before rolling the neutral system out to the remaining routes
-Next:
-- Remaining routes: auth/onboarding, clients/contacts, projects/files/templates, invoice builder/detail/recurring/time, contracts, messages (AdminCN 3-pane), notifications/activity/digests, analytics/pulse/reports, settings, remaining portal pages, public links, errors/loading, emails/PDFs
-- Whole-product Lighthouse, cleanup, `DESIGN_REPORT.md`
+- (none right now; will present live preview after full app refinement passes verification)
