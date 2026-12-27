@@ -1,13 +1,16 @@
-# Design progress
+# Design progress (v2.2.0 — pure neutral + Geist + crisp blue)
 
-Current phase: 0 (wrapping round-2 fixes) -> 3 (Gate 1 next)
+Current phase: **Live Owner Preview** (all core surfaces merged on `design/v2.2.0`; waiting for owner sign-off before remaining route rollout)
 Done:
-- Phase 1: `.agents/design/BRIEF.md` (06a8584, merged into `design/v2.1.0` at 72c7b6a)
-- Phase 2: `.agents/design/REFERENCES.md` (36 verified references across all 8 categories, 06a8584, merged at 72c7b6a)
+- Phase 0: Local PG 18 demo fixture, 810 `before` PNGs, 2 PDFs, `INVENTORY.md`, `IDEAS.md`, loopback-pinned capture scripts (`a564750`)
+- Phase 1–2: `BRIEF.md`, `REFERENCES.md`, **`REFERENCES_V2.md`** (all 4 owner references visited & screenshotted: Emporium, AdminCN, Chronicle MIT, `dashboard12`)
+- **v2.2.0 Step 1 (Foundation & Shells):** Pure neutral `#0a0a0a`/`#121212` obsidian dark & `#fff`/`#fafafa` light, `Geist` + `Geist Mono`, crisp `#2563eb` accent, 31 shared primitives (dot badges, fixed `LifecycleRail`, 44 px coarse targets), expanded collapsible 240 px grouped sidebar, neutral portal w/ single SSR favicon, minimal marketing shell (`cd8cdcf`, merged; 1,472/1,472 unit incl. 82 contrast checks, 122/122 Playwright E2E)
+- **v2.2.0 Step 2B (`/`, `/portal`, `/portal/invoices`):** Chronicle-neutral framed dashboard hero preview, alternating showcases, crisp portal `Needs attention` + dot pills, zero-overflow 390 px `/portal/invoices` (`c45595a`, merged at `5ef4f5a`, round-2 `MERGE` — scores 5/5/5/4/5/4/5/4)
+- **v2.2.0 Step 2A (`/dashboard`, `/invoices`):** Emporium/`dashboard12` KPI cards, monochrome capsule `BarChart` across all months, horizontal project status breakdown, persistent `Warnings dismissed`, filter-pill `/invoices` table + USD summary, 44 px touch targets across all links/buttons/inputs (`83f4437`, merged at `4d73dca`, round-3 `MERGE` — accessibility 5/5, every score >= 4/5)
 Running:
-- Phase 0 round-2 fixes (`dispatch:ctx_5cba314f1714` on `Mayank-Radadiya/design-phase-0`)
+- Live demo server on `http://127.0.0.1:3170` + one-click local demo login on `http://127.0.0.1:3172`
 Needs owner:
-- (none right now; Gate 1 will stop after `/design-lab/a`, `/b`, `/c` screenshots)
+- Live preview approval in Brave (`/` landing, `/dashboard`, `/invoices`, `/portal`, `/portal/invoices`) before rolling the neutral system out to the remaining routes
 Next:
-- Re-review Phase 0 round-2 fixes, merge `Mayank-Radadiya/design-phase-0` into `design/v2.1.0`
-- Phase 3: Build three distinct directions at `/design-lab/a`, `/b`, `/c` (`DESIGN_LAB=1` only), screenshot, and stop for Gate 1
+- Remaining routes: auth/onboarding, clients/contacts, projects/files/templates, invoice builder/detail/recurring/time, contracts, messages (AdminCN 3-pane), notifications/activity/digests, analytics/pulse/reports, settings, remaining portal pages, public links, errors/loading, emails/PDFs
+- Whole-product Lighthouse, cleanup, `DESIGN_REPORT.md`
