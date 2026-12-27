@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 const Select = SelectPrimitive.Root;
 
 const selectTriggerVariants = cva(
-  "relative inline-flex min-h-9 w-full min-w-36  select-none items-center justify-between gap-2 rounded-md border border-control bg-background px-[calc(--spacing(3)-1px)] text-left text-base text-foreground transition-control not-aria-invalid:not-focus-visible:hover:border-accent-blue focus-visible:border-ring focus-visible:ring-ring/25 pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 focus-visible:ring-2 aria-invalid:border-destructive aria-invalid:ring-destructive/25 aria-invalid:focus-visible:border-destructive data-disabled:pointer-events-none data-disabled:opacity-64 sm:min-h-8 sm:text-sm [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "relative inline-flex min-h-9 w-full min-w-36 cursor-pointer select-none items-center justify-between gap-2 rounded-md border border-control bg-background px-[calc(--spacing(3)-1px)] text-left text-base text-foreground shadow-(--shadow-control) transition-control outline-none not-aria-invalid:not-focus-visible:hover:border-accent-blue focus-visible:border-ring focus-visible:ring-ring/25 focus-visible:ring-2 pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:m-auto pointer-coarse:after:size-full pointer-coarse:after:min-h-11 aria-invalid:border-destructive aria-invalid:ring-destructive/25 aria-invalid:focus-visible:border-destructive data-disabled:pointer-events-none data-disabled:opacity-50 sm:min-h-8 sm:text-sm [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     defaultVariants: {
       size: "default",
@@ -173,7 +173,7 @@ function SelectItem({
   return (
     <SelectPrimitive.Item
       className={cn(
-        "transition-control data-highlighted:bg-accent data-highlighted:text-accent-foreground grid min-h-8 cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-sm py-1 ps-2 pe-4 text-base outline-none in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] data-disabled:pointer-events-none data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
+        "transition-control data-highlighted:bg-accent data-highlighted:text-accent-foreground grid min-h-8 cursor-pointer grid-cols-[1rem_1fr] items-center gap-2 rounded-sm py-1 ps-2 pe-4 text-base outline-none in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] data-disabled:pointer-events-none data-disabled:opacity-50 sm:min-h-7 sm:text-sm pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       data-slot="select-item"
