@@ -4,8 +4,6 @@ import { useMemo } from "react";
 import { differenceInDays, format } from "date-fns";
 import { AlertTriangle, DollarSign, Clock, Activity } from "lucide-react";
 import type { Project, Milestone } from "../../types";
-import { useCountUp } from "../../hooks/useCountUp";
-import { useReducedMotion } from "../../hooks/useReducedMotion";
 import { formatCurrency } from "../../../utils/formatters";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +30,6 @@ function ProgressRing({ value, accent }: { value: number; accent: string }) {
           cy="28"
         />
         <circle
-          className="transition-all duration-1000 ease-out"
           strokeWidth="4"
           strokeDasharray={circumference}
           strokeDashoffset={strokeDashoffset}
@@ -44,10 +41,7 @@ function ProgressRing({ value, accent }: { value: number; accent: string }) {
           cy="28"
         />
       </svg>
-      <div
-        className="text-foreground absolute flex items-center justify-center text-[13px] font-bold"
-        style={{ fontFamily: "var(--font-data, monospace)" }}
-      >
+      <div className="text-foreground absolute flex items-center justify-center text-[13px] font-bold">
         {Math.round(value)}
       </div>
     </div>
@@ -68,8 +62,6 @@ export function HeroStatsBand({
   invoicesTotal,
   health,
 }: HeroStatsBandProps) {
-  const reduced = useReducedMotion();
-
   /* Completion */
   const { completed, total, percentage } = useMemo(() => {
     const t = milestones.length;
@@ -77,8 +69,6 @@ export function HeroStatsBand({
     const pct = t > 0 ? Math.round((c / t) * 100) : 0;
     return { completed: c, total: t, percentage: pct };
   }, [milestones]);
-
-  const animPct = useCountUp(percentage);
 
   /* Timeline */
   const daysRemaining = useMemo(() => {
@@ -107,17 +97,13 @@ export function HeroStatsBand({
   /* Budget */
   const budgetCents = project.budget ?? null;
   const isOverBudget = budgetCents !== null && invoicesTotal > budgetCents;
-  const budgetUsedPct =
-    budgetCents && budgetCents > 0
-      ? Math.min(Math.round((invoicesTotal / budgetCents) * 100), 100)
-      : 0;
 
   const healthScore = health !== undefined ? Number(health) : percentage;
 
   const stats = [
     {
       icon: Activity,
-      label: "Health & Progress",
+      label: "Health & progress",
       value: healthScore,
       isProgress: true,
       accent:
@@ -150,7 +136,7 @@ export function HeroStatsBand({
       label: "Financials",
       value: formatCurrency(invoicesTotal),
       isProgress: false,
-      accent: isOverBudget ? "var(--destructive)" : "var(--primary)",
+      accent: isOverBudget ? "var(--destructive)" : "var(--accent-blue)",
       sub: budgetCents
         ? isOverBudget
           ? `Over by ${formatCurrency(invoicesTotal - budgetCents)}`
@@ -163,40 +149,37 @@ export function HeroStatsBand({
   ];
 
   return (
-    <div className="w-full px-8 py-6">
-      <div className="mx-auto flex max-w-[1400px] flex-col gap-4 sm:flex-row">
+    <div className="w-full px-4 py-4 sm:px-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {stats.map((stat) => {
           const Icon = stat.icon;
           return (
             <div
               key={stat.label}
-              className="group bg-card relative flex flex-1 flex-col justify-between rounded-2xl border border-black/5 p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-white/10"
+              className={cn(
+                "bg-card flex min-w-0 flex-col justify-between rounded-(--radius-panel) border p-3 shadow-(--shadow-panel) sm:p-4",
+                stat.label === "Financials" && "col-span-2 md:col-span-1",
+              )}
             >
               {/* Top row: Label + Icon */}
-              <div className="mb-4 flex items-center justify-between">
-                <span
-                  className="text-muted-foreground text-[11px] font-semibold tracking-[0.06em] uppercase"
-                  style={{ fontFamily: "var(--font-data, monospace)" }}
-                >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-muted-foreground text-xs font-medium">
                   {stat.label}
                 </span>
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-black/5 dark:bg-white/10">
+                <div className="bg-muted flex size-7 shrink-0 items-center justify-center rounded-md">
                   <Icon className="h-4 w-4" style={{ color: stat.accent }} />
                 </div>
               </div>
 
               {/* Middle row: Value or Progress Ring */}
-              <div className="mb-4 flex items-center gap-4">
+              <div className="mb-2 flex items-center gap-3">
                 {stat.isProgress ? (
                   <ProgressRing
                     value={stat.value as number}
                     accent={stat.accent}
                   />
                 ) : (
-                  <div
-                    className="text-foreground text-2xl font-bold tracking-tight"
-                    style={{ fontFamily: "var(--font-data, monospace)" }}
-                  >
+                  <div className="text-foreground text-xl font-semibold tracking-tight tabular-nums">
                     {stat.value}
                   </div>
                 )}
@@ -206,11 +189,11 @@ export function HeroStatsBand({
               {!stat.isProgress &&
                 stat.label === "Financials" &&
                 stat.progressFraction !== undefined && (
-                  <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
+                  <div className="bg-muted mb-2 h-[3px] w-full overflow-hidden rounded-full">
                     <div
-                      className="h-full rounded-full transition-all duration-1000"
+                      className="h-full origin-left rounded-full duration-(--duration-slow) ease-(--ease-out-quart) motion-safe:transition-transform"
                       style={{
-                        width: `${Math.min(100, Math.max(0, stat.progressFraction * 100))}%`,
+                        transform: `scaleX(${Math.min(1, Math.max(0, stat.progressFraction))})`,
                         background: stat.accent,
                       }}
                     />

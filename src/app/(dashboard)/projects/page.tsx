@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ProjectList } from "../../../features/projects/components/ProjectList";
 import { createTRPCContext } from "@/lib/trpc/init";
@@ -18,14 +17,6 @@ export default async function ProjectsPage() {
 
   return (
     <PageLayout bleed>
-      <div className="flex justify-end">
-        <Link
-          href="/projects/templates"
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm text-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2"
-        >
-          Project templates
-        </Link>
-      </div>
       <ProjectList bootstrap={bootstrap} userRole={ctx.role} />
     </PageLayout>
   );

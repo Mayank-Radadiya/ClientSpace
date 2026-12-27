@@ -7,7 +7,6 @@ import {
   useSyncExternalStore,
   useDeferredValue,
 } from "react";
-import { motion } from "motion/react";
 import { trpc, type RouterOutputs } from "@/trpc/client";
 import { ProjectCard } from "@/features/projects/components/project-card/ProjectCard";
 import {
@@ -216,31 +215,16 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
       {clientQuery.isPending ? (
         <ProjectsStatsSkeleton />
       ) : (
-        stats &&
-        stats.total > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              type: "spring",
-              stiffness: 100,
-              damping: 20,
-              delay: 0.15,
-            }}
-          >
-            <ProjectsStats stats={stats} />
-          </motion.div>
-        )
+        stats && stats.total > 0 && <ProjectsStats stats={stats} />
       )}
 
       {/* Loading state */}
       {isLoading ? (
         <div
-          suppressHydrationWarning
           className={cn(
             "grid w-full gap-4",
             viewMode === "grid"
-              ? "grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))]"
+              ? "grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))]"
               : "grid-cols-1",
           )}
         >
@@ -258,33 +242,21 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
       ) : projects.length > 0 ? (
         <>
           <div
-            suppressHydrationWarning
             className={cn(
               "grid w-full gap-4",
               viewMode === "grid"
-                ? "grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))]"
+                ? "grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))]"
                 : "grid-cols-1",
             )}
           >
-            {projects.map((project, idx) => (
-              <motion.div
+            {projects.map((project) => (
+              <ProjectCard
                 key={project.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  type: "spring",
-                  stiffness: 260,
-                  damping: 22,
-                  delay: 0.06 + idx * 0.04,
-                }}
-              >
-                <ProjectCard
-                  project={project}
-                  viewMode={viewMode}
-                  canManage={userRole !== "client"}
-                  canInvoice={userRole === "owner" || userRole === "admin"}
-                />
-              </motion.div>
+                project={project}
+                viewMode={viewMode}
+                canManage={userRole !== "client"}
+                canInvoice={userRole === "owner" || userRole === "admin"}
+              />
             ))}
           </div>
 

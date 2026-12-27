@@ -78,7 +78,7 @@ export function TeamNotes({ projectId }: TeamNotesProps) {
       {!isRevealed ? (
         <button
           onClick={() => setIsRevealed(true)}
-          className="flex h-20 w-full items-center justify-center rounded-lg border border-dashed transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+          className="hover:bg-muted flex h-20 w-full items-center justify-center rounded-lg border border-dashed border-(--control) duration-(--duration-fast) hover:border-(--accent-blue) motion-safe:transition-[background-color,border-color]"
           style={{
             borderColor: "var(--pd-border)",
           }}
@@ -98,11 +98,11 @@ export function TeamNotes({ projectId }: TeamNotesProps) {
             contentEditable
             suppressContentEditableWarning
             onInput={handleInput}
-            className="team-notes-editor max-h-[200px] min-h-[80px] overflow-y-auto rounded-lg p-3 transition-colors outline-none focus:ring-1"
+            className="team-notes-editor focus-visible:outline-ring max-h-[200px] min-h-[80px] overflow-y-auto rounded-lg p-3 outline-offset-2 focus-visible:outline-2"
             style={{
               background: "var(--pd-elevated)",
-              border: "1px solid var(--pd-border)",
-              fontFamily: "var(--font-data)",
+              border: "1px solid var(--control)",
+
               fontSize: 13,
               color: "var(--pd-text-primary)",
               lineHeight: 1.5,
@@ -137,7 +137,6 @@ export function TeamNotes({ projectId }: TeamNotesProps) {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.15 }}
                 style={{
-                  fontFamily: "var(--font-data)",
                   fontSize: 11,
                   color:
                     saveState === "error"

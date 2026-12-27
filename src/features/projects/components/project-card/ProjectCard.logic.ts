@@ -7,11 +7,8 @@ import {
   type ProjectPriority,
   type ProjectStatus,
 } from "./ProjectCard.constants";
-import {
-  PROJECT_CARD_COPY,
-  PROJECT_CARD_CURRENCY,
-  PROJECT_CARD_FORMATS,
-} from "./ProjectCard.content";
+import { PROJECT_CARD_COPY, PROJECT_CARD_FORMATS } from "./ProjectCard.content";
+import { formatCurrency } from "../../utils/formatters";
 import { PRIORITY_LABELS, STATUS_LABELS } from "../../schemas";
 
 type DeadlineInfo = {
@@ -132,22 +129,12 @@ function getClientAvatarColor(name: string) {
   return colors[Math.abs(hash) % colors.length];
 }
 
-function formatBudget(budget: number | null) {
-  if (budget == null) return null;
-
-  return new Intl.NumberFormat(PROJECT_CARD_CURRENCY.locale, {
-    style: "currency",
-    currency: PROJECT_CARD_CURRENCY.currency,
-    maximumFractionDigits: PROJECT_CARD_CURRENCY.maximumFractionDigits,
-  }).format(budget);
-}
-
 function getStatusLabel(status: ProjectStatus) {
   return STATUS_LABELS[status]?.toUpperCase() ?? status.toUpperCase();
 }
 
 function getPriorityLabel(priority: ProjectPriority) {
-  return PRIORITY_LABELS[priority]?.toUpperCase() ?? priority.toUpperCase();
+  return PRIORITY_LABELS[priority] ?? priority;
 }
 
 function getTimelineLabel(startDate: Date | null, deadlineDate: Date | null) {
@@ -195,7 +182,8 @@ export function getProjectCardViewModel(project: ProjectCardData) {
     ),
     clientInitials: getClientInitials(clientName),
     clientAvatarColor: getClientAvatarColor(clientName),
-    budgetFormatted: formatBudget(project.budget),
+    budgetFormatted:
+      project.budget === null ? null : formatCurrency(project.budget),
     clientName: clientName,
   };
 }
