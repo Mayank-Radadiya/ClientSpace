@@ -43,25 +43,30 @@ export function FileRow({
       <div className="min-w-0 flex-1">
         <Link
           href={`/projects/${projectId}/files/${file.id}`}
-          className="truncate text-sm font-medium hover:text-(--link) hover:underline"
+          className="block truncate text-sm font-medium hover:text-(--link) hover:underline"
         >
           {file.name}
         </Link>
-        <div className="text-muted-foreground mt-0.5 flex items-center gap-2 text-xs">
-          <span>{formatFileSize(file.sizeBytes)}</span>
+        <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums">
+          <span className="whitespace-nowrap">
+            {formatFileSize(file.sizeBytes)}
+          </span>
           {file.versionNumber !== null && (
-            <span className="text-muted-foreground">v{file.versionNumber}</span>
+            <span className="text-muted-foreground whitespace-nowrap">
+              v{file.versionNumber}
+            </span>
           )}
-          <span className="text-muted-foreground">
+          <span className="text-muted-foreground whitespace-nowrap">
             <FileTimestamp value={file.updatedAt} />
           </span>
         </div>
-        <div className="mt-1 sm:hidden">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 lg:hidden">
+          <FileTypeBadge kind={kind} />
           <ApprovalBadge status={file.approvalStatus} />
         </div>
       </div>
 
-      <div className="hidden shrink-0 sm:flex sm:items-center sm:gap-2">
+      <div className="hidden shrink-0 lg:flex lg:items-center lg:gap-2">
         <FileTypeBadge kind={kind} />
         <ApprovalBadge status={file.approvalStatus} />
       </div>
