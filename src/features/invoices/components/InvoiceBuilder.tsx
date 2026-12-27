@@ -363,9 +363,11 @@ export function InvoiceBuilder({
     <>
       <div className="@container w-full min-w-0 flex-1 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11">
         <form
-          onSubmit={handleSubmit(onSubmit, () =>
-            toast.error("Review the highlighted fields and try again."),
-          )}
+          onSubmit={(event) => {
+            void handleSubmit(onSubmit, () =>
+              toast.error("Review the highlighted fields and try again."),
+            )(event);
+          }}
           className="flex min-w-0 flex-col"
           id={formId}
           ref={formRef}
