@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { basename, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium, expect } from "@playwright/test";
 import { z } from "zod";
@@ -20,6 +20,11 @@ const root = resolve(".design-shots");
 const output = join(root, "before");
 const reportPath = join(output, "report.json");
 const replayPath = join(output, "replay-input.json");
+const completenessPath = join(output, "completeness.json");
+const variants = [390, 768, 1440].flatMap((width) =>
+  ["light", "dark"].map((theme) => ({ width, theme })),
+);
+const pdfNames = ["invoice.pdf", "signed-contract.pdf"];
 const shutdown = new AbortController();
 const session = z.object({
   session: z.string().min(1),
@@ -237,19 +242,116 @@ async function setRedisOutage(outage) {
     throw new Error(`Could not set fixture Redis state at ${url.pathname}.`);
 }
 
+function remapRoutes(previous, current) {
+  const values = new Map(
+    Object.entries(previous).map(([key, value]) => [value, current[key]]),
+  );
+  const patterns = [...values.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const pattern = patterns.length ? new RegExp(patterns.join("|"), "g") : null;
+  return (route) =>
+    pattern
+      ? route.replace(pattern, (value) => values.get(value) ?? value)
+      : route;
+}
+
+async function hasArtifact(group, file, extension) {
+  if (
+    typeof file !== "string" ||
+    basename(file) !== file ||
+    !file.endsWith(extension)
+  ) {
+    return false;
+  }
+  const artifact = await stat(join(output, group, file)).catch(() => null);
+  return Boolean(artifact?.isFile() && artifact.size > 0);
+}
+
+async function inspectGroup(group, routes, entries, remap = (route) => route) {
+  const rows = new Map();
+  const files = new Map();
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    if (typeof entry?.route !== "string") continue;
+    rows.set(
+      JSON.stringify([remap(entry.route), entry.width, entry.theme]),
+      entry,
+    );
+    if (entry.file) files.set(entry.file, (files.get(entry.file) ?? 0) + 1);
+  }
+  return (
+    await Promise.all(
+      routes.flatMap((route) =>
+        variants.map(async ({ width, theme }) => {
+          const entry = rows.get(JSON.stringify([route, width, theme]));
+          const duplicate = files.get(entry?.file) > 1;
+          if (!duplicate && (await hasArtifact(group, entry?.file, ".png")))
+            return null;
+          const retry = Boolean(entry?.failure && !entry.file);
+          const reason = !entry
+            ? "Missing report row"
+            : duplicate
+              ? `PNG shared by multiple report rows: ${entry.file}`
+              : entry.file
+                ? `Missing PNG on disk: ${entry.file}`
+                : (entry.failure ?? "Report has no PNG");
+          return { group, route, width, theme, reason, retry };
+        }),
+      ),
+    )
+  ).filter(Boolean);
+}
+
+async function reportMissing(
+  missingGroups,
+  missingVariants,
+  missingPdfs,
+  otherFailures,
+) {
+  await writeFile(
+    completenessPath,
+    JSON.stringify(
+      { missingGroups, missingVariants, missingPdfs, otherFailures },
+      null,
+      2,
+    ),
+  );
+  if (
+    missingGroups.length ||
+    missingVariants.length ||
+    missingPdfs.length ||
+    otherFailures.length
+  ) {
+    console.error(
+      `Incomplete capture: ${missingGroups.length} missing groups, ${missingVariants.length} missing screenshot variants, ${missingPdfs.length} missing PDFs, ${otherFailures.length} other failures. See ${completenessPath}.`,
+    );
+    process.exitCode = 1;
+  }
+}
+
 async function captureBaseline() {
   const supplemental = process.argv.includes("--supplement");
   await mkdir(output, { recursive: true });
   const reports = supplemental
-    ? JSON.parse(await readFile(reportPath, "utf8"))
+    ? await readFile(reportPath, "utf8").then(
+        (text) => z.record(z.string(), z.unknown()).parse(JSON.parse(text)),
+        (error) => {
+          if (error.code !== "ENOENT") throw error;
+          return {};
+        },
+      )
     : {};
   const previous = supplemental
-    ? await readFile(replayPath, "utf8").then(JSON.parse, (error) => {
-        if (error.code !== "ENOENT") throw error;
-        return {};
-      })
+    ? await readFile(replayPath, "utf8").then(
+        (text) =>
+          manifest.pick({ ids: true, tokens: true }).parse(JSON.parse(text)),
+        (error) => {
+          if (error.code !== "ENOENT") throw error;
+          return {};
+        },
+      )
     : {};
-  await writeGallery(reports);
+  if (!supplemental) await writeGallery(reports);
   const { ids, tokens, accounts } = await prepare();
   if (!supplemental) {
     await writeFile(replayPath, JSON.stringify({ ids, tokens }, null, 2));
@@ -391,44 +493,56 @@ async function captureBaseline() {
     ["outage-owner", ["/dashboard"]],
   ];
 
-  const retries = baselineGroups.flatMap(([group, routes, state, origin]) => {
-    const entries = reports[group];
-    if (!entries) return [];
-    const missed = entries.filter((entry) => !entry.file);
-    if (entries.length && missed.length === 0) return [];
-    const replacements = Object.entries({
-      ...previous.ids,
-      ...previous.tokens,
-    });
-    const current = { ...ids, ...tokens };
-    const paths = missed.map(({ route }) =>
-      replacements.reduce(
-        (path, [key, oldValue]) =>
-          current[key] ? path.replaceAll(oldValue, current[key]) : path,
-        route,
+  const missingVariants = [];
+  const missingPdfs = [];
+  const otherFailures = [];
+  let groups = baselineGroups;
+  if (supplemental) {
+    const missingGroups = baselineGroups
+      .map(([group]) => group)
+      .filter(
+        (group) =>
+          !Array.isArray(reports[group]) || reports[group].length === 0,
+      );
+    const remap = remapRoutes(
+      { ...previous.ids, ...previous.tokens },
+      { ...ids, ...tokens },
+    );
+    const coverage = await Promise.all(
+      baselineGroups.map(([group, routes]) =>
+        inspectGroup(group, routes, reports[group], remap),
       ),
     );
-    const account = state ?? (group === "outage-owner" ? "owner" : group);
-    // With a historical report and no saved manifest the old token routes
-    // cannot be replayed verbatim. Use this run's generated URLs for the group.
-    const retryRoutes =
-      paths.length && paths.every((path) => routes.includes(path))
-        ? paths
-        : routes;
-    return [
-      [
-        `retry-${group}`,
-        [...new Set(retryRoutes)],
-        account,
-        origin,
-        group.startsWith("outage"),
-      ],
-    ];
-  });
-  const groups = supplemental
-    ? [...supplementalGroups, ...retries]
-    : baselineGroups;
-  let failed = false;
+    const gaps = coverage.flat();
+    if (missingGroups.length || gaps.some((entry) => !entry.retry)) {
+      const pdfs = await Promise.all(
+        pdfNames.map(async (name) =>
+          (await hasArtifact("documents", name, ".pdf")) ? null : name,
+        ),
+      );
+      await reportMissing(missingGroups, gaps, pdfs.filter(Boolean), []);
+      return;
+    }
+    const retries = baselineGroups.flatMap(
+      ([group, , state, origin], index) => {
+        const routes = [
+          ...new Set(coverage[index].map((entry) => entry.route)),
+        ];
+        if (routes.length === 0) return [];
+        const account = state ?? (group === "outage-owner" ? "owner" : group);
+        return [
+          [
+            `retry-${group}`,
+            routes,
+            account,
+            origin,
+            group.startsWith("outage"),
+          ],
+        ];
+      },
+    );
+    groups = [...supplementalGroups, ...retries];
+  }
   for (const [group, routes, state, origin = base, retryOutage] of groups) {
     const outage = retryOutage || group.startsWith("outage");
     if (outage) await setRedisOutage(true);
@@ -472,15 +586,10 @@ async function captureBaseline() {
     });
     reports[group] = entries;
     await writeGallery(reports);
-    if (
-      code !== 0 ||
-      entries.length !== routes.length * 6 ||
-      entries.some((entry) => !entry.file)
-    ) {
-      failed = true;
-      console.error(
-        `Required screenshots missing for ${group}. See its capture report.`,
-      );
+    const gaps = await inspectGroup(group, routes, entries);
+    missingVariants.push(...gaps);
+    if (code !== 0 && gaps.length === 0) {
+      otherFailures.push(`Screenshot process failed for ${group}.`);
     }
     if (group === "domain-rewrite") {
       const documents = await saveDocuments(ids, accounts.owner);
@@ -495,19 +604,22 @@ async function captureBaseline() {
         join(output, "documents", "index.html"),
         `<!doctype html><meta charset="utf-8"><title>Demo PDFs</title><h1>Demo PDFs</h1><ul>${links.join("")}</ul><a href="report.json">Download report</a>`,
       );
-      if (documents.some((entry) => !entry.file)) {
-        failed = true;
-        console.error("Required demo PDFs missing. See documents/report.json.");
+      for (const [index, name] of pdfNames.entries()) {
+        if (
+          documents[index]?.file !== name ||
+          !(await hasArtifact("documents", name, ".pdf"))
+        ) {
+          missingPdfs.push(name);
+        }
       }
       try {
         await verifyWorkspaceSwitch(accounts);
       } catch (error) {
-        failed = true;
-        console.error(error);
+        otherFailures.push(`Workspace switch failed: ${error.message}`);
       }
     }
   }
-  if (failed) process.exitCode = 1;
+  await reportMissing([], missingVariants, missingPdfs, otherFailures);
 }
 
 if (process.argv.includes("--prepare")) {

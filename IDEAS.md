@@ -14,5 +14,5 @@ Collected during Phase 1 audit. Do NOT implement these during v2.0.0 without exp
 
 ## Design Phase 0 findings for owner approval
 
-- Portal file review can fail when `portal.projectAssets` receives a null annotation author. Handle unavailable author details at the rendering boundary while preserving the current RLS policy. See `src/features/portal/server/router.ts:435`.
+- Subject to owner approval, make the server mapping of annotation and reply authors null-safe in `portal.projectAssets` under existing RLS. The current mapping throws before the files page catches the error and renders `notFound`. See `src/features/portal/server/router.ts:435,441-444`.
 - A quota outage serves a plain-text HTTP 503 on `/login` and `/dashboard`. Consider a styled recovery page that preserves the HTTP 503 and fail-closed quota behavior. See `src/proxy.ts:92`.

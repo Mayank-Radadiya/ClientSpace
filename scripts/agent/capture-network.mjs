@@ -1,4 +1,5 @@
 import { createServer, request } from "node:http";
+import { request as requestHttps } from "node:https";
 import { once } from "node:events";
 
 export function loopbackUrl(value, base) {
@@ -32,20 +33,46 @@ export function redirectLocation(status, location) {
   return [301, 302, 303, 307, 308].includes(status) ? location : null;
 }
 
+function loopbackAddress(url) {
+  return url.hostname === "[::1]" ? "::1" : "127.0.0.1";
+}
+
+function probe(url) {
+  const secure = url.protocol === "https:";
+  const send = secure ? requestHttps : request;
+  const hostname = loopbackAddress(url);
+  return new Promise((resolve) => {
+    const req = send(
+      {
+        hostname,
+        port: url.port || (secure ? 443 : 80),
+        path: url.pathname + url.search,
+        headers: { host: url.host },
+        ...(secure && url.hostname !== hostname && url.hostname !== "[::1]"
+          ? { servername: url.hostname }
+          : {}),
+        signal: AbortSignal.timeout(5000),
+      },
+      (res) => {
+        res.destroy();
+        resolve(res);
+      },
+    );
+    req.on("error", () => resolve(null));
+    req.end();
+  });
+}
+
 export async function waitForLocalServer(value, attempts = 120) {
   const start = loopbackUrl(value);
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     let url = start;
     for (let hop = 0; hop < 10; hop += 1) {
-      const response = await fetch(url, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(5000),
-      }).catch(() => null);
+      const response = await probe(url);
       if (!response) break;
-      await response.body?.cancel();
       const location = redirectLocation(
-        response.status,
-        response.headers.get("location"),
+        response.statusCode,
+        response.headers.location,
       );
       if (!location) return;
       url = sameOriginUrl(location, url);
@@ -76,12 +103,7 @@ export async function startCaptureProxy() {
     delete headers["proxy-authorization"];
     const upstream = request(
       {
-        hostname:
-          url.hostname === "[::1]"
-            ? "::1"
-            : url.hostname.endsWith(".localhost")
-              ? "127.0.0.1"
-              : url.hostname,
+        hostname: loopbackAddress(url),
         port: url.port || 80,
         path: url.pathname + url.search,
         method: incoming.method,
