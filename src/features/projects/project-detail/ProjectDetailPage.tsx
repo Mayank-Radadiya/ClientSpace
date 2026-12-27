@@ -1,9 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useMemo, useRef, type FormEventHandler } from "react";
+import {
+  useState,
+  useMemo,
+  useRef,
+  type FormEventHandler,
+  type ReactNode,
+} from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
 import {
   projectEditDefaults,
   resetProjectEditor,
@@ -12,7 +17,6 @@ import {
 } from "./lib/project-edit-form";
 import { useProjectDetail } from "./hooks/useProjectDetail";
 import { useProjectPermissions } from "./hooks/useProjectPermissions";
-import { useReducedMotion } from "./hooks/useReducedMotion";
 import type {
   Project,
   Milestone,
@@ -104,6 +108,7 @@ interface ProjectDetailPageProps {
   projectId: string;
   role: OrgRole | undefined;
   initialProject: Project;
+  shareAction?: ReactNode;
   initialMilestones: Milestone[];
   initialMembers: ProjectMember[];
   initialAssets: Asset[];
@@ -131,6 +136,7 @@ export function ProjectDetailPage({
   projectId,
   role,
   initialProject,
+  shareAction,
   initialMilestones,
   initialMembers,
   initialAssets,
@@ -139,7 +145,6 @@ export function ProjectDetailPage({
   currentUser,
 }: ProjectDetailPageProps) {
   const permissions = useProjectPermissions(role);
-  const reduced = useReducedMotion();
   const effectiveRole: OrgRole = role ?? "member";
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -479,7 +484,7 @@ export function ProjectDetailPage({
 
   const pageContent = (
     <>
-      <div className="text-foreground dark:bg-background flex min-h-screen flex-col bg-gray-50 dark:text-gray-100">
+      <div className="bg-background text-foreground flex min-h-screen min-w-0 flex-col">
         {/* ═══ Zone 0 — Guest Preview Bar ═══════════════════════ */}
         {isGuestPreview && <GuestPreviewBar onExitPreview={exitPreview} />}
 
@@ -488,6 +493,7 @@ export function ProjectDetailPage({
           <div className="min-w-0 flex-1">
             <ProjectTopBar
               project={initialProject}
+              shareAction={shareAction}
               onEdit={canEditMilestones ? handleEdit : undefined}
               onAddMilestone={
                 canEditMilestones ? () => handleAddMilestone() : undefined
@@ -563,10 +569,7 @@ export function ProjectDetailPage({
         />
 
         {/* ═══ Zone 5+6 — Main Content + Right Panel ══════════ */}
-        <div
-          className="relative flex flex-1 px-8 pt-6 pb-8"
-          style={{ gap: 24 }}
-        >
+        <div className="relative flex min-w-0 flex-1 flex-col gap-6 px-4 pt-5 pb-6 sm:px-6 xl:flex-row">
           {/* Main content area */}
           <main className="min-w-0 flex-1">
             {/* Command palette trigger */}
@@ -582,17 +585,7 @@ export function ProjectDetailPage({
               />
             </div>
 
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeSection}
-                initial={reduced ? false : { opacity: 0, y: 2 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-              >
-                {renderSection()}
-              </motion.div>
-            </AnimatePresence>
+            <div key={activeSection}>{renderSection()}</div>
           </main>
 
           {/* Right panel — 288px sticky */}

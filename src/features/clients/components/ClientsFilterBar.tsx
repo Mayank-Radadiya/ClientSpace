@@ -1,36 +1,25 @@
-import { ChevronDown } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { motion } from "motion/react";
+import { LayoutGrid, List, Search, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
 } from "@/components/ui/select";
+import type { ClientDisplayStatus, ClientSortOption } from "../client.types";
 import { statusLabel } from "../utils/formatters";
-import type { ClientDisplayStatus } from "../client.types";
-
-type ClientsFilterBarProps = {
-  counts: Record<ClientDisplayStatus | "all", number>;
-  statusFilter: string;
-  setStatusFilter: (status: ClientDisplayStatus | "all") => void;
-  totalFiltered: number;
-  sort: ClientSort;
-  setSort: (sort: ClientSort) => void;
-};
 
 const SORT_OPTIONS = {
-  last_activity_desc: "Last Activity",
-  name_asc: "Name A→Z",
-  name_desc: "Name Z→A",
-  revenue_desc: "Revenue ↑",
-  outstanding_desc: "Outstanding ↑",
-  last_activity_asc: "Oldest First",
-};
+  last_activity_desc: "Latest activity",
+  last_activity_asc: "Oldest activity",
+  name_asc: "Name A–Z",
+  name_desc: "Name Z–A",
+  revenue_desc: "Highest revenue",
+  outstanding_desc: "Highest outstanding",
+} satisfies Record<ClientSortOption, string>;
 
-type ClientSort = keyof typeof SORT_OPTIONS;
-
-function isClientSort(value: string | null): value is ClientSort {
+function isClientSort(value: string | null): value is ClientSortOption {
   return value !== null && Object.hasOwn(SORT_OPTIONS, value);
 }
 
@@ -41,126 +30,132 @@ export function ClientsFilterBar({
   totalFiltered,
   sort,
   setSort,
-}: ClientsFilterBarProps) {
-  const tabs = ["all", "active", "inactive", "pending", "archived"] as const;
-
+  search,
+  setSearch,
+  view,
+  setView,
+}: {
+  counts: Record<ClientDisplayStatus | "all", number>;
+  statusFilter: string;
+  setStatusFilter: (status: ClientDisplayStatus | "all") => void;
+  totalFiltered: number;
+  sort: ClientSortOption;
+  setSort: (sort: ClientSortOption) => void;
+  search: string;
+  setSearch: (value: string) => void;
+  view: "grid" | "list";
+  setView: (view: "grid" | "list") => void;
+}) {
   return (
-    <section className="flex flex-col gap-4 border-b border-[rgba(0,0,0,0.06)] pb-4 md:flex-row md:items-end md:justify-between dark:border-[rgba(255,255,255,0.05)]">
-      {/* FILTER TABS */}
-      <div className="flex flex-wrap items-center gap-1 rounded-[10px] border border-[rgba(0,0,0,0.06)] bg-black/5 p-1 dark:border-[rgba(255,255,255,0.05)] dark:bg-white/5">
-        {tabs.map((status) => {
-          const label = status === "all" ? "All" : statusLabel(status);
-          const count = status === "all" ? counts.all : counts[status];
-          const isActive = statusFilter === status;
-
-          return (
-            <button
-              key={status}
-              onClick={() => setStatusFilter(status)}
-              className={cn(
-                "relative flex h-7 items-center gap-1.5 rounded-[8px] px-3 transition-colors duration-200",
-                isActive
-                  ? "text-[#0D0D14] dark:text-[#F2F2F5]"
-                  : "text-[#6B6B7E] hover:bg-black/5 hover:text-[#0D0D14] dark:hover:bg-white/5 dark:hover:text-[#F2F2F5]",
-              )}
+    <section
+      aria-label="Client filters"
+      className="bg-card border-border space-y-3 rounded-(--radius-panel) border p-3"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-[1_1_12rem]">
+          <Search
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2"
+            aria-hidden="true"
+          />
+          <Input
+            id="client-search"
+            aria-label="Search clients"
+            type="search"
+            placeholder="Search clients…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="border-control bg-background pr-12 pl-9 pointer-coarse:min-h-11 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {search && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Clear client search"
+              onClick={() => setSearch("")}
+              className="absolute top-1/2 right-0 -translate-y-1/2 pointer-coarse:size-11"
             >
-              {isActive && (
-                <motion.div
-                  layoutId="activeTab"
-                  className="absolute inset-0 rounded-[8px] bg-[#0A0A0F]/5 dark:bg-white/5"
-                  transition={{ type: "spring", stiffness: 500, damping: 40 }}
-                />
-              )}
-              <span className="relative z-10 text-[11px] tracking-[0.08em] capitalize">
-                {label}
-              </span>
-              <span
-                className={cn(
-                  "relative z-10 flex items-center justify-center rounded-[4px] px-1 text-[9px] font-bold",
-                  isActive
-                    ? "bg-[#0A0A0F]/10 text-[#0D0D14] dark:bg-white/10 dark:text-[#F2F2F5]"
-                    : "bg-black/5 text-[#6B6B7E] dark:bg-white/5",
-                )}
-              >
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex w-full items-center justify-between gap-4 md:w-auto md:justify-end">
-        {/* RESULTS COUNT */}
-        <span className="text-[12px] text-[#6B6B7E]">
-          {statusFilter === "all" && !sort.includes("search") // Approximation if search is passed in
-            ? `Showing ${totalFiltered} clients`
-            : `${totalFiltered} of ${counts.all} clients`}
-        </span>
-
-        {/* SORT DROPDOWN */}
-        <div className="relative isolate">
-          <Select
-            value={sort}
-            onValueChange={(value) => {
-              if (isClientSort(value)) setSort(value);
-            }}
-          >
-            <SelectTrigger className="flex h-8 w-[180px] items-center justify-between rounded-full border border-[rgba(0,0,0,0.12)] bg-transparent px-3 text-[11px] tracking-wide text-[#6B6B7E] transition-colors hover:bg-black/5 focus:ring-0 focus-visible:ring-0 dark:border-[rgba(255,255,255,0.12)] dark:hover:bg-white/5 [&>svg]:opacity-0">
-              <span className="flex items-center gap-1.5">
-                <span className="opacity-60">↑↓</span>{" "}
-                {SORT_OPTIONS[sort] || "Sort by"}
-              </span>
-              <ChevronDown className="h-3.5 w-3.5 opacity-60 transition-transform group-data-[state=open]:rotate-180" />
-            </SelectTrigger>
-            <SelectContent className="w-[200px] overflow-hidden rounded-[12px] border border-[rgba(0,0,0,0.08)] bg-white p-1 shadow-[0_8px_32px_rgba(0,0,0,0.2)] dark:border-[rgba(255,255,255,0.08)] dark:bg-[#16161F]">
-              <div className="px-2 py-1.5 text-[9px] font-bold tracking-widest text-[#6B6B7E] uppercase">
-                Sort by
-              </div>
-              <SelectItem
-                value="last_activity_desc"
-                className="flex h-9 cursor-pointer items-center rounded-lg px-2 text-[12px] focus:bg-[rgba(59,111,239,0.06)] focus:text-[#3B6FEF] dark:focus:bg-[rgba(79,127,255,0.06)] dark:focus:text-[#4F7FFF]"
-              >
-                Last Activity
-              </SelectItem>
-              <SelectItem
-                value="name_asc"
-                className="flex h-9 cursor-pointer items-center rounded-lg px-2 text-[12px] focus:bg-[rgba(59,111,239,0.06)] focus:text-[#3B6FEF] dark:focus:bg-[rgba(79,127,255,0.06)] dark:focus:text-[#4F7FFF]"
-              >
-                Name A→Z
-              </SelectItem>
-              <SelectItem
-                value="name_desc"
-                className="flex h-9 cursor-pointer items-center rounded-lg px-2 text-[12px] focus:bg-[rgba(59,111,239,0.06)] focus:text-[#3B6FEF] dark:focus:bg-[rgba(79,127,255,0.06)] dark:focus:text-[#4F7FFF]"
-              >
-                Name Z→A
-              </SelectItem>
-              <div className="mt-1 border-t border-[rgba(0,0,0,0.05)] px-2 py-1.5 text-[9px] font-bold tracking-widest text-[#6B6B7E] uppercase dark:border-[rgba(255,255,255,0.05)]">
-                Amount
-              </div>
-              <SelectItem
-                value="outstanding_desc"
-                className="flex h-9 cursor-pointer items-center rounded-lg px-2 text-[12px] focus:bg-[rgba(59,111,239,0.06)] focus:text-[#3B6FEF] dark:focus:bg-[rgba(79,127,255,0.06)] dark:focus:text-[#4F7FFF]"
-              >
-                Outstanding ↑
-              </SelectItem>
-              <SelectItem
-                value="revenue_desc"
-                className="flex h-9 cursor-pointer items-center rounded-lg px-2 text-[12px] focus:bg-[rgba(59,111,239,0.06)] focus:text-[#3B6FEF] dark:focus:bg-[rgba(79,127,255,0.06)] dark:focus:text-[#4F7FFF]"
-              >
-                Revenue ↑
-              </SelectItem>
-              <div className="mt-1 border-t border-[rgba(0,0,0,0.05)] px-2 py-1.5 text-[9px] font-bold tracking-widest text-[#6B6B7E] uppercase dark:border-[rgba(255,255,255,0.05)]">
-                Date
-              </div>
-              <SelectItem
-                value="last_activity_asc"
-                className="flex h-9 cursor-pointer items-center rounded-lg px-2 text-[12px] focus:bg-[rgba(59,111,239,0.06)] focus:text-[#3B6FEF] dark:focus:bg-[rgba(79,127,255,0.06)] dark:focus:text-[#4F7FFF]"
-              >
-                Oldest First
-              </SelectItem>
-            </SelectContent>
-          </Select>
+              <X aria-hidden="true" />
+            </Button>
+          )}
         </div>
+        <Select
+          value={sort}
+          onValueChange={(value) => {
+            if (isClientSort(value)) setSort(value);
+          }}
+        >
+          <SelectTrigger
+            aria-label="Sort clients"
+            className="border-control bg-background w-auto min-w-36 pointer-coarse:min-h-11"
+          >
+            {" "}
+            {SORT_OPTIONS[sort]}
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(SORT_OPTIONS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div
+          role="group"
+          aria-label="Client view"
+          className="border-control flex gap-0.5 rounded-lg border p-0.5"
+        >
+          {(
+            [
+              { mode: "grid", label: "Grid view", icon: LayoutGrid },
+              { mode: "list", label: "List view", icon: List },
+            ] as const
+          ).map(({ mode, label, icon: Icon }) => (
+            <Button
+              key={mode}
+              id={`view-${mode}-btn`}
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setView(mode)}
+              aria-label={label}
+              aria-pressed={view === mode}
+              className="aria-pressed:bg-(--accent-blue-soft) aria-pressed:text-(--accent-blue) pointer-coarse:size-11"
+            >
+              <Icon aria-hidden="true" />
+            </Button>
+          ))}
+        </div>
+      </div>
+      <div className="border-border flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+        <div
+          role="group"
+          aria-label="Client status"
+          className="flex flex-wrap gap-1"
+        >
+          {(["all", "active", "inactive", "pending", "archived"] as const).map(
+            (status) => (
+              <Button
+                key={status}
+                variant="ghost"
+                size="sm"
+                aria-pressed={statusFilter === status}
+                onClick={() => setStatusFilter(status)}
+                className="gap-1.5 aria-pressed:bg-(--accent-blue-soft) aria-pressed:text-(--accent-blue) pointer-coarse:min-h-11"
+              >
+                {status === "all" ? "All" : statusLabel(status)}
+                <span className="text-xs tabular-nums">{counts[status]}</span>
+              </Button>
+            ),
+          )}
+        </div>
+        <span
+          className="text-muted-foreground text-xs tabular-nums"
+          aria-live="polite"
+        >
+          {totalFiltered === counts.all
+            ? totalFiltered
+            : `${totalFiltered} of ${counts.all}`}{" "}
+          {counts.all === 1 ? "client" : "clients"}
+        </span>
       </div>
     </section>
   );

@@ -1,34 +1,75 @@
 import { format } from "date-fns";
-import { Download } from "lucide-react";
+import { ChevronRight, Download } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { formatCents, type Currency } from "@/features/invoices/schemas";
-import { cn } from "@/lib/utils";
+
+type ClientInvoice = {
+  id: string;
+  number: number;
+  status: string;
+  dueDate: string | null;
+  amountCents: number;
+  currency: Currency;
+  pdfSignedUrl?: string | null;
+};
 
 interface ClientInvoiceListProps {
-  invoices: Array<{
-    id: string;
-    number: number;
-    status: string;
-    dueDate: string | null;
-    amountCents: number;
-    currency: Currency;
-    pdfSignedUrl?: string | null;
-  }>;
+  invoices: ClientInvoice[];
   emptyMessage?: string;
 }
 
-function statusVariant(status: string) {
-  switch (status) {
-    case "paid":
-      return "success" as const;
-    case "overdue":
-      return "destructive" as const;
-    case "sent":
-      return "default" as const;
-    default:
-      return "secondary" as const;
+function InvoiceStatus({ status }: { status: string }) {
+  const variants = {
+    paid: "success",
+    overdue: "error",
+    sent: "warning",
+  } as const;
+  const variant =
+    status === "paid" || status === "overdue" || status === "sent"
+      ? variants[status]
+      : "secondary";
+
+  return (
+    <Badge dot variant={variant} className="whitespace-nowrap">
+      {status.charAt(0).toUpperCase() + status.slice(1)}
+    </Badge>
+  );
+}
+
+function InvoiceLink({ invoice }: { invoice: ClientInvoice }) {
+  return (
+    <Link
+      href={`/portal/invoices/${invoice.id}`}
+      className="focus-visible:after:ring-ring font-mono font-medium wrap-anywhere tabular-nums after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset"
+    >
+      INV-{invoice.number}
+    </Link>
+  );
+}
+
+function InvoiceDownload({ invoice }: { invoice: ClientInvoice }) {
+  if (!invoice.pdfSignedUrl) {
+    return <span className="text-muted-foreground text-xs">Unavailable</span>;
   }
+
+  return (
+    <a
+      href={`/api/invoices/${invoice.id}/pdf`}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Download PDF for invoice ${invoice.number}`}
+      className="hover:bg-muted focus-visible:ring-ring relative z-10 inline-flex size-8 items-center justify-center rounded-md focus-visible:ring-2 pointer-coarse:size-11"
+    >
+      <Download aria-hidden="true" className="size-4" />
+    </a>
+  );
+}
+
+function invoiceDueDate(invoice: ClientInvoice) {
+  return invoice.dueDate
+    ? format(new Date(invoice.dueDate), "MMM d, yyyy")
+    : "—";
 }
 
 export function ClientInvoiceList({
@@ -44,71 +85,103 @@ export function ClientInvoiceList({
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/40">
-          <tr>
-            <th className="px-4 py-3 text-left font-medium">Invoice</th>
-            <th className="px-4 py-3 text-left font-medium">Status</th>
-            <th className="px-4 py-3 text-left font-medium">Due</th>
-            <th className="px-4 py-3 text-left font-medium">Amount</th>
-            <th className="px-4 py-3 text-right font-medium">PDF</th>
-          </tr>
-        </thead>
-        <tbody>
-          {invoices.map((inv) => (
-            <tr
-              key={inv.id}
-              className={cn(
-                "bg-card border-t",
-                inv.status === "overdue" && "bg-destructive/5",
-              )}
-            >
-              <td className="px-4 py-3 font-medium whitespace-nowrap tabular-nums">
-                <Link
-                  href={`/portal/invoices/${inv.id}`}
-                  className="text-primary underline underline-offset-4"
-                >
-                  INV-{inv.number}
-                </Link>
-              </td>
-              <td className="px-4 py-3">
-                <Badge
-                  variant={statusVariant(inv.status)}
-                  className="capitalize"
-                >
-                  {inv.status}
-                </Badge>
-              </td>
-              <td className="text-muted-foreground px-4 py-3 whitespace-nowrap tabular-nums">
-                {inv.dueDate
-                  ? format(new Date(inv.dueDate), "MMM d, yyyy")
-                  : "-"}
-              </td>
-              <td className="px-4 py-3 whitespace-nowrap tabular-nums">
-                {formatCents(inv.amountCents, inv.currency)}
-              </td>
-              <td className="px-4 py-3 text-right">
-                {inv.pdfSignedUrl ? (
-                  <a
-                    href={`/api/invoices/${inv.id}/pdf`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Download PDF for invoice ${inv.number}`}
-                    className="hover:bg-accent inline-flex h-8 w-8 items-center justify-center rounded-md"
-                  >
-                    <Download className="h-4 w-4" />
-                  </a>
-                ) : (
-                  <span className="text-muted-foreground text-xs">
-                    Unavailable
-                  </span>
-                )}
-              </td>
+    <>
+      <ul
+        aria-label="Invoices"
+        className="grid min-w-0 gap-2.5 text-sm sm:hidden"
+      >
+        {invoices.map((invoice) => (
+          <li
+            key={invoice.id}
+            className="bg-card hover:bg-muted/40 focus-within:bg-muted/40 relative isolate min-w-0 rounded-xl border px-3.5 py-2.5"
+          >
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <InvoiceLink invoice={invoice} />
+              </div>
+              <InvoiceStatus status={invoice.status} />
+              <ChevronRight
+                aria-hidden="true"
+                className="text-muted-foreground size-4 shrink-0"
+              />
+            </div>
+            <dl className="mt-2.5 grid grid-cols-[1fr_auto] gap-x-2 gap-y-2 border-t pt-2.5 tabular-nums">
+              <dt className="text-muted-foreground">Due</dt>
+              <dd className="text-right">{invoiceDueDate(invoice)}</dd>
+              <dt className="text-muted-foreground">Amount</dt>
+              <dd className="text-right font-medium">
+                {formatCents(invoice.amountCents, invoice.currency)}
+              </dd>
+              <dt className="text-muted-foreground self-center">PDF</dt>
+              <dd className="text-right">
+                <InvoiceDownload invoice={invoice} />
+              </dd>
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div className="bg-card hidden min-w-0 overflow-x-auto rounded-xl border sm:block">
+        <table aria-label="Invoices" className="w-full text-sm">
+          <thead className="bg-sidebar text-muted-foreground">
+            <tr>
+              <th
+                scope="col"
+                className="px-3 py-3 text-left font-medium lg:px-4"
+              >
+                Invoice
+              </th>
+              <th scope="col" className="px-2 py-3 text-left font-medium">
+                Status
+              </th>
+              <th scope="col" className="px-2 py-3 text-left font-medium">
+                Due
+              </th>
+              <th scope="col" className="px-2 py-3 text-right font-medium">
+                Amount
+              </th>
+              <th scope="col" className="py-3 pr-2 pl-2 text-right font-medium">
+                PDF
+              </th>
+              <th scope="col" className="w-6">
+                <span className="sr-only">Open invoice</span>
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {invoices.map((invoice) => (
+              <tr
+                key={invoice.id}
+                className="hover:bg-muted/40 focus-within:bg-muted/40 relative isolate border-t"
+              >
+                <th
+                  scope="row"
+                  className="px-3 py-2 text-left whitespace-nowrap lg:px-4"
+                >
+                  <InvoiceLink invoice={invoice} />
+                </th>
+                <td className="px-2 py-2">
+                  <InvoiceStatus status={invoice.status} />
+                </td>
+                <td className="text-muted-foreground px-2 py-2 whitespace-nowrap tabular-nums">
+                  {invoiceDueDate(invoice)}
+                </td>
+                <td className="px-2 py-2 text-right font-medium whitespace-nowrap tabular-nums">
+                  {formatCents(invoice.amountCents, invoice.currency)}
+                </td>
+                <td className="px-2 py-2 text-right whitespace-nowrap">
+                  <InvoiceDownload invoice={invoice} />
+                </td>
+                <td className="pr-2">
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="text-muted-foreground size-4 shrink-0"
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }

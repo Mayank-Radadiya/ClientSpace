@@ -4,11 +4,11 @@ import { cn } from "@/lib/utils";
 import { formatCents } from "../../utils/formatters";
 
 const STATUS_COLOR: Record<string, { text: string; bg: string }> = {
-  draft: { text: "text-[#6B6B7E]", bg: "bg-[rgba(107,107,126,0.1)]" },
-  sent: { text: "text-[#4F7FFF]", bg: "bg-[rgba(79,127,255,0.1)]" },
-  paid: { text: "text-[#22C55E]", bg: "bg-[rgba(34,197,94,0.1)]" },
-  overdue: { text: "text-[#EF4444]", bg: "bg-[rgba(239,68,68,0.1)]" },
-  cancelled: { text: "text-[#3D3D4E]", bg: "bg-[rgba(61,61,78,0.1)]" },
+  draft: { text: "text-muted-foreground", bg: "bg-muted" },
+  sent: { text: "text-warning", bg: "bg-warning-soft" },
+  paid: { text: "text-success", bg: "bg-success-soft" },
+  overdue: { text: "text-danger", bg: "bg-danger-soft" },
+  cancelled: { text: "text-muted-foreground", bg: "bg-muted" },
 };
 
 type Invoice = {
@@ -31,7 +31,10 @@ export function InvoicesTab({ query }: InvoicesTabProps) {
     return (
       <div className="space-y-3">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="bg-muted h-16 animate-pulse rounded-xl" />
+          <div
+            key={i}
+            className="bg-muted h-16 animate-pulse rounded-(--radius-panel)"
+          />
         ))}
       </div>
     );
@@ -39,8 +42,8 @@ export function InvoicesTab({ query }: InvoicesTabProps) {
 
   if (invoices.length === 0) {
     return (
-      <div className="border-border bg-card flex flex-col items-center justify-center rounded-2xl border py-16">
-        <p className="text-muted-foreground text-[13px] font-medium">
+      <div className="border-border bg-card flex flex-col items-center justify-center rounded-(--radius-panel) border py-16 shadow-(--shadow-panel)">
+        <p className="text-muted-foreground text-sm font-medium">
           No invoices yet
         </p>
       </div>
@@ -48,20 +51,20 @@ export function InvoicesTab({ query }: InvoicesTabProps) {
   }
 
   return (
-    <div className="border-border bg-card overflow-x-auto rounded-2xl border">
+    <div className="border-border bg-card overflow-x-auto rounded-(--radius-panel) border shadow-(--shadow-panel)">
       <table className="w-full">
         <thead>
-          <tr className="border-border border-b bg-[rgba(255,255,255,0.01)]">
-            <th className="text-muted-foreground px-5 py-3 text-left text-[9px] font-bold tracking-[0.22em] uppercase">
+          <tr className="border-border bg-muted/40 border-b">
+            <th className="text-muted-foreground px-5 py-3 text-left text-xs font-medium">
               Invoice
             </th>
-            <th className="text-muted-foreground px-5 py-3 text-left text-[9px] font-bold tracking-[0.22em] uppercase">
+            <th className="text-muted-foreground px-5 py-3 text-left text-xs font-medium">
               Status
             </th>
-            <th className="text-muted-foreground px-5 py-3 text-right text-[9px] font-bold tracking-[0.22em] uppercase">
+            <th className="text-muted-foreground px-5 py-3 text-right text-xs font-medium">
               Amount
             </th>
-            <th className="text-muted-foreground px-5 py-3 text-left text-[9px] font-bold tracking-[0.22em] uppercase">
+            <th className="text-muted-foreground px-5 py-3 text-left text-xs font-medium">
               Due
             </th>
           </tr>
@@ -70,7 +73,7 @@ export function InvoicesTab({ query }: InvoicesTabProps) {
           {invoices.map((inv) => {
             const s = STATUS_COLOR[inv.status] ?? {
               text: "text-muted-foreground",
-              bg: "bg-muted/30",
+              bg: "bg-muted",
             };
             const dueDateStr = inv.dueDate
               ? inv.dueDate instanceof Date
@@ -80,26 +83,30 @@ export function InvoicesTab({ query }: InvoicesTabProps) {
             return (
               <tr
                 key={inv.id}
-                className="border-b border-[rgba(255,255,255,0.03)] transition-colors hover:bg-[rgba(255,255,255,0.02)]"
+                className="border-border transition-control hover:bg-muted/50 border-b last:border-b-0"
               >
-                <td className="text-foreground px-5 py-3 text-[13px] font-medium tabular-nums">
+                <td className="text-foreground px-5 py-3 font-mono text-xs font-medium tabular-nums">
                   INV-{String(inv.number).padStart(4, "0")}
                 </td>
                 <td className="px-5 py-3">
                   <span
                     className={cn(
-                      "inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] uppercase",
+                      "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap capitalize",
                       s.text,
                       s.bg,
                     )}
                   >
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 shrink-0 rounded-full bg-current"
+                    />
                     {inv.status}
                   </span>
                 </td>
-                <td className="text-foreground px-5 py-3 text-right text-[14px] font-(--font-metrics) tabular-nums">
+                <td className="text-foreground px-5 py-3 text-right text-sm font-medium tabular-nums">
                   {formatCents(inv.amountCents)}
                 </td>
-                <td className="text-muted-foreground px-5 py-3 text-[11px] tabular-nums">
+                <td className="text-muted-foreground px-5 py-3 text-xs tabular-nums">
                   {dueDateStr}
                 </td>
               </tr>

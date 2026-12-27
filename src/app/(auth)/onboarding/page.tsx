@@ -23,7 +23,7 @@ export default async function OnboardingPage() {
   }
 
   return (
-    <main className="flex w-full items-center justify-center p-4">
+    <main className="flex w-full justify-center">
       <CreateOrganizationForm />
     </main>
   );

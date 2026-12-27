@@ -53,7 +53,10 @@ export function SigningPageClient({
   const [error, setError] = useState<string | null>(null);
   const [emailConfirmed, setEmailConfirmed] = useState(false);
   const [emailConfirmValue, setEmailConfirmValue] = useState("");
-  const emailConfirmError = emailConfirmValue.length > 0 && emailConfirmValue !== emailSuffix ? "Email suffix does not match." : null;
+  const emailConfirmError =
+    emailConfirmValue.length > 0 && emailConfirmValue !== emailSuffix
+      ? "Email suffix does not match."
+      : null;
 
   // Canvas refs
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -90,36 +93,45 @@ export function SigningPageClient({
     };
   }
 
-  const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    canvas.setPointerCapture(e.pointerId);
-    isDrawingRef.current = true;
-    lastPointRef.current = getPoint(e.nativeEvent, canvas);
-    // Prevent page scroll while drawing
-    e.preventDefault();
-  }, []);
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      canvas.setPointerCapture(e.pointerId);
+      isDrawingRef.current = true;
+      lastPointRef.current = getPoint(e.nativeEvent, canvas);
+      // Prevent page scroll while drawing
+      e.preventDefault();
+    },
+    [],
+  );
 
-  const onPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isDrawingRef.current) return;
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx || !lastPointRef.current) return;
+  const onPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      if (!isDrawingRef.current) return;
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx || !lastPointRef.current) return;
 
-    const current = getPoint(e.nativeEvent, canvas);
-    ctx.beginPath();
-    ctx.moveTo(lastPointRef.current.x, lastPointRef.current.y);
-    ctx.lineTo(current.x, current.y);
-    ctx.strokeStyle = "#1e3a5f";
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.stroke();
+      const current = getPoint(e.nativeEvent, canvas);
+      ctx.beginPath();
+      ctx.moveTo(lastPointRef.current.x, lastPointRef.current.y);
+      ctx.lineTo(current.x, current.y);
+      // The same ink must read on the signing surface and in the exported PDF.
+      ctx.strokeStyle = getComputedStyle(canvas)
+        .getPropertyValue("--primary")
+        .trim();
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.stroke();
 
-    lastPointRef.current = current;
-    setHasDrawn(true);
-    e.preventDefault();
-  }, []);
+      lastPointRef.current = current;
+      setHasDrawn(true);
+      e.preventDefault();
+    },
+    [],
+  );
 
   const onPointerUp = useCallback(() => {
     isDrawingRef.current = false;
@@ -138,7 +150,8 @@ export function SigningPageClient({
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(signerEmail);
   const nameValid = signerName.trim().length >= 2;
   const signatureReady = tab === "type" ? nameValid : hasDrawn;
-  const canSubmit = hasScrolled && nameValid && emailValid && agreed && signatureReady;
+  const canSubmit =
+    hasScrolled && nameValid && emailValid && agreed && signatureReady;
 
   // ── Submit ─────────────────────────────────────────────────────────────────
   async function handleSign() {
@@ -162,41 +175,53 @@ export function SigningPageClient({
         signatureDataUrl,
         tabMode: tab,
       });
-    } catch (err) {
+    } catch {
       setError("Signing failed. Please try again or contact the sender.");
       setIsPending(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950">
+    <div className="bg-background min-h-svh">
       {/* Agency header */}
-      <header className="bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 px-6 py-4 flex items-center gap-3 sticky top-0 z-10">
+      <header className="bg-card border-border sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-3 sm:px-6">
         {org.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={org.logoUrl} alt={org.name} className="h-8 object-contain" />
+          <img
+            src={org.logoUrl}
+            alt={org.name}
+            className="h-8 max-w-36 object-contain"
+          />
         ) : (
-          <span className="text-base font-bold text-neutral-900 dark:text-neutral-100">{org.name}</span>
+          <span className="text-foreground text-sm font-semibold wrap-anywhere">
+            {org.name}
+          </span>
         )}
-        <span className="text-neutral-300 dark:text-neutral-700">·</span>
-        <span className="text-sm text-neutral-500">Contract for your signature</span>
+        <span aria-hidden className="text-muted-foreground">
+          ·
+        </span>
+        <span className="text-muted-foreground text-sm leading-relaxed">
+          Contract for your signature
+        </span>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 py-10 space-y-8">
+      <main className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-10">
         {/* Contract title */}
-        <h1 className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">{title}</h1>
+        <h1 className="text-foreground text-2xl font-semibold tracking-tight wrap-anywhere">
+          {title}
+        </h1>
 
         {/* Scroll-to-unlock notice */}
         {!hasScrolled && (
-          <div className="text-sm text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-4 py-2.5 flex items-center gap-2">
-            <span>↓</span>
+          <div className="bg-warning-soft text-warning border-warning/25 flex items-start gap-2 rounded-md border px-3 py-2.5 text-sm">
+            <span aria-hidden>↓</span>
             Please scroll through the entire contract before signing.
           </div>
         )}
 
         {/* Contract body */}
         <div
-          className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-sm px-8 py-8 prose prose-neutral dark:prose-invert max-w-none"
+          className="prose prose-neutral dark:prose-invert bg-card prose-a:text-link max-w-none overflow-x-auto rounded-xl border p-5 wrap-anywhere shadow-(--shadow-panel) sm:p-8"
           dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
         />
 
@@ -206,190 +231,222 @@ export function SigningPageClient({
         {/* Signature capture section */}
         <div
           className={cn(
-            "rounded-xl border bg-white dark:bg-neutral-900 overflow-hidden transition-opacity duration-300",
+            "bg-card rounded-xl border shadow-(--shadow-panel) transition-[opacity,border-color] duration-(--duration-base) ease-(--ease-out-quart) motion-reduce:transition-none",
             hasScrolled
-              ? "border-neutral-200 dark:border-neutral-800 opacity-100"
-              : "border-neutral-100 dark:border-neutral-900 opacity-40 pointer-events-none",
+              ? "border-border"
+              : "border-border-strong pointer-events-none",
           )}
           id="signature-section"
+          inert={!hasScrolled}
         >
           {/* Email verification */}
           {!emailConfirmed && (
-            <div className="rounded-xl border bg-white dark:bg-neutral-900 p-6 space-y-4">
-              <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Verify your email</h2>
-              <p className="text-sm text-neutral-500">
-                Please type the last 4 characters of the email address that received this signing link.
+            <div className="space-y-4 p-5 sm:p-6">
+              <h2 className="text-foreground text-base font-semibold tracking-tight">
+                Verify your email
+              </h2>
+              <p className="text-muted-foreground text-sm leading-relaxed">
+                Please type the last 4 characters of the email address that
+                received this signing link.
               </p>
+              <Label htmlFor="email-ending" className="text-xs font-medium">
+                Email ending
+              </Label>
               <Input
+                id="email-ending"
+                className="has-focus-visible:outline-ring h-11 has-focus-visible:ring-0 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 [&>input]:h-full"
                 placeholder="e.g. .com"
                 value={emailConfirmValue}
                 onChange={(e) => setEmailConfirmValue(e.target.value)}
               />
               {emailConfirmError && (
-                <p className="text-sm text-red-500">{emailConfirmError}</p>
+                <p role="alert" className="text-destructive text-sm">
+                  {emailConfirmError}
+                </p>
               )}
               <Button
                 onClick={() => {
-                  if (emailConfirmValue === emailSuffix) setEmailConfirmed(true);
+                  if (emailConfirmValue === emailSuffix)
+                    setEmailConfirmed(true);
                 }}
                 disabled={emailConfirmValue !== emailSuffix}
-                className="w-full"
+                className="h-11 w-full"
               >
-                Confirm Email
+                Confirm email
               </Button>
             </div>
           )}
 
-          {emailConfirmed && (<>
-          <div className="p-6 space-y-4 border-b border-neutral-200 dark:border-neutral-800">
-            <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Your details</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="signer-name">Full name</Label>
-                <Input
-                  id="signer-name"
-                  placeholder="Jane Smith"
-                  value={signerName}
-                  onChange={(e) => setSignerName(e.target.value)}
-                  autoComplete="name"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="signer-email">Email address</Label>
-                <Input
-                  id="signer-email"
-                  type="email"
-                  placeholder="jane@company.com"
-                  value={signerEmail}
-                  onChange={(e) => setSignerEmail(e.target.value)}
-                  autoComplete="email"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Signature tabs */}
-          <div className="p-6 space-y-4">
-            <div className="flex items-center gap-2 mb-4">
-              <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">Your signature</h2>
-            </div>
-
-            {/* Tab switcher */}
-            <div className="flex rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden w-fit">
-              {(["type", "draw"] as TabMode[]).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  id={`signature-tab-${t}`}
-                  onClick={() => setTab(t)}
-                  className={cn(
-                    "flex items-center gap-1.5 px-4 py-2 text-sm transition-colors",
-                    tab === t
-                      ? "bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 font-medium"
-                      : "text-neutral-500 hover:bg-neutral-50 dark:hover:bg-neutral-800",
-                  )}
-                >
-                  {t === "type" ? <Type size={13} /> : <Pencil size={13} />}
-                  {t === "type" ? "Type" : "Draw"}
-                </button>
-              ))}
-            </div>
-
-            {/* Type mode */}
-            {tab === "type" && (
-              <div className="space-y-2">
-                <div
-                  className="h-24 rounded-lg border border-neutral-200 dark:border-neutral-700 flex items-center justify-center bg-neutral-50 dark:bg-neutral-800/50"
-                  style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontStyle: "italic" }}
-                >
-                  {signerName ? (
-                    <span className="text-3xl text-[#1e3a5f] dark:text-blue-200" style={{ fontFamily: "Georgia, serif", fontStyle: "italic" }}>
-                      {signerName}
-                    </span>
-                  ) : (
-                    <span className="text-neutral-400 text-sm">Your name will appear here</span>
-                  )}
+          {emailConfirmed && (
+            <>
+              <div className="space-y-4 border-b p-5 sm:p-6">
+                <h2 className="text-foreground text-base font-semibold tracking-tight">
+                  Your details
+                </h2>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="signer-name">Full name</Label>
+                    <Input
+                      id="signer-name"
+                      className="has-focus-visible:outline-ring h-11 has-focus-visible:ring-0 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 [&>input]:h-full"
+                      placeholder="Jane Smith"
+                      value={signerName}
+                      onChange={(e) => setSignerName(e.target.value)}
+                      autoComplete="name"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="signer-email">Email address</Label>
+                    <Input
+                      id="signer-email"
+                      className="has-focus-visible:outline-ring h-11 has-focus-visible:ring-0 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 [&>input]:h-full"
+                      type="email"
+                      placeholder="jane@company.com"
+                      value={signerEmail}
+                      onChange={(e) => setSignerEmail(e.target.value)}
+                      autoComplete="email"
+                    />
+                  </div>
                 </div>
-                <p className="text-xs text-neutral-400">Typed signatures are rendered as your legal signature.</p>
               </div>
-            )}
 
-            {/* Draw mode */}
-            {tab === "draw" && (
-              <div className="space-y-2">
-                <div className="relative">
-                  <canvas
-                    ref={canvasRef}
-                    id="signature-canvas"
-                    width={600}
-                    height={150}
-                    className="w-full rounded-lg border-2 border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 touch-none cursor-crosshair"
-                    onPointerDown={onPointerDown}
-                    onPointerMove={onPointerMove}
-                    onPointerUp={onPointerUp}
-                    onPointerLeave={onPointerUp}
-                    style={{ touchAction: "none" }}
-                  />
-                  {!hasDrawn && (
-                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                      <span className="text-sm text-neutral-400">Draw your signature here</span>
+              {/* Signature tabs */}
+              <div className="space-y-4 p-5 sm:p-6">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-foreground text-base font-semibold tracking-tight">
+                    Your signature
+                  </h2>
+                </div>
+
+                {/* Tab switcher */}
+                <div className="bg-muted flex w-fit gap-1 rounded-md border p-1">
+                  {(["type", "draw"] as TabMode[]).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      id={`signature-tab-${t}`}
+                      aria-pressed={tab === t}
+                      onClick={() => setTab(t)}
+                      className={cn(
+                        "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-3 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 motion-safe:active:scale-[0.985]",
+                        tab === t
+                          ? "bg-card text-accent-blue border-accent-blue font-medium shadow-(--shadow-control)"
+                          : "text-muted-foreground hover:bg-background hover:text-foreground",
+                      )}
+                    >
+                      {t === "type" ? <Type size={13} /> : <Pencil size={13} />}
+                      {t === "type" ? "Type" : "Draw"}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Type mode */}
+                {tab === "type" && (
+                  <div className="space-y-2">
+                    <div className="bg-muted flex min-h-24 items-center justify-center rounded-md border px-3 py-2 text-center wrap-anywhere">
+                      {signerName ? (
+                        <span className="text-foreground font-serif text-3xl italic">
+                          {signerName}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground text-sm">
+                          Your name will appear here
+                        </span>
+                      )}
                     </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={clearCanvas}
-                  className="flex items-center gap-1.5 text-xs text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors"
-                >
-                  <Eraser size={12} />
-                  Clear
-                </button>
+                    <p className="text-muted-foreground text-xs">
+                      Typed signatures are rendered as your legal signature.
+                    </p>
+                  </div>
+                )}
+
+                {/* Draw mode */}
+                {tab === "draw" && (
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <canvas
+                        ref={canvasRef}
+                        id="signature-canvas"
+                        width={600}
+                        height={150}
+                        className="bg-background border-control min-h-24 w-full cursor-crosshair touch-none rounded-md border"
+                        onPointerDown={onPointerDown}
+                        onPointerMove={onPointerMove}
+                        onPointerUp={onPointerUp}
+                        onPointerLeave={onPointerUp}
+                        style={{ touchAction: "none" }}
+                      />
+                      {!hasDrawn && (
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                          <span className="text-muted-foreground text-sm">
+                            Draw your signature here
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearCanvas}
+                      className="text-link transition-control hover:bg-accent-blue-soft focus-visible:ring-ring/70 focus-visible:ring-offset-background inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:opacity-80 disabled:pointer-events-none disabled:opacity-50"
+                    >
+                      <Eraser size={12} />
+                      Clear
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          {/* Agreement + submit */}
-          <div className="px-6 pb-6 space-y-4 border-t border-neutral-100 dark:border-neutral-800 pt-4">
-            <label className="flex items-start gap-3 cursor-pointer" id="agree-label">
-              <input
-                type="checkbox"
-                id="agree-checkbox"
-                checked={agreed}
-                onChange={(e) => setAgreed(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-neutral-300 text-blue-600 focus:ring-blue-500"
-              />
-              <span className="text-sm text-neutral-600 dark:text-neutral-400">
-                I agree to use electronic signatures for this document and understand that my electronic signature is as legally binding as a handwritten signature.
-              </span>
-            </label>
+              {/* Agreement + submit */}
+              <div className="space-y-4 border-t p-5 sm:p-6">
+                <label
+                  className="flex min-h-11 cursor-pointer items-start gap-3"
+                  id="agree-label"
+                >
+                  <input
+                    type="checkbox"
+                    id="agree-checkbox"
+                    checked={agreed}
+                    onChange={(e) => setAgreed(e.target.checked)}
+                    className="accent-primary focus-visible:ring-ring/70 focus-visible:ring-offset-background mt-0.5 size-4 shrink-0 cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+                  />
+                  <span className="text-muted-foreground text-sm leading-relaxed">
+                    I agree to use electronic signatures for this document and
+                    understand that my electronic signature is as legally
+                    binding as a handwritten signature.
+                  </span>
+                </label>
 
-            {error && (
-              <p className="text-sm text-red-500">{error}</p>
-            )}
+                {error && (
+                  <p role="alert" className="text-destructive text-sm">
+                    {error}
+                  </p>
+                )}
 
-            <Button
-              id="sign-document-btn"
-              className="w-full gap-2 h-11"
-              disabled={!canSubmit || isPending}
-              onClick={handleSign}
-            >
-              {isPending ? (
-                <Loader2 size={15} className="animate-spin" />
-              ) : (
-                <CheckCircle2 size={15} />
-              )}
-              {isPending ? "Signing…" : "Sign Document"}
-            </Button>
+                <Button
+                  id="sign-document-btn"
+                  className="h-11 w-full gap-2"
+                  disabled={!canSubmit || isPending}
+                  onClick={handleSign}
+                >
+                  {isPending ? (
+                    <Loader2 size={15} className="motion-safe:animate-spin" />
+                  ) : (
+                    <CheckCircle2 size={15} />
+                  )}
+                  {isPending ? "Signing…" : "Sign document"}
+                </Button>
 
-            {!hasScrolled && (
-              <p className="text-xs text-center text-neutral-400">
-                Scroll through the contract to enable signing.
-              </p>
-            )}
-          </div></>)}
+                {!hasScrolled && (
+                  <p className="text-muted-foreground text-center text-xs">
+                    Scroll through the contract to enable signing.
+                  </p>
+                )}
+              </div>
+            </>
+          )}
 
           {!emailConfirmed && (
-            <p className="text-sm text-center text-neutral-400">
+            <p className="text-muted-foreground px-5 pb-5 text-sm sm:px-6 sm:pb-6">
               Verify your email above to access the signing form.
             </p>
           )}

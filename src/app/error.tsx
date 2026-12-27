@@ -17,27 +17,24 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
   }, [error]);
 
   return (
-    <main className="bg-background flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-md space-y-6 text-center">
+    <main className="bg-background grid min-h-svh place-items-center px-4 py-6">
+      <section className="bg-card w-full max-w-md space-y-5 rounded-xl border p-5 text-center shadow-(--shadow-panel) sm:p-8">
         <div className="flex justify-center">
-          <span className="bg-destructive/10 flex h-20 w-20 items-center justify-center rounded-2xl">
-            <AlertCircle className="text-destructive h-10 w-10" />
+          <span className="bg-danger-soft grid size-11 place-items-center rounded-lg">
+            <AlertCircle aria-hidden className="text-destructive size-5" />
           </span>
         </div>
 
         <div className="space-y-2">
-          <p className="text-muted-foreground text-sm font-semibold tracking-widest uppercase">
-            500
-          </p>
-          <h1 className="text-3xl font-bold tracking-tight">
-            Something Went Wrong
+          <p className="text-muted-foreground font-mono text-xs">500</p>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Something went wrong
           </h1>
-          <p className="text-muted-foreground">
-            An unexpected error occurred. Our team has been notified. You can
-            try again, or head back to the dashboard.
+          <p className="text-muted-foreground text-sm leading-relaxed">
+            The page couldn’t load. Try again or return to the dashboard.
           </p>
           {error.digest ? (
-            <p className="text-muted-foreground font-mono text-xs">
+            <p className="text-muted-foreground font-mono text-xs wrap-anywhere">
               Error ID: {error.digest}
             </p>
           ) : null}
@@ -47,24 +44,24 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
           <Button
             onClick={reset}
             variant="default"
-            className="w-full sm:w-auto"
+            className="h-11 w-full sm:w-auto"
           >
-            Try Again
+            Try again
           </Button>
           <Link
             href="/dashboard"
             className={cn(
               buttonVariants({ variant: "outline" }),
-              "w-full sm:w-auto",
+              "border-control h-11 w-full sm:w-auto",
             )}
           >
-            <Home className="mr-2 h-4 w-4" />
-            Back to Dashboard
+            <Home aria-hidden className="size-4" />
+            Back to dashboard
           </Link>
         </div>
 
         <p className="text-muted-foreground text-xs">Powered by ClientSpace</p>
-      </div>
+      </section>
     </main>
   );
 }

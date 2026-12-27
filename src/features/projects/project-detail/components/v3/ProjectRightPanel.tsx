@@ -1,61 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
-import { Plus } from "lucide-react";
-import {
-  User2,
-  BarChart3,
-  Flag,
-  Calendar,
-  DollarSign,
-  Tag,
-  FileText,
-  Archive,
-  Trash2,
-  AlertTriangle,
-  Users,
-} from "lucide-react";
+import { Plus, User2, Tag, FileText, Archive, Trash2 } from "lucide-react";
 import type { Project, ProjectMember, OrgRole } from "../../types";
-import { formatStatus, formatCurrency } from "../../../utils/formatters";
 import { TeamNotes } from "./TeamNotes";
-
-function priorityDotColor(p: string): string {
-  switch (p) {
-    case "low":
-      return "var(--pd-priority-low)";
-    case "medium":
-      return "var(--pd-priority-medium)";
-    case "high":
-    case "urgent":
-      return "var(--pd-priority-high)";
-    default:
-      return "var(--pd-text-muted)";
-  }
-}
-
-function statusColor(s: string) {
-  switch (s) {
-    case "in_progress":
-    case "review":
-      return "var(--pd-status-progress)";
-    case "completed":
-      return "var(--pd-status-done)";
-    default:
-      return "var(--pd-status-hold)";
-  }
-}
-
-function statusBg(s: string) {
-  switch (s) {
-    case "in_progress":
-    case "review":
-      return "var(--pd-status-progress-bg)";
-    case "completed":
-      return "var(--pd-status-done-bg)";
-    default:
-      return "var(--pd-status-hold-bg)";
-  }
-}
 
 function InfoRow({
   icon: Icon,
@@ -83,7 +31,6 @@ function InfoRow({
       <span
         className="flex-1"
         style={{
-          fontFamily: "var(--font-data)",
           fontSize: 12,
           color: "var(--pd-text-muted)",
         }}
@@ -93,7 +40,6 @@ function InfoRow({
       <div
         className="text-right"
         style={{
-          fontFamily: "var(--font-data)",
           fontSize: 12,
           color: "var(--pd-text-primary)",
         }}
@@ -136,11 +82,12 @@ function ActionBtn({
 
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-2.5 transition-colors active:scale-[0.98]"
+      className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:active:scale-[0.98]"
       style={{
         color: styles.color,
-        fontFamily: "var(--font-data)",
+
         fontSize: 13,
         height: 36,
         borderRadius: 10,
@@ -206,41 +153,21 @@ export function ProjectRightPanel({
     [project.client],
   );
 
-  const deadline = useMemo(() => {
-    if (!project.deadline) return "No deadline";
-    return new Date(project.deadline).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  }, [project.deadline]);
-
-  const isOverdue = useMemo(
-    () => (project.deadline ? new Date(project.deadline) < new Date() : false),
-    [project.deadline],
-  );
-
   return (
-    <aside
-      className="pd-scroll pd-animate-fade-up sticky top-6 max-h-[calc(100vh-64px)] w-72 shrink-0 self-start overflow-y-auto"
-      style={{ animationDelay: "100ms" }}
-    >
+    <aside className="pd-scroll w-full min-w-0 xl:sticky xl:top-6 xl:max-h-[calc(100vh-64px)] xl:w-72 xl:shrink-0 xl:self-start xl:overflow-y-auto">
       <div className="flex flex-col gap-4">
-        {/* ── Card 1: PROJECT INFO ─────────────────────────── */}
-        <div className="bg-card rounded-2xl border border-black/5 p-5 shadow-sm dark:border-white/10">
+        {/* ── Card 1: Project info ─────────────────────────── */}
+        <div className="bg-card rounded-(--radius-panel) border p-4 shadow-(--shadow-panel)">
           <div className="flex items-center justify-between pb-3">
-            <span
-              className="text-muted-foreground text-[11px] font-semibold tracking-[0.06em] uppercase"
-              style={{ fontFamily: "var(--font-data, monospace)" }}
-            >
-              PROJECT INFO
+            <span className="text-muted-foreground text-xs font-semibold">
+              Project info
             </span>
             {onEdit && (
               <button
+                type="button"
                 onClick={onEdit}
-                className="transition-colors"
+                className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-md px-1.5 py-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                 style={{
-                  fontFamily: "var(--font-data)",
                   fontSize: 12,
                   color: "var(--pd-accent)",
                 }}
@@ -262,7 +189,7 @@ export function ProjectRightPanel({
             isLast={!project.tags || project.tags.length === 0}
           >
             <span className="text-foreground flex items-center gap-1.5 font-medium">
-              <span className="bg-primary text-primary-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold">
+              <span className="bg-primary text-primary-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
                 {clientName.charAt(0).toUpperCase()}
               </span>
               {clientName}
@@ -275,7 +202,7 @@ export function ProjectRightPanel({
                 {project.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="text-muted-foreground rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-white/10 dark:text-gray-300"
+                    className="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 text-xs"
                   >
                     {tag}
                   </span>
@@ -285,22 +212,19 @@ export function ProjectRightPanel({
           )}
         </div>
 
-        {/* ── Card 2: QUICK ACTIONS ───────────────────────── */}
+        {/* ── Card 2: Quick actions ───────────────────────── */}
         {onCreateInvoice && (
-          <div className="bg-card rounded-2xl border border-black/5 p-5 shadow-sm dark:border-white/10">
+          <div className="bg-card rounded-(--radius-panel) border p-4 shadow-(--shadow-panel)">
             <div className="pb-3">
-              <span
-                className="text-muted-foreground text-[11px] font-semibold tracking-[0.06em] uppercase"
-                style={{ fontFamily: "var(--font-data, monospace)" }}
-              >
-                QUICK ACTIONS
+              <span className="text-muted-foreground text-xs font-semibold">
+                Quick actions
               </span>
             </div>
 
             <div className="flex flex-col gap-1">
               <ActionBtn
                 icon={FileText}
-                label="+ Create Invoice"
+                label="Create invoice"
                 variant="neutral"
                 onClick={onCreateInvoice}
               />
@@ -310,21 +234,17 @@ export function ProjectRightPanel({
 
         {/* ── Card 3: TEAM ────────────────────────────────── */}
         {role !== "client" && (
-          <div className="bg-card rounded-2xl border border-black/5 p-5 shadow-sm dark:border-white/10">
+          <div className="bg-card rounded-(--radius-panel) border p-4 shadow-(--shadow-panel)">
             <div className="flex items-center justify-between pb-4">
-              <span
-                className="text-muted-foreground text-[11px] font-semibold tracking-[0.06em] uppercase"
-                style={{ fontFamily: "var(--font-data, monospace)" }}
-              >
-                TEAM
+              <span className="text-muted-foreground text-xs font-semibold">
+                Team
               </span>
               {onAddMember && (
                 <button
                   type="button"
                   onClick={onAddMember}
-                  className="flex items-center gap-1 transition-colors"
+                  className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                   style={{
-                    fontFamily: "var(--font-data)",
                     fontSize: 12,
                     color: "var(--pd-accent)",
                   }}
@@ -345,7 +265,6 @@ export function ProjectRightPanel({
             {members.length === 0 ? (
               <p
                 style={{
-                  fontFamily: "var(--font-data)",
                   fontSize: 12,
                   color: "var(--pd-text-muted)",
                 }}
@@ -381,7 +300,7 @@ export function ProjectRightPanel({
                         style={{
                           background: bg,
                           color: "var(--primary-foreground)",
-                          fontFamily: "var(--font-data)",
+
                           fontSize: 10,
                           fontWeight: 600,
                         }}
@@ -393,7 +312,6 @@ export function ProjectRightPanel({
                         <p
                           className="truncate"
                           style={{
-                            fontFamily: "var(--font-data)",
                             fontSize: 12,
                             color: "var(--pd-text-primary)",
                           }}
@@ -403,7 +321,6 @@ export function ProjectRightPanel({
                         {member.role && (
                           <p
                             style={{
-                              fontFamily: "var(--font-data)",
                               fontSize: 10,
                               color: "var(--pd-text-muted)",
                               textTransform: "capitalize",
@@ -421,34 +338,32 @@ export function ProjectRightPanel({
           </div>
         )}
 
-        {/* ── Card 4: TEAM NOTES (internal only) ──────────── */}
+        {/* ── Card 4: Team notes (internal only) ──────────── */}
         {role !== "client" && (
-          <div className="bg-card rounded-2xl border border-black/5 p-5 shadow-sm dark:border-white/10">
+          <div className="bg-card rounded-(--radius-panel) border p-4 shadow-(--shadow-panel)">
             <div className="pb-3">
-              <span
-                className="text-muted-foreground text-[11px] font-semibold tracking-[0.06em] uppercase"
-                style={{ fontFamily: "var(--font-data, monospace)" }}
-              >
-                TEAM NOTES
+              <span className="text-muted-foreground text-xs font-semibold">
+                Team notes
               </span>
             </div>
             <TeamNotes projectId={project.id} />
           </div>
         )}
 
-        {/* ── Card 5: DANGER ZONE ─────────────────────────── */}
+        {/* ── Card 5: Project management ─────────────────────────── */}
         {onArchive && onDelete && (
-          <div className="rounded-xl border border-red-200 bg-red-50/50 p-4 dark:border-red-900/50 dark:bg-red-950/20">
+          <div className="bg-card rounded-(--radius-panel) border p-4 shadow-(--shadow-panel)">
             <div className="pb-2">
-              <span className="text-[10px] font-medium tracking-widest text-red-600 dark:text-red-400">
-                DANGER ZONE
+              <span className="text-destructive text-xs font-semibold">
+                Project management
               </span>
             </div>
 
             <div className="flex flex-col gap-1">
               <button
+                type="button"
                 onClick={onArchive}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-red-700 transition-colors hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/40"
+                className="text-destructive focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium duration-(--duration-fast) hover:bg-(--danger-soft) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-colors pointer-coarse:min-h-11"
               >
                 <Archive size={14} />
                 {project.status === "archived"
@@ -456,11 +371,12 @@ export function ProjectRightPanel({
                   : "Archive project"}
               </button>
               <button
+                type="button"
                 onClick={onDelete}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-red-700 transition-colors hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/40"
+                className="text-destructive focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium duration-(--duration-fast) hover:bg-(--danger-soft) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-colors pointer-coarse:min-h-11"
               >
                 <Trash2 size={14} />
-                Delete Project
+                Delete project
               </button>
             </div>
           </div>

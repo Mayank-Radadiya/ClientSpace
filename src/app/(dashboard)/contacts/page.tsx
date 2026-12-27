@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { withRLS } from "@/db/createDrizzleClient";
 import { clients, contacts } from "@/db/schema";
 import { createTRPCContext } from "@/lib/trpc/init";
-import { PageLayout } from "../_components/PageLayout";
 import { ContactsPageClient } from "@/features/contacts/components/ContactsPageClient";
 
 export const metadata = { title: "Contact Book" };
@@ -43,8 +42,6 @@ export default async function ContactsPage() {
   ]);
 
   return (
-    <PageLayout bleed>
-      <ContactsPageClient clients={orgClients} initialContacts={orgContacts} />
-    </PageLayout>
+    <ContactsPageClient clients={orgClients} initialContacts={orgContacts} />
   );
 }

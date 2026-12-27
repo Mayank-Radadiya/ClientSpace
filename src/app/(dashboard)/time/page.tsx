@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import { TimeWorkspace } from "@/features/time-tracking/components/TimeWorkspace";
 import { timeQueryScope } from "@/features/time-tracking/server/access";
 import { projectIdInput } from "@/features/time-tracking/schemas";
-import { geistSans } from "@/lib/fonts";
 import { getUser } from "@/lib/auth/getUser";
 import { createTRPCContext } from "@/lib/trpc/init";
 
@@ -25,7 +24,6 @@ export default async function TimePage({
     <TimeWorkspace
       key={`${scope}/${initialProjectId ?? "all"}`}
       scope={scope}
-      fontClassName={geistSans.className}
       initialProjectId={initialProjectId}
       canManage={ctx.role === "owner" || ctx.role === "admin"}
     />

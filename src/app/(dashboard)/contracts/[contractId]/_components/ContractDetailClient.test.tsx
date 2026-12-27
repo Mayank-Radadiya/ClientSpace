@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@tiptap/react", () => ({
   EditorContent: () => null,
+  useEditorState: () => null,
   useEditor: ({ onUpdate }: { onUpdate: unknown }) => {
     mocks.registerUpdate(onUpdate);
     return { isActive: () => false, setEditable: mocks.setEditable };

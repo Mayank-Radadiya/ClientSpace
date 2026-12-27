@@ -16,7 +16,9 @@ import {
 } from "@/features/contracts/components/ContractEditor";
 import { ContractStatusBadge } from "@/features/contracts/components/ContractStatusBadge";
 import { AuditTrailCard } from "@/features/contracts/components/AuditTrailCard";
+import documentStyles from "@/features/contracts/components/contract-document.module.css";
 import { LifecycleRail } from "@/components/ui/lifecycle-rail";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import {
   ArrowLeft,
@@ -52,6 +54,8 @@ export function ContractDetailClient({
     data: contract,
     isLoading,
     error,
+    isFetching,
+    refetch,
   } = trpc.contracts.getById.useQuery({ contractId });
 
   const sendMutation = trpc.contracts.sendToClient.useMutation({
@@ -104,17 +108,41 @@ export function ContractDetailClient({
 
   if (isLoading) {
     return (
-      <div className="flex h-96 items-center justify-center text-neutral-400">
-        <Loader2 size={20} className="mr-2 animate-spin" />
-        Loading contract…
+      <div role="status" className="grid gap-4 p-4 sm:p-6">
+        <span className="sr-only">Loading contract</span>
+        <Skeleton className="h-7 w-44" />
+        <Skeleton className="h-12 w-full" />
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <Skeleton className="h-[25rem]" />
+          <Skeleton className="h-36" />
+        </div>
       </div>
     );
   }
 
   if (error || !contract) {
     return (
-      <div className="flex h-96 items-center justify-center text-neutral-400">
-        Contract not found.
+      <div
+        role="alert"
+        className="bg-card m-4 space-y-3 rounded-xl border p-6 text-sm shadow-(--shadow-panel) sm:m-6"
+      >
+        <p>
+          {error && error.data?.code !== "NOT_FOUND"
+            ? "Couldn’t load the contract."
+            : "Contract not found."}
+        </p>
+        {error && error.data?.code !== "NOT_FOUND" && (
+          <Button
+            variant="outline"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+          >
+            Try again
+          </Button>
+        )}
+        <Button asChild variant="ghost">
+          <Link href="/contracts">Back to contracts</Link>
+        </Button>
       </div>
     );
   }
@@ -139,33 +167,34 @@ export function ContractDetailClient({
   };
 
   return (
-    <div className="flex h-full min-h-screen min-w-0 flex-col">
+    <div className="flex h-full min-w-0 flex-col pointer-coarse:[&_[data-slot=button]]:min-h-11 pointer-coarse:[&_[data-slot=button]]:min-w-11">
       {/* Top bar */}
-      <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 bg-white px-6 py-4 dark:border-neutral-800 dark:bg-neutral-950">
+      <div className="bg-card grid min-w-0 gap-2 border-b px-4 py-4 sm:px-6">
         <button
           onClick={() => router.push("/contracts")}
-          className="flex items-center gap-1.5 text-sm text-neutral-500 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
+          className="text-link hover:bg-accent-blue-soft focus-visible:outline-ring flex w-fit items-center gap-1.5 rounded-md px-1.5 py-1 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
         >
           <ArrowLeft size={15} />
           Contracts
         </button>
-        <span className="text-neutral-300 dark:text-neutral-700">/</span>
-        <h1 className="max-w-xs truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-          {contract.title}
-        </h1>
-        <ContractStatusBadge status={contract.status} />
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere">
+            {contract.title}
+          </h1>
+          <ContractStatusBadge status={contract.status} />
+        </div>
       </div>
 
       <LifecycleRail
         kind="contract"
         status={contract.status}
-        className="bg-card px-6 py-3"
+        className="bg-card px-4 py-3 shadow-(--shadow-panel) sm:px-6"
       />
 
       {/* Body — two columns */}
-      <div className="flex min-w-0 flex-1 flex-col md:flex-row md:overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col xl:flex-row">
         {/* Left: Editor or read-only HTML */}
-        <div className="min-w-0 overflow-x-auto p-4 sm:p-6 md:flex-1">
+        <div className="min-w-0 p-4 sm:p-6 xl:flex-1">
           {isDraft ? (
             <ContractEditor
               ref={editorRef}
@@ -175,9 +204,9 @@ export function ContractDetailClient({
               resolvedData={resolvedData}
             />
           ) : (
-            <div className="rounded-lg border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-950">
+            <div className="bg-card rounded-xl border p-4 shadow-(--shadow-panel) sm:p-6">
               <div
-                className="prose prose-neutral dark:prose-invert max-w-none"
+                className={`${documentStyles.document} mx-auto min-w-0`}
                 dangerouslySetInnerHTML={{ __html: sanitizedBodyHtml }}
               />
             </div>
@@ -185,21 +214,19 @@ export function ContractDetailClient({
         </div>
 
         {/* Right: Sidebar */}
-        <div className="flex w-full min-w-0 shrink-0 flex-col gap-5 overflow-y-auto border-t border-neutral-200 bg-neutral-50/50 p-5 md:w-80 md:border-t-0 md:border-l dark:border-neutral-800 dark:bg-neutral-950/50">
+        <div className="bg-card flex w-full min-w-0 shrink-0 flex-col gap-5 border-t p-4 sm:p-6 xl:w-80 xl:border-t-0 xl:border-l">
           {/* Client info */}
           <div className="space-y-2">
-            <p className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">
-              Client
-            </p>
-            <div className="flex items-center gap-2.5 rounded-lg border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/30">
-                <User size={13} className="text-blue-600" />
+            <p className="text-muted-foreground text-xs font-medium">Client</p>
+            <div className="bg-background flex items-center gap-2.5 rounded-lg border p-3">
+              <div className="bg-accent-blue-soft flex h-7 w-7 shrink-0 items-center justify-center rounded-md">
+                <User size={13} className="text-link" />
               </div>
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                <p className="text-sm font-medium wrap-anywhere">
                   {clientLabel}
                 </p>
-                <p className="truncate text-xs text-neutral-500">
+                <p className="text-muted-foreground text-xs wrap-anywhere">
                   {contract.client?.email}
                 </p>
               </div>
@@ -209,18 +236,21 @@ export function ContractDetailClient({
           {/* Project link */}
           {contract.project && (
             <div className="space-y-2">
-              <p className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">
+              <p className="text-muted-foreground text-xs font-medium">
                 Project
               </p>
               <Link
                 href={`/projects/${contract.project.id}`}
-                className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-white p-3 text-sm transition-colors hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:bg-neutral-800"
+                className="text-link bg-background hover:border-accent-blue transition-control flex min-h-11 items-center gap-2 rounded-lg border p-3 text-sm"
               >
-                <FolderKanban size={14} className="shrink-0 text-neutral-400" />
+                <FolderKanban
+                  size={14}
+                  className="text-muted-foreground shrink-0"
+                />
                 <span className="truncate">{contract.project.name}</span>
                 <ExternalLink
                   size={11}
-                  className="ml-auto shrink-0 text-neutral-300"
+                  className="text-muted-foreground ml-auto shrink-0"
                 />
               </Link>
             </div>
@@ -228,9 +258,7 @@ export function ContractDetailClient({
 
           {/* Action buttons */}
           <div className="space-y-2">
-            <p className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">
-              Actions
-            </p>
+            <p className="text-muted-foreground text-xs font-medium">Actions</p>
 
             {/* Send to client */}
             {isDraft && (
@@ -241,11 +269,11 @@ export function ContractDetailClient({
                 disabled={isSending}
               >
                 {isSending ? (
-                  <Loader2 size={14} className="animate-spin" />
+                  <Loader2 size={14} className="motion-safe:animate-spin" />
                 ) : (
                   <Send size={14} />
                 )}
-                Send to Client
+                Send to client
               </Button>
             )}
 
@@ -257,21 +285,21 @@ export function ContractDetailClient({
 
             {/* Signing URL (after send) */}
             {signingUrl && (
-              <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-900/20">
-                <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
+              <div className="bg-background space-y-2 rounded-lg border p-3">
+                <p className="text-foreground text-xs font-medium">
                   Signing link generated
                 </p>
-                <code className="font-mono text-xs break-all text-blue-600 dark:text-blue-300">
+                <code className="text-link font-mono text-xs break-all">
                   {signingUrl}
                 </code>
                 <Button
                   size="sm"
                   variant="outline"
-                  className="w-full gap-2 border-blue-200 text-xs"
+                  className="w-full gap-2 text-xs"
                   onClick={copySigningUrl}
                 >
                   {copiedUrl ? (
-                    <CheckCheck size={13} className="text-emerald-500" />
+                    <CheckCheck size={13} className="text-success" />
                   ) : (
                     <Copy size={13} />
                   )}
@@ -285,7 +313,7 @@ export function ContractDetailClient({
               <Button
                 id="void-contract-btn"
                 variant="outline"
-                className="w-full gap-2 border-red-200 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                className="text-danger hover:border-danger hover:bg-danger-soft w-full gap-2"
                 onClick={() => {
                   if (
                     confirm(
@@ -298,11 +326,11 @@ export function ContractDetailClient({
                 disabled={voidMutation.isPending}
               >
                 {voidMutation.isPending ? (
-                  <Loader2 size={14} className="animate-spin" />
+                  <Loader2 size={14} className="motion-safe:animate-spin" />
                 ) : (
                   <X size={14} />
                 )}
-                Void Contract
+                Void contract
               </Button>
             )}
 
@@ -312,7 +340,7 @@ export function ContractDetailClient({
               </p>
             )}
             {sendMutation.data?.emailDelivered === false && (
-              <p role="status" className="text-xs text-neutral-500">
+              <p role="status" className="text-muted-foreground text-xs">
                 Email delivery could not be confirmed. You can share the signing
                 link directly.
               </p>
@@ -320,16 +348,21 @@ export function ContractDetailClient({
 
             {/* Download PDF */}
             {contract.pdfUrl && (
-              <a
-                href={contract.pdfUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                id="download-pdf-btn"
-                className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md border border-neutral-200 bg-white text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              <Button
+                asChild
+                variant="outline"
+                className="border-control w-full"
               >
-                <Download size={14} />
-                Download Signed PDF
-              </a>
+                <a
+                  href={contract.pdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  id="download-pdf-btn"
+                >
+                  <Download size={14} />
+                  Download signed PDF
+                </a>
+              </Button>
             )}
           </div>
 

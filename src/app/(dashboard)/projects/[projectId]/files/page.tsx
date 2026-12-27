@@ -47,13 +47,13 @@ export default async function FilesPage({ params }: FilesPageProps) {
     <NuqsAdapter>
       <div className="bg-background flex h-full w-full flex-col overflow-hidden">
         {/* ── Page Header ─────────────────────────────────────────────── */}
-        <header className="border-border bg-background flex shrink-0 flex-col gap-4 border-b px-6 py-5">
+        <header className="bg-background flex min-w-0 shrink-0 flex-col gap-3 border-b px-4 py-3 sm:px-6">
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem>
                 <BreadcrumbLink
                   href="/projects"
-                  className="hover:text-foreground transition-colors"
+                  className="text-(--link) underline-offset-4 hover:underline"
                 >
                   Projects
                 </BreadcrumbLink>
@@ -62,21 +62,21 @@ export default async function FilesPage({ params }: FilesPageProps) {
               <BreadcrumbItem>
                 <BreadcrumbLink
                   href={`/projects/${projectId}`}
-                  className="hover:text-foreground max-w-50 truncate transition-colors hover:cursor-pointer"
+                  className="block max-w-[min(42vw,15rem)] truncate text-(--link) underline-offset-4 hover:underline"
                 >
                   {project.name}
                 </BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator />
               <BreadcrumbItem>
-                <BreadcrumbPage className="text-primary">Files</BreadcrumbPage>
+                <BreadcrumbPage>Files</BreadcrumbPage>
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
 
           <div className="flex items-end justify-between gap-4">
             <div className="flex flex-col gap-1.5">
-              <h1 className="font-brand text-foreground text-2xl font-semibold tracking-tight sm:text-3xl">
+              <h1 className="text-foreground text-2xl font-semibold tracking-tight">
                 Files
               </h1>
               {project.client?.companyName && (
@@ -93,10 +93,10 @@ export default async function FilesPage({ params }: FilesPageProps) {
         </header>
 
         {/* ── Split Layout: Sidebar + Content ─────────────────────────── */}
-        <main className="bg-muted/10 flex min-h-0 flex-1 overflow-hidden">
+        <main className="bg-background flex min-h-0 flex-1 overflow-hidden">
           <Suspense
             fallback={
-              <div className="flex h-full w-full">
+              <div className="flex h-full w-full min-w-0 flex-col lg:flex-row">
                 <FilesSidebarSkeleton />
                 <FilesContentSkeleton />
               </div>

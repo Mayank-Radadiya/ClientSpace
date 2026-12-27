@@ -8,8 +8,8 @@ export const metadata: Metadata = {
 
 export default function UpdatePasswordPage() {
   return (
-    <div className="w-full">
+    <main className="w-full">
       <UpdatePasswordForm />
-    </div>
+    </main>
   );
 }

@@ -12,7 +12,6 @@ import { MessageSquare, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { geistSans } from "@/lib/fonts";
 import { trpc } from "@/trpc/client";
 import type { MessagingWorkspace } from "../schemas";
 import { NewThreadDialog } from "./NewThreadDialog";
@@ -120,30 +119,30 @@ export function MessagesInbox({
 
   return (
     <section
-      className={cn(geistSans.className, styles.inbox, "min-w-0 space-y-4")}
-      style={accent}
+      className={cn(styles.inbox, "min-w-0 space-y-4")}
+      data-portal={portal || undefined}
       aria-labelledby="messages-title"
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1
           id="messages-title"
-          className="text-[28px] font-semibold tracking-tight"
+          className="text-2xl font-semibold tracking-tight"
         >
           Messages
         </h1>
-        <Button className={styles.accent} onClick={startConversation}>
+        <Button onClick={startConversation}>
           <Plus aria-hidden /> New message
         </Button>
       </header>
 
-      <div className="bg-card grid h-[max(27rem,calc(100dvh-12rem))] min-w-0 overflow-hidden rounded-[10px] border lg:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)]">
+      <div className={styles.panes}>
         <div
           className={cn(
             "min-h-0 min-w-0 flex-col lg:flex lg:border-r",
             active ? "hidden" : "flex",
           )}
         >
-          <div className="space-y-2 border-b p-3">
+          <div className="space-y-2 border-b p-3 sm:px-4">
             <form role="search" onSubmit={submitSearch} className="flex gap-2">
               <label className="sr-only" htmlFor="message-search">
                 Search conversations
@@ -152,6 +151,7 @@ export function MessagesInbox({
                 id="message-search"
                 ref={searchInput}
                 className="min-w-0"
+                type="search"
                 placeholder="Search conversations"
                 value={draft}
                 maxLength={160}
@@ -176,7 +176,8 @@ export function MessagesInbox({
             >
               <Button
                 size="sm"
-                variant={!unreadOnly ? "secondary" : "ghost"}
+                variant="ghost"
+                className={styles.filter}
                 aria-pressed={!unreadOnly}
                 onClick={() => setUnreadOnly(false)}
               >
@@ -184,7 +185,8 @@ export function MessagesInbox({
               </Button>
               <Button
                 size="sm"
-                variant={unreadOnly ? "secondary" : "ghost"}
+                variant="ghost"
+                className={styles.filter}
                 aria-pressed={unreadOnly}
                 onClick={() => setUnreadOnly(true)}
               >
@@ -217,7 +219,9 @@ export function MessagesInbox({
             />
           ) : (
             <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm">
-              <MessageSquare className="size-6" aria-hidden />
+              <span className="bg-muted text-foreground grid size-11 place-items-center rounded-xl border">
+                <MessageSquare className="size-5" aria-hidden />
+              </span>
               <p>Select a conversation to read and reply.</p>
             </div>
           )}

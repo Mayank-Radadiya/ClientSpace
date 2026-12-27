@@ -45,7 +45,7 @@ export function Toaster({
         success: (
           <CircleCheck aria-hidden="true" className="text-success size-4" />
         ),
-        info: <Info aria-hidden="true" className="text-primary size-4" />,
+        info: <Info aria-hidden="true" className="text-info size-4" />,
         warning: (
           <TriangleAlert aria-hidden="true" className="text-warning size-4" />
         ),
@@ -59,13 +59,21 @@ export function Toaster({
         ...toastOptions,
         classNames: {
           ...toastOptions?.classNames,
-          toast: cn(focusStyle, toastOptions?.classNames?.toast),
+          toast: cn(
+            "shadow-(--shadow-popover)!",
+            focusStyle,
+            toastOptions?.classNames?.toast,
+          ),
           closeButton: cn(
-            "size-6! rounded-md!",
+            "size-6! rounded-md! transition-control! pointer-coarse:size-11!",
             focusStyle,
             toastOptions?.classNames?.closeButton,
           ),
-          actionButton: cn(focusStyle, toastOptions?.classNames?.actionButton),
+          actionButton: cn(
+            "transition-control!",
+            focusStyle,
+            toastOptions?.classNames?.actionButton,
+          ),
         },
         actionButtonStyle: {
           background: "var(--primary)",

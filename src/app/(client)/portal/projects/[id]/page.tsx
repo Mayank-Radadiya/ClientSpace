@@ -2,7 +2,15 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { format } from "date-fns";
+import {
+  ArrowLeft,
+  Calendar,
+  CheckCircle2,
+  Circle,
+  FolderOpen,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { getServerCaller } from "@/trpc/server";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
@@ -13,6 +21,19 @@ import { ClientPortalPresenceWidget } from "@/features/projects/presence/ClientP
 type ProjectDetailPageProps = {
   params: Promise<{ id: string }>;
 };
+
+function getStatusVariant(status: string) {
+  switch (status) {
+    case "completed":
+      return "success" as const;
+    case "review":
+      return "warning" as const;
+    case "on_hold":
+      return "info" as const;
+    default:
+      return "outline" as const;
+  }
+}
 
 export default async function PortalProjectDetailPage({
   params,
@@ -64,8 +85,25 @@ export default async function PortalProjectDetailPage({
   await connection();
   const joinedAt = new Date().getTime();
 
+  const totalMilestones = project.milestones.length;
+  const completedMilestones = project.milestones.filter(
+    (m) => m.completed,
+  ).length;
+  const progress =
+    totalMilestones > 0
+      ? Math.round((completedMilestones / totalMilestones) * 100)
+      : 0;
+
   return (
-    <div className="space-y-6">
+    <div className="max-w-4xl space-y-6">
+      <Link
+        href="/portal/projects"
+        className="portal-accent-text inline-flex items-center gap-1.5 text-sm font-medium"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Back to projects
+      </Link>
+
       {/* Presence Widget — shows agency members who are online */}
       {currentUserId && (
         <ClientPortalPresenceWidget
@@ -81,63 +119,131 @@ export default async function PortalProjectDetailPage({
         />
       )}
 
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {project.name}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {project.description}
-          </p>
+      <header className="border-border flex flex-wrap items-start justify-between gap-4 border-b pb-5">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-foreground text-2xl font-semibold tracking-tight wrap-anywhere">
+              {project.name}
+            </h1>
+            <Badge
+              dot
+              variant={getStatusVariant(project.status)}
+              className="capitalize"
+            >
+              {project.status.replace(/_/g, " ")}
+            </Badge>
+          </div>
+          {project.description && (
+            <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
+              {project.description}
+            </p>
+          )}
         </div>
-        <Badge variant="outline" className="capitalize">
-          {project.status.replace(/_/g, " ")}
-        </Badge>
-      </div>
 
-      <div className="bg-card rounded-xl border p-4 text-sm">
-        <p className="text-muted-foreground">
-          Deadline:{" "}
-          <span className="text-foreground">
-            {format(new Date(project.deadline), "MMM d, yyyy")}
+        <Button asChild className="shrink-0 pointer-coarse:min-h-11">
+          <Link href={`/portal/projects/${project.id}/files`}>
+            <FolderOpen className="size-4" aria-hidden="true" />
+            View files
+          </Link>
+        </Button>
+      </header>
+
+      {/* Summary card */}
+      <div className="bg-card border-border grid gap-5 rounded-xl border p-5 shadow-(--shadow-panel) sm:grid-cols-2">
+        <div className="flex items-start gap-3">
+          <span className="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-lg">
+            <Calendar className="size-4" aria-hidden="true" />
           </span>
-        </p>
+          <div>
+            <p className="text-muted-foreground text-xs font-medium">
+              Target deadline
+            </p>
+            <p className="text-foreground mt-0.5 text-sm font-semibold tabular-nums">
+              {format(new Date(project.deadline), "MMM d, yyyy")}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs tabular-nums">
+            <span className="text-muted-foreground font-medium">
+              Milestone progress
+            </span>
+            <span className="text-foreground font-semibold">
+              {completedMilestones}/{totalMilestones} ({progress}%)
+            </span>
+          </div>
+          <div className="bg-muted h-2 w-full overflow-hidden rounded-full">
+            <div
+              className="portal-accent-fill h-full rounded-full transition-[width] duration-200"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        </div>
       </div>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Milestones</h2>
-        {project.milestones.length === 0 && (
-          <p className="text-muted-foreground bg-card rounded-lg border p-3 text-sm">
+      {/* Milestones */}
+      <section className="space-y-3" aria-labelledby="milestones-heading">
+        <div className="flex items-center justify-between">
+          <h2
+            id="milestones-heading"
+            className="text-foreground text-base font-semibold"
+          >
+            Milestones
+          </h2>
+          <Link
+            href="/portal/timeline"
+            className="portal-accent-text text-xs font-medium"
+          >
+            View full timeline
+          </Link>
+        </div>
+
+        {project.milestones.length === 0 ? (
+          <p className="text-muted-foreground bg-card border-border rounded-xl border p-5 text-sm shadow-(--shadow-panel)">
             This project has no milestones yet.
           </p>
+        ) : (
+          <ul className="bg-card border-border divide-border divide-y rounded-xl border shadow-(--shadow-panel)">
+            {project.milestones.map((milestone) => (
+              <li
+                key={milestone.id}
+                className="flex items-center justify-between gap-3 px-4 py-3.5 text-sm sm:px-5"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  {milestone.completed ? (
+                    <CheckCircle2
+                      className="text-success size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Circle
+                      className="text-muted-foreground size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span
+                    className={
+                      milestone.completed
+                        ? "text-muted-foreground line-through"
+                        : "text-foreground font-medium"
+                    }
+                  >
+                    {milestone.title}
+                  </span>
+                </div>
+                <Badge
+                  dot
+                  size="sm"
+                  variant={milestone.completed ? "success" : "outline"}
+                >
+                  {milestone.completed ? "Completed" : "Upcoming"}
+                </Badge>
+              </li>
+            ))}
+          </ul>
         )}
-        <div className="space-y-2">
-          {project.milestones.map((milestone) => (
-            <div
-              key={milestone.id}
-              className="bg-card flex items-center gap-3 rounded-lg border p-3 text-sm"
-            >
-              <span
-                className={`h-2.5 w-2.5 rounded-full ${
-                  milestone.completed
-                    ? "bg-green-500"
-                    : "bg-muted-foreground/40"
-                }`}
-              />
-              <span>{milestone.title}</span>
-            </div>
-          ))}
-        </div>
       </section>
-
-      <div>
-        <Link
-          href={`/portal/projects/${project.id}/files`}
-          className="bg-primary text-primary-foreground inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium"
-        >
-          View Files
-        </Link>
-      </div>
     </div>
   );
 }

@@ -50,8 +50,8 @@ export function RiskBanner({
         className={[
           "flex items-center justify-between gap-3 border px-6 py-2.5",
           isHigh
-            ? "border-red-200 bg-red-50 text-red-800 dark:border-red-800/40 dark:bg-red-950/40 dark:text-red-300"
-            : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/40 dark:bg-amber-950/40 dark:text-amber-300",
+            ? "border-danger/25 bg-danger-soft text-danger"
+            : "border-warning/25 bg-warning-soft text-warning",
         ].join(" ")}
         role="alert"
         aria-live="polite"
@@ -61,8 +61,9 @@ export function RiskBanner({
           {message}
         </div>
         <button
+          type="button"
           onClick={handleDismiss}
-          className="rounded p-0.5 opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-current focus-visible:outline-none"
+          className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded p-1 opacity-75 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
           aria-label="Dismiss risk warning"
         >
           <X size={14} />

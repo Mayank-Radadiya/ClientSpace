@@ -18,27 +18,27 @@ const STATUS_STYLES: Record<
   { bg: string; text: string; dot: string }
 > = {
   todo: {
-    bg: "bg-slate-100 dark:bg-slate-800",
-    text: "text-slate-600 dark:text-slate-400",
-    dot: "bg-slate-400",
+    bg: "bg-muted",
+    text: "text-muted-foreground",
+    dot: "bg-muted-foreground",
   },
   in_progress: {
-    bg: "bg-blue-50 dark:bg-blue-950/40",
-    text: "text-blue-700 dark:text-blue-400",
-    dot: "bg-blue-500",
+    bg: "bg-accent-blue-soft",
+    text: "text-accent-blue",
+    dot: "bg-accent-blue",
   },
   done: {
-    bg: "bg-green-50 dark:bg-green-950/40",
-    text: "text-green-700 dark:text-green-400",
-    dot: "bg-green-500",
+    bg: "bg-success-soft",
+    text: "text-success",
+    dot: "bg-success",
   },
 };
 
 const PRIORITY_STYLES: Record<MilestonePriority, string> = {
-  low: "text-slate-400",
-  medium: "text-blue-400",
-  high: "text-orange-500",
-  urgent: "text-red-600",
+  low: "text-muted-foreground",
+  medium: "text-accent-blue",
+  high: "text-warning",
+  urgent: "text-danger",
 };
 
 const PRIORITY_ICON: Record<MilestonePriority, string> = {
@@ -122,10 +122,11 @@ export function MilestonesTab({ projectId, members }: MilestonesTabProps) {
       <div className="scrollbar-none flex items-center gap-2 overflow-x-auto px-1">
         {filters.map((f) => (
           <button
+            type="button"
             key={f.key}
             onClick={() => setActiveFilter(f.key)}
             className={cn(
-              "focus-visible:ring-ring rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none",
+              "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
               activeFilter === f.key
                 ? "bg-primary text-primary-foreground"
                 : "bg-muted text-muted-foreground hover:bg-muted/80",
@@ -196,9 +197,9 @@ export function MilestonesTab({ projectId, members }: MilestonesTabProps) {
                   >
                     {m.title}
                   </span>
-                  <div className="text-muted-foreground flex items-center gap-3 text-[11px]">
+                  <div className="text-muted-foreground flex items-center gap-3 text-xs tabular-nums">
                     {m.dueDate && (
-                      <span className={cn(isOverdue && "text-red-600")}>
+                      <span className={cn(isOverdue && "text-danger")}>
                         {format(new Date(m.dueDate), "MMM d")}
                       </span>
                     )}
@@ -225,7 +226,7 @@ export function MilestonesTab({ projectId, members }: MilestonesTabProps) {
                 {/* Status badge */}
                 <span
                   className={cn(
-                    "flex-shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium",
+                    "flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
                     st.bg,
                     st.text,
                   )}
@@ -252,9 +253,10 @@ export function MilestonesTab({ projectId, members }: MilestonesTabProps) {
           aria-label="New milestone title"
         />
         <button
+          type="button"
           onClick={handleCreate}
           disabled={isCreating || !newTitle.trim()}
-          className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-primary flex h-9 w-9 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
+          className="bg-primary text-primary-foreground hover:bg-primary-hover transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-9 w-9 cursor-pointer items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50"
           aria-label="Create milestone"
         >
           {isCreating ? (

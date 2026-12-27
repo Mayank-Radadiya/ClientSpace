@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@/lib/utils";
+import { CheckCircle2 } from "lucide-react";
 import { format } from "date-fns";
 
 interface InvoicePaidStateProps {
@@ -8,24 +8,6 @@ interface InvoicePaidStateProps {
   amountCents: number;
   currency: string;
   paidAt: Date | string | null;
-}
-
-function CheckIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
-  );
 }
 
 function formatAmount(cents: number, currency: string): string {
@@ -49,42 +31,34 @@ export function InvoicePaidState({
   const paidDate = paidAt ? new Date(paidAt) : null;
 
   return (
-    <div
-      className={cn(
-        "flex flex-col items-center justify-center gap-6 rounded-2xl",
-        "border border-emerald-200 bg-emerald-50 dark:border-emerald-800/40 dark:bg-emerald-950/20",
-        "px-8 py-12 text-center",
-      )}
-    >
-      {/* Animated checkmark circle */}
-      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 ring-8 ring-emerald-100/50 dark:bg-emerald-900/30 dark:ring-emerald-900/20">
-        <CheckIcon className="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
+    <section className="border-success/30 bg-card flex flex-col items-center justify-center gap-5 rounded-xl border px-6 py-10 text-center shadow-(--shadow-panel) sm:px-8 sm:py-12">
+      <div className="bg-success-soft text-success flex size-14 items-center justify-center rounded-full">
+        <CheckCircle2 className="size-7" aria-hidden="true" />
       </div>
 
-      <div className="space-y-2">
-        <h2 className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+      <div className="space-y-1.5">
+        <h2 className="text-foreground text-xl font-semibold tracking-tight">
           Payment received
         </h2>
-        <p className="text-sm text-neutral-500 dark:text-neutral-400">
+        <p className="text-muted-foreground text-sm tabular-nums">
           Invoice #{invoiceNumber} has been paid in full.
         </p>
       </div>
 
-      {/* Amount */}
-      <div className="rounded-xl border border-emerald-200 bg-white px-6 py-4 dark:border-emerald-800/30 dark:bg-neutral-900">
-        <p className="text-3xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
+      <div className="border-border bg-muted/35 rounded-xl border px-6 py-4">
+        <p className="text-foreground text-3xl font-semibold tracking-tight tabular-nums">
           {formatAmount(amountCents, currency)}
         </p>
         {paidDate && (
-          <p className="mt-1 text-sm text-neutral-400">
+          <p className="text-muted-foreground mt-1 text-xs tabular-nums">
             Paid on {format(paidDate, "MMMM d, yyyy")}
           </p>
         )}
       </div>
 
-      <p className="max-w-sm text-xs text-neutral-400">
+      <p className="text-muted-foreground max-w-sm text-xs">
         A receipt has been sent to your email. Keep it for your records.
       </p>
-    </div>
+    </section>
   );
 }

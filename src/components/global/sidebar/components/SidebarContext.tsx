@@ -86,7 +86,7 @@ export const SidebarProvider = ({
    * --------------
    * Used only when open/setOpen are not provided.
    */
-  const [internalOpen, internalSetOpen] = useState(false);
+  const [internalOpen, internalSetOpen] = useState(true);
 
   /**
    * Memoized context value
@@ -103,7 +103,7 @@ export const SidebarProvider = ({
       setOpen: setOpen ?? internalSetOpen,
       animate,
     }),
-    [open, setOpen, animate, internalOpen]
+    [open, setOpen, animate, internalOpen],
   );
 
   return (

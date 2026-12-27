@@ -11,7 +11,12 @@ interface PlanLimitBannerProps {
   className?: string;
 }
 
-export function PlanLimitBanner({ current, limit, feature, className }: PlanLimitBannerProps) {
+export function PlanLimitBanner({
+  current,
+  limit,
+  feature,
+  className,
+}: PlanLimitBannerProps) {
   const [dismissed, setDismissed] = useState(false);
   const percentage = (current / limit) * 100;
 
@@ -22,42 +27,33 @@ export function PlanLimitBanner({ current, limit, feature, className }: PlanLimi
   return (
     <div
       className={cn(
-        "flex items-center gap-3 rounded-xl px-4 py-3 text-sm",
+        "flex items-center gap-3 rounded-xl border px-4 py-3 text-sm",
         isAtLimit
-          ? "bg-red-50 border border-red-200/80 dark:bg-red-950/30 dark:border-red-800/40"
-          : "bg-amber-50 border border-amber-200/80 dark:bg-amber-950/30 dark:border-amber-800/40",
-        className
+          ? "border-danger/25 bg-danger-soft text-danger"
+          : "border-warning/25 bg-warning-soft text-warning",
+        className,
       )}
     >
-      <AlertTriangle
-        className={cn("h-4 w-4 shrink-0", isAtLimit ? "text-red-500" : "text-amber-500")}
-      />
-      <span
-        className={cn(
-          "flex-1 font-medium",
-          isAtLimit ? "text-red-700 dark:text-red-300" : "text-amber-700 dark:text-amber-300"
-        )}
-      >
+      <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+      <span className="flex-1 font-medium tabular-nums">
         {isAtLimit
           ? `${feature} limit reached. Upgrade to add more.`
           : `${current} of ${limit} ${feature} used. Upgrade soon.`}
       </span>
       <a
         href="/settings/billing"
-        className={cn(
-          "flex items-center gap-1 text-xs font-semibold hover:underline shrink-0",
-          isAtLimit ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400"
-        )}
+        className="focus-visible:ring-ring/70 focus-visible:ring-offset-background flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
       >
-        <Sparkles className="h-3 w-3" />
+        <Sparkles className="size-3" aria-hidden="true" />
         Upgrade
       </a>
       <button
+        type="button"
         onClick={() => setDismissed(true)}
         aria-label="Dismiss"
-        className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
+        className="text-muted-foreground hover:text-foreground hover:bg-muted/60 focus-visible:ring-ring/70 focus-visible:ring-offset-background transition-control cursor-pointer rounded-md p-1 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
       >
-        <X className="h-4 w-4" />
+        <X className="size-4" />
       </button>
     </div>
   );

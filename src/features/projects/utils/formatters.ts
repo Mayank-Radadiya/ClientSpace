@@ -25,21 +25,21 @@ export interface PriorityStyle {
 export const PRIORITY_MAP: Record<string, PriorityStyle> = {
   urgent: {
     label: "Urgent",
-    bg: "bg-red-500/15",
-    text: "text-red-500",
-    border: "border-red-500/30",
+    bg: "bg-danger-soft",
+    text: "text-danger",
+    border: "border-danger/25",
   },
   high: {
     label: "High",
-    bg: "bg-red-500/15",
-    text: "text-red-500",
-    border: "border-red-500/30",
+    bg: "bg-danger-soft",
+    text: "text-danger",
+    border: "border-danger/25",
   },
   medium: {
     label: "Medium",
-    bg: "bg-amber-500/15",
-    text: "text-amber-500",
-    border: "border-amber-500/30",
+    bg: "bg-warning-soft",
+    text: "text-warning",
+    border: "border-warning/25",
   },
   low: {
     label: "Low",

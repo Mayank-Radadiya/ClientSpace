@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { AnimatePresence, motion } from "motion/react";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { StatusFilter } from "../hooks/useFilesFilters";
 import { FileCard } from "./FileCard";
 import { FileRow } from "./FileRow";
 import { FilesToolbar } from "./FilesToolbar";
@@ -25,6 +26,8 @@ type FilesContentProps = {
   viewMode: "list" | "grid";
   onViewChange: (v: "list" | "grid") => void;
   typeFilter: TypeFilter;
+  statusFilter: StatusFilter;
+  folderSelected: boolean;
   totalCount: number;
   // Upload
   uploadQueue: UploadQueueItem[];
@@ -56,6 +59,8 @@ export function FilesContent({
   viewMode,
   onViewChange,
   typeFilter,
+  statusFilter,
+  folderSelected,
   totalCount,
   uploadQueue,
   onFilesAdded,
@@ -73,11 +78,12 @@ export function FilesContent({
   isLoadingMore,
   loadMoreFailed,
 }: FilesContentProps) {
-  const hasFilters = query.trim().length > 0 || typeFilter !== "all";
+  const hasFilters =
+    query.trim().length > 0 || typeFilter !== "all" || statusFilter !== "all";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="flex flex-col gap-4 p-6">
+    <div className="flex min-w-0 flex-1 flex-col lg:min-h-0 lg:overflow-y-auto">
+      <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
         {controls}
         {!loading && !onRetryList && (
           <RecentUploadsSection
@@ -101,76 +107,75 @@ export function FilesContent({
 
         {/* File List / Grid */}
         <section id="view-all">
-          <AnimatePresence mode="wait">
-            {onRetryList ? (
-              <div
-                key="error"
-                role="alert"
-                className="space-y-2 rounded-lg border p-4"
-              >
-                <p>Could not load files.</p>
-                <Button variant="outline" onClick={onRetryList}>
-                  Retry
-                </Button>
-              </div>
-            ) : loading ? (
-              <p
-                key="loading"
-                role="status"
-                className="text-muted-foreground p-4 text-sm"
-              >
-                Loading files…
-              </p>
-            ) : files.length === 0 ? (
-              <FileListEmpty
-                key="empty"
-                hasFilters={hasFilters}
-                onUploadClick={onUploadClick}
-              />
-            ) : viewMode === "list" ? (
-              <motion.div
-                key="list"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-                className="rounded-xl border"
-              >
-                {files.map((file, index) => (
-                  <FileRow
-                    projectId={projectId}
-                    key={file.id}
-                    file={file}
-                    index={index}
-                    onDownload={onDownload}
-                    onDelete={onDelete}
-                    onReplace={onReplace}
-                  />
-                ))}
-              </motion.div>
-            ) : (
-              <motion.div
-                key="grid"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-                className="grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-              >
-                {files.map((file, index) => (
-                  <FileCard
-                    projectId={projectId}
-                    key={file.id}
-                    file={file}
-                    index={index}
-                    onDownload={onDownload}
-                    onDelete={onDelete}
-                    onReplace={onReplace}
-                  />
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {onRetryList ? (
+            <div
+              key="error"
+              role="alert"
+              className="space-y-2 rounded-lg border p-4"
+            >
+              <p>Could not load files.</p>
+              <Button variant="outline" onClick={onRetryList}>
+                Retry
+              </Button>
+            </div>
+          ) : loading ? (
+            <div
+              key="loading"
+              role="status"
+              className="bg-card divide-y rounded-(--radius-panel) border"
+            >
+              <span className="sr-only">Loading files</span>
+              {[0, 1, 2].map((row) => (
+                <div key={row} className="flex items-center gap-3 p-3">
+                  <Skeleton className="size-9" />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <Skeleton className="h-4 w-1/2" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                </div>
+              ))}
+            </div>
+          ) : files.length === 0 ? (
+            <FileListEmpty
+              key="empty"
+              hasFilters={hasFilters}
+              folderSelected={folderSelected}
+              onUploadClick={onUploadClick}
+            />
+          ) : viewMode === "list" ? (
+            <div
+              key="list"
+              className="bg-card rounded-(--radius-panel) border shadow-(--shadow-panel)"
+            >
+              {files.map((file) => (
+                <FileRow
+                  projectId={projectId}
+                  key={file.id}
+                  file={file}
+                  onDownload={onDownload}
+                  onDelete={onDelete}
+                  onReplace={onReplace}
+                />
+              ))}
+            </div>
+          ) : (
+            <div
+              key="grid"
+              className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-3"
+            >
+              {files.map((file) => (
+                <FileCard
+                  projectId={projectId}
+                  key={file.id}
+                  file={file}
+                  onDownload={onDownload}
+                  onDelete={onDelete}
+                  onReplace={onReplace}
+                />
+              ))}
+            </div>
+          )}
         </section>
         {onLoadMore && (
           <div>

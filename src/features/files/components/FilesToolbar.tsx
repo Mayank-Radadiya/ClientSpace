@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "motion/react";
 import { Search, ArrowUpDown, LayoutGrid, List } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -40,28 +39,28 @@ export function FilesToolbar({
   filteredCount,
 }: FilesToolbarProps) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: -4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.15 }}
-      id="view-all"
-      className="bg-accent/20 sticky top-0 z-10 mb-4 flex h-14 items-center justify-between gap-4 rounded-xl px-1 backdrop-blur-sm"
-    >
-      <div className="flex items-center gap-3">
-        <div className="relative">
-          <Search className="text-foreground absolute top-1/2 left-3 z-30 h-4 w-4 -translate-y-1/2" />
+    <div className="bg-card flex flex-wrap items-center justify-between gap-2 rounded-(--radius-panel) border p-2 shadow-(--shadow-panel)">
+      <div className="flex min-w-0 flex-[1_1_13rem] items-center gap-2">
+        <div className="relative min-w-0 flex-1 sm:max-w-xs">
+          <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 z-10 h-4 w-4 -translate-y-1/2" />
           <Input
             type="search"
-            placeholder="Search files..."
+            aria-label="Search files"
+            placeholder="Search files"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
-            className="w-[280px] pl-9"
+            className="w-full border-(--control) pl-9"
           />
         </div>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="Sort files"
+              className="gap-2"
+            >
               <ArrowUpDown className="h-4 w-4" />
               <span className="hidden sm:inline">
                 {sortOptions.find((o) => o.value === sortBy)?.label}
@@ -93,7 +92,8 @@ export function FilesToolbar({
           <Button
             variant={viewMode === "list" ? "secondary" : "ghost"}
             size="icon"
-            className="h-8 w-8 rounded-r-none"
+            className="size-8 rounded-r-none aria-pressed:bg-(--accent-blue-soft) aria-pressed:text-(--link) pointer-coarse:size-11"
+            aria-pressed={viewMode === "list"}
             onClick={() => onViewChange("list")}
           >
             <List className="h-4 w-4" />
@@ -102,7 +102,8 @@ export function FilesToolbar({
           <Button
             variant={viewMode === "grid" ? "secondary" : "ghost"}
             size="icon"
-            className="h-8 w-8 rounded-l-none"
+            className="size-8 rounded-l-none aria-pressed:bg-(--accent-blue-soft) aria-pressed:text-(--link) pointer-coarse:size-11"
+            aria-pressed={viewMode === "grid"}
             onClick={() => onViewChange("grid")}
           >
             <LayoutGrid className="h-4 w-4" />
@@ -110,6 +111,6 @@ export function FilesToolbar({
           </Button>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }

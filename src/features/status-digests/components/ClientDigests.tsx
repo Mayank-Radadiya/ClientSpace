@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/trpc/client";
 import { DigestContent, DigestDates } from "./DigestContent";
+import styles from "./digests.module.css";
 
 export function ClientDigests({
   scope,
@@ -37,6 +39,7 @@ export function ClientDigests({
           <Button
             type="button"
             variant="outline"
+            className="border-control hover:border-accent-blue pointer-coarse:min-h-11"
             onClick={() => {
               setDigestId(undefined);
               setPage(1);
@@ -50,20 +53,21 @@ export function ClientDigests({
         <div
           role="status"
           aria-label="Loading status digests"
-          className="space-y-4 rounded-lg border p-5"
+          className={cn(styles.panel, "space-y-4 p-5")}
         >
           <Skeleton className="h-6 w-1/2" />
           <Skeleton className="h-24 w-full" />
         </div>
       )}
       {query.isError && (
-        <div className="space-y-3 rounded-lg border p-5">
+        <div className={cn(styles.panel, "space-y-3 p-5")}>
           <p role="alert" className="text-destructive text-sm">
             Could not load your status digests.
           </p>
           <Button
             type="button"
             variant="outline"
+            className="border-control hover:border-accent-blue pointer-coarse:min-h-11"
             onClick={() => void query.refetch()}
           >
             Retry
@@ -73,7 +77,7 @@ export function ClientDigests({
       {query.isSuccess && !query.data.items.length && (
         <p
           role="status"
-          className="text-muted-foreground rounded-lg border p-5 text-sm"
+          className={cn(styles.panel, "text-muted-foreground p-5 text-sm")}
         >
           {digestId
             ? "This digest is unavailable in your workspace."
@@ -81,10 +85,10 @@ export function ClientDigests({
         </p>
       )}
       {query.data?.items.length ? (
-        <div className="bg-card divide-y rounded-lg border">
+        <div className={cn(styles.panel, "divide-y")}>
           {query.data.items.map((digest) => (
-            <article key={digest.id} className="min-w-0 space-y-4 p-4 sm:p-5">
-              <header>
+            <article key={digest.id} className="min-w-0 space-y-5 p-4 sm:p-5">
+              <header className="space-y-1">
                 <h2 className="text-lg font-semibold wrap-anywhere">
                   {digest.projectName}
                 </h2>
@@ -100,6 +104,7 @@ export function ClientDigests({
           <Button
             type="button"
             variant="outline"
+            className="border-control hover:border-accent-blue pointer-coarse:min-h-11"
             size="sm"
             disabled={page === 1}
             onClick={() => setPage(page - 1)}
@@ -109,6 +114,7 @@ export function ClientDigests({
           <Button
             type="button"
             variant="outline"
+            className="border-control hover:border-accent-blue pointer-coarse:min-h-11"
             size="sm"
             disabled={!query.data?.hasNextPage}
             onClick={() => setPage(page + 1)}

@@ -97,9 +97,13 @@ export function ProofingCanvas({
 
   // Click / Tap coordinate calculations
   const calculateCoords = (
-    e: React.MouseEvent<HTMLDivElement>,
+    e: React.MouseEvent<HTMLButtonElement>,
     pageNum: number | null,
   ) => {
+    // Keyboard activation (Enter/Space) fires click with detail === 0; drop pin centered.
+    if (e.detail === 0) {
+      return { x: 50, y: 50, page: pageNum };
+    }
     const rect = e.currentTarget.getBoundingClientRect();
     const x = parseFloat(
       (((e.clientX - rect.left) / rect.width) * 100).toFixed(2),
@@ -115,7 +119,7 @@ export function ProofingCanvas({
   };
 
   const handleCanvasClick = (
-    e: React.MouseEvent<HTMLDivElement>,
+    e: React.MouseEvent<HTMLButtonElement>,
     pageNum: number | null,
   ) => {
     if (!canAddAnnotations) return;
@@ -135,7 +139,7 @@ export function ProofingCanvas({
 
   // Mobile Long-press (500ms) support
   const handleTouchStart = (
-    e: React.TouchEvent<HTMLDivElement>,
+    e: React.TouchEvent<HTMLButtonElement>,
     pageNum: number | null,
   ) => {
     if (!canAddAnnotations) return;
@@ -258,10 +262,10 @@ export function ProofingCanvas({
   return (
     <div
       className={cn(
-        "bg-background flex overflow-hidden rounded-2xl border shadow-xl transition-all duration-300",
+        "bg-card border-border flex flex-col overflow-hidden transition-shadow duration-200 ease-out md:flex-row",
         isFullscreen
-          ? "fixed inset-4 z-50 h-[calc(100vh-32px)]"
-          : "h-[750px] w-full",
+          ? "fixed inset-4 z-50 h-[calc(100vh-32px)] rounded-xl border shadow-(--shadow-popover)"
+          : "h-full w-full",
       )}
     >
       {/* 1. Sidebar Index Panel */}
@@ -275,9 +279,9 @@ export function ProofingCanvas({
       {/* 2. Interactive Main Proofing Frame */}
       <div className="bg-muted/30 relative flex min-w-0 flex-1 flex-col">
         {/* Top Control Bar */}
-        <div className="border-border bg-background flex items-center justify-between border-b px-4 py-2.5">
+        <div className="border-border bg-card flex items-center justify-between border-b px-4 py-2.5">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold tracking-tight">
+            <span className="text-foreground text-sm font-semibold tracking-tight">
               Review Canvas
             </span>
           </div>
@@ -287,8 +291,10 @@ export function ProofingCanvas({
             {assetType === "pdf" && numPages && numPages > 1 && (
               <div className="bg-muted/60 flex items-center gap-1 rounded-lg p-1">
                 <Button
+                  type="button"
                   variant="ghost"
                   size="icon-xs"
+                  aria-label="Previous page"
                   disabled={activePage === 1}
                   onClick={() => {
                     const next = Math.max(1, activePage - 1);
@@ -298,14 +304,16 @@ export function ProofingCanvas({
                       ?.scrollIntoView({ behavior: "smooth" });
                   }}
                 >
-                  <ChevronLeft className="h-4 w-4" />
+                  <ChevronLeft className="size-4" aria-hidden="true" />
                 </Button>
-                <span className="px-2 text-xs font-medium">
+                <span className="text-foreground px-2 text-xs font-medium tabular-nums">
                   Page {activePage} of {numPages}
                 </span>
                 <Button
+                  type="button"
                   variant="ghost"
                   size="icon-xs"
+                  aria-label="Next page"
                   disabled={activePage === numPages}
                   onClick={() => {
                     const next = Math.min(numPages, activePage + 1);
@@ -315,18 +323,20 @@ export function ProofingCanvas({
                       ?.scrollIntoView({ behavior: "smooth" });
                   }}
                 >
-                  <ChevronRight className="h-4 w-4" />
+                  <ChevronRight className="size-4" aria-hidden="true" />
                 </Button>
               </div>
             )}
 
             <Button
+              type="button"
               variant="outline"
               size="icon-xs"
+              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
               onClick={() => setIsFullscreen(!isFullscreen)}
               className="hover:bg-muted"
             >
-              <Maximize2 className="h-4 w-4" />
+              <Maximize2 className="size-4" aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -334,38 +344,43 @@ export function ProofingCanvas({
         {/* Scrollable Workspace */}
         <div
           ref={containerRef}
-          className="relative flex flex-1 flex-col items-center justify-start overflow-auto p-8 select-none"
+          className="relative flex min-h-0 flex-1 flex-col items-start gap-4 overflow-auto p-4 select-none sm:p-8"
         >
-          {/* Pulsing overlay hint */}
+          {/* Floating instruction hint */}
           <AnimatePresence>
             {showPulsingHint && canAddAnnotations && (
               <motion.div
-                initial={{ opacity: 0, y: -10 }}
+                initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
-                className="pointer-events-none absolute top-4 z-30 flex animate-pulse items-center gap-2 rounded-full bg-blue-600/90 px-4 py-2.5 text-xs font-semibold text-white shadow-lg backdrop-blur-sm"
+                transition={{ duration: 0.2 }}
+                className="portal-accent-bg pointer-events-none z-30 mx-auto flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold shadow-(--shadow-control)"
               >
-                <Info className="h-4 w-4 shrink-0" />
+                <Info className="size-4 shrink-0" aria-hidden="true" />
                 <span>Click anywhere to drop feedback pins!</span>
               </motion.div>
             )}
           </AnimatePresence>
 
           {/* Canvas Render Logic */}
-          <div className="border-border/80 bg-background relative overflow-hidden rounded-xl border shadow-2xl">
+          <div className="border-border bg-background relative mx-auto shrink-0 overflow-hidden rounded-xl border shadow-(--shadow-panel)">
             {assetType === "image" ? (
               <div className="relative inline-block max-w-full">
                 {/* Image underlay */}
+                {/* eslint-disable-next-line @next/next/no-img-element -- dynamic signed asset preview needs intrinsic aspect box for pin coordinates */}
                 <img
                   src={assetUrl}
                   alt="Asset Preview"
                   className="pointer-events-none block max-h-[600px] w-auto object-contain"
                 />
 
-                {/* Click / Touch overlay */}
-                <div
+                {/* Keyboard-accessible click / touch overlay */}
+                <button
+                  type="button"
+                  disabled={!canAddAnnotations}
+                  aria-label="Add feedback pin on asset"
                   className={cn(
-                    "pointer-events-auto absolute inset-0 z-20",
+                    "focus-visible:ring-ring/70 pointer-events-auto absolute inset-0 z-20 appearance-none bg-transparent p-0 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                     canAddAnnotations ? "cursor-crosshair" : "cursor-default",
                   )}
                   onClick={(e) => handleCanvasClick(e, null)}
@@ -406,14 +421,17 @@ export function ProofingCanvas({
               </div>
             ) : (
               /* PDF Support (Phase E) */
-              <div className="bg-muted/10 relative max-w-full space-y-8 p-4">
+              <div className="bg-muted/15 relative max-w-full space-y-8 p-4">
                 <Document
                   file={assetUrl}
                   onLoadSuccess={onDocumentLoadSuccess}
                   loading={
                     <div className="flex flex-col items-center justify-center gap-2 p-12">
-                      <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-                      <span className="text-sm font-medium">
+                      <Loader2
+                        className="text-accent-blue size-8 animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span className="text-foreground text-sm font-medium">
                         Opening PDF...
                       </span>
                     </div>
@@ -425,7 +443,7 @@ export function ProofingCanvas({
                       <div
                         key={pageNum}
                         id={`pdf-page-${pageNum}`}
-                        className="bg-background relative mx-auto overflow-hidden rounded-lg border shadow-md"
+                        className="bg-background border-border relative mx-auto overflow-hidden rounded-lg border shadow-(--shadow-panel)"
                         style={{ width: "fit-content" }}
                       >
                         <Page
@@ -433,15 +451,21 @@ export function ProofingCanvas({
                           width={650}
                           loading={
                             <div className="bg-background/50 flex h-[800px] w-[650px] items-center justify-center">
-                              <Loader2 className="text-muted-foreground h-6 w-6 animate-spin" />
+                              <Loader2
+                                className="text-muted-foreground size-6 animate-spin"
+                                aria-hidden="true"
+                              />
                             </div>
                           }
                         />
 
-                        {/* Page Click Capture Overlay */}
-                        <div
+                        {/* Keyboard-accessible page click capture overlay */}
+                        <button
+                          type="button"
+                          disabled={!canAddAnnotations}
+                          aria-label={`Add feedback pin on page ${pageNum}`}
                           className={cn(
-                            "pointer-events-auto absolute inset-0 z-20",
+                            "focus-visible:ring-ring/70 pointer-events-auto absolute inset-0 z-20 appearance-none bg-transparent p-0 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                             canAddAnnotations
                               ? "cursor-crosshair"
                               : "cursor-default",
@@ -536,23 +560,27 @@ function AnnotationPin({ annotation, onSelect, active }: AnnotationPinProps) {
     >
       <motion.button
         type="button"
+        aria-label={`Feedback pin ${annotation.metadata.pinNumber}`}
+        aria-pressed={active}
         onClick={onSelect}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
+        onFocus={() => setHovered(true)}
+        onBlur={() => setHovered(false)}
         initial={{ scale: 0 }}
         animate={{ scale: 1 }}
         transition={{ type: "spring", stiffness: 350, damping: 15 }}
         className={cn(
-          "annotation-pin-bubble flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white shadow-md ring-2 ring-white transition-all duration-150 select-none active:scale-95",
+          "annotation-pin-bubble ring-background transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums shadow-(--shadow-control) ring-2 select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95",
           active
-            ? "z-40 scale-110 bg-amber-500 hover:bg-amber-600"
-            : "bg-blue-500 hover:bg-blue-600",
+            ? "bg-warning text-warning-foreground z-40 scale-110 hover:opacity-95"
+            : "portal-accent-bg hover:opacity-95",
         )}
       >
         {annotation.metadata.pinNumber}
       </motion.button>
 
-      {/* Hover tooltip preview */}
+      {/* Hover / focus tooltip preview */}
       <AnimatePresence>
         {hovered && !active && (
           <motion.div
@@ -560,12 +588,12 @@ function AnnotationPin({ annotation, onSelect, active }: AnnotationPinProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.15, delay: 0.2 }}
-            className="pointer-events-none absolute bottom-8 left-1/2 z-50 line-clamp-2 w-48 -translate-x-1/2 truncate rounded bg-slate-900/90 px-2 py-1.5 text-[10px] text-white shadow-lg backdrop-blur-sm"
+            className="border-border bg-popover text-popover-foreground pointer-events-none absolute bottom-8 left-1/2 z-50 w-48 -translate-x-1/2 rounded-lg border px-2.5 py-2 text-xs shadow-(--shadow-popover)"
           >
-            <p className="leading-none font-semibold text-slate-300">
+            <p className="text-foreground truncate leading-none font-semibold">
               {annotation.author.name || annotation.author.email}
             </p>
-            <p className="mt-1 line-clamp-2 text-slate-100">
+            <p className="text-muted-foreground mt-1 line-clamp-2">
               {annotation.body}
             </p>
           </motion.div>
@@ -581,7 +609,7 @@ function PendingPin({ x, y }: { x: number; y: number }) {
     <motion.div
       initial={{ scale: 0 }}
       animate={{ scale: 1 }}
-      className="absolute z-40 flex h-6 w-6 items-center justify-center rounded-full border-2 border-dashed border-blue-500 bg-blue-500/20 text-[10px] font-bold text-blue-600 opacity-80 ring-2 ring-white"
+      className="border-accent-blue bg-accent-blue-soft text-accent-blue ring-background absolute z-40 flex size-6 items-center justify-center rounded-full border-2 border-dashed text-xs font-semibold ring-2"
       style={{
         left: `${x}%`,
         top: `${y}%`,

@@ -185,26 +185,31 @@ export function FilesPageClient({
 
   const scrollToDropzone = useCallback(() => {
     document.getElementById("upload-dropzone")?.scrollIntoView({
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
       block: "start",
     });
   }, []);
 
   const scrollToViewAll = useCallback(() => {
     document.getElementById("view-all")?.scrollIntoView({
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
       block: "start",
       inline: "nearest",
     });
   }, []);
 
   const controls = (
-    <div className="space-y-2">
+    <div className="bg-card space-y-2 rounded-(--radius-panel) border p-3 shadow-(--shadow-panel)">
       <div className="flex flex-wrap items-end gap-2">
-        <label className="grid gap-1 text-sm">
+        <label className="text-muted-foreground grid min-w-0 flex-[1_1_13rem] gap-1 text-xs font-medium sm:max-w-xs">
           Folder
           <select
-            className="bg-background h-9 rounded-md border px-2 text-sm"
+            aria-label="Folder"
+            className="bg-background text-foreground h-9 min-w-0 truncate rounded-lg border border-(--control) px-2 text-sm pointer-coarse:min-h-11"
             value={folderId ?? ""}
             onChange={(event) => setFolderId(event.target.value || null)}
           >
@@ -282,7 +287,7 @@ export function FilesPageClient({
   );
 
   return (
-    <div className="flex h-full w-full min-w-0">
+    <div className="flex h-full w-full min-w-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
       {!embedded && (
         <FilesSidebar
           selectedType={typeFilter}
@@ -305,6 +310,8 @@ export function FilesPageClient({
         viewMode={viewMode}
         onViewChange={setViewMode}
         typeFilter={typeFilter}
+        statusFilter={statusFilter}
+        folderSelected={folderId !== null}
         totalCount={allFiles.length}
         uploadQueue={queue}
         onFilesAdded={

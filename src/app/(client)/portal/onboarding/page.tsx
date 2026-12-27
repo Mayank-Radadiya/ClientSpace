@@ -12,13 +12,24 @@ export default async function PortalOnboardingPage() {
   if (ctx.role !== "client") redirect("/dashboard");
   if (!hasSelectedWorkspace(ctx)) {
     return (
-      <section className="space-y-3">
-        <h1 className="text-2xl font-semibold">Onboarding checklist</h1>
-        <p role="alert">Sign in again to open your workspace checklist.</p>
-        <Link className="underline" href="/login?next=%2Fportal%2Fonboarding">
-          Sign in
-        </Link>
-      </section>
+      <div className="max-w-4xl space-y-6">
+        <header className="border-border border-b pb-5">
+          <h1 className="text-foreground text-2xl font-semibold tracking-tight">
+            Onboarding checklist
+          </h1>
+        </header>
+        <section className="bg-card border-border space-y-3 rounded-xl border p-5 text-sm shadow-(--shadow-panel)">
+          <p role="alert" className="text-foreground">
+            Sign in again to open your workspace checklist.
+          </p>
+          <Link
+            className="portal-accent-text inline-block font-medium"
+            href="/login?next=%2Fportal%2Fonboarding"
+          >
+            Sign in
+          </Link>
+        </section>
+      </div>
     );
   }
   return (

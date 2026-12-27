@@ -1,6 +1,18 @@
 "use client";
 
 import { format, isToday, isYesterday, startOfDay } from "date-fns";
+import {
+  Activity,
+  CircleCheck,
+  FileText,
+  FolderKanban,
+  MessageSquare,
+  Receipt,
+  Upload,
+  UserPlus,
+  type LucideIcon,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -29,7 +41,24 @@ interface ActivityTimelineProps {
   items: ActivityRow[];
   showProject?: boolean;
   maxHeight?: string;
+  workspaceFeed?: boolean;
+  filtered?: boolean;
 }
+
+const eventIcons: Partial<Record<TimelineMetadata["event"], LucideIcon>> = {
+  "project.created": FolderKanban,
+  "project.status_changed": FolderKanban,
+  "asset.uploaded": Upload,
+  "asset.approved": CircleCheck,
+  "asset.changes_requested": FileText,
+  "invoice.created": Receipt,
+  "invoice.sent": Receipt,
+  "invoice.paid": Receipt,
+  "comment.created": MessageSquare,
+  "client.invited": UserPlus,
+  "milestone.completed": CircleCheck,
+  "contract.signed": FileText,
+};
 
 function toLabel(metadata: TimelineMetadata): string {
   switch (metadata.event) {
@@ -79,15 +108,41 @@ export function ActivityTimeline({
   items,
   showProject = false,
   maxHeight = "420px",
+  workspaceFeed = false,
+  filtered = false,
 }: ActivityTimelineProps) {
   if (!items.length) {
+    if (!workspaceFeed) {
+      return (
+        <div className="text-muted-foreground bg-card rounded-xl border p-6 text-sm">
+          No activity yet - events will appear here as work progresses.
+        </div>
+      );
+    }
+
     return (
-      <div className="text-muted-foreground bg-card rounded-xl border p-6 text-sm">
-        No activity yet - events will appear here as work progresses.
+      <div
+        role="status"
+        className="bg-card flex items-start gap-3 rounded-xl border p-4 shadow-(--shadow-panel) sm:p-5"
+      >
+        <span className="bg-muted text-muted-foreground grid size-9 shrink-0 place-items-center rounded-md border">
+          <Activity className="size-4" aria-hidden />
+        </span>
+        <div>
+          <p className="text-sm font-medium">
+            {filtered ? "No matching recent events" : "No activity yet"}
+          </p>
+          <p className="text-muted-foreground mt-1 text-sm">
+            {filtered
+              ? "Choose another event type."
+              : "Events will appear here as work progresses."}
+          </p>
+        </div>
       </div>
     );
   }
 
+  const DayHeading = workspaceFeed ? "h2" : "h3";
   const sorted = [...items].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
@@ -103,16 +158,21 @@ export function ActivityTimeline({
   }
 
   return (
-    <div className="bg-card rounded-xl border">
+    <div
+      className={cn(
+        "bg-card rounded-xl border",
+        workspaceFeed && "shadow-(--shadow-panel)",
+      )}
+    >
       <ScrollArea style={{ maxHeight }}>
-        <div className="space-y-6 p-4">
+        <div className={cn("space-y-6 p-4", workspaceFeed && "sm:p-5")}>
           {Array.from(groups.values()).map((group) => (
             <div key={group.day.toISOString()} className="space-y-3">
-              <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+              <DayHeading className="text-muted-foreground text-xs font-semibold tabular-nums">
                 {dateHeaderLabel(group.day)}
-              </h3>
+              </DayHeading>
 
-              <ul className="space-y-3">
+              <ul className={workspaceFeed ? undefined : "space-y-3"}>
                 {group.rows.map((item) => {
                   const signer =
                     item.metadata.event === "contract.signed"
@@ -129,25 +189,44 @@ export function ActivityTimeline({
                     item.actor?.role === "client" ||
                     item.actorRole === "client";
 
+                  const Icon = eventIcons[item.metadata.event] ?? Activity;
+                  const date = new Date(item.createdAt);
                   return (
-                    <li key={item.id} className="flex items-start gap-3">
-                      <Avatar className="h-8 w-8">
-                        {!signer && item.actor?.avatarUrl ? (
-                          <AvatarImage
-                            src={item.actor.avatarUrl}
-                            alt={actorName}
-                          />
-                        ) : null}
-                        <AvatarFallback>{initials(actorName)}</AvatarFallback>
-                      </Avatar>
+                    <li
+                      key={item.id}
+                      className={cn(
+                        "flex items-start gap-3",
+                        workspaceFeed &&
+                          "before:border-border relative py-3 before:absolute before:inset-y-0 before:start-4 before:border-s first:pt-0 last:pb-0 last:before:bottom-auto last:before:h-4",
+                      )}
+                    >
+                      {workspaceFeed ? (
+                        <span className="bg-muted text-muted-foreground relative grid size-8 shrink-0 place-items-center rounded-md border">
+                          <Icon className="size-4" aria-hidden />
+                        </span>
+                      ) : (
+                        <Avatar className="h-8 w-8">
+                          {!signer && item.actor?.avatarUrl ? (
+                            <AvatarImage
+                              src={item.actor.avatarUrl}
+                              alt={actorName}
+                            />
+                          ) : null}
+                          <AvatarFallback>{initials(actorName)}</AvatarFallback>
+                        </Avatar>
+                      )}
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere">
                           <span className="text-sm font-medium">
                             {actorName}
                           </span>
                           {isClientActor ? (
-                            <Badge variant="outline" size="sm">
+                            <Badge
+                              variant={workspaceFeed ? "default" : "outline"}
+                              dot={workspaceFeed}
+                              size="sm"
+                            >
                               Client
                             </Badge>
                           ) : null}
@@ -156,13 +235,16 @@ export function ActivityTimeline({
                           </span>
                         </div>
 
-                        <div className="text-muted-foreground mt-1 flex items-center gap-2 text-xs">
-                          <span>
-                            {format(new Date(item.createdAt), "h:mm a")}
-                          </span>
+                        <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs wrap-anywhere">
+                          <time
+                            dateTime={date.toISOString()}
+                            className="whitespace-nowrap tabular-nums"
+                          >
+                            {format(date, "h:mm a")}
+                          </time>
                           {showProject && item.project?.name ? (
                             <>
-                              <span>-</span>
+                              <span aria-hidden>·</span>
                               <span>{item.project.name}</span>
                             </>
                           ) : null}

@@ -163,8 +163,9 @@ export function ReportBuilderPanel({
               </p>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="flex h-7 w-7 items-center justify-center rounded-lg transition-colors"
+              className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
               style={{ color: "var(--pd-text-muted)" }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.background = "var(--pd-accent-subtle)";
@@ -264,10 +265,11 @@ export function ReportBuilderPanel({
             style={{ borderColor: "var(--pd-divider)" }}
           >
             <button
+              type="button"
               id="report-download-btn"
               onClick={handleDownload}
               disabled={generating || selectedSections.size === 0}
-              className="flex w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center justify-center gap-2 rounded-full px-4 py-2.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 motion-safe:active:scale-[0.98]"
               style={{
                 background: "var(--pd-accent)",
                 color: "var(--primary-foreground)",
@@ -298,12 +300,13 @@ export function ReportBuilderPanel({
 
             <div className="flex w-full flex-col gap-1">
               <button
+                type="button"
                 id="report-send-btn"
                 onClick={handleSendToClient}
                 disabled={
                   sending || selectedSections.size === 0 || !clientEmail
                 }
-                className="flex w-full items-center justify-center gap-2 rounded-full border px-4 py-2.5 transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                className="transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border px-4 py-2.5 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 motion-safe:active:scale-[0.98]"
                 style={{
                   borderColor: "var(--pd-border)",
                   color: "var(--pd-text-secondary)",
@@ -339,8 +342,8 @@ export function ReportBuilderPanel({
                   href={`/clients/${clientId}`}
                   className="mt-1 hover:underline"
                 >
-                  <p className="flex items-center gap-1 text-xs text-amber-600">
-                    <AlertTriangle className="h-3 w-3" />
+                  <p className="text-warning flex items-center gap-1 text-xs">
+                    <AlertTriangle className="size-3" />
                     No client email on file. Add one in Client Settings before
                     sending.
                   </p>

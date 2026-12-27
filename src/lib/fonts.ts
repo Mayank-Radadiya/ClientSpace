@@ -1,13 +1,3 @@
-import { GeistMono } from "geist/font/mono";
-import { GeistSans } from "geist/font/sans";
-import { Playfair_Display } from "next/font/google";
-
-export { GeistSans as geistSans, GeistMono as geistMono };
-
-export const playfair = Playfair_Display({
-  subsets: ["latin"],
-  style: ["italic"],
-  weight: ["400"],
-  variable: "--font-playfair-display",
-  display: "swap",
-});
+// Legacy consumers still accept a className. The root layout owns the font files.
+export const geistSans = { className: "font-sans" };
+export const geistMono = { className: "font-mono" };

@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { trpc } from "@/trpc/client";
-import { motion, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { Pin, PinOff, Edit2, Trash2, Check, X, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatRelative } from "../../utils/formatters";
@@ -44,6 +44,7 @@ function AuthorAvatar({
 
   if (avatarUrl) {
     return (
+      /* eslint-disable-next-line @next/next/no-img-element */
       <img
         src={avatarUrl}
         alt={name}
@@ -52,7 +53,7 @@ function AuthorAvatar({
     );
   }
   return (
-    <span className="bg-primary/10 text-primary flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold">
+    <span className="bg-accent-blue-soft text-accent-blue flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold">
       {initials}
     </span>
   );
@@ -82,6 +83,7 @@ function NoteCard({
   const [editing, setEditing] = useState(false);
   const [editContent, setEditContent] = useState(note.content);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const reducedMotion = useReducedMotion();
 
   const canEdit =
     role === "owner" ||
@@ -109,14 +111,17 @@ function NoteCard({
 
   return (
     <motion.div
-      layout
-      initial={{ opacity: 0, y: -8 }}
+      layout={!reducedMotion}
+      initial={reducedMotion ? false : { opacity: 0, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, height: 0 }}
-      transition={{ duration: 0.2 }}
+      exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
+      transition={{
+        duration: reducedMotion ? 0 : 0.18,
+        ease: [0.25, 1, 0.5, 1],
+      }}
       className={cn(
-        "border-border bg-card group rounded-2xl border p-4",
-        note.isPinned && "border-primary/20 bg-primary/[0.02]",
+        "border-border bg-card group rounded-(--radius-panel) border p-4 shadow-(--shadow-panel)",
+        note.isPinned && "border-accent-blue/35 bg-accent-blue-soft/30",
       )}
     >
       {editing ? (
@@ -125,9 +130,9 @@ function NoteCard({
             ref={textareaRef}
             rows={3}
             className={cn(
-              "text-foreground placeholder-muted-foreground w-full resize-none rounded-xl",
-              "border-primary/30 bg-primary/[0.03] border px-3 py-2.5 text-[13px]",
-              "focus:border-primary transition-colors outline-none",
+              "text-foreground placeholder:text-muted-foreground w-full resize-none rounded-lg",
+              "border-input bg-background border px-3 py-2.5 text-sm",
+              "transition-control focus-visible:border-ring focus-visible:ring-ring/70 focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
             )}
             value={editContent}
             onChange={(e) => setEditContent(e.target.value)}
@@ -138,17 +143,19 @@ function NoteCard({
           />
           <div className="flex gap-2">
             <button
+              type="button"
               onClick={saveEdit}
               disabled={!editContent.trim() || isUpdating}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-50"
+              className="bg-primary hover:bg-primary-hover text-primary-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium shadow-(--shadow-primary) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 motion-safe:active:scale-[0.985] pointer-coarse:min-h-11"
             >
-              <Check className="h-3 w-3" aria-hidden="true" /> Save
+              <Check className="h-3.5 w-3.5" aria-hidden="true" /> Save
             </button>
             <button
+              type="button"
               onClick={cancelEdit}
-              className="border-border text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] transition-colors"
+              className="border-input bg-card text-muted-foreground hover:bg-muted hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:min-h-11"
             >
-              <X className="h-3 w-3" aria-hidden="true" /> Cancel
+              <X className="h-3.5 w-3.5" aria-hidden="true" /> Cancel
             </button>
           </div>
         </div>
@@ -156,33 +163,34 @@ function NoteCard({
         <>
           {/* Header */}
           <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <AuthorAvatar
                 name={note.authorName}
                 avatarUrl={note.authorAvatarUrl}
               />
-              <span className="text-foreground text-[12px] font-medium">
+              <span className="text-foreground text-xs font-medium">
                 {note.authorName}
               </span>
-              <span className="text-muted-foreground text-[11px]">
+              <span className="text-muted-foreground text-xs tabular-nums">
                 {formatRelative(note.createdAt)}
               </span>
               {note.isPinned && (
-                <span className="text-primary flex items-center gap-0.5 text-[10px] font-semibold">
+                <span className="text-accent-blue flex items-center gap-1 text-xs font-medium">
                   <Pin className="h-3 w-3" aria-hidden="true" />
                   Pinned
                 </span>
               )}
             </div>
-            {/* Actions — revealed on hover */}
-            <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+            {/* Actions — revealed on hover or focus */}
+            <div className="flex items-center gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
               {canPin && (
                 <button
+                  type="button"
                   onClick={() => onTogglePin(note.id)}
                   aria-label={note.isPinned ? "Unpin note" : "Pin note"}
                   aria-pressed={note.isPinned}
                   disabled={isUpdating}
-                  className="text-muted-foreground hover:text-primary flex h-7 w-7 items-center justify-center rounded-lg transition-colors disabled:opacity-50"
+                  className="text-muted-foreground hover:bg-muted hover:text-accent-blue transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:size-11"
                 >
                   {note.isPinned ? (
                     <PinOff className="h-3.5 w-3.5" aria-hidden="true" />
@@ -193,19 +201,21 @@ function NoteCard({
               )}
               {canEdit && (
                 <button
+                  type="button"
                   onClick={startEdit}
                   aria-label="Edit note"
-                  className="text-muted-foreground hover:text-foreground flex h-7 w-7 items-center justify-center rounded-lg transition-colors"
+                  className="text-muted-foreground hover:bg-muted hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:size-11"
                 >
                   <Edit2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
               {canEdit && (
                 <button
+                  type="button"
                   onClick={() => onDelete(note.id)}
                   aria-label="Delete note"
                   disabled={isUpdating}
-                  className="text-muted-foreground hover:text-destructive flex h-7 w-7 items-center justify-center rounded-lg transition-colors"
+                  className="text-muted-foreground hover:bg-danger-soft hover:text-danger transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:size-11"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -214,7 +224,7 @@ function NoteCard({
           </div>
 
           {/* Content */}
-          <p className="text-foreground text-[13px] leading-relaxed whitespace-pre-wrap">
+          <p className="text-foreground text-sm leading-relaxed whitespace-pre-wrap">
             {note.content}
           </p>
         </>
@@ -342,7 +352,10 @@ function TeamNotesFeed({ clientId, role }: NotesFeedSectionProps) {
     return (
       <div className="space-y-3">
         {[1, 2].map((i) => (
-          <div key={i} className="bg-muted h-24 animate-pulse rounded-2xl" />
+          <div
+            key={i}
+            className="bg-muted h-24 animate-pulse rounded-(--radius-panel)"
+          />
         ))}
       </div>
     );
@@ -361,9 +374,7 @@ function TeamNotesFeed({ clientId, role }: NotesFeedSectionProps) {
       {/* Pinned section */}
       {pinned.length > 0 && (
         <div className="space-y-3">
-          <h4 className="text-muted-foreground text-[10px] font-bold tracking-[0.18em] uppercase">
-            Pinned
-          </h4>
+          <h4 className="text-muted-foreground text-xs font-medium">Pinned</h4>
           <AnimatePresence>
             {pinned.map((note) => (
               <NoteCard
@@ -384,9 +395,7 @@ function TeamNotesFeed({ clientId, role }: NotesFeedSectionProps) {
       {unpinned.length > 0 && (
         <div className="space-y-3">
           {pinned.length > 0 && (
-            <h4 className="text-muted-foreground text-[10px] font-bold tracking-[0.18em] uppercase">
-              Notes
-            </h4>
+            <h4 className="text-muted-foreground text-xs font-medium">Notes</h4>
           )}
           <AnimatePresence>
             {unpinned.map((note) => (
@@ -406,11 +415,11 @@ function TeamNotesFeed({ clientId, role }: NotesFeedSectionProps) {
 
       {/* Empty state */}
       {allNotes.length === 0 && !composing && (
-        <div className="border-border bg-card flex flex-col items-center justify-center rounded-2xl border py-12">
-          <p className="text-muted-foreground text-[13px] font-medium">
+        <div className="border-border bg-card flex flex-col items-center justify-center rounded-(--radius-panel) border py-12 shadow-(--shadow-panel)">
+          <p className="text-muted-foreground text-sm font-medium">
             No notes yet
           </p>
-          <p className="text-muted-foreground mt-1 text-[12px]">
+          <p className="text-muted-foreground mt-1 text-xs">
             Internal notes are only visible to your team
           </p>
         </div>
@@ -419,9 +428,10 @@ function TeamNotesFeed({ clientId, role }: NotesFeedSectionProps) {
       {/* Load more */}
       {hasNextPage && (
         <button
+          type="button"
           onClick={() => fetchNextPage()}
           disabled={isFetchingNextPage}
-          className="text-muted-foreground hover:text-foreground w-full text-[11px] transition-colors disabled:opacity-50"
+          className="text-muted-foreground hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background w-full cursor-pointer rounded-lg py-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
         >
           {isFetchingNextPage ? "Loading…" : "Load more"}
         </button>
@@ -429,7 +439,7 @@ function TeamNotesFeed({ clientId, role }: NotesFeedSectionProps) {
 
       {/* Composer */}
       {composing ? (
-        <div className="bg-card border-primary/30 space-y-3 rounded-2xl border p-4">
+        <div className="bg-card border-accent-blue/35 space-y-3 rounded-(--radius-panel) border p-4 shadow-(--shadow-panel)">
           <div className="relative">
             <textarea
               ref={composerRef}
@@ -438,9 +448,9 @@ function TeamNotesFeed({ clientId, role }: NotesFeedSectionProps) {
               aria-label="Write a note"
               aria-multiline="true"
               className={cn(
-                "text-foreground placeholder-muted-foreground w-full resize-none rounded-xl",
-                "border-border bg-muted/30 border px-4 py-3 text-[13px]",
-                "focus:border-primary transition-colors outline-none",
+                "text-foreground placeholder:text-muted-foreground w-full resize-none rounded-lg",
+                "border-input bg-background border px-3.5 py-2.5 text-sm",
+                "transition-control focus-visible:border-ring focus-visible:ring-ring/70 focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
               )}
               placeholder="Add an internal note..."
               value={draft}
@@ -455,39 +465,43 @@ function TeamNotesFeed({ clientId, role }: NotesFeedSectionProps) {
               }}
             />
           </div>
-          <div className="flex items-center justify-between">
-            <p className="text-muted-foreground text-[10px]">
-              ⌘+Enter to save · Esc to cancel
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-muted-foreground text-xs">
+              <kbd className="font-mono">⌘+Enter</kbd> to save ·{" "}
+              <kbd className="font-mono">Esc</kbd> to cancel
             </p>
             <div className="flex gap-2">
               <button
+                type="button"
                 onClick={() => {
                   setComposing(false);
                   setDraft("");
                 }}
-                className="border-border text-muted-foreground hover:text-foreground rounded-xl border px-3 py-1.5 text-[11px] font-semibold tracking-wide uppercase transition-colors"
+                className="border-input bg-card text-muted-foreground hover:bg-muted hover:text-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:min-h-11"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleCreate}
                 disabled={!draft.trim() || createNote.isPending}
-                className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl px-4 py-1.5 text-[11px] font-bold tracking-wide uppercase transition-colors disabled:opacity-50"
+                className="bg-primary hover:bg-primary-hover text-primary-foreground transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background cursor-pointer rounded-lg px-4 py-1.5 text-xs font-medium shadow-(--shadow-primary) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 motion-safe:active:scale-[0.985] pointer-coarse:min-h-11"
               >
-                {createNote.isPending ? "Saving…" : "Save Note"}
+                {createNote.isPending ? "Saving…" : "Save note"}
               </button>
             </div>
           </div>
         </div>
       ) : (
         <button
+          type="button"
           onClick={() => {
             setComposing(true);
             setTimeout(() => composerRef.current?.focus(), 50);
           }}
-          className="border-primary/30 text-primary hover:border-primary hover:bg-primary/[0.03] flex w-full items-center gap-2 rounded-2xl border border-dashed px-5 py-4 text-[12px] font-semibold transition-all"
+          className="border-accent-blue/35 text-link hover:border-accent-blue hover:bg-accent-blue-soft transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex w-full cursor-pointer items-center gap-2 rounded-(--radius-panel) border border-dashed px-4 py-3.5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:active:scale-[0.99] pointer-coarse:min-h-11"
         >
-          <Plus className="h-4 w-4" aria-hidden="true" /> Add Note
+          <Plus className="h-4 w-4" aria-hidden="true" /> Add note
         </button>
       )}
 

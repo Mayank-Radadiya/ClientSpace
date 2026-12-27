@@ -1,11 +1,9 @@
 "use client";
 
-import { motion } from "motion/react";
-import { formatDistanceToNow } from "date-fns";
 import { Download, MoreVertical, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { FileTimestamp } from "./FileTimestamp";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,7 +20,6 @@ import type { ProjectFile } from "../types";
 type FileCardProps = {
   projectId: string;
   file: ProjectFile;
-  index: number;
   onDownload?: (storagePath: string, fileName: string) => void;
   onDelete?: (assetId: string, fileName: string) => void;
   onReplace?: (assetId: string) => void;
@@ -31,22 +28,16 @@ type FileCardProps = {
 export function FileCard({
   projectId,
   file,
-  index,
   onDownload,
   onDelete,
   onReplace,
 }: FileCardProps) {
   const kind = inferFileKind(file.mimeType);
-  const uploadedAt = new Date(file.updatedAt);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.15, delay: index * 0.04 }}
-      className={cn(
-        "group bg-card hover:border-border/80 relative flex flex-col rounded-xl border p-4 transition-all duration-150 hover:shadow-sm",
-      )}
+    <div
+      data-interactive="true"
+      className="group bg-card relative flex min-w-0 flex-col rounded-(--radius-panel) border p-3 shadow-(--shadow-panel) duration-(--duration-base) ease-(--ease-out-quart) hover:border-(--border-strong) hover:shadow-(--shadow-lift) motion-safe:transition-[transform,border-color,box-shadow] motion-safe:hover:-translate-y-0.5"
     >
       <div className="mb-3 flex items-start justify-between">
         <div className="bg-muted flex h-12 w-12 items-center justify-center rounded-xl">
@@ -58,7 +49,7 @@ export function FileCard({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 transition-opacity"
+              className="size-8 transition-opacity pointer-coarse:size-11"
             >
               <MoreVertical className="h-3.5 w-3.5" />
               <span className="sr-only">File actions</span>
@@ -103,13 +94,13 @@ export function FileCard({
 
       <div className="text-muted-foreground mt-auto flex items-center justify-between pt-2 text-xs">
         <span>{formatFileSize(file.sizeBytes)}</span>
-        <span>{formatDistanceToNow(uploadedAt, { addSuffix: true })}</span>
+        <FileTimestamp value={file.updatedAt} />
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <ApprovalBadge status={file.approvalStatus} />
         <FileTypeBadge kind={kind} />
       </div>
-    </motion.div>
+    </div>
   );
 }
