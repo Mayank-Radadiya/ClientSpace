@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
+import { ArrowLeft } from "lucide-react";
 import { getServerCaller } from "@/trpc/server";
 import { getSessionContext } from "@/lib/auth/session";
 import { withRLS } from "@/db/createDrizzleClient";
@@ -86,11 +88,21 @@ export default async function PortalProjectFilesPage({
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Project Files</h1>
+    <div className="max-w-4xl space-y-6">
+      <Link
+        href={`/portal/projects/${projectId}`}
+        className="portal-accent-text inline-flex items-center gap-1.5 text-sm font-medium"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Back to project
+      </Link>
+
+      <header className="border-border border-b pb-5">
+        <h1 className="text-foreground text-2xl font-semibold tracking-tight">
+          Project files
+        </h1>
         <p className="text-muted-foreground mt-1 text-sm">{project.name}</p>
-      </div>
+      </header>
 
       <PortalAssetList
         assets={assets}

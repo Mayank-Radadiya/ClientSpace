@@ -12,17 +12,19 @@ export default function PortalError({
 }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-      <div className="bg-destructive/10 flex h-14 w-14 items-center justify-center rounded-full">
-        <AlertTriangle className="text-destructive h-7 w-7" />
+      <div className="bg-danger-soft text-danger flex size-14 items-center justify-center rounded-full">
+        <AlertTriangle className="size-6" aria-hidden="true" />
       </div>
       <div>
-        <h2 className="text-lg font-semibold">Something went wrong</h2>
+        <h2 className="text-foreground text-lg font-semibold">
+          Something went wrong
+        </h2>
         <p className="text-muted-foreground mt-1 max-w-md text-sm">
           {error.message || "An unexpected error occurred. Please try again."}
         </p>
       </div>
-      <Button onClick={reset}>
-        <RefreshCw className="mr-2 h-4 w-4" />
+      <Button onClick={reset} className="pointer-coarse:min-h-11">
+        <RefreshCw className="size-4" aria-hidden="true" />
         Try again
       </Button>
     </div>

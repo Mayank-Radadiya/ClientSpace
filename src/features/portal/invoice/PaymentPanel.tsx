@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Check, Loader2, Lock } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { trpc } from "@/trpc/client";
 import { PaymentForm } from "@/features/portal/invoice/PaymentForm";
-import { cn } from "@/lib/utils";
 
 interface PaymentPanelProps {
   invoiceId: string;
@@ -12,11 +13,7 @@ interface PaymentPanelProps {
   currency: string;
 }
 
-export function PaymentPanel({
-  invoiceId,
-  amountCents,
-  currency,
-}: PaymentPanelProps) {
+export function PaymentPanel({ invoiceId }: PaymentPanelProps) {
   const router = useRouter();
   const [paymentData, setPaymentData] = useState<{
     clientSecret: string;
@@ -35,26 +32,15 @@ export function PaymentPanel({
 
   if (isPaid) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-center dark:border-emerald-800/30 dark:bg-emerald-950/20">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-900/30">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-5 w-5 text-emerald-600 dark:text-emerald-400"
-            aria-hidden="true"
-          >
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
+      <div
+        role="status"
+        className="border-success/35 bg-success-soft flex flex-col items-center gap-3 rounded-xl border p-6 text-center"
+      >
+        <div className="bg-success/15 text-success flex size-10 items-center justify-center rounded-full">
+          <Check className="size-5" aria-hidden="true" />
         </div>
-        <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
-          Payment complete
-        </p>
-        <p className="text-xs text-emerald-600 dark:text-emerald-400">
+        <p className="text-success text-sm font-semibold">Payment complete</p>
+        <p className="text-muted-foreground text-xs">
           Refreshing invoice status…
         </p>
       </div>
@@ -64,9 +50,7 @@ export function PaymentPanel({
   if (paymentData) {
     return (
       <div className="space-y-4">
-        <h3 className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-          Pay now
-        </h3>
+        <h2 className="text-foreground text-sm font-semibold">Pay now</h2>
         <PaymentForm
           clientSecret={paymentData.clientSecret}
           publishableKey={paymentData.publishableKey}
@@ -75,7 +59,6 @@ export function PaymentPanel({
           currency={paymentData.currency}
           onSuccess={() => {
             setIsPaid(true);
-            // Refresh the page after 2s to show the paid state
             setTimeout(() => router.refresh(), 2000);
           }}
         />
@@ -85,45 +68,38 @@ export function PaymentPanel({
 
   return (
     <div className="space-y-4">
-      <h3 className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-        Pay now
-      </h3>
-      <button
+      <div className="space-y-1">
+        <h2 className="text-foreground text-sm font-semibold">Pay now</h2>
+        <p className="text-muted-foreground text-xs">
+          Pay securely online using card, Apple Pay, or Google Pay.
+        </p>
+      </div>
+      <Button
         id="initiate-payment-btn"
+        type="button"
+        size="lg"
         onClick={() => createIntent.mutate({ invoiceId })}
         disabled={createIntent.isPending}
-        className={cn(
-          "flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3.5",
-          "bg-violet-600 text-sm font-semibold text-white shadow-sm",
-          "hover:bg-violet-700 active:bg-violet-800",
-          "disabled:cursor-not-allowed disabled:opacity-60",
-          "transition-all duration-150",
-          "focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 focus-visible:outline-none",
-        )}
+        className="w-full pointer-coarse:min-h-11"
       >
         {createIntent.isPending ? (
           <>
-            <span
-              className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"
-              aria-hidden="true"
-            />
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
             Loading…
           </>
         ) : (
           "Pay invoice"
         )}
-      </button>
+      </Button>
       {createIntent.isError && (
-        <p
-          role="alert"
-          className="text-center text-xs text-red-600 dark:text-red-400"
-        >
+        <p role="alert" className="text-danger text-center text-xs">
           {createIntent.error.message ??
             "Failed to load payment form. Please try again."}
         </p>
       )}
-      <p className="text-center text-xs text-neutral-400">
-        Secured by Stripe · Card, Apple Pay, Google Pay accepted
+      <p className="text-muted-foreground flex items-center justify-center gap-1.5 text-center text-xs">
+        <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+        Secured by Stripe
       </p>
     </div>
   );
