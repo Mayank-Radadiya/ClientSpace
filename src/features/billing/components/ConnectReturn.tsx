@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { AlertCircle, CheckCircle2, Clock, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { trpc } from "@/trpc/client";
 import { getConnectReturnState } from "../lib/connect-return-state";
 
@@ -50,24 +53,61 @@ export function ConnectReturn({ refresh = false }: { refresh?: boolean }) {
   const { heading, description } = messages[state];
   const ready = state === "ready";
 
+  const iconTone =
+    state === "ready"
+      ? "bg-success-soft text-success"
+      : state === "pending" || state === "expired"
+        ? "bg-warning-soft text-warning"
+        : state === "unconfirmed"
+          ? "bg-danger-soft text-danger"
+          : "bg-accent-blue-soft text-accent-blue";
+
   return (
-    <section className="bg-card border-border max-w-xl space-y-5 rounded-xl border p-5 sm:p-6">
-      <div className="space-y-2" role="status">
-        <h1 className="text-xl font-semibold">{heading}</h1>
-        <p className="text-muted-foreground text-sm">{description}</p>
-        {state === "pending" && account && (
-          <ul className="text-muted-foreground space-y-1 text-sm">
-            <li>Payments {account.chargesEnabled ? "enabled" : "pending"}</li>
-            <li>Payouts {account.payoutsEnabled ? "enabled" : "pending"}</li>
-          </ul>
-        )}
+    <section className="bg-card border-border max-w-xl space-y-5 rounded-xl border p-6 shadow-(--shadow-panel)">
+      <div className="flex items-start gap-3.5" role="status">
+        <span
+          className={cn(
+            "flex size-10 shrink-0 items-center justify-center rounded-lg",
+            iconTone,
+          )}
+        >
+          {state === "checking" ? (
+            <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+          ) : state === "ready" ? (
+            <CheckCircle2 className="size-5" aria-hidden="true" />
+          ) : state === "pending" || state === "expired" ? (
+            <Clock className="size-5" aria-hidden="true" />
+          ) : (
+            <AlertCircle className="size-5" aria-hidden="true" />
+          )}
+        </span>
+
+        <div className="min-w-0 space-y-2">
+          <h1 className="text-foreground text-xl font-semibold tracking-tight">
+            {heading}
+          </h1>
+          <p className="text-muted-foreground text-sm leading-relaxed">
+            {description}
+          </p>
+          {state === "pending" && account && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Badge variant={account.chargesEnabled ? "success" : "warning"}>
+                Payments {account.chargesEnabled ? "enabled" : "pending"}
+              </Badge>
+              <Badge variant={account.payoutsEnabled ? "success" : "warning"}>
+                Payouts {account.payoutsEnabled ? "enabled" : "pending"}
+              </Badge>
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="border-border flex flex-wrap gap-2 border-t pt-4">
         {(refresh || (!checking && !ready)) && (
           <Button
             onClick={() => createLink.mutate()}
             disabled={createLink.isPending}
+            className="pointer-coarse:min-h-11"
           >
             {createLink.isPending ? "Opening Stripe…" : "Continue Stripe setup"}
           </Button>
@@ -77,11 +117,16 @@ export function ConnectReturn({ refresh = false }: { refresh?: boolean }) {
             variant="outline"
             onClick={() => void status.refetch()}
             disabled={checking}
+            className="pointer-coarse:min-h-11"
           >
             Check status again
           </Button>
         )}
-        <Button variant={ready ? "default" : "ghost"} asChild>
+        <Button
+          variant={ready ? "default" : "ghost"}
+          asChild
+          className="pointer-coarse:min-h-11"
+        >
           <Link href="/settings/billing">Back to billing</Link>
         </Button>
       </div>

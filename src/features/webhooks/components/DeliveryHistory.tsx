@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/trpc/client";
 import { webhookEventLabels, webhookEventType } from "../events";
 
@@ -53,19 +54,20 @@ export function DeliveryHistory({
   return (
     <section
       aria-label="Delivery history"
-      className="border-border space-y-3 border-t pt-4"
+      className="border-border bg-muted/25 space-y-3 rounded-lg border p-4"
     >
-      <h4 className="text-sm font-semibold">Delivery history</h4>
+      <h4 className="text-foreground text-xs font-semibold">
+        Delivery history
+      </h4>
       {history.isPending ? (
-        <div
-          role="status"
-          className="bg-muted h-16 animate-pulse rounded-md motion-reduce:animate-none"
-        >
+        <div role="status" className="space-y-2.5">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-3.5 w-60" />
           <span className="sr-only">Loading deliveries</span>
         </div>
       ) : history.isError && !rows.length ? (
         <div className="space-y-2">
-          <p role="alert" className="text-destructive text-sm">
+          <p role="alert" className="text-danger text-sm">
             Could not load delivery history.
           </p>
           <Button
@@ -78,7 +80,7 @@ export function DeliveryHistory({
           </Button>
         </div>
       ) : rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-xs">
           Deliveries will appear here after a subscribed event occurs.
         </p>
       ) : (
@@ -92,11 +94,13 @@ export function DeliveryHistory({
             return (
               <li
                 key={row.id}
-                className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto]"
+                className="grid gap-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-medium">{label}</p>
+                    <p className="text-foreground text-sm font-medium">
+                      {label}
+                    </p>
                     <Badge
                       variant={
                         row.status === "delivered"
@@ -105,7 +109,7 @@ export function DeliveryHistory({
                             ? scheduled
                               ? "warning"
                               : "error"
-                            : "outline"
+                            : "info"
                       }
                     >
                       {row.status === "delivered"
@@ -116,6 +120,11 @@ export function DeliveryHistory({
                             ? "Retry scheduled"
                             : "Failed"}
                     </Badge>
+                    {row.responseStatus !== null && (
+                      <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
+                        HTTP {row.responseStatus}
+                      </span>
+                    )}
                   </div>
                   <p className="text-muted-foreground text-xs tabular-nums">
                     <time dateTime={row.createdAt.toISOString()}>
@@ -124,11 +133,9 @@ export function DeliveryHistory({
                     {" · "}
                     {row.attemptCount}{" "}
                     {row.attemptCount === 1 ? "attempt" : "attempts"}
-                    {row.responseStatus !== null &&
-                      ` · HTTP ${row.responseStatus}`}
                   </p>
                   {row.lastError && (
-                    <p className="text-muted-foreground text-sm">
+                    <p className="text-danger text-xs break-words">
                       {row.lastError}
                     </p>
                   )}
@@ -149,6 +156,7 @@ export function DeliveryHistory({
                     disabled={retry.isPending}
                     aria-label={`Retry ${label}`}
                     onClick={() => void retryDelivery(row.id)}
+                    className="pointer-coarse:min-h-11"
                   >
                     Retry delivery
                   </Button>
@@ -170,7 +178,7 @@ export function DeliveryHistory({
         </Button>
       )}
       {history.isError && rows.length > 0 && (
-        <p role="status" className="text-destructive text-sm">
+        <p role="status" className="text-danger text-xs">
           Could not refresh delivery history.
         </p>
       )}

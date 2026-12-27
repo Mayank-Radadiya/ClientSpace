@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getVerifiedConnectStatus } from "@/features/billing/server/connect-status";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { ConnectStripeCard } from "@/features/billing/components/ConnectStripeCard";
@@ -13,10 +14,27 @@ export const metadata = {
 // ── Skeleton ──────────────────────────────────────────────────────────────────
 function BillingPageSkeleton() {
   return (
-    <div className="animate-pulse space-y-6">
-      <div className="h-8 w-48 rounded-lg bg-neutral-200 dark:bg-neutral-800" />
-      <div className="h-5 w-80 rounded-md bg-neutral-100 dark:bg-neutral-800/60" />
-      <div className="h-52 rounded-2xl bg-neutral-100 dark:bg-neutral-800/60" />
+    <div className="space-y-8" role="status">
+      <div className="border-border space-y-2 border-b pb-5">
+        <Skeleton className="h-7 w-44" />
+        <Skeleton className="h-4 w-72" />
+      </div>
+      <div className="border-border bg-card space-y-5 rounded-xl border p-6">
+        <div className="flex items-center gap-4">
+          <Skeleton className="size-11 rounded-lg" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-4 w-64" />
+          </div>
+          <Skeleton className="h-9 w-36 rounded-md" />
+        </div>
+        <div className="border-border grid grid-cols-1 gap-3 border-t pt-5 sm:grid-cols-3">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      </div>
+      <span className="sr-only">Loading billing settings</span>
     </div>
   );
 }
@@ -35,23 +53,24 @@ async function BillingContent() {
 
   return (
     <div className="space-y-8">
-      {/* Page header */}
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
-          Billing &amp; Payments
+      <header className="border-border border-b pb-5">
+        <h1 className="text-foreground text-2xl font-semibold tracking-tight">
+          Billing &amp; payments
         </h1>
-        <p className="text-sm text-neutral-500 dark:text-neutral-400">
+        <p className="text-muted-foreground mt-1 text-sm">
           Connect Stripe to accept invoice payments from your clients.
         </p>
-      </div>
+      </header>
 
       {/* Main card */}
       {!status ? (
         <div
           role="status"
-          className="border-border bg-card text-card-foreground space-y-2 rounded-lg border p-6"
+          className="border-border bg-card text-card-foreground space-y-2 rounded-xl border p-6 shadow-(--shadow-panel)"
         >
-          <h2 className="text-lg font-semibold">Stripe status unavailable</h2>
+          <h2 className="text-foreground text-base font-semibold">
+            Stripe status unavailable
+          </h2>
           <p className="text-muted-foreground text-sm">
             Refresh this page to try again. If the problem continues, contact
             support.
@@ -68,11 +87,11 @@ async function BillingContent() {
       )}
 
       {/* Additional info */}
-      <div className="rounded-xl border border-neutral-100 bg-neutral-50 p-5 dark:border-neutral-800 dark:bg-neutral-900/50">
-        <h3 className="mb-3 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+      <section className="border-border bg-muted/30 rounded-xl border p-5 sm:p-6">
+        <h3 className="text-foreground mb-3.5 text-sm font-semibold">
           How it works
         </h3>
-        <ol className="space-y-2">
+        <ol className="space-y-2.5">
           {[
             "Connect your Stripe account in under 5 minutes.",
             'Clients see a "Pay now" button on their invoice.',
@@ -82,16 +101,16 @@ async function BillingContent() {
           ].map((step, i) => (
             <li
               key={i}
-              className="flex items-start gap-3 text-sm text-neutral-500 dark:text-neutral-400"
+              className="text-muted-foreground flex items-start gap-3 text-sm"
             >
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-neutral-200 text-xs font-bold text-neutral-600 dark:bg-neutral-700 dark:text-neutral-400">
+              <span className="bg-accent-blue-soft text-accent-blue mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums">
                 {i + 1}
               </span>
-              {step}
+              <span>{step}</span>
             </li>
           ))}
         </ol>
-      </div>
+      </section>
     </div>
   );
 }
