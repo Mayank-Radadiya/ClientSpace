@@ -37,7 +37,7 @@ export function OrgDropdown({
   const { open } = useSidebar();
   const identity = (
     <>
-      <span className="bg-foreground text-background flex size-8 shrink-0 items-center justify-center rounded-md">
+      <span className="bg-foreground text-background flex size-8 shrink-0 items-center justify-center rounded-md shadow-(--shadow-control)">
         <Building2 size={17} />
       </span>
       {open && (
@@ -52,10 +52,8 @@ export function OrgDropdown({
       )}
     </>
   );
-  const trigger = cn(
-    "flex w-full min-h-11 items-center gap-2.5 rounded-md p-1.5 text-left",
-    !open && "justify-center",
-  );
+  const trigger =
+    "flex w-full min-h-12 items-center gap-2.5 overflow-hidden rounded-md px-2 py-1.5 text-left";
   if (organizations.length <= 1)
     return (
       <div title={currentOrgName} className={trigger}>
@@ -67,7 +65,10 @@ export function OrgDropdown({
       <DropdownMenuTrigger
         aria-label={`Switch organization, ${currentOrgName}`}
         disabled={isPending}
-        className={cn(trigger, "hover:bg-muted data-[state=open]:bg-muted")}
+        className={cn(
+          trigger,
+          "transition-control hover:bg-muted data-[state=open]:bg-muted disabled:opacity-60",
+        )}
       >
         {identity}
         {open && (
@@ -93,7 +94,10 @@ export function OrgDropdown({
               </span>
             </span>
             {org.orgId === currentOrgId && (
-              <Check aria-label="Current organization" />
+              <Check
+                className="text-accent-blue"
+                aria-label="Current organization"
+              />
             )}
           </DropdownMenuItem>
         ))}

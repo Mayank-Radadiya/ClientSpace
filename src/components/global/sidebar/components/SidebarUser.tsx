@@ -39,9 +39,9 @@ export const SidebarUser = function SidebarUser({
       <DropdownMenuTrigger
         aria-label="Account menu"
         aria-busy={logoutPending}
-        className="hover:bg-muted data-[state=open]:bg-muted flex w-full items-center gap-2.5 rounded-md p-2 text-left"
+        className="hover:bg-muted data-[state=open]:bg-muted transition-control flex min-h-13 w-full items-center gap-2.5 overflow-hidden rounded-md p-2 text-left"
       >
-        <Avatar>
+        <Avatar className="border shadow-(--shadow-control)">
           {image && <AvatarImage src={image} alt="" />}
           <AvatarFallback>
             {name?.charAt(0).toUpperCase() || <UserRound size={16} />}

@@ -38,7 +38,7 @@ function Sidebar({
 }: SidebarProps) {
   return (
     <SidebarBody>
-      <div className="shrink-0 p-2 pr-14 md:pr-2">
+      <div className="shrink-0 border-b p-2 pr-14 md:pr-2">
         <OrgDropdown
           organizations={organizations}
           currentOrgId={currentOrgId}
@@ -47,7 +47,7 @@ function Sidebar({
         />
       </div>
 
-      <div className="obsidian-scroll min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-2 py-3">
+      <div className="obsidian-scroll min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain px-2 py-3">
         {navigation.map((group) => (
           <SidebarNav key={group.title} title={group.title}>
             {group.items.map(({ icon: Icon, ...item }) => (
