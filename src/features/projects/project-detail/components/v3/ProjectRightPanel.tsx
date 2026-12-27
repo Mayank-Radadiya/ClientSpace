@@ -200,7 +200,7 @@ export function ProjectRightPanel({
                 {project.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="text-muted-foreground rounded-md bg-gray-100 px-1.5 py-0.5 text-xs dark:bg-white/10 dark:text-gray-300"
+                    className="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 text-xs"
                   >
                     {tag}
                   </span>

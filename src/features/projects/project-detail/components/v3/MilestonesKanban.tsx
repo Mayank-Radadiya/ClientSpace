@@ -1,7 +1,14 @@
 "use client";
 
 import { useState, useCallback, useMemo, useRef } from "react";
-import { Plus, LayoutGrid, List } from "lucide-react";
+import {
+  CheckCircle2,
+  Circle,
+  Clock,
+  LayoutGrid,
+  List,
+  Plus,
+} from "lucide-react";
 import type { Milestone } from "../../types";
 import type { MilestoneStatus } from "../../../schemas";
 
@@ -112,17 +119,14 @@ function InlineAddForm({
           Cancel
         </button>
         <button
+          type="button"
           onClick={() => {
             if (v.trim()) {
               onSubmit(v.trim());
               setV("");
             }
           }}
-          className="rounded-[8px] px-2.5 py-1 text-xs"
-          style={{
-            background: "var(--accent-blue)",
-            color: "var(--primary-foreground)",
-          }}
+          className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-ring rounded-[8px] px-2.5 py-1 text-xs font-medium outline-offset-2 focus-visible:outline-2"
         >
           Add
         </button>
@@ -138,23 +142,21 @@ function EmptyColumnCard({
   onClick: () => void;
   colId: ColumnId;
 }) {
-  const emptyIcons = {
-    todo: "🎯",
-    in_progress: "🚀",
-    done: "🎉",
-  };
+  const EmptyIcon =
+    colId === "done" ? CheckCircle2 : colId === "in_progress" ? Clock : Circle;
 
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="group hover:bg-card flex w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-(--control) p-4 duration-(--duration-fast) hover:border-(--accent-blue) motion-safe:transition-[background-color,border-color]"
+      className="group hover:bg-card focus-visible:outline-ring flex w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-(--control) p-4 outline-offset-2 duration-(--duration-fast) hover:border-(--accent-blue) focus-visible:outline-2 motion-safe:transition-[background-color,border-color]"
       style={{ minHeight: 160 }}
     >
-      <div className="bg-card flex size-9 items-center justify-center rounded-md border text-lg">
-        {emptyIcons[colId] || "✨"}
+      <div className="bg-card text-muted-foreground flex size-9 items-center justify-center rounded-md border">
+        <EmptyIcon className="size-4" aria-hidden="true" />
       </div>
       <div className="flex flex-col items-center gap-1">
-        <span className="text-muted-foreground text-[13px] font-medium dark:text-gray-300">
+        <span className="text-muted-foreground text-[13px] font-medium">
           No milestones
         </span>
         <span className="text-muted-foreground flex items-center gap-1 text-[11px] font-medium transition-colors group-hover:text-(--link)">

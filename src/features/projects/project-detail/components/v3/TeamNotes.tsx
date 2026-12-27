@@ -5,6 +5,7 @@
 // Uses existing useProjectNotes hook and projectNotesRouter.
 
 import { useState, useRef, useCallback, useEffect } from "react";
+import { Lock } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { trpc } from "@/trpc/client";
 
@@ -77,17 +78,12 @@ export function TeamNotes({ projectId }: TeamNotesProps) {
     <div className="flex flex-col gap-2">
       {!isRevealed ? (
         <button
+          type="button"
           onClick={() => setIsRevealed(true)}
-          className="hover:bg-muted flex h-20 w-full items-center justify-center rounded-lg border border-dashed border-(--control) duration-(--duration-fast) hover:border-(--accent-blue) motion-safe:transition-[background-color,border-color]"
-          style={{
-            borderColor: "var(--pd-border)",
-          }}
+          className="hover:bg-muted focus-visible:outline-ring flex h-20 w-full items-center justify-center rounded-lg border border-dashed border-(--control) outline-offset-2 duration-(--duration-fast) hover:border-(--accent-blue) focus-visible:outline-2 motion-safe:transition-[background-color,border-color]"
         >
-          <span
-            className="flex items-center gap-2 text-sm font-medium"
-            style={{ color: "var(--pd-text-muted)" }}
-          >
-            <span className="text-lg">🔒</span>
+          <span className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
+            <Lock className="size-4 shrink-0" aria-hidden="true" />
             Click to reveal team notes
           </span>
         </button>
