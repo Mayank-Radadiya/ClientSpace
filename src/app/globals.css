@@ -9,6 +9,15 @@ body {
 }
 
 @theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-control: var(--control);
+  --color-link: var(--link);
+  --color-primary-hover: var(--primary-hover);
+  --color-info: var(--info);
+  --color-success-soft: var(--success-soft);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger-soft: var(--danger-soft);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-heading: var(--font-geist-sans);
@@ -77,71 +86,85 @@ body {
 }
 
 :root {
-  --tone-bg: #f6f7f9;
-  --tone-surface: #ffffff;
-  --tone-text: #151821;
-  --tone-muted: #565d70;
-  --tone-line: #e3e6ed;
-  --tone-accent: #2a52d6;
-  --tone-on-accent: #ffffff;
-  --success: #11704a;
-  --warning: #8a5800;
-  --danger: #b02a24;
-
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --inv-backdrop: rgb(15 15 25 / 60%);
+  --background: #ffffff;
+  --sidebar: #fafafa;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --muted: #f4f4f5;
+  --border: #e5e5e5;
+  --input: #d4d4d8;
+  --control: #737373;
+  --foreground: #09090b;
+  --muted-foreground: #52525b;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --link: #2563eb;
+  --ring: #2563eb;
+  --success: #065f46;
+  --success-soft: #ecfdf5;
+  --warning: #854d0e;
+  --warning-soft: #fffbeb;
+  --danger: #be123c;
+  --danger-soft: #fff1f2;
+  --info: #075985;
+  --status-ink: #ffffff;
+  --chart-2: #404040;
+  --chart-3: #737373;
+  --chart-4: #a3a3a3;
+  --chart-5: #d4d4d4;
+  --inv-backdrop: rgb(0 0 0 / 60%);
 }
 
 .dark {
-  --tone-bg: #141414;
-  --tone-surface: #1c1c1e;
-  --tone-text: #e8e8ea;
-  --tone-muted: #a2a2ac;
-  --tone-line: #2c2c31;
-  --tone-accent: #93a2ff;
-  --tone-on-accent: #141414;
-  --success: #4cc28c;
-  --warning: #e2a94a;
-  --danger: #f47f76;
-
-  --chart-1: oklch(0.7156 0.0605 248.6845);
-  --chart-2: oklch(0.7693 0.0876 34.1875);
-  --chart-3: oklch(0.5778 0.0759 254.1573);
-  --chart-4: oklch(0.5016 0.0849 259.4902);
-  --chart-5: oklch(0.425241 0.0952 264.0306);
+  --background: oklch(0.145 0 0);
+  --sidebar: oklch(0.17 0 0);
+  --card: oklch(0.18 0 0);
+  --popover: oklch(0.205 0 0);
+  --muted: oklch(0.24 0 0);
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.16);
+  --control: #858585;
+  --foreground: oklch(0.985 0 0);
+  --muted-foreground: oklch(0.7 0 0);
+  --primary-hover: #2968eb;
+  --link: #60a5fa;
+  --ring: #3b82f6;
+  --success: #6ee7b7;
+  --success-soft: #102b21;
+  --warning: #fcd34d;
+  --warning-soft: #302410;
+  --danger: #fda4af;
+  --danger-soft: #35161e;
+  --info: #7dd3fc;
+  --status-ink: #09090b;
+  --chart-2: #e5e5e5;
+  --chart-3: #a3a3a3;
+  --chart-4: #737373;
+  --chart-5: #525252;
   --inv-backdrop: rgb(0 0 0 / 75%);
 }
 
-/* Resolve aliases on the theme boundary, including nested dark sections. */
 :where(:root, .dark) {
-  --background: var(--tone-bg);
-  --foreground: var(--tone-text);
-  --card: var(--tone-surface);
+  --tone-bg: var(--background);
+  --tone-surface: var(--card);
+  --tone-text: var(--foreground);
+  --tone-muted: var(--muted-foreground);
+  --tone-line: var(--border);
+  --tone-accent: var(--primary);
+  --tone-on-accent: var(--primary-foreground);
+  --chart-1: var(--ring);
   --card-foreground: var(--foreground);
-  --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --primary: var(--tone-accent);
-  --primary-foreground: var(--tone-on-accent);
-  --secondary: var(--tone-line);
+  --secondary: var(--muted);
   --secondary-foreground: var(--foreground);
-  --muted: var(--secondary);
-  --muted-foreground: var(--tone-muted);
-  /* Menu and selection highlights use a neutral fill. */
-  --accent: var(--secondary);
+  --accent: var(--muted);
   --accent-foreground: var(--foreground);
   --destructive: var(--danger);
-  --destructive-foreground: var(--primary-foreground);
-  --success-foreground: var(--primary-foreground);
-  --warning-foreground: var(--primary-foreground);
-  --border: var(--tone-line);
-  --input: var(--border);
-  --ring: var(--primary);
-
-  --sidebar: var(--card);
+  --destructive-foreground: var(--status-ink);
+  --success-foreground: var(--status-ink);
+  --warning-foreground: var(--status-ink);
+  --font-playfair-display: var(--font-geist-sans);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -150,8 +173,8 @@ body {
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
-  --radius: 6px;
-  --radius-panel: 10px;
+  --radius: 0.5rem;
+  --radius-panel: 0.625rem;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-editorial: var(--font-geist-sans);
@@ -176,7 +199,7 @@ body {
   --lp-text: var(--foreground);
   --lp-text-secondary: var(--muted-foreground);
   --lp-accent: var(--primary);
-  --lp-accent-subtle: color-mix(in srgb, var(--primary) 8%, var(--card));
+  --lp-accent-subtle: var(--muted);
   --lp-accent-secondary: var(--success);
   --lp-danger: var(--destructive);
   --color-lp-text: var(--lp-text);
@@ -193,7 +216,7 @@ body {
   --inv-text-secondary: var(--muted-foreground);
   --inv-text-muted: var(--muted-foreground);
   --inv-status-draft: var(--muted-foreground);
-  --inv-status-sent: var(--primary);
+  --inv-status-sent: var(--warning);
   --inv-status-paid: var(--success);
   --inv-status-overdue: var(--destructive);
   --inv-status-pending: var(--warning);
@@ -212,12 +235,12 @@ body {
   --cs-shadow-card: 0 0 transparent;
   --cs-shadow-elevated: 0 8px 24px rgb(0 0 0 / 18%);
   --cs-success: var(--success);
-  --cs-success-subtle: color-mix(in srgb, var(--success) 8%, var(--card));
+  --cs-success-subtle: var(--success-soft);
   --cs-warning: var(--warning);
-  --cs-warning-subtle: color-mix(in srgb, var(--warning) 8%, var(--card));
+  --cs-warning-subtle: var(--warning-soft);
   --cs-danger: var(--destructive);
-  --cs-danger-subtle: color-mix(in srgb, var(--destructive) 8%, var(--card));
-  --cs-info: var(--primary);
+  --cs-danger-subtle: var(--danger-soft);
+  --cs-info: var(--info);
   --cs-info-subtle: var(--lp-accent-subtle);
   --cs-ease-out: var(--ease-interaction);
   --cs-ease-in: cubic-bezier(0.4, 0, 1, 1);
@@ -231,7 +254,7 @@ body {
   --pd-accent: var(--primary);
   --pd-accent-hover: var(--primary);
   --pd-accent-subtle: var(--lp-accent-subtle);
-  --pd-accent-glow: var(--lp-accent-subtle);
+  --pd-accent-glow: transparent;
   --pd-text-primary: var(--foreground);
   --pd-text-secondary: var(--muted-foreground);
   --pd-text-muted: var(--muted-foreground);
@@ -241,11 +264,11 @@ body {
   --pd-danger: var(--destructive);
   --pd-warning: var(--warning);
   --pd-success: var(--success);
-  --pd-status-progress: var(--primary);
+  --pd-status-progress: var(--link);
   --pd-status-progress-bg: var(--lp-accent-subtle);
   --pd-status-done: var(--success);
   --pd-status-done-bg: var(--cs-success-subtle);
-  --pd-status-hold: var(--muted-foreground);
+  --pd-status-hold: var(--info);
   --pd-status-hold-bg: var(--muted);
   --pd-status-overdue: var(--destructive);
   --pd-status-overdue-bg: var(--cs-danger-subtle);
@@ -264,7 +287,7 @@ body {
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground tabular-nums;
   }
 }
 
@@ -273,42 +296,16 @@ body {
   outline-offset: 2px;
 }
 
-/* The dark destructive button's translucent fill cannot support dark ink. */
-.dark .bg-destructive.dark\:bg-destructive\/60 {
-  background-color: var(--destructive);
-}
-
-@media (hover: hover) {
-  .dark .bg-destructive.dark\:bg-destructive\/60:hover {
-    background-color: color-mix(
-      in srgb,
-      var(--destructive) 90%,
-      var(--background)
-    );
-  }
-}
-
-/* Subtle destructive badges need danger ink on the tinted surface. */
-.bg-destructive\/8.text-destructive-foreground {
-  color: var(--destructive);
-}
-
-/* Keep existing link hover selectors legible on light surfaces. */
+/* Existing feature links share a utility with button fills. Keep ink legible in dark mode. */
+.text-primary,
 .hover\:text-primary\/80:hover {
-  color: var(--primary);
+  color: var(--link);
 }
 
 ::placeholder,
 .in-data-placeholder\:text-muted-foreground\/72:is([data-placeholder] *) {
   color: var(--muted-foreground);
   opacity: 1;
-}
-
-[data-slot="card"],
-[data-slot="card"]::before,
-[data-slot="input-control"]:not(:focus-within),
-[data-slot="input-control"]::before {
-  box-shadow: none;
 }
 
 .obsidian-scroll {
@@ -325,12 +322,6 @@ body {
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
-}
-
-@keyframes shimmer {
-  100% {
-    transform: translateX(100%);
-  }
 }
 
 @keyframes confetti-burst {
@@ -537,102 +528,29 @@ body {
 /* ── Scrollbar ─────────────────────────────────────────────── */
 .pd-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(108, 99, 255, 0.2) transparent;
+  scrollbar-color: var(--control) transparent;
 }
 .pd-scroll::-webkit-scrollbar {
   width: 4px;
 }
 .pd-scroll::-webkit-scrollbar-thumb {
   border-radius: 4px;
-  background: rgba(108, 99, 255, 0.2);
+  background: var(--control);
 }
 .pd-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
 
-/* ═══════════════════════════════════════════════════════════════
-   GLOBAL ADDITIONS — Design System v2
-   New utilities added for premium UX polish
-   ═══════════════════════════════════════════════════════════════ */
-
-/* ── Page entrance animation ───────────────────────────────── */
-@keyframes page-enter {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-page-enter {
-  animation: page-enter 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-/* ── Dashboard card hover ──────────────────────────────────── */
 .dashboard-card {
-  @apply border-lp-border bg-lp-bg/60 hover:border-lp-text/10 rounded-xl border p-3 transition-colors;
+  @apply bg-card rounded-xl border p-3;
 }
 
-/* ── Spec-sheet zone background ────────────────────────────── */
 .spec-zone {
-  @apply bg-lp-bg relative p-8 transition-colors md:p-10;
-}
-.spec-zone:hover {
-  background-color: var(--lp-surface);
+  @apply bg-background relative p-8 md:p-10;
 }
 
-/* ── Scroll-reveal utility ─────────────────────────────────── */
-@keyframes reveal-up {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.animate-reveal-up {
-  animation: reveal-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-/* ── Skeleton shimmer ──────────────────────────────────────── */
 .skeleton-shimmer {
   background: var(--muted);
-}
-
-/* ── Animation stagger delays ──────────────────────────────── */
-.stagger-1 {
-  animation-delay: 50ms;
-}
-.stagger-2 {
-  animation-delay: 100ms;
-}
-.stagger-3 {
-  animation-delay: 150ms;
-}
-.stagger-4 {
-  animation-delay: 200ms;
-}
-.stagger-5 {
-  animation-delay: 250ms;
-}
-.stagger-6 {
-  animation-delay: 300ms;
-}
-
-/* ── Remove number input arrows ────────────────────────────── */
-.no-spinners::-webkit-outer-spin-button,
-.no-spinners::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-.no-spinners[type="number"] {
-  -moz-appearance: textfield;
-  appearance: textfield;
 }
 
 /* ─── Reduced Motion ───────────────────────────────────────── */
@@ -694,7 +612,7 @@ body {
 }
 
 .landing {
-  --font-display: var(--font-playfair-display);
+  --font-display: var(--font-geist-sans);
   --ld-bg: var(--background);
   --ld-raised: var(--card);
   --ld-raised-hover: var(--muted);
@@ -706,7 +624,7 @@ body {
   --ld-hairline: var(--border);
   --ld-leader: var(--border);
   --ld-accent: var(--primary);
-  --ld-accent-ink: var(--primary);
+  --ld-accent-ink: var(--link);
   --ld-ok: var(--success);
   --ld-warn: var(--warning);
   --ld-cta-bg: var(--primary);
@@ -775,28 +693,6 @@ body {
   .landing .section-wrapper {
     padding: 48px 20px;
   }
-}
-
-/* Nav bracket links */
-.landing .nav-link::before {
-  content: "[ ";
-  opacity: 0;
-  transition: opacity 150ms;
-}
-.landing .nav-link::after {
-  content: " ]";
-  opacity: 0;
-  transition: opacity 150ms;
-}
-.landing .nav-link:hover::before,
-.landing .nav-link:hover::after {
-  opacity: 1;
-}
-
-/* Nav link active state */
-.landing .nav-link.active::before,
-.landing .nav-link.active::after {
-  opacity: 1;
 }
 
 /* ── Scrollbar ────────────────────────────────────────────── */

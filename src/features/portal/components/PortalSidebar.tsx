@@ -12,9 +12,18 @@ import {
   Settings,
   Menu,
   X,
+  CalendarDays,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
+import Image from "next/image";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetClose,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 
 interface NavItem {
   label: string;
@@ -26,6 +35,7 @@ const navItems: NavItem[] = [
   { label: "Dashboard", href: "/portal", icon: LayoutDashboard },
   { label: "Onboarding", href: "/portal/onboarding", icon: ListChecks },
   { label: "Projects", href: "/portal/projects", icon: FolderKanban },
+  { label: "Timeline", href: "/portal/timeline", icon: CalendarDays },
   { label: "Invoices", href: "/portal/invoices", icon: FileText },
   { label: "Messages", href: "/portal/messages", icon: MessageSquare },
   { label: "Status digests", href: "/portal/digests", icon: FileText },
@@ -33,12 +43,68 @@ const navItems: NavItem[] = [
   { label: "Settings", href: "/portal/settings", icon: Settings },
 ];
 
-export function PortalSidebar() {
+interface Brand {
+  orgName: string;
+  logoMarkUrl: string | null;
+}
+
+function NavigationSheet({
+  orgName,
+  logoMarkUrl,
+  children,
+  open,
+  onOpenChange,
+}: Brand & {
+  children: React.ReactNode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetTrigger
+        aria-label="Open menu"
+        className="hover:bg-muted fixed top-2.5 left-2 z-40 flex size-11 items-center justify-center rounded-md md:hidden"
+      >
+        <Menu className="size-5" />
+      </SheetTrigger>
+      <SheetContent
+        side="left"
+        showCloseButton={false}
+        className="bg-sidebar max-w-80 overflow-y-auto"
+      >
+        <div className="flex items-start gap-2 border-b px-2 py-2.5">
+          <SheetClose
+            aria-label="Close menu"
+            aria-expanded={open}
+            className="hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-md"
+          >
+            <X size={18} />
+          </SheetClose>
+          {logoMarkUrl && (
+            <Image
+              src={logoMarkUrl}
+              alt=""
+              width={28}
+              height={28}
+              className="mt-2 shrink-0 object-contain"
+            />
+          )}
+          <SheetTitle className="min-w-0 flex-1 py-2.5 pr-2 text-base leading-snug wrap-anywhere">
+            {orgName}
+          </SheetTitle>
+        </div>
+        {children}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+export function PortalSidebar({ orgName, logoMarkUrl }: Brand) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
   const nav = (
-    <nav className="flex flex-1 flex-col gap-1 px-3 py-4">
+    <nav aria-label="Portal" className="flex flex-col gap-0.5 px-3 pt-3 pb-4">
       {navItems.map((item) => {
         const isActive =
           item.href === "/portal"
@@ -51,12 +117,10 @@ export function PortalSidebar() {
             aria-current={isActive ? "page" : undefined}
             onClick={() => setOpen(false)}
             className={cn(
-              "focus-visible:outline-ring flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2",
-              isActive && item.href === "/portal/onboarding"
-                ? "portal-accent-border bg-muted text-foreground border-l-2"
-                : isActive
-                  ? "portal-nav-active"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              "focus-visible:outline-ring flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 pointer-coarse:min-h-11",
+              isActive
+                ? "portal-nav-active"
+                : "text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >
             <item.icon className="h-4 w-4 shrink-0" />
@@ -69,46 +133,31 @@ export function PortalSidebar() {
 
   return (
     <>
-      {/* Mobile trigger */}
-      <button
-        type="button"
-        className="bg-background border-border focus-visible:outline-ring fixed top-4 left-4 z-50 flex size-9 items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 md:hidden"
-        onClick={() => setOpen(!open)}
-        aria-controls="portal-mobile-nav"
-        aria-expanded={open}
-        aria-label={open ? "Close menu" : "Open menu"}
+      <NavigationSheet
+        orgName={orgName}
+        logoMarkUrl={logoMarkUrl}
+        open={open}
+        onOpenChange={setOpen}
       >
-        {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-      </button>
-
-      {/* Mobile overlay */}
-      {open && (
-        <div
-          className="fixed inset-0 z-40 bg-black/30 md:hidden"
-          onClick={() => setOpen(false)}
-        />
-      )}
-
-      {/* Mobile sidebar */}
-      <aside
-        id="portal-mobile-nav"
-        className={cn(
-          "bg-background fixed inset-y-0 left-0 z-[45] flex w-64 flex-col border-r motion-safe:transition-transform motion-safe:duration-[260ms] motion-safe:ease-[cubic-bezier(0.2,0.8,0.2,1)] md:hidden",
-          open ? "translate-x-0" : "invisible -translate-x-full",
-        )}
-      >
-        <div className="flex h-16 items-center border-b pr-4 pl-16 font-semibold">
-          Portal
-        </div>
         {nav}
-      </aside>
-
-      {/* Desktop sidebar */}
-      <aside className="hidden md:flex md:w-56 md:flex-col md:border-r">
-        <div className="flex h-14 items-center border-b px-4 font-semibold">
-          Portal
+      </NavigationSheet>
+      <aside className="bg-sidebar hidden w-60 shrink-0 border-r md:block">
+        <div className="sticky top-16 max-h-[calc(100dvh-4rem)] overflow-y-auto">
+          <div className="text-muted-foreground flex items-center gap-2 px-6 pt-5 text-xs font-medium">
+            {logoMarkUrl && (
+              <Image
+                src={logoMarkUrl}
+                alt=""
+                priority
+                width={24}
+                height={24}
+                className="object-contain"
+              />
+            )}
+            Client portal
+          </div>
+          {nav}
         </div>
-        {nav}
       </aside>
     </>
   );

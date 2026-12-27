@@ -34,7 +34,7 @@ export default async function DashboardLayout({
 
   return (
     <GlobalRealtimeProvider orgId={ctx?.orgId ?? ""}>
-      <div className="bg-muted relative h-full min-h-screen w-full overflow-hidden">
+      <div className="bg-background relative min-h-screen w-full">
         <WorkspaceShell
           organizations={ctx?.availableOrgs ?? []}
           currentOrgId={ctx?.orgId ?? ""}

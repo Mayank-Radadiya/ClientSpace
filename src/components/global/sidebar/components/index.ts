@@ -29,9 +29,8 @@ export { MobileSidebar } from "./MobileSidebar";
 export { SidebarHeader } from "./SidebarHeader";
 export { SidebarNav } from "./SidebarNav";
 export { SidebarFooter } from "./SidebarFooter";
-export { UpgradeProButton } from "./UpgradeProButton";
 
 // Constants
-export { NAV_ITEMS, NAV_SECONDARY_ITEMS } from "./Constants";
+export { navigation, workspacePages } from "./Constants";
 
 export { ThemeToggle } from "./ThemeToggle";

@@ -31,6 +31,8 @@ import {
   Activity,
 } from "lucide-react";
 import { trpc } from "@/trpc/client";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { QueryError } from "@/components/global/QueryError";
 import {
@@ -99,28 +101,28 @@ function eventIcon(eventType: string) {
   if (eventType.includes("invoice"))
     return {
       Icon: ReceiptText,
-      color: "text-violet-500",
-      bg: "bg-violet-500/10",
+      color: "text-foreground",
+      bg: "bg-muted",
     };
   if (eventType.includes("project"))
-    return { Icon: FolderOpen, color: "text-blue-500", bg: "bg-blue-500/10" };
+    return { Icon: FolderOpen, color: "text-foreground", bg: "bg-muted" };
   if (eventType.includes("task") && eventType.includes("complete"))
     return {
       Icon: CheckCircle2,
-      color: "text-emerald-500",
-      bg: "bg-emerald-500/10",
+      color: "text-foreground",
+      bg: "bg-muted",
     };
   if (eventType.includes("task"))
-    return { Icon: Clock, color: "text-amber-500", bg: "bg-amber-500/10" };
+    return { Icon: Clock, color: "text-foreground", bg: "bg-muted" };
   if (eventType.includes("file"))
-    return { Icon: FileText, color: "text-cyan-500", bg: "bg-cyan-500/10" };
+    return { Icon: FileText, color: "text-foreground", bg: "bg-muted" };
   if (eventType.includes("client"))
-    return { Icon: Users, color: "text-rose-500", bg: "bg-rose-500/10" };
-  return { Icon: Activity, color: "text-neutral-400", bg: "bg-neutral-500/10" };
+    return { Icon: Users, color: "text-foreground", bg: "bg-muted" };
+  return { Icon: Activity, color: "text-muted-foreground", bg: "bg-muted" };
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  in_progress: "var(--primary)",
+  in_progress: "var(--chart-1)",
   not_started: "var(--chart-3)",
   review: "var(--warning)",
   completed: "var(--success)",
@@ -141,7 +143,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 function KpiSkeleton() {
   return (
-    <div className="animate-pulse rounded-2xl border border-neutral-100 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900">
+    <div className="bg-card animate-pulse rounded-2xl border p-6">
       <div className="flex items-center justify-between">
         <div className="h-9 w-9 rounded-xl bg-neutral-200 dark:bg-neutral-800" />
       </div>
@@ -155,12 +157,7 @@ function KpiSkeleton() {
 
 function ChartSkeleton({ height = "h-64" }: { height?: string }) {
   return (
-    <div
-      className={cn(
-        "animate-pulse rounded-2xl border border-neutral-100 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900",
-        height,
-      )}
-    >
+    <div className={cn("bg-card animate-pulse rounded-2xl border p-6", height)}>
       <div className="mb-4 h-5 w-40 rounded bg-neutral-200 dark:bg-neutral-800" />
       <div className="h-full rounded-lg bg-neutral-100 dark:bg-neutral-800/40" />
     </div>
@@ -207,23 +204,19 @@ function KpiCard({ label, value, sub, icon: Icon, delay = 0 }: KpiCardProps) {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
-      className="group rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm transition-shadow duration-200 hover:shadow-md dark:border-neutral-800 dark:bg-neutral-900"
+      className="bg-card min-w-0 rounded-xl border p-4 lg:p-5"
     >
       <div className="flex items-center justify-between">
-        <div className="bg-muted text-foreground flex h-10 w-10 items-center justify-center rounded-lg">
+        <div className="bg-muted text-foreground flex size-8 items-center justify-center rounded-md">
           <Icon className="h-5 w-5" />
         </div>
       </div>
       <div className="mt-4">
-        <p className="text-foreground text-3xl font-bold tracking-tight tabular-nums">
+        <p className="text-foreground text-xl font-semibold tracking-tight wrap-anywhere tabular-nums sm:text-2xl">
           {value}
         </p>
-        <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-          {label}
-        </p>
-        <p className="mt-0.5 text-xs text-neutral-400 dark:text-neutral-500">
-          {sub}
-        </p>
+        <p className="text-muted-foreground mt-1 text-sm">{label}</p>
+        <p className="text-muted-foreground mt-0.5 text-xs">{sub}</p>
       </div>
     </motion.div>
   );
@@ -242,7 +235,7 @@ function RevenueTooltip({
 }) {
   if (!active || !payload?.[0]) return null;
   return (
-    <div className="rounded-xl border border-neutral-100 bg-white px-3 py-2 text-xs shadow-lg dark:border-neutral-800 dark:bg-neutral-900">
+    <div className="bg-card rounded-xl border px-3 py-2 text-xs shadow-lg">
       <p className="font-medium text-neutral-700 dark:text-neutral-300">
         {label}
       </p>
@@ -264,7 +257,7 @@ function DonutTooltip({
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-xl border border-neutral-100 bg-white px-3 py-2 text-xs shadow-lg dark:border-neutral-800 dark:bg-neutral-900">
+    <div className="bg-card rounded-xl border px-3 py-2 text-xs shadow-lg">
       <p className="font-medium text-neutral-700 capitalize dark:text-neutral-300">
         {STATUS_LABEL[payload[0]?.name ?? ""] ?? payload[0]?.name}
       </p>
@@ -278,28 +271,16 @@ function DonutTooltip({
 // ─── Status Badge ─────────────────────────────────────────────────────────────
 
 function StatusBadge({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    in_progress:
-      "bg-violet-100 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300",
-    not_started:
-      "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400",
-    review: "bg-cyan-100 text-cyan-700 dark:bg-cyan-950/50 dark:text-cyan-300",
-    completed:
-      "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300",
-    on_hold:
-      "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
-    archived:
-      "bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-500",
+  const variants: Record<string, "info" | "warning" | "success"> = {
+    in_progress: "info",
+    on_hold: "info",
+    review: "warning",
+    completed: "success",
   };
   return (
-    <span
-      className={cn(
-        "rounded-full px-2.5 py-0.5 text-xs font-medium",
-        styles[status] ?? styles.not_started,
-      )}
-    >
+    <Badge dot variant={variants[status] ?? "secondary"}>
       {STATUS_LABEL[status] ?? status}
-    </span>
+    </Badge>
   );
 }
 
@@ -341,14 +322,16 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
         className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between"
       >
         <div>
-          <h1 className="font-brand text-foreground text-2xl font-bold tracking-tight md:text-3xl">
-            Welcome back, {firstName} 👋
+          <h1 className="font-brand text-foreground text-2xl font-semibold tracking-tight wrap-anywhere">
+            {firstName && !firstName.includes("@")
+              ? `Welcome back, ${firstName}`
+              : "Welcome back"}
           </h1>
-          <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+          <p className="text-muted-foreground mt-1 text-sm">
             Here&apos;s your business at a glance.
           </p>
         </div>
-        <p className="text-xs text-neutral-400 dark:text-neutral-500">
+        <p className="text-muted-foreground text-xs">
           {new Date().toLocaleDateString("en-US", {
             weekday: "long",
             month: "long",
@@ -359,7 +342,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
 
       {/* ── Section 1: KPI Cards ─────────────────────────────────────────── */}
       {statsQuery.isLoading ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:gap-4 xl:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <KpiSkeleton key={i} />
           ))}
@@ -376,7 +359,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
           variants={container}
           initial="hidden"
           animate="show"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          className="grid grid-cols-2 gap-3 lg:gap-4 xl:grid-cols-4"
         >
           {getDashboardMetrics(stats.data).map(({ key, ...metric }, index) => (
             <KpiCard
@@ -396,23 +379,20 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
         transition={{ delay: 0.35, duration: 0.4 }}
         className="flex flex-wrap items-center gap-3"
       >
-        <Link
-          href="/projects"
-          className="border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 dark:border-primary/20 dark:bg-primary/10 flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all duration-150 hover:shadow-sm"
-        >
+        <Link href="/projects" className={buttonVariants()}>
           <Plus className="h-4 w-4" />
           New Project
         </Link>
         <Link
           href="/clients"
-          className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-700 transition-all duration-150 hover:bg-neutral-50 hover:shadow-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+          className={buttonVariants({ variant: "outline" })}
         >
           <UserPlus className="h-4 w-4" />
           Add Client
         </Link>
         <Link
           href="/invoices"
-          className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-700 transition-all duration-150 hover:bg-neutral-50 hover:shadow-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+          className={buttonVariants({ variant: "outline" })}
         >
           <FileText className="h-4 w-4" />
           Create Invoice
@@ -433,7 +413,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
           {revenueQuery.isLoading ? (
             <ChartSkeleton height="h-72" />
           ) : (
-            <div className="h-full rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
+            <div className="bg-card h-full rounded-2xl border p-6">
               <h2 className="text-foreground text-base font-semibold">
                 Paid invoice amounts (last 12 months)
               </h2>
@@ -471,20 +451,19 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                         >
                           <stop
                             offset="5%"
-                            stopColor="var(--primary)"
+                            stopColor="var(--muted-foreground)"
                             stopOpacity={0.25}
                           />
                           <stop
                             offset="95%"
-                            stopColor="var(--primary)"
+                            stopColor="var(--muted-foreground)"
                             stopOpacity={0}
                           />
                         </linearGradient>
                       </defs>
                       <CartesianGrid
                         strokeDasharray="3 3"
-                        stroke="rgba(0,0,0,0.05)"
-                        className="dark:stroke-white/5"
+                        stroke="var(--border)"
                       />
                       <XAxis
                         dataKey="month"
@@ -504,13 +483,13 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                       <Area
                         type="monotone"
                         dataKey="amountCents"
-                        stroke="var(--primary)"
+                        stroke="var(--chart-1)"
                         strokeWidth={2.5}
                         fill="url(#csRevGrad)"
                         dot={false}
                         activeDot={{
                           r: 5,
-                          fill: "var(--primary)",
+                          fill: "var(--chart-1)",
                           strokeWidth: 0,
                         }}
                       />
@@ -527,14 +506,14 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
           {projectsQuery.isLoading ? (
             <ChartSkeleton height="h-72" />
           ) : (
-            <div className="h-full rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
+            <div className="bg-card h-full rounded-2xl border p-6">
               <div className="mb-2 flex items-center justify-between">
                 <h2 className="text-foreground text-base font-semibold">
                   Recent project status
                 </h2>
                 <Link
                   href="/projects"
-                  className="hover:text-primary flex items-center gap-0.5 text-xs text-neutral-400"
+                  className="hover:text-link text-muted-foreground flex items-center gap-0.5 text-xs"
                 >
                   View all <ArrowUpRight className="h-3 w-3" />
                 </Link>
@@ -546,7 +525,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                   isRetrying={projectsQuery.isFetching}
                 />
               ) : donut.slices.length === 0 ? (
-                <div className="flex h-52 items-center justify-center text-sm text-neutral-400">
+                <div className="text-muted-foreground flex h-52 items-center justify-center text-sm">
                   No projects yet
                 </div>
               ) : (
@@ -594,7 +573,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                               "var(--muted-foreground)",
                           }}
                         />
-                        <span className="text-xs text-neutral-500 dark:text-neutral-400">
+                        <span className="text-muted-foreground text-xs">
                           <span className="tabular-nums">{entry.value}</span>{" "}
                           {STATUS_LABEL[entry.name] ?? entry.name}
                         </span>
@@ -616,14 +595,12 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
         className="grid grid-cols-1 gap-6 lg:grid-cols-5"
       >
         {/* Recent Activity Feed — 2/5 width */}
-        <div className="rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm lg:col-span-2 dark:border-neutral-800 dark:bg-neutral-900">
+        <div className="bg-card rounded-2xl border p-6 lg:col-span-2">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-foreground text-base font-semibold">
               Recent Activity
             </h2>
-            <span className="text-xs text-neutral-400 dark:text-neutral-500">
-              Last 8 events
-            </span>
+            <span className="text-muted-foreground text-xs">Last 8 events</span>
           </div>
           {activityQuery.isLoading ? (
             <ActivitySkeleton />
@@ -634,7 +611,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
               isRetrying={activityQuery.isFetching}
             />
           ) : activities.length === 0 ? (
-            <div className="flex h-40 items-center justify-center text-sm text-neutral-400">
+            <div className="text-muted-foreground flex h-40 items-center justify-center text-sm">
               No recent activity
             </div>
           ) : (
@@ -661,7 +638,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                         <p className="truncate text-sm text-neutral-700 dark:text-neutral-300">
                           {eventLabel(act.eventType, act.metadata ?? {})}
                         </p>
-                        <p className="mt-0.5 text-xs text-neutral-400 dark:text-neutral-500">
+                        <p className="text-muted-foreground mt-0.5 text-xs">
                           {timeAgo(act.createdAt)}
                         </p>
                       </div>
@@ -674,7 +651,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
         </div>
 
         {/* Top Projects Table — 3/5 width */}
-        <div className="min-w-0 rounded-2xl border border-neutral-100 bg-white p-6 shadow-sm lg:col-span-3 dark:border-neutral-800 dark:bg-neutral-900">
+        <div className="bg-card min-w-0 rounded-2xl border p-6 lg:col-span-3">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-foreground text-base font-semibold">
               Recent Projects
@@ -703,7 +680,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
               isRetrying={projectsQuery.isFetching}
             />
           ) : recentProjects.length === 0 ? (
-            <div className="flex h-40 items-center justify-center text-sm text-neutral-400">
+            <div className="text-muted-foreground flex h-40 items-center justify-center text-sm">
               No projects yet
             </div>
           ) : (
@@ -716,13 +693,13 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-neutral-100 dark:border-neutral-800">
-                    <th className="pb-3 text-left text-xs font-semibold tracking-wider text-neutral-400 uppercase">
+                    <th className="text-muted-foreground pb-3 text-left text-xs font-semibold">
                       Project
                     </th>
-                    <th className="pb-3 text-left text-xs font-semibold tracking-wider text-neutral-400 uppercase">
+                    <th className="text-muted-foreground pb-3 text-left text-xs font-semibold">
                       Client
                     </th>
-                    <th className="pb-3 text-right text-xs font-semibold tracking-wider text-neutral-400 uppercase">
+                    <th className="text-muted-foreground pb-3 text-right text-xs font-semibold">
                       Status
                     </th>
                   </tr>
@@ -756,7 +733,7 @@ export function DashboardPageClient({ userName }: DashboardPageClientProps) {
                           </div>
                         </td>
                         <td className="py-3 pr-4">
-                          <span className="max-w-[120px] truncate text-neutral-500 dark:text-neutral-400">
+                          <span className="text-muted-foreground max-w-[120px] truncate">
                             {proj.clientName}
                           </span>
                         </td>

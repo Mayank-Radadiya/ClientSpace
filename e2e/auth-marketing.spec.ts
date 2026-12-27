@@ -18,7 +18,10 @@ function collectBrowserErrors(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error" || /hydrat|#418\b/i.test(message.text())) {
+    if (
+      message.type() === "error" ||
+      /hydrat|\x23418\b/i.test(message.text())
+    ) {
       errors.push(message.text());
     }
   });
@@ -34,7 +37,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   ).toBeLessThanOrEqual(0);
 }
 
-async function testimonialReadability(card: Locator) {
+async function actionCardReadability(card: Locator) {
   return card.evaluate((element) => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
@@ -78,7 +81,7 @@ async function testimonialReadability(card: Locator) {
     }
 
     const bounds = element.getBoundingClientRect();
-    return Array.from(element.querySelectorAll("p, .font-data")).map((text) => {
+    return Array.from(element.querySelectorAll("p, h3, span")).map((text) => {
       const range = document.createRange();
       range.selectNodeContents(text);
       const lines = Array.from(range.getClientRects());
@@ -106,10 +109,13 @@ async function testimonialReadability(card: Locator) {
 
 async function expectComparisonHeadingsToFit(page: Page, width: number) {
   const product = page.getByRole("heading", {
-    name: "ClientSpace.",
+    name: "Your team",
     exact: true,
   });
-  const legacy = page.getByRole("heading", { name: "Legacy.", exact: true });
+  const legacy = page.getByRole("heading", {
+    name: "Your client",
+    exact: true,
+  });
   await expect(product).toBeVisible();
   await expect(legacy).toBeVisible();
 
@@ -148,7 +154,7 @@ for (const width of [360, 1440]) {
         test.describe(`With motion ${reducedMotion}`, () => {
           test.use({ reducedMotion });
 
-          test("keeps all testimonial cards readable and contained", async ({
+          test("keeps all client action cards readable and contained", async ({
             page,
           }, testInfo) => {
             const errors = collectBrowserErrors(page);
@@ -157,7 +163,7 @@ for (const width of [360, 1440]) {
               new RegExp(`\\b${colorScheme}\\b`),
             );
             const section = page.locator("section").filter({
-              has: page.getByRole("heading", { name: /^Quieter,/ }),
+              has: page.getByRole("heading", { name: /^What clients can do/ }),
             });
             const cards = section.locator(".carousel-track > div");
             await expect(cards).toHaveCount(3);
@@ -171,7 +177,7 @@ for (const width of [360, 1440]) {
               const quote = card.locator("p");
               await expect(quote).toBeVisible();
               await expect(quote).toBeInViewport({ ratio: 1 });
-              const readability = await testimonialReadability(card);
+              const readability = await actionCardReadability(card);
               expect(readability).toHaveLength(3);
               for (const text of readability) {
                 expect(text.contained, text.text ?? "").toBe(true);
@@ -179,7 +185,7 @@ for (const width of [360, 1440]) {
                   4.5,
                 );
               }
-              await testInfo.attach("testimonial-readability", {
+              await testInfo.attach("actionCard-readability", {
                 body: JSON.stringify(readability),
                 contentType: "application/json",
               });
@@ -190,7 +196,7 @@ for (const width of [360, 1440]) {
               await cards.first().scrollIntoViewIfNeeded();
               await page.screenshot({
                 path: testInfo.outputPath(
-                  `testimonials-${width}-${colorScheme}.png`,
+                  `actionCards-${width}-${colorScheme}.png`,
                 ),
               });
             }
@@ -362,12 +368,13 @@ for (const width of [360, 1440]) {
       }
 
       await expect(
-        page.getByRole("link", { name: /^Get started/ }),
+        page
+          .getByRole("banner")
+          .getByRole("link", { name: "Sign up", exact: true }),
       ).toHaveAttribute("href", "/sign-up");
-      await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute(
-        "href",
-        "/login",
-      );
+      await expect(
+        page.getByRole("banner").getByRole("link", { name: "Sign in" }),
+      ).toHaveAttribute("href", "/login");
       await expect(
         page.locator(
           'a:is([href="/signup"], [href="/contact"], [href="/terms"], [href="/privacy"])',
@@ -387,9 +394,11 @@ for (const width of [360, 1440]) {
         await page.getByRole("button", { name: "Close menu" }).click();
       }
 
-      const trialLinks = page.getByRole("link", { name: "Start free trial" });
-      await expect(trialLinks).toHaveCount(4);
-      for (const link of await trialLinks.all()) {
+      const registrationLinks = page
+        .getByRole("main")
+        .getByRole("link", { name: "Sign up", exact: true });
+      await expect(registrationLinks).toHaveCount(4);
+      for (const link of await registrationLinks.all()) {
         await expect(link).toHaveAttribute("href", "/sign-up");
       }
       await expect(page.locator('main input[type="email"]')).toHaveCount(0);
@@ -397,7 +406,9 @@ for (const width of [360, 1440]) {
         0,
       );
 
-      const signUp = page.getByRole("link", { name: "Sign up", exact: true });
+      const signUp = page
+        .getByRole("banner")
+        .getByRole("link", { name: "Sign up", exact: true });
       await expect(signUp).toHaveAttribute("href", "/sign-up");
       await signUp.click();
       await expect(page).toHaveURL(/\/sign-up$/);

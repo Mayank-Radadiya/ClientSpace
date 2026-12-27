@@ -1,56 +1,59 @@
-"use client";
-
-import { motion } from "motion/react";
 import Link from "next/link";
+import { BrandLink } from "./BrandLink";
 
-const FOOTER_LINKS = [
-  { name: "Features", href: "#features" },
-  { name: "Pricing", href: "#pricing" },
-  { name: "How it works", href: "#how-it-works" },
-  { name: "FAQ", href: "#faq" },
-];
+const columns = [
+  [
+    "Product",
+    [
+      ["Features", "#features"],
+      ["How it works", "#how-it-works"],
+    ],
+  ],
+  [
+    "Resources",
+    [
+      ["Plans", "#pricing"],
+      ["FAQ", "#faq"],
+    ],
+  ],
+  [
+    "Account",
+    [
+      ["Sign in", "/login"],
+      ["Sign up", "/sign-up"],
+      ["Reset password", "/forgot-password"],
+    ],
+  ],
+] as const;
 
 export function Footer() {
   return (
-    <footer className="border-cs-line bg-cs-bg relative overflow-hidden border-t">
-      <div className="pointer-events-none absolute inset-0 flex items-start justify-center pt-12 select-none">
-        <motion.span
-          animate={{ x: [0, 12, 0, -8, 0] }}
-          transition={{ duration: 60, repeat: Infinity, ease: "linear" }}
-          className="font-display text-cs-ink text-[clamp(80px,15vw,120px)] leading-none tracking-[-0.03em] italic opacity-[0.03]"
-        >
-          ClientSpace
-        </motion.span>
-      </div>
-
-      <div className="relative mx-auto max-w-[960px] px-6 py-16">
-        <p className="text-cs-ink-muted mb-12 max-w-xl font-sans text-[14px] leading-[1.7]">
-          Quiet is the product. Forty-one teams have run ClientSpace for ninety
-          days. None of them have asked to go back.
-        </p>
-
-        <div className="border-cs-line mb-12 border-b" />
-
-        <nav
-          aria-label="Footer"
-          className="relative z-10 mb-12 flex flex-wrap gap-x-8 gap-y-4"
-        >
-          {FOOTER_LINKS.map((link) => (
-            <Link
-              key={link.name}
-              href={link.href}
-              className="text-cs-ink-muted hover:text-cs-ink font-sans text-[13px] transition-colors"
-            >
-              {link.name}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="border-cs-line border-t pt-6">
-          <span className="text-cs-faint font-mono text-[10px]">
-            © {new Date().getFullYear()} ClientSpace. All rights reserved.
-          </span>
+    <footer className="bg-sidebar border-t">
+      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 px-6 py-12 md:grid-cols-[2fr_1fr_1fr_1fr] lg:px-12">
+        <div className="col-span-2 md:col-span-1">
+          <BrandLink />
+          <p className="text-muted-foreground mt-3 max-w-xs text-sm leading-relaxed">
+            A workspace for your projects and a branded portal for your clients.
+          </p>
         </div>
+        {columns.map(([heading, links]) => (
+          <nav
+            key={heading}
+            aria-label={heading}
+            className="flex flex-col items-start gap-3 text-sm"
+          >
+            <h2 className="font-semibold">{heading}</h2>
+            {links.map(([label, href]) => (
+              <Link
+                key={href}
+                href={href}
+                className="text-muted-foreground hover:text-foreground hover:underline"
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+        ))}
       </div>
     </footer>
   );

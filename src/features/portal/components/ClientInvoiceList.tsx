@@ -23,9 +23,9 @@ function statusVariant(status: string) {
     case "paid":
       return "success" as const;
     case "overdue":
-      return "destructive" as const;
+      return "error" as const;
     case "sent":
-      return "default" as const;
+      return "warning" as const;
     default:
       return "secondary" as const;
   }
@@ -67,13 +67,14 @@ export function ClientInvoiceList({
               <td className="px-4 py-3 font-medium whitespace-nowrap tabular-nums">
                 <Link
                   href={`/portal/invoices/${inv.id}`}
-                  className="text-primary underline underline-offset-4"
+                  className="text-link font-mono underline underline-offset-4"
                 >
                   INV-{inv.number}
                 </Link>
               </td>
               <td className="px-4 py-3">
                 <Badge
+                  dot
                   variant={statusVariant(inv.status)}
                   className="capitalize"
                 >

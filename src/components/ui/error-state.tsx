@@ -17,7 +17,7 @@ export function ErrorState({
   return (
     <div
       className={cn(
-        "bg-card rounded-xl border px-4 py-8 text-center",
+        "bg-card text-card-foreground rounded-xl border px-4 py-8 text-center wrap-anywhere",
         className,
       )}
     >

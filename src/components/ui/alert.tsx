@@ -11,13 +11,11 @@ const alertVariants = cva(
     },
     variants: {
       variant: {
-        default:
-          "bg-transparent dark:bg-input/32 [&>svg]:text-muted-foreground",
-        error:
-          "border-destructive/32 bg-destructive/4 [&>svg]:text-destructive",
-        info: "border-info/32 bg-info/4 [&>svg]:text-info",
-        success: "border-success/32 bg-success/4 [&>svg]:text-success",
-        warning: "border-warning/32 bg-warning/4 [&>svg]:text-warning",
+        default: "bg-card [&>svg]:text-muted-foreground",
+        error: "border-destructive/32 bg-danger-soft [&>svg]:text-destructive",
+        info: "border-info/32 bg-muted [&>svg]:text-info",
+        success: "border-success/32 bg-success-soft [&>svg]:text-success",
+        warning: "border-warning/32 bg-warning-soft [&>svg]:text-warning",
       },
     },
   },
@@ -55,7 +53,7 @@ function AlertDescription({
   return (
     <div
       className={cn(
-        "flex flex-col gap-2.5 text-muted-foreground [svg~&]:col-start-2",
+        "text-muted-foreground flex flex-col gap-2.5 [svg~&]:col-start-2",
         className,
       )}
       data-slot="alert-description"
