@@ -136,14 +136,14 @@ export function InvoiceToolbar({
                   onClick={() => onStatusChange(key)}
                   aria-pressed={status === key}
                   className={cn(
-                    "focus-visible:ring-ring flex items-center gap-1 rounded-md border border-transparent px-1.5 py-1.5 text-xs font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none sm:px-2.5 sm:text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+                    "focus-visible:outline-ring flex cursor-pointer items-center gap-1 rounded-md border border-transparent px-1.5 py-1.5 text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-(--duration-fast) motion-safe:ease-(--ease-out-quart) motion-safe:active:scale-[0.985] sm:px-2.5 sm:text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                     status === key
-                      ? "bg-card text-foreground border-border"
-                      : "text-muted-foreground hover:text-foreground",
+                      ? "bg-card text-foreground border-border shadow-(--shadow-control)"
+                      : "text-muted-foreground hover:bg-accent-blue-soft hover:text-foreground",
                   )}
                 >
                   {key === "all" ? "All" : STATUS_LABELS[key]}
-                  <span className="text-muted-foreground text-[11px] tabular-nums">
+                  <span className="text-muted-foreground text-xs tabular-nums">
                     {counts[key]}
                   </span>
                 </button>

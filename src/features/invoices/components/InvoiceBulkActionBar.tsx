@@ -55,7 +55,7 @@ export function InvoiceBulkActionBar({
               {canSelectAll && (
                 <button
                   type="button"
-                  className="text-muted-foreground hover:text-foreground text-xs font-medium underline-offset-4 hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                  className="text-muted-foreground hover:text-foreground active:text-link focus-visible:outline-ring cursor-pointer rounded-sm text-xs font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                   onClick={onSelectAll}
                 >
                   Select all
@@ -106,14 +106,16 @@ export function InvoiceBulkActionBar({
 
             <div className="bg-border mx-1 hidden h-6 w-px md:block" />
 
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={onClearSelection}
-              className="text-muted-foreground transition-control hover:bg-accent-blue-soft hover:text-foreground hidden h-9 w-9 items-center justify-center rounded-md md:flex pointer-coarse:size-11"
+              className="text-muted-foreground hidden md:inline-flex pointer-coarse:size-11"
               aria-label="Clear invoice selection"
             >
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         </motion.div>
       )}

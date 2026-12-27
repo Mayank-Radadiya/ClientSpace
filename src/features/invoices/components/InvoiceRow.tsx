@@ -255,7 +255,7 @@ export function InvoiceRow({
               aria-label={`${primaryAction.label} ${invoiceCode}`}
             >
               {isActionPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
               ) : (
                 <primaryAction.icon className="h-3.5 w-3.5 shrink-0" />
               )}

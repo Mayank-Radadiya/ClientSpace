@@ -27,36 +27,31 @@ export function InvoicePreviewPanel({
 
   return (
     <Sheet open={!!invoiceId} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        side="right"
-        className="w-[480px] border-l border-(--inv-border) bg-[var(--inv-surface)] shadow-2xl sm:max-w-md"
-      >
-        <SheetHeader className="border-b border-(--inv-border) pb-4">
-          <SheetTitle className="font-display text-xl font-extrabold tracking-tight text-[var(--inv-text-primary)]">
-            Invoice Preview
-          </SheetTitle>
+      <SheetContent side="right" className="w-full sm:max-w-md">
+        <SheetHeader className="border-b pr-14">
+          <SheetTitle>Invoice Preview</SheetTitle>
         </SheetHeader>
-        <SheetPanel className="pt-6">
+        <SheetPanel>
           {isLoading ? (
             <div className="flex h-40 items-center justify-center">
-              <Loader2 className="h-8 w-8 animate-spin text-(--inv-accent-primary) opacity-50" />
+              <Loader2 className="text-muted-foreground size-8 motion-safe:animate-spin" />
             </div>
           ) : invoice ? (
-            <div className="space-y-8">
-              <div className="flex items-start justify-between">
-                <div>
-                  <div className="font-data text-[11px] font-bold tracking-[0.08em] text-(--inv-text-secondary) uppercase">
+            <div className="space-y-6 pt-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="min-w-0">
+                  <div className="text-muted-foreground text-xs font-medium">
                     Invoice
                   </div>
-                  <div className="font-metrics mt-1 text-[32px] leading-none font-medium tracking-tight text-[var(--inv-text-primary)]">
+                  <div className="mt-1 font-mono text-xl font-semibold wrap-anywhere">
                     INV-{invoice.number}
                   </div>
                 </div>
-                <div className="text-right">
-                  <div className="font-data text-[11px] font-bold tracking-[0.08em] text-(--inv-text-secondary) uppercase">
+                <div className="min-w-0 text-right">
+                  <div className="text-muted-foreground text-xs font-medium">
                     Amount
                   </div>
-                  <div className="font-metrics mt-1 text-[32px] leading-none font-medium tracking-tight text-(--inv-accent-primary)">
+                  <div className="mt-1 text-xl font-semibold wrap-anywhere tabular-nums">
                     {formatCents(
                       invoice.amountCents,
                       invoice.currency as Currency,
@@ -65,40 +60,40 @@ export function InvoicePreviewPanel({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-(--inv-border) bg-[var(--inv-surface-elevated)] p-5">
-                <div className="font-data mb-3 text-[11px] font-bold tracking-[0.08em] text-(--inv-text-secondary) uppercase">
+              <div className="bg-card rounded-xl border p-4">
+                <div className="text-muted-foreground mb-2 text-xs font-medium">
                   Client Info
                 </div>
-                <div className="font-display text-[15px] font-medium text-[var(--inv-text-primary)]">
+                <div className="text-sm font-medium wrap-anywhere">
                   {invoice.client?.companyName ||
                     invoice.client?.contactName ||
                     "Unknown Client"}
                 </div>
-                <div className="font-data mt-1 text-[13px] text-[var(--inv-text-muted)]">
+                <div className="text-muted-foreground mt-1 text-sm wrap-anywhere">
                   {invoice.client?.email || "No Email Provided"}
                 </div>
               </div>
 
               <div>
-                <div className="font-data mb-4 text-[11px] font-bold tracking-[0.08em] text-(--inv-text-secondary) uppercase">
+                <div className="text-muted-foreground mb-2 text-xs font-medium">
                   Line Items
                 </div>
-                <div className="space-y-3">
+                <div>
                   {invoice.lineItems.length === 0 ? (
-                    <div className="font-data text-sm text-[var(--inv-text-muted)] italic">
+                    <div className="text-muted-foreground text-sm">
                       No line items.
                     </div>
                   ) : (
                     invoice.lineItems.map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between border-b border-(--inv-border) py-3 last:border-0 last:pb-0"
+                        className="grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-baseline gap-3 border-b py-3 last:border-0 last:pb-0"
                       >
                         <div>
-                          <div className="font-display text-[14px] font-medium text-[var(--inv-text-primary)]">
+                          <div className="text-sm font-medium wrap-anywhere">
                             {item.description}
                           </div>
-                          <div className="font-data mt-1 text-[12px] text-[var(--inv-text-muted)]">
+                          <div className="text-muted-foreground mt-1 text-xs wrap-anywhere tabular-nums">
                             Qty: {item.quantity} ×{" "}
                             {formatCents(
                               item.unitPriceCents,
@@ -106,7 +101,7 @@ export function InvoicePreviewPanel({
                             )}
                           </div>
                         </div>
-                        <div className="font-metrics text-[16px] font-medium text-[var(--inv-text-primary)]">
+                        <div className="text-right text-sm font-medium wrap-anywhere tabular-nums">
                           {formatCents(
                             Number(item.quantity) * item.unitPriceCents,
                             invoice.currency as Currency,
@@ -119,7 +114,7 @@ export function InvoicePreviewPanel({
               </div>
             </div>
           ) : (
-            <div className="font-data mt-10 text-center text-sm text-[var(--inv-text-muted)]">
+            <div className="text-muted-foreground mt-10 text-center text-sm">
               Invoice not found.
             </div>
           )}

@@ -52,24 +52,21 @@ export function InvoiceListTable({
       <button
         type="button"
         onClick={() => onSortChange(key)}
-        className="focus-visible:ring-ring hover:text-foreground inline-flex items-center gap-1 rounded-sm text-left text-xs focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        className={cn(
+          "focus-visible:outline-ring hover:text-foreground active:text-link inline-flex cursor-pointer items-center gap-1 rounded-sm text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+          active ? "text-foreground font-semibold" : "text-muted-foreground",
+        )}
         aria-label={`Sort by ${label}`}
       >
-        <span
-          className={cn(
-            active ? "text-foreground font-semibold" : "text-muted-foreground",
-          )}
-        >
-          {label}
-        </span>
+        <span>{label}</span>
         {active ? (
           sortDir === "asc" ? (
-            <ArrowUp className="text-foreground size-3" />
+            <ArrowUp className="size-3" />
           ) : (
-            <ArrowDown className="text-foreground size-3" />
+            <ArrowDown className="size-3" />
           )
         ) : (
-          <ArrowUpDown className="text-muted-foreground size-3" />
+          <ArrowUpDown className="size-3" />
         )}
       </button>
     );

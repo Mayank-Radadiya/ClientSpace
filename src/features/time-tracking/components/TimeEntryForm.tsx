@@ -24,7 +24,7 @@ import {
 import type { TimeEntry } from "./TimeEntries";
 
 export const selectClass =
-  "border-control bg-background w-full min-w-0 rounded-md border px-2.5 py-2 text-sm transition-control hover:border-accent-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60 pointer-coarse:min-h-11";
+  "border-control bg-background w-full min-w-0 rounded-md border px-2.5 py-2 text-sm enabled:hover:border-accent-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11";
 
 type ProjectOption = { id: string; name: string };
 
