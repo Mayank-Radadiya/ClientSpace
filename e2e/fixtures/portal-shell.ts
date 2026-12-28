@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
@@ -74,6 +74,8 @@ let demoStorage:
   | undefined;
 let redisOutage = false;
 const paidInvoiceId = "10000000-0000-4000-8000-000000000401";
+const inngestFixtureKey = "portal-fixture";
+const inngestEvents = z.array(z.object({ name: z.string().min(1) })).min(1);
 
 const redisCommand = z
   .tuple([z.string().min(1)])
@@ -212,6 +214,19 @@ const auth = createServer(async (request, response) => {
       response.end(
         JSON.stringify({ message: "Invalid invitation fixture request" }),
       );
+    }
+  } else if (
+    request.method === "POST" &&
+    request.url === `/e/${inngestFixtureKey}`
+  ) {
+    try {
+      const events = inngestEvents.parse(await readFixtureJson(request));
+      response.end(
+        JSON.stringify({ status: 200, ids: events.map(() => randomUUID()) }),
+      );
+    } catch {
+      response.statusCode = 400;
+      response.end(JSON.stringify({ status: 400, error: "Invalid event" }));
     }
   } else if (
     request.method === "POST" &&
@@ -370,6 +385,10 @@ try {
           SUPABASE_SERVICE_ROLE_KEY: "portal-fixture",
           UPSTASH_REDIS_REST_URL: `${authOrigin}/redis`,
           UPSTASH_REDIS_REST_TOKEN: "portal-fixture",
+          INNGEST_EVENT_KEY: inngestFixtureKey,
+          INNGEST_EVENT_API_BASE_URL: authOrigin,
+          INNGEST_BASE_URL: authOrigin,
+          INNGEST_DEV: authOrigin,
           RESEND_API_KEY: "invite-fixture",
           RESEND_BASE_URL: authOrigin,
           RESEND_WEBHOOK_SECRET: Buffer.from("local-invite-webhook").toString(
@@ -381,9 +400,6 @@ try {
             STRIPE_SECRET_KEY: "",
             GEMINI_API_KEY: "",
             VERCEL_API_TOKEN: "",
-            INNGEST_EVENT_KEY: "design-demo",
-            INNGEST_BASE_URL: authOrigin,
-            INNGEST_DEV: authOrigin,
           }),
         },
       },
