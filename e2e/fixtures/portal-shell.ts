@@ -330,7 +330,10 @@ try {
   if (designDemo) {
     demoData = await seedDesignDemo();
     const { makeDesignStorage } = await import("./design-storage");
-    demoStorage = await makeDesignStorage(appOrigin, client.token);
+    demoStorage = await makeDesignStorage(appOrigin, [
+      owner.token,
+      client.token,
+    ]);
   }
 
   if (!shutdown.signal.aborted) {

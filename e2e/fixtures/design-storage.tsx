@@ -34,7 +34,7 @@ function projectPdf(title: string) {
 /** Serve only PDFs rendered for this loopback demo from the seeded fixture. */
 export async function makeDesignStorage(
   appOrigin: string,
-  clientToken: string,
+  projectViewerTokens: readonly string[],
 ) {
   const [studio] = await isolationPool<
     { name: string; accentColor: string | null }[]
@@ -146,7 +146,9 @@ export async function makeDesignStorage(
       request.method === "POST" &&
       (request.headers.authorization === "Bearer portal-fixture" ||
         (key.startsWith("project-files/") &&
-          request.headers.authorization === `Bearer ${clientToken}`))
+          projectViewerTokens.some(
+            (token) => request.headers.authorization === `Bearer ${token}`,
+          )))
     ) {
       response.end(
         JSON.stringify({ signedURL: `/object/sign/${key}?token=${token}` }),
