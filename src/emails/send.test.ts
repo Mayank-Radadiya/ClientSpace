@@ -76,3 +76,29 @@ it("keeps the verified organization sender and owner reply address", async () =>
     }),
   );
 });
+
+it("defers sending when permanent bounce status cannot be checked", async () => {
+  pool.mockRejectedValueOnce(new Error("private database details"));
+  await expect(sendClientInviteEmail(invite)).rejects.toThrow(
+    "Recipient delivery status is temporarily unavailable.",
+  );
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("defers sending when the workspace sender lookup fails", async () => {
+  pool
+    .mockResolvedValueOnce([])
+    .mockRejectedValueOnce(new Error("private database details"));
+  await expect(
+    sendClientInviteEmail({ ...invite, orgId: "org" }),
+  ).rejects.toThrow("Workspace email settings are temporarily unavailable.");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("suppresses known permanent bounces", async () => {
+  pool.mockResolvedValueOnce([{ "?column?": 1 }]);
+  await expect(sendClientInviteEmail(invite)).resolves.toBe(
+    "suppressed_bounce",
+  );
+  expect(send).not.toHaveBeenCalled();
+});

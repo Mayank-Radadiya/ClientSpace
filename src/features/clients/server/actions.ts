@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { Ratelimit } from "@upstash/ratelimit";
 import { z } from "zod";
 import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import { clients, invitations } from "@/db/schema";
@@ -12,7 +13,11 @@ import { getClientInviteUrl } from "@/lib/app-url";
 import { sendClientInviteEmail } from "@/emails/send";
 import { setActiveOrg } from "@/lib/auth/orgSwitcher";
 import { inviteRateLimitRedis, RATE_LIMIT_ERROR } from "@/lib/rateLimit";
-import { RATE_LIMIT_UNAVAILABLE } from "@/lib/rate-limit-availability";
+import {
+  checkSharedRateLimit,
+  RATE_LIMIT_UNAVAILABLE,
+} from "@/lib/rate-limit-availability";
+import { getMutationRateLimiter, getRedis } from "@/lib/redis";
 import {
   inviteClientSchema,
   acceptInviteSignUpSchema,
@@ -21,6 +26,7 @@ import {
   type AcceptInviteSignInInput,
 } from "../schemas";
 import {
+  CLIENT_INVITE_LEASE_SECONDS,
   reserveInvitationByToken,
   type ClientInvitationReservation,
 } from "./queries";
@@ -35,11 +41,13 @@ async function rollbackInvitationToPending(
   try {
     await pool`
       UPDATE invitations
-      SET status = 'pending'
+      SET status = 'pending', reserved_at = NULL
       WHERE id = ${invitation.id}
         AND org_id = ${invitation.orgId}
         AND xmin::text = ${invitation.reservationVersion}
         AND status = 'in_use'
+        AND accepted_at IS NULL
+        AND expires_at > now()
     `;
   } catch (rollbackError) {
     console.error(
@@ -59,7 +67,7 @@ async function acceptReservedClientInvitation(
   await withSystemRLS(async (tx) => {
     const [reservation] = await tx
       .update(invitations)
-      .set({ status: "accepted", acceptedAt: new Date() })
+      .set({ status: "accepted", acceptedAt: new Date(), reservedAt: null })
       .where(
         and(
           eq(invitations.id, invitation.id),
@@ -70,7 +78,9 @@ async function acceptReservedClientInvitation(
           eq(invitations.type, "client"),
           eq(invitations.status, "in_use"),
           sql`${invitations}.xmin::text = ${invitation.reservationVersion}`,
-          gt(invitations.expiresAt, new Date()),
+          isNull(invitations.acceptedAt),
+          sql`${invitations.expiresAt} > now()`,
+          sql`${invitations.reservedAt} > now() - ${CLIENT_INVITE_LEASE_SECONDS} * interval '1 second'`,
         ),
       )
       .returning({ id: invitations.id });
@@ -199,6 +209,13 @@ export async function inviteClientAction(
     };
   }
 
+  try {
+    const quota = await getMutationRateLimiter().limit(ctx.userId);
+    if (!quota.success) return { error: RATE_LIMIT_ERROR };
+  } catch {
+    return { error: RATE_LIMIT_UNAVAILABLE };
+  }
+
   const email = parsed.data.email.toLowerCase();
   let { companyName, contactName } = parsed.data;
   const rawToken = randomBytes(32).toString("hex");
@@ -233,7 +250,7 @@ export async function inviteClientAction(
             eq(invitations.orgId, ctx.orgId),
             sql`lower(${invitations.email}) = ${email}`,
             eq(invitations.type, "client"),
-            eq(invitations.status, "pending"),
+            inArray(invitations.status, ["pending", "in_use"]),
             gt(invitations.expiresAt, new Date()),
           ),
           columns: { id: true },
@@ -366,13 +383,15 @@ export async function resendInviteAction(
         ) {
           return { error: "Invitation not found." };
         }
-        if (invitation.status !== "pending") {
+        if (invitation.status !== "pending" && invitation.status !== "in_use") {
           return { error: "Only pending invitations can be resent." };
         }
 
         const [updated] = await tx
           .update(invitations)
           .set({
+            status: "pending",
+            reservedAt: null,
             tokenHash: createHash("sha256").update(rawToken).digest("hex"),
             expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000),
           })
@@ -381,7 +400,18 @@ export async function resendInviteAction(
               eq(invitations.id, invitationId),
               eq(invitations.orgId, ctx.orgId),
               eq(invitations.type, "client"),
-              eq(invitations.status, "pending"),
+              isNull(invitations.acceptedAt),
+              or(
+                eq(invitations.status, "pending"),
+                and(
+                  eq(invitations.status, "in_use"),
+                  sql`${invitations.expiresAt} > now()`,
+                  or(
+                    isNull(invitations.reservedAt),
+                    sql`${invitations.reservedAt} <= now() - ${CLIENT_INVITE_LEASE_SECONDS} * interval '1 second'`,
+                  ),
+                ),
+              ),
               eq(invitations.tokenHash, invitation.tokenHash),
             ),
           )
@@ -409,7 +439,7 @@ export async function resendInviteAction(
 
 /** Revoke a pending invitation in the active organization. */
 export async function revokeInviteAction(
-  invitationId: string,
+  rawInvitationId: unknown,
 ): Promise<{ success: true } | InviteActionError> {
   const ctx = await getSessionContext();
   if (!ctx) return { error: "Unauthorized." };
@@ -417,8 +447,12 @@ export async function revokeInviteAction(
     return { error: "Only admins can revoke invitations." };
   }
 
+  const parsedId = z.uuid().safeParse(rawInvitationId);
+  if (!parsedId.success) return { error: "Invitation not found." };
+  const invitationId = parsedId.data;
+
   try {
-    const result = await withRLS(ctx, async (tx) => {
+    return await withRLS(ctx, async (tx) => {
       const invitation = await tx.query.invitations.findFirst({
         where: and(
           eq(invitations.id, invitationId),
@@ -427,25 +461,28 @@ export async function revokeInviteAction(
         columns: { id: true, status: true },
       });
 
-      if (!invitation) return null;
+      if (!invitation) return { error: "Invitation not found." };
       if (invitation.status !== "pending") {
-        throw new Error("CANNOT_REVOKE_NON_PENDING");
+        return { error: "Only pending invitations can be revoked." };
       }
 
-      await tx
+      const [revoked] = await tx
         .update(invitations)
         .set({ status: "revoked" })
-        .where(eq(invitations.id, invitationId));
+        .where(
+          and(
+            eq(invitations.id, invitationId),
+            eq(invitations.orgId, ctx.orgId),
+            eq(invitations.status, "pending"),
+          ),
+        )
+        .returning({ id: invitations.id });
 
-      return { ok: true };
+      if (!revoked)
+        return { error: "Only pending invitations can be revoked." };
+      return { success: true };
     });
-
-    if (!result) return { error: "Invitation not found." };
-    return { success: true };
   } catch (err) {
-    if (err instanceof Error && err.message === "CANNOT_REVOKE_NON_PENDING") {
-      return { error: "Only pending invitations can be revoked." };
-    }
     console.error("[revokeInviteAction] Failed:", err);
     return { error: "Failed to revoke invitation. Please try again." };
   }
@@ -466,6 +503,26 @@ export type AcceptInviteResult = {
 
 const CONFIRM_INVITE_EMAIL =
   "Confirm your email, then return to this invitation and sign in on the Sign In tab.";
+
+async function checkInviteAcceptanceQuota(email: string, ip: string) {
+  try {
+    // Stop throttled sources before they consume another person's shared quota.
+    const allowed =
+      (await inviteRateLimitRedis(`${email}:${ip}`)) &&
+      (await checkSharedRateLimit(
+        () =>
+          new Ratelimit({
+            redis: getRedis(),
+            limiter: Ratelimit.slidingWindow(30, "3600 s"),
+            prefix: "ratelimit:client-invite-email",
+          }),
+        email.toLowerCase(),
+      ));
+    return allowed ? null : RATE_LIMIT_ERROR;
+  } catch {
+    return RATE_LIMIT_UNAVAILABLE;
+  }
+}
 
 /**
  * Accept client invitation by creating a new account (sign up flow)
@@ -490,14 +547,8 @@ export async function acceptInviteSignUpAction(
 
   const { token, email, name, password } = parsed.data;
 
-  // 0. Rate limit check by email
-  try {
-    if (!(await inviteRateLimitRedis(email))) {
-      return { error: RATE_LIMIT_ERROR };
-    }
-  } catch {
-    return { error: RATE_LIMIT_UNAVAILABLE };
-  }
+  const quotaError = await checkInviteAcceptanceQuota(email, requestMeta.ip);
+  if (quotaError) return { error: quotaError };
 
   // 1. Validate invitation
   const invitation = await reserveInvitationByToken(token, email);
@@ -609,14 +660,8 @@ export async function acceptInviteSignInAction(
 
   const { token, email, password } = parsed.data;
 
-  // 0. Rate limit check by email
-  try {
-    if (!(await inviteRateLimitRedis(email))) {
-      return { error: RATE_LIMIT_ERROR };
-    }
-  } catch {
-    return { error: RATE_LIMIT_UNAVAILABLE };
-  }
+  const quotaError = await checkInviteAcceptanceQuota(email, requestMeta.ip);
+  if (quotaError) return { error: quotaError };
 
   // 1. Validate invitation
   const invitation = await reserveInvitationByToken(token, email);
@@ -642,12 +687,17 @@ export async function acceptInviteSignInAction(
     if (error || !user) {
       if (error?.code === "email_not_confirmed")
         return { error: CONFIRM_INVITE_EMAIL };
-      return {
-        error:
-          error?.message === "Invalid login credentials"
-            ? "Invalid password. Try again on the Sign In tab or reset your password at /forgot-password."
-            : error?.message || "Failed to sign in. Please try again.",
-      };
+      if (
+        error?.code === "invalid_credentials" ||
+        error?.message === "Invalid login credentials"
+      ) {
+        return {
+          error:
+            "Invalid password. Try again on the Sign In tab or reset your password at /forgot-password.",
+        };
+      }
+      if (error) console.error("[clientInvite] Sign-in failed:", error);
+      return { error: "Failed to sign in. Please try again." };
     }
 
     if (!user.email_confirmed_at) return { error: CONFIRM_INVITE_EMAIL };

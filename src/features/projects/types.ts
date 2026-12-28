@@ -1,4 +1,3 @@
-import { InferSelectModel } from "drizzle-orm";
 import { projects, clients } from "@/db/schema";
 
 export const projectColumns = {

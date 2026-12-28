@@ -15,7 +15,6 @@ type CommentInputProps = {
 };
 
 export function CommentInput({
-  assetId: _assetId,
   parentId,
   onSubmit,
   onCancelReply,

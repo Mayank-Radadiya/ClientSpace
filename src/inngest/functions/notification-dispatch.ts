@@ -2,18 +2,8 @@
 // Unified notification worker — fans out every notifications/dispatch event
 // to in-app, email, and Slack channels in parallel.
 //
-// Architecture:
-//   1. resolve-preferences   → load user prefs, merge with DEFAULT_PREFERENCES
-//   2. insert-in-app         → write to notifications table
-//   3. fan-out               → Promise.allSettled over enabled channels
-//      a. email              → Resend (React Email template)
-//      b. slack              → Slack Incoming Webhook (Block Kit)
-//   4. mark-delivered        → update deliveryStatus in notifications row
-//
-// Security rules (enforced inside worker, not at dispatch site):
-//   - Slack payloads: title + actionUrl ONLY — no PII, no financial amounts
-//   - slackWebhookUrl read from organizations.slackWebhookUrl (server-only)
-
+// Inngest checkpoints each channel independently, including its final outcome.
+import { NonRetriableError } from "inngest";
 import type { TransactionScope } from "@/db/rls";
 import { eq, and } from "drizzle-orm";
 import {
@@ -125,6 +115,13 @@ function buildSlackBlocks(payload: NotificationPayload) {
   return { blocks };
 }
 
+type ExternalChannel = "email" | "slack";
+type DeliveryAttempt =
+  | { status: "delivered" | "skipped" }
+  | { status: "failed"; retryable: boolean; reason: string };
+
+const retryDelays = ["5s", "30s"];
+
 // ─── Inngest worker ───────────────────────────────────────────────────────────
 
 export const processNotification = inngest.createFunction(
@@ -137,7 +134,7 @@ export const processNotification = inngest.createFunction(
     },
   },
   { event: "notifications/dispatch" },
-  async ({ event, step }) => {
+  async ({ event, runId, step }) => {
     const queuedPayload = event.data as NotificationPayload;
     const { orgId, recipientUserId, type } = queuedPayload;
 
@@ -266,138 +263,140 @@ export const processNotification = inngest.createFunction(
       return row.id;
     });
 
-    // ── Step 3: Fan-out to external channels ──────────────────────────────────
-    await step.run("fan-out-channels", async () => {
-      const outbound = {
-        ...payload,
-        actionUrl: notificationActionUrl(payload.actionUrl, role, orgId),
-      };
-      const tasks: Promise<{
-        channel: string;
-        ok: boolean;
-        skipped?: boolean;
-        error?: string;
-      }>[] = [];
+    const outbound = {
+      ...payload,
+      actionUrl: notificationActionUrl(payload.actionUrl, role, orgId),
+    };
 
-      // ─ Email ───────────────────────────────────────────────────────────────
-      if (prefs.email && user.email && process.env.RESEND_API_KEY) {
-        tasks.push(
-          (async () => {
-            try {
-              const emailContent = buildEmailHtml(
-                outbound,
-                role,
-                notificationActionUrl("/settings/notifications", role, orgId),
-              );
-
-              const fromEmail =
-                process.env.DEFAULT_FROM_EMAIL ??
-                process.env.RESEND_FROM_EMAIL ??
-                process.env.NOTIFICATIONS_FROM_EMAIL ??
-                process.env.ONBOARDING_FROM_EMAIL ??
-                "ClientSpace <hello@clientspace.qzz.io>";
-
-              const sendEmail = () =>
-                getResend().emails.send({
-                  from: fromEmail,
-                  to: user.email,
-                  subject: emailContent.subject,
-                  html: emailContent.html,
-                });
-              const result = await deliverIfCurrent(sendEmail);
-              if (result === null)
-                return { channel: "email", ok: true, skipped: true };
-              if (result.error) {
-                return {
-                  channel: "email",
-                  ok: false,
-                  error: result.error.message,
-                };
-              }
-
-              return { channel: "email", ok: true };
-            } catch (err) {
-              const msg = err instanceof Error ? err.message : String(err);
-              return { channel: "email", ok: false, error: msg };
-            }
-          })(),
+    async function deliverChannel(
+      channel: ExternalChannel,
+      send: (key: string) => Promise<DeliveryAttempt>,
+    ) {
+      const key = `notification/${event.id ?? runId}/${channel}`;
+      for (let index = 0; ; index++) {
+        // Only unsatisfied channels get another step. Every attempt outcome is
+        // checkpointed, and Resend also deduplicates retries at the provider.
+        const result = await step.run(`deliver-${channel}-${index}`, () =>
+          send(key),
         );
+        const delay = retryDelays[index];
+        if (result.status !== "failed" || !result.retryable || !delay) {
+          return { key, ...result };
+        }
+        await step.sleep(`retry-${channel}-${index}`, delay);
       }
+    }
 
-      // ─ Slack ───────────────────────────────────────────────────────────────
-      // SECURITY: slackWebhookUrl is read server-side only. Never sent to client.
-      // SECURITY: Block Kit payload contains ONLY title + actionUrl — no PII.
-      const slackOrg =
-        prefs.slack && !outbound.workspaceSlackHandled
-          ? await db.query.organizations.findFirst({
-              where: eq(organizations.id, orgId),
-              columns: { slackWebhookUrl: true },
-            })
-          : null;
-      const slackWebhookUrl = slackOrg?.slackWebhookUrl;
-      if (slackWebhookUrl) {
-        tasks.push(
-          (async () => {
-            try {
-              const result = await deliverIfCurrent(() =>
-                postSavedSlackWebhook(
-                  orgId,
-                  slackWebhookUrl,
-                  buildSlackBlocks(outbound),
-                ),
-              );
-              if (result === null)
-                return { channel: "slack", ok: true, skipped: true };
-              return { channel: "slack", ok: true };
-            } catch (err) {
-              const msg = err instanceof Error ? err.message : String(err);
-              return { channel: "slack", ok: false, error: msg };
-            }
-          })(),
-        );
-      }
+    const [email, slack] = await Promise.all([
+      deliverChannel("email", async (idempotencyKey) => {
+        if (!prefs.email || !user.email) return { status: "skipped" };
+        if (!process.env.RESEND_API_KEY) {
+          return {
+            status: "failed",
+            retryable: false,
+            reason: "Email provider is unconfigured",
+          };
+        }
 
-      // Collect results — don't let one channel failure block others
-      const results = await Promise.allSettled(tasks);
+        try {
+          const emailContent = buildEmailHtml(
+            outbound,
+            role,
+            notificationActionUrl("/settings/notifications", role, orgId),
+          );
+          const from =
+            process.env.DEFAULT_FROM_EMAIL ??
+            process.env.RESEND_FROM_EMAIL ??
+            process.env.NOTIFICATIONS_FROM_EMAIL ??
+            process.env.ONBOARDING_FROM_EMAIL ??
+            "ClientSpace <hello@clientspace.qzz.io>";
+          const result = await deliverIfCurrent(() =>
+            getResend().emails.send(
+              {
+                from,
+                to: user.email,
+                ...emailContent,
+              },
+              { idempotencyKey },
+            ),
+          );
+          if (!result) return { status: "skipped" };
+          if (!result.error) return { status: "delivered" };
 
-      const failures = results
-        .filter(
-          (r) =>
-            r.status === "rejected" ||
-            (r.status === "fulfilled" && !r.value.ok),
-        )
-        .map((r) =>
-          r.status === "rejected"
-            ? { channel: "unknown", error: String(r.reason) }
-            : r.status === "fulfilled"
-              ? { channel: r.value.channel, error: r.value.error }
-              : { channel: "unknown", error: "unknown" },
-        );
+          const { statusCode, name } = result.error;
+          return {
+            status: "failed",
+            retryable:
+              statusCode === null ||
+              statusCode === 408 ||
+              statusCode === 429 ||
+              statusCode >= 500 ||
+              name === "concurrent_idempotent_requests",
+            reason: "Email provider rejected the notification",
+          };
+        } catch {
+          return {
+            status: "failed",
+            retryable: true,
+            reason: "Email delivery request failed",
+          };
+        }
+      }),
+      deliverChannel("slack", async () => {
+        if (!prefs.slack || outbound.workspaceSlackHandled)
+          return { status: "skipped" };
 
-      const skipped = results.filter(
-        (result) => result.status === "fulfilled" && result.value.skipped,
-      ).length;
-      const attempted = results.length - skipped;
-      // Update in-app notification delivery status if all attempted external channels failed
-      if (notificationId && failures.length === attempted && attempted > 0) {
+        try {
+          const slackOrg = await db.query.organizations.findFirst({
+            where: eq(organizations.id, orgId),
+            columns: { slackWebhookUrl: true },
+          });
+          const destination = slackOrg?.slackWebhookUrl;
+          if (!destination) return { status: "skipped" };
+          const result = await deliverIfCurrent(() =>
+            postSavedSlackWebhook(
+              orgId,
+              destination,
+              buildSlackBlocks(outbound),
+            ),
+          );
+          return { status: result === null ? "skipped" : "delivered" };
+        } catch (error) {
+          return {
+            status: "failed",
+            retryable: !(
+              error instanceof Error &&
+              error.message === "Invalid Slack webhook URL."
+            ),
+            reason: "Slack delivery request failed",
+          };
+        }
+      }),
+    ]);
+
+    const channels = { email, slack };
+    const failures = Object.entries(channels).flatMap(([channel, result]) =>
+      result.status === "failed" ? [`${channel}: ${result.reason}`] : [],
+    );
+    if (failures.length === 0) return { ok: true, notificationId, channels };
+
+    await step.run("record-delivery-failures", async () => {
+      if (notificationId) {
         await db
           .update(notifications)
-          .set({
-            deliveryError: failures
-              .map((f) => `${f.channel}: ${f.error ?? "failed"}`)
-              .join("; "),
-          })
-          .where(eq(notifications.id, notificationId));
+          .set({ deliveryError: failures.join("; ") })
+          .where(
+            and(
+              eq(notifications.id, notificationId),
+              eq(notifications.orgId, orgId),
+              eq(notifications.userId, recipientUserId),
+            ),
+          );
       }
-
-      return {
-        delivered: attempted - failures.length,
-        failed: failures.length,
-        details: failures,
-      };
+      return channels;
     });
 
-    return { ok: true, notificationId };
+    throw new NonRetriableError(failures.join("; "));
   },
 );
 

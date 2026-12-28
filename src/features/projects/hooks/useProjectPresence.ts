@@ -137,7 +137,6 @@ export function useProjectPresence(
     };
     // Re-run when projectId changes (navigating between projects).
     // currentUser.userId is stable; activeTab changes are handled via updateActiveTab.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, currentUser.userId]);
 
   /**

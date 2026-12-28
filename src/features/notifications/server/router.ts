@@ -3,23 +3,32 @@
 //
 // Procedures:
 //   notifications.getPreferences         — get user's channel preference matrix
-//   notifications.updatePreferences      — upsert the preference matrix
+//   notifications.updatePreferences      — upsert supplied event preferences
+//   notifications.patchPreferences       — upsert scoped channel preferences
 //   notifications.updateSlackWebhook     — set/clear org Slack webhook (owner/admin only)
 //   notifications.testSlackWebhook       — fire a test message to configured webhook
 
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
-import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
+import { and, eq, sql } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
+import {
+  createTRPCRouter,
+  protectedProcedure,
+  rateLimitedProcedure,
+} from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
 import { notificationPreferences } from "@/db/schema";
-import { DEFAULT_PREFERENCES } from "@/features/notifications/events";
+import type { SessionContext } from "@/db/rls";
+import {
+  DEFAULT_PREFERENCES,
+  NOTIFICATION_EVENTS,
+  type ChannelPreference,
+} from "@/features/notifications/events";
 
-// eslint-disable-next-line boundaries/element-types -- Legacy Slack routes share the webhook authorization and rate limiter.
 import {
   webhookAdministrator,
   webhookMutation,
 } from "@/features/webhooks/server/router";
-// eslint-disable-next-line boundaries/element-types -- Legacy Slack routes use the same stored destination as webhook settings.
 import {
   getSlackStatus,
   saveSlackWebhook,
@@ -34,7 +43,35 @@ const channelPreferenceSchema = z.object({
   slack: z.boolean(),
 });
 
-const preferencesMapSchema = z.record(z.string(), channelPreferenceSchema);
+const preferencesPatchSchema = z.partialRecord(
+  z.enum(Object.values(NOTIFICATION_EVENTS)),
+  channelPreferenceSchema.strict().partial(),
+);
+
+async function upsertPreferences(
+  ctx: SessionContext,
+  preferences: Record<string, Partial<ChannelPreference>>,
+) {
+  return withRLS(ctx, async (tx) => {
+    // Merge within each supplied event before merging the event map.
+    // Concurrent writes to the same channel use the last committed patch.
+    await tx
+      .insert(notificationPreferences)
+      .values({ userId: ctx.userId, orgId: ctx.orgId, preferences })
+      .onConflictDoUpdate({
+        target: [notificationPreferences.userId, notificationPreferences.orgId],
+        set: {
+          preferences: sql`${notificationPreferences.preferences} || coalesce((
+            select jsonb_object_agg(patch.key, coalesce(${notificationPreferences.preferences} -> patch.key, '{}'::jsonb) || patch.value)
+            from jsonb_each(excluded.preferences) as patch
+          ), '{}'::jsonb)`,
+          updatedAt: sql`now()`,
+        },
+      });
+
+    return { success: true };
+  });
+}
 
 // ─── Router ───────────────────────────────────────────────────────────────────
 
@@ -78,42 +115,30 @@ export const notificationsRouter = createTRPCRouter({
     });
   }),
 
-  /**
-   * Upserts the user's channel preference matrix.
-   * Partial updates are supported — only provided keys are changed.
-   */
-  updatePreferences: protectedProcedure
-    .input(z.object({ preferences: preferencesMapSchema }))
-    .mutation(async ({ ctx, input }) => {
-      return withRLS(ctx, async (tx) => {
-        const existing = await tx.query.notificationPreferences.findFirst({
-          where: and(
-            eq(notificationPreferences.userId, ctx.userId),
-            eq(notificationPreferences.orgId, ctx.orgId),
-          ),
-          columns: { id: true, preferences: true },
+  /** Upsert complete preferences for the events provided by the portal. */
+  updatePreferences: rateLimitedProcedure
+    .input(
+      z.object({ preferences: z.record(z.string(), channelPreferenceSchema) }),
+    )
+    .mutation(({ ctx, input }) => upsertPreferences(ctx, input.preferences)),
+
+  /** Upsert channel patches for this user's active workspace. */
+  patchPreferences: rateLimitedProcedure
+    .input(
+      z.object({
+        expectedOrgId: z.uuid(),
+        preferences: preferencesPatchSchema,
+      }),
+    )
+    .mutation(({ ctx, input }) => {
+      if (input.expectedOrgId !== ctx.orgId) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Your workspace changed. Reload the page and try again.",
         });
+      }
 
-        if (existing) {
-          // Merge new preferences over the existing ones
-          const merged = {
-            ...(existing.preferences as Record<string, unknown>),
-            ...input.preferences,
-          };
-          await tx
-            .update(notificationPreferences)
-            .set({ preferences: merged, updatedAt: new Date() })
-            .where(eq(notificationPreferences.id, existing.id));
-        } else {
-          await tx.insert(notificationPreferences).values({
-            userId: ctx.userId,
-            orgId: ctx.orgId,
-            preferences: input.preferences,
-          });
-        }
-
-        return { success: true };
-      });
+      return upsertPreferences(ctx, input.preferences);
     }),
 
   updateSlackWebhook: webhookMutation

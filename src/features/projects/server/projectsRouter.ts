@@ -27,13 +27,19 @@ import { inngest } from "@/inngest/client";
 import { ProjectDeleteConflict } from "./project-delete-guards";
 import { revalidateProjectCache } from "./cache";
 
+const projectMemberInputErrors = [
+  "Project not found in this organization.",
+  "That user is not a team member of your organisation.",
+  "That person is already a member of this project.",
+];
+
 export const projectsRouter = createTRPCRouter({
   list: protectedProcedure
     .input(projectListInput)
     .query(async ({ ctx, input }) => {
       try {
         return await getProjectList(ctx.orgId, ctx.userId, input);
-      } catch (error) {
+      } catch {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to list projects.",
@@ -169,7 +175,7 @@ export const projectsRouter = createTRPCRouter({
           },
         );
         return archived;
-      } catch (error) {
+      } catch {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to archive project.",
@@ -227,13 +233,16 @@ export const projectsRouter = createTRPCRouter({
       try {
         return await addProjectMember(ctx, input.projectId, input.email);
       } catch (error) {
-        // Surface descriptive messages from addProjectMember verbatim
+        const inputError = projectMemberInputErrors.find(
+          (message) => error instanceof Error && message === error.message,
+        );
+        if (inputError) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: inputError });
+        }
+        console.error("[projects.inviteMember] Failed to add member:", error);
         throw new TRPCError({
-          code: "BAD_REQUEST",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Failed to add member to project.",
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Failed to add member to project.",
         });
       }
     }),
