@@ -1,20 +1,38 @@
-import { eq } from "drizzle-orm";
-import { withRLS } from "@/db/createDrizzleClient";
-import { orgMemberships } from "@/db/schema";
+import { z } from "zod";
+import { getOrgMemberships } from "@/lib/auth/getOrgMemberships";
+import { getActiveOrgId } from "@/lib/auth/orgSwitcher";
+import { canManageWorkspace } from "@/lib/auth/workspace-capabilities";
 
-/**
- * Fetches the primary organization membership for a given user.
- */
-export async function getUserExistingMembership(userId: string) {
+export const onboardingWorkspaceIdSchema = z.uuid();
+
+export const workspaceLookupError =
+  "We couldn’t load your workspace. Please try again.";
+
+/** Resolve the active workspace only if the authenticated user can manage it. */
+export async function getOnboardingWorkspace(
+  userId: string,
+  expectedOrgId?: string,
+) {
+  const activeOrgId = await getActiveOrgId();
+  if (expectedOrgId !== undefined && expectedOrgId !== activeOrgId) {
+    return { status: "changed" } as const;
+  }
+
   try {
-    return await withRLS({ userId, orgId: "SYSTEM" }, async (tx) => {
-      return tx.query.orgMemberships.findFirst({
-        where: eq(orgMemberships.userId, userId),
-      });
-    });
-  } catch (error) {
-    console.error("Error fetching user membership:", error);
-    // Depending on your error handling strategy, throw or return null
-    return null;
+    const memberships = await getOrgMemberships(userId);
+    if (memberships.length === 0) return { status: "missing" } as const;
+
+    const membership = memberships.find(({ orgId }) => orgId === activeOrgId);
+    if (!membership || !canManageWorkspace(membership.role)) {
+      return { status: "denied" } as const;
+    }
+    return {
+      status: "ready",
+      orgId: membership.orgId,
+      name: membership.organization.name,
+    } as const;
+  } catch {
+    console.error("Onboarding workspace membership lookup failed.");
+    return { status: "unavailable" } as const;
   }
 }

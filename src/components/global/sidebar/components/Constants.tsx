@@ -15,13 +15,20 @@ import {
   Newspaper,
 } from "lucide-react";
 
-export const navigation = [
+import { canManageWorkspace } from "@/lib/auth/workspace-capabilities";
+
+const navigation = [
   {
     title: "Overview",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { label: "Analytics", href: "/analytics", icon: BarChart3 },
-      { label: "Reports", href: "/reports", icon: TrendingUp },
+      {
+        label: "Reports",
+        href: "/reports",
+        icon: TrendingUp,
+        requiresManagement: true,
+      },
       { label: "Activity", href: "/activity", icon: Activity },
     ],
   },
@@ -51,4 +58,13 @@ export const navigation = [
     ],
   },
 ];
+// The shell uses this list to name the current route, including access-denied pages.
 export const workspacePages = navigation.flatMap((group) => group.items);
+
+export function workspaceNavigation(role: string) {
+  const canManage = canManageWorkspace(role);
+  return navigation.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.requiresManagement || canManage),
+  }));
+}

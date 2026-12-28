@@ -213,7 +213,7 @@ export function CreateOrganizationForm() {
                 What best describes you?
               </h1>
               <p className="text-muted-foreground text-sm leading-relaxed">
-                We&apos;ll tailor your dashboard and templates to your choice.
+                We’ll save your choice as your workspace type.
               </p>
             </header>
             <div

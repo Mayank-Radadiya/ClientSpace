@@ -565,3 +565,56 @@ test.describe("Sign-in feedback", () => {
     await expect(toast).toHaveCount(0);
   });
 });
+
+test.describe("Mobile landing anchor navigation", () => {
+  test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+
+  test("moves keyboard focus to the destination heading, preserving the fragment", async ({
+    page,
+  }) => {
+    expect((await page.goto("/"))?.ok()).toBe(true);
+    const menu = page.getByRole("navigation", { name: "Main", exact: true });
+    const trigger = page.getByRole("button", { name: /^(Open|Close) menu$/ });
+    const destinations = [
+      ["Features", "features"],
+      ["How it works", "how-it-works"],
+      ["Plans", "pricing"],
+      ["FAQ", "faq"],
+    ];
+
+    for (const [name, id] of destinations) {
+      await trigger.focus();
+      await trigger.press("Enter");
+      const link = menu.getByRole("link", { name, exact: true });
+      await link.focus();
+      await link.press("Enter");
+
+      await expect(menu).toBeHidden();
+      await expect(page).toHaveURL(new RegExp(`#${id}$`));
+      const heading = page.locator(`#${id} h2`).first();
+      await expect(heading.and(page.locator(":focus-visible"))).toBeFocused();
+      await expect(heading).toBeInViewport();
+    }
+
+    await trigger.press("Enter");
+    const link = menu.getByRole("link", { name: "Features" });
+    await link.focus();
+    await link.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+});
+
+test("marketing indexing follows deployment policy while sign-in stays private", async ({
+  page,
+}) => {
+  expect((await page.goto("/"))?.ok()).toBe(true);
+  const robots = page.locator('meta[name="robots"]');
+  const production = process.env.VERCEL_ENV === "production";
+  await expect(robots).toHaveAttribute(
+    "content",
+    production ? "index, follow" : "noindex, nofollow",
+  );
+  expect((await page.goto("/login"))?.ok()).toBe(true);
+  await expect(robots).toHaveAttribute("content", "noindex, nofollow");
+});
