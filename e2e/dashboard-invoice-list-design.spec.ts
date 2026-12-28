@@ -16,10 +16,14 @@ const accountsSchema = z.object({
   accounts: z.object({
     owner: z.object({ session: z.string(), orgId: z.uuid() }),
     empty: z.object({ session: z.string(), orgId: z.uuid() }),
+    client: z.object({ session: z.string(), orgId: z.uuid() }),
   }),
 });
 
-async function signIn(context: BrowserContext, accountName: "owner" | "empty") {
+async function signIn(
+  context: BrowserContext,
+  accountName: "owner" | "empty" | "client",
+) {
   const response = await context.request.get(`${auth}/design-demo`);
   expect(response.ok()).toBe(true);
   const { orgId, session } = accountsSchema.parse(await response.json())
@@ -43,6 +47,32 @@ async function open(page: Page, route: string) {
 test.describe("Dashboard and invoice list design fixture", () => {
   test.skip(!app || !auth, "Uses the local Phase 0 design fixture.");
   test.use({ reducedMotion: "reduce" });
+
+  test("keeps wide invoice rows inside the tablet portal", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await signIn(context, "client");
+
+    for (const route of ["/portal", "/portal/invoices"]) {
+      await open(page, route);
+      const table = page.getByRole("table", { name: "Invoices", exact: true });
+      await expect(table).toBeVisible();
+      expect(
+        await table.evaluate((element) => {
+          const scroller = element.parentElement!;
+          return scroller.scrollWidth > scroller.clientWidth;
+        }),
+      ).toBe(true);
+      expect(
+        await page.evaluate(() => {
+          const root = document.documentElement;
+          return root.scrollWidth - root.clientWidth;
+        }),
+      ).toBe(0);
+    }
+  });
 
   for (const route of ["dashboard", "invoices"] as const) {
     for (const account of ["owner", "empty"] as const) {

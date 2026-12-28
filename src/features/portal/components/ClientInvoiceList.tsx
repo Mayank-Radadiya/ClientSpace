@@ -145,7 +145,7 @@ export function ClientInvoiceList({
           </li>
         ))}
       </ul>
-      <div className="bg-card hidden min-w-0 overflow-x-auto rounded-xl border sm:block">
+      <div className="bg-card relative hidden min-w-0 overflow-x-auto rounded-xl border sm:block">
         <table aria-label="Invoices" className="w-full text-sm">
           <thead className="bg-sidebar text-muted-foreground">
             <tr>
