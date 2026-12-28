@@ -110,3 +110,31 @@ it.each([
     );
   },
 );
+
+it("isolates login failures by IP until the higher per-email ceiling is reached", async () => {
+  const counters = new Map<string, number>();
+  const lockouts = new Map<string, string>();
+  mocks.incr.mockImplementation(async (key: string) => {
+    const count = (counters.get(key) ?? 0) + 1;
+    counters.set(key, count);
+    return count;
+  });
+  mocks.del.mockImplementation(async (key: string) => {
+    counters.delete(key);
+  });
+  mocks.setex.mockImplementation(
+    async (key: string, _seconds: number, value: string) => {
+      lockouts.set(key, value);
+    },
+  );
+  mocks.get.mockImplementation(
+    async (key: string) => lockouts.get(key) ?? null,
+  );
+  const email = "member@example.test";
+  for (let i = 0; i < 5; i++) await recordFailedLogin(email, "192.0.2.1");
+  expect(await checkAccountLockout(email, "192.0.2.1")).toBe(true);
+  expect(await checkAccountLockout(email, "192.0.2.2")).toBe(false);
+  for (let i = 0; i < 15; i++)
+    await recordFailedLogin(email, "192.0.2." + (i + 2));
+  expect(await checkAccountLockout(email, "192.0.2.20")).toBe(true);
+});

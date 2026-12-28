@@ -5,6 +5,8 @@ import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { setActiveOrg, clearActiveOrg } from "@/lib/auth/orgSwitcher";
+import { getClientIp } from "@/lib/auth/client-ip";
+import { readAccessTokenClaims } from "@/lib/auth/getCachedUser";
 import { invalidateUserCache } from "@/lib/auth/invalidateUserCache";
 import {
   loginSchema,
@@ -24,6 +26,7 @@ import {
   authRateLimit,
   signupRateLimit,
   passwordResetRateLimit,
+  passwordResetEmailRateLimit,
   checkAccountLockout,
   recordFailedLogin,
   clearAccountLockout,
@@ -34,17 +37,31 @@ import {
   checkSharedRateLimit,
   RATE_LIMIT_UNAVAILABLE,
 } from "@/lib/rate-limit-availability";
-import { blockToken } from "@/lib/redis";
+import { blockToken, getMutationRateLimiter } from "@/lib/redis";
 import { portalLoginDestination } from "@/lib/auth/portal-destination";
 import { logAuthEvent } from "@/lib/authAudit";
 import { getLoginReturnPath, serializeReturnPath } from "../return-path";
 
-async function getClientIp(): Promise<string> {
-  const headersList = await headers();
+const passwordResetError =
+  "Could not request a password reset. Please try again.";
+
+function logProviderError(
+  operation: string,
+  error: { code?: string; status?: number },
+) {
+  console.error(`[auth] ${operation} failed:`, {
+    code: error.code,
+    status: error.status,
+  });
+}
+
+async function allowPasswordReset(email: string, ip: string): Promise<boolean> {
+  const normalized = email.toLowerCase();
   return (
-    headersList.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    headersList.get("x-real-ip") ??
-    "unknown"
+    (await checkSharedRateLimit(
+      passwordResetRateLimit,
+      `${normalized}:${ip}`,
+    )) && (await checkSharedRateLimit(passwordResetEmailRateLimit, normalized))
   );
 }
 
@@ -68,13 +85,18 @@ export async function loginAction(
     };
   }
 
-  const ip = await getClientIp();
+  const ip = getClientIp(await headers()) ?? "unknown";
   const email = parsed.data.email;
 
   try {
-    if (await checkAccountLockout(email))
+    if (await checkAccountLockout(email, ip))
       return { error: ACCOUNT_LOCKED_ERROR };
-    if (!(await checkSharedRateLimit(authRateLimit, `${email}:${ip}`))) {
+    if (
+      !(await checkSharedRateLimit(
+        authRateLimit,
+        `${email.toLowerCase()}:${ip}`,
+      ))
+    ) {
       return { error: RATE_LIMIT_ERROR };
     }
   } catch {
@@ -90,7 +112,7 @@ export async function loginAction(
   if (error) {
     let justLocked: boolean;
     try {
-      justLocked = await recordFailedLogin(email);
+      justLocked = await recordFailedLogin(email, ip);
     } catch {
       return { error: RATE_LIMIT_UNAVAILABLE };
     }
@@ -106,7 +128,7 @@ export async function loginAction(
     };
   }
 
-  await clearAccountLockout(email);
+  await clearAccountLockout(email, ip);
   await logAuthEvent({
     event: "login_success",
     ip,
@@ -147,6 +169,7 @@ export async function loginAction(
   return redirect("/onboarding");
 }
 
+/** Create an account and send a verification code. */
 export async function signupAction(
   _prevState: AuthState<SignupInput>,
   formData: FormData,
@@ -160,7 +183,7 @@ export async function signupAction(
     };
   }
 
-  const ip = await getClientIp();
+  const ip = getClientIp(await headers()) ?? "unknown";
   try {
     if (!(await checkSharedRateLimit(signupRateLimit, ip)))
       return { error: RATE_LIMIT_ERROR };
@@ -180,7 +203,8 @@ export async function signupAction(
   });
 
   if (error) {
-    return { error: error.message };
+    logProviderError("Sign up", error);
+    return { error: "Could not create your account. Please try again." };
   }
 
   // ponytail: audit log for signup
@@ -195,6 +219,7 @@ export async function signupAction(
   );
 }
 
+/** Request a recovery code subject to the IP and email quotas. */
 export async function resetPasswordAction(
   _prevState: AuthState<ResetPasswordInput>,
   formData: FormData,
@@ -208,23 +233,22 @@ export async function resetPasswordAction(
     };
   }
 
+  const ip = getClientIp(await headers()) ?? "unknown";
   try {
-    if (
-      !(await checkSharedRateLimit(passwordResetRateLimit, parsed.data.email))
-    )
+    if (!(await allowPasswordReset(parsed.data.email, ip)))
       return { error: RATE_LIMIT_ERROR };
   } catch {
     return { error: RATE_LIMIT_UNAVAILABLE };
   }
 
-  const ip = await getClientIp();
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(
     parsed.data.email,
   );
 
   if (error) {
-    return { error: error.message };
+    logProviderError("Password reset request", error);
+    return { error: passwordResetError };
   }
 
   // ponytail: audit log for password reset request
@@ -253,39 +277,71 @@ export async function updatePasswordAction(
     };
   }
 
-  const ip = await getClientIp();
+  const ip = getClientIp(await headers()) ?? "unknown";
   const supabase = await createClient();
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
+  if (userError || !user)
+    return { error: "Sign in again to change your password." };
+
+  try {
+    if (!(await checkSharedRateLimit(getMutationRateLimiter, user.id))) {
+      return { error: RATE_LIMIT_ERROR };
+    }
+  } catch {
+    return { error: RATE_LIMIT_UNAVAILABLE };
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const jwt = session?.access_token;
+  const previous = jwt && readAccessTokenClaims(jwt);
+  if (!jwt || !previous)
+    return { error: "Sign in again to change your password." };
+
   const { error } = await supabase.auth.updateUser({
     password: parsed.data.password,
   });
-
   if (error) {
+    logProviderError("Password change", error);
     await logAuthEvent({
       event: "password_change",
       ip,
       metadata: { success: false },
     });
-    return { error: error.message };
+    return { error: "Could not change your password. Please try again." };
   }
 
-  // ponytail: invalidate the cached session so old tokens can't ride the 55s TTL
+  let refreshed = false;
   try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (session?.access_token) {
-      await invalidateUserCache(session.access_token);
-    }
-  } catch (e) {
-    console.error("[updatePasswordAction] Cache invalidation failed:", e);
+    const { error: revokeError } = await supabase.auth.signOut({
+      scope: "others",
+    });
+    if (revokeError) throw revokeError;
+    // updateUser preserves the current JWT, so rotate it before blocking it.
+    const { data, error: refreshError } = await supabase.auth.refreshSession();
+    if (refreshError) throw refreshError;
+    const nextToken = data.session?.access_token;
+    const nextClaims = nextToken && readAccessTokenClaims(nextToken);
+    refreshed = Boolean(nextClaims && nextClaims.blockId !== previous.blockId);
+  } catch (error) {
+    console.error("[updatePasswordAction] Session rotation failed:", error);
   }
 
+  const blocked = await blockToken(previous.blockId, previous.expiresAt);
+  await invalidateUserCache(jwt);
   await logAuthEvent({
     event: "password_change",
     ip,
     metadata: { success: true },
   });
 
+  if (!blocked || !refreshed) {
+    return { error: "Password changed. Sign in again to continue." };
+  }
   return { success: true };
 }
 
@@ -303,10 +359,13 @@ export async function verifyOtpAction(
     };
   }
 
-  const ip = await getClientIp();
+  const ip = getClientIp(await headers()) ?? "unknown";
   try {
     if (
-      !(await checkSharedRateLimit(authRateLimit, `${parsed.data.email}:${ip}`))
+      !(await checkSharedRateLimit(
+        authRateLimit,
+        `${parsed.data.email.toLowerCase()}:${ip}`,
+      ))
     )
       return { error: RATE_LIMIT_ERROR };
   } catch {
@@ -321,7 +380,10 @@ export async function verifyOtpAction(
   });
 
   if (error) {
-    return { error: error.message };
+    logProviderError("OTP verification", error);
+    return {
+      error: "Could not verify the code. Check it or request a new one.",
+    };
   }
 
   if (parsed.data.type === "recovery") {
@@ -345,12 +407,16 @@ export async function resendOtpAction(
     };
   }
 
-  const ip = await getClientIp();
+  const ip = getClientIp(await headers()) ?? "unknown";
   try {
-    if (
-      !(await checkSharedRateLimit(authRateLimit, `${parsed.data.email}:${ip}`))
-    )
-      return { error: RATE_LIMIT_ERROR };
+    const allowed =
+      parsed.data.type === "recovery"
+        ? await allowPasswordReset(parsed.data.email, ip)
+        : await checkSharedRateLimit(
+            authRateLimit,
+            `${parsed.data.email.toLowerCase()}:${ip}`,
+          );
+    if (!allowed) return { error: RATE_LIMIT_ERROR };
   } catch {
     return { error: RATE_LIMIT_UNAVAILABLE };
   }
@@ -362,7 +428,8 @@ export async function resendOtpAction(
       parsed.data.email,
     );
     if (error) {
-      return { error: error.message };
+      logProviderError("Password reset resend", error);
+      return { error: passwordResetError };
     }
   } else {
     const { error } = await supabase.auth.resend({
@@ -370,7 +437,10 @@ export async function resendOtpAction(
       type: "signup",
     });
     if (error) {
-      return { error: error.message };
+      logProviderError("OTP resend", error);
+      return {
+        error: "Could not resend the verification code. Please try again.",
+      };
     }
   }
 
@@ -403,19 +473,8 @@ export async function logoutAction(): Promise<{ error: string }> {
 
   try {
     if (jwt) {
-      const parts = jwt.split(".");
-      if (parts.length === 3) {
-        try {
-          const payload = JSON.parse(
-            Buffer.from(parts[1]!, "base64url").toString("utf-8"),
-          ) as { jti?: string; exp?: number };
-          if (payload.jti && payload.exp) {
-            await blockToken(payload.jti, payload.exp * 1000);
-          }
-        } catch {
-          /* ignore parse errors */
-        }
-      }
+      const previous = readAccessTokenClaims(jwt);
+      if (previous) await blockToken(previous.blockId, previous.expiresAt);
       await invalidateUserCache(jwt);
     }
 

@@ -52,7 +52,8 @@ vi.mock("@/emails/ContractSigningRequest", () => ({
 vi.mock("@/app/(public)/sign/[token]/_components/SigningPageClient", () => ({
   SigningPageClient: () => null,
 }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+const incoming = new Headers();
+vi.mock("next/headers", () => ({ headers: async () => incoming }));
 vi.mock("@/lib/rateLimit", () => ({
   contractSignRateLimit: { limit: mocks.limit },
 }));
@@ -80,6 +81,8 @@ const caller = contractsRouter.createCaller({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  incoming.delete("x-vercel-forwarded-for");
+  incoming.delete("x-forwarded-for");
   vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.invalid");
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
@@ -340,3 +343,13 @@ it.each(["timeout", "exception"])(
     expect(mocks.withSystemRLS).not.toHaveBeenCalled();
   },
 );
+
+it("uses the trusted IP when applying the public signing view quota", async () => {
+  vi.stubEnv("VERCEL", "1");
+  incoming.set("x-vercel-forwarded-for", "203.0.113.5");
+  incoming.set("x-forwarded-for", "192.0.2.1");
+  mocks.limit.mockResolvedValue({ success: false });
+  await SignContractPage({ params: Promise.resolve({ token: contract.id }) });
+  expect(mocks.limit).toHaveBeenCalledWith("view:203.0.113.5");
+  expect(mocks.withSystemRLS).not.toHaveBeenCalled();
+});

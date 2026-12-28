@@ -38,6 +38,16 @@ export const passwordResetRateLimit = protectRateLimiter(
     }),
 );
 
+export const passwordResetEmailRateLimit = protectRateLimiter(
+  () =>
+    new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(15, "300 s"),
+      analytics: true,
+      prefix: "ratelimit:passwordreset:email",
+    }),
+);
+
 export const contractSignRateLimit = protectRateLimiter(
   () =>
     new Ratelimit({
@@ -48,47 +58,75 @@ export const contractSignRateLimit = protectRateLimiter(
     }),
 );
 
-export async function checkAccountLockout(email: string): Promise<boolean> {
+const lockoutSeconds = 900;
+const ipFailureLimit = 5;
+const emailFailureLimit = 20;
+
+function loginBuckets(email: string, ip: string) {
+  const normalized = email.toLowerCase();
+  return [
+    `lockout:email-ip:${normalized}:${ip}`,
+    `lockout:email:${normalized}`,
+  ] as const;
+}
+
+/** Check the requesting IP and the aggregate email lockout. */
+export async function checkAccountLockout(
+  email: string,
+  ip = "unknown",
+): Promise<boolean> {
   if (usesLocalRateLimitFallback()) return false;
   if (!hasRedisRateLimitConfig()) throw new Error(RATE_LIMIT_UNAVAILABLE);
-  const lockedKey = `lockout:locked:${email.toLowerCase()}`;
   try {
-    const result = await redis.get(lockedKey);
-    return result === "1";
+    const results = await Promise.all(
+      loginBuckets(email, ip).map((key) => redis.get(`${key}:locked`)),
+    );
+    return results.some((result) => result === "1" || result === 1);
   } catch {
     throw new Error(RATE_LIMIT_UNAVAILABLE);
   }
 }
 
-export async function recordFailedLogin(email: string): Promise<boolean> {
+async function countLoginFailure(key: string, limit: number): Promise<boolean> {
+  const counter = `${key}:failures`;
+  const attempts = await redis.incr(counter);
+  if (attempts === 1) await redis.expire(counter, lockoutSeconds);
+  if (attempts < limit) return false;
+  await redis.setex(`${key}:locked`, lockoutSeconds, "1");
+  await redis.del(counter);
+  return true;
+}
+
+/** Record a failed login against both limits so distributed attempts are bounded. */
+export async function recordFailedLogin(
+  email: string,
+  ip = "unknown",
+): Promise<boolean> {
   if (usesLocalRateLimitFallback()) return false;
   if (!hasRedisRateLimitConfig()) throw new Error(RATE_LIMIT_UNAVAILABLE);
-  const normalizedEmail = email.toLowerCase();
-  const counterKey = `lockout:counter:${normalizedEmail}`;
-  const lockedKey = `lockout:locked:${normalizedEmail}`;
+  const [ipKey, emailKey] = loginBuckets(email, ip);
   try {
-    const attempts = await redis.incr(counterKey);
-    if (attempts === 1) {
-      await redis.expire(counterKey, 900);
-    }
-    if (attempts >= 5) {
-      await redis.setex(lockedKey, 900, "1");
-      await redis.del(counterKey);
-      return true;
-    }
-    return false;
+    const locked = await Promise.all([
+      countLoginFailure(ipKey, ipFailureLimit),
+      countLoginFailure(emailKey, emailFailureLimit),
+    ]);
+    return locked.some(Boolean);
   } catch {
     throw new Error(RATE_LIMIT_UNAVAILABLE);
   }
 }
 
-export async function clearAccountLockout(email: string): Promise<void> {
-  const normalizedEmail = email.toLowerCase();
+/** Clear failures for the successful source while retaining the distributed ceiling. */
+export async function clearAccountLockout(
+  email: string,
+  ip = "unknown",
+): Promise<void> {
+  if (usesLocalRateLimitFallback()) return;
+  const [ipKey] = loginBuckets(email, ip);
   try {
-    await redis.del(`lockout:locked:${normalizedEmail}`);
-    await redis.del(`lockout:counter:${normalizedEmail}`);
+    await redis.del(`${ipKey}:locked`, `${ipKey}:failures`);
   } catch {
-    // Non-fatal
+    // A cleanup failure must not interrupt a successful login.
   }
 }
 

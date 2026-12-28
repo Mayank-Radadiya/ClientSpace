@@ -2,6 +2,7 @@ import { Redis } from "@upstash/redis";
 import { Ratelimit } from "@upstash/ratelimit";
 import {
   protectRateLimiter,
+  usesLocalRateLimitFallback,
   type SharedRateLimiter,
 } from "./rate-limit-availability";
 
@@ -55,26 +56,32 @@ export function getMutationRateLimiter(): SharedRateLimiter {
   return mutationRateLimiter;
 }
 
+/** Revoke a token until its original expiration. */
 export async function blockToken(
   jti: string,
   expiresAtMs: number,
-): Promise<void> {
+): Promise<boolean> {
+  if (usesLocalRateLimitFallback()) return true;
   const key = getRedisKey(`jwt:blocklist:${jti}`);
   const ttlSeconds = Math.max(1, Math.ceil((expiresAtMs - Date.now()) / 1000));
   try {
     await getRedis().setex(key, ttlSeconds, "1");
+    return true;
   } catch (error) {
     console.error("[jwtBlocklist] Failed to block token:", error);
+    return false;
   }
 }
 
+/** Block access when a production revocation check cannot be completed. */
 export async function isTokenBlocked(jti: string): Promise<boolean> {
+  if (usesLocalRateLimitFallback()) return false;
   const key = getRedisKey(`jwt:blocklist:${jti}`);
   try {
     const result = await getRedis().get(key);
-    return result === "1";
+    return result === "1" || result === 1;
   } catch (error) {
     console.error("[jwtBlocklist] Failed to check blocked token:", error);
-    return false;
+    return process.env.NODE_ENV === "production";
   }
 }

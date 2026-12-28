@@ -1,77 +1,91 @@
+import { createHash } from "node:crypto";
 import { type User } from "@supabase/supabase-js";
-import { redis, getRedisKey } from "@/lib/redis";
+import { z } from "zod";
+import { redis, getRedisKey, isTokenBlocked } from "@/lib/redis";
 import { createClient } from "@/lib/supabase/server";
 
-/**
- * Validates a Supabase JWT and retrieves the corresponding User object,
- * using an Upstash Redis cache to bypass the network hop to Supabase Auth servers.
- *
- * Cache TTL is set to 55 seconds to prevent race conditions with Supabase's 60s window.
- * Silent try/catch blocks guard all Redis calls so that authentication never breaks on cache failures.
- */
-export async function getCachedUser(jwt: string): Promise<User | null> {
-  if (!jwt) return null;
+const claimsSchema = z.object({
+  exp: z
+    .number()
+    .int()
+    .positive()
+    .max(Math.floor(Number.MAX_SAFE_INTEGER / 1000)),
+  jti: z.string().min(1).max(256).optional(),
+});
 
+function tokenDigest(jwt: string): string {
+  return createHash("sha256").update(jwt).digest("hex");
+}
+
+/** Use the full token to isolate cached identities and their invalidation. */
+export function sessionCacheKey(jwt: string): string {
+  return getRedisKey(`session:${tokenDigest(jwt)}`);
+}
+
+/** Read expiry and revocation identifiers from a token before provider validation. */
+export function readAccessTokenClaims(jwt: string) {
   const parts = jwt.split(".");
-  if (parts.length !== 3) {
-    return null;
-  }
-  const sig = parts[2];
-  if (!sig) {
+  const signature = parts[2];
+  if (
+    parts.length !== 3 ||
+    !signature ||
+    parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part)) ||
+    Buffer.from(signature, "base64url").toString("base64url") !== signature
+  ) {
     return null;
   }
 
   try {
-    const payload = JSON.parse(Buffer.from(parts[1]!, "base64url").toString("utf-8")) as { jti?: string; exp?: number };
-    if (payload.jti) {
-      const { isTokenBlocked } = await import("@/lib/redis");
-      const blocked = await isTokenBlocked(payload.jti);
-      if (blocked) return null;
-    }
+    const payload: unknown = JSON.parse(
+      Buffer.from(parts[1]!, "base64url").toString("utf-8"),
+    );
+    const parsed = claimsSchema.safeParse(payload);
+    if (!parsed.success) return null;
+    return {
+      expiresAt: parsed.data.exp * 1000,
+      // Supabase tokens can omit jti. Revoke the exact token in that case.
+      blockId: parsed.data.jti ?? `sha256:${tokenDigest(jwt)}`,
+    };
   } catch {
-    // Malformed or test JWT without a valid JSON payload — skip blocklist check
+    return null;
   }
+}
 
-  const cacheKey = getRedisKey(`session:${sig}`);
-  let cachedUser: User | null = null;
+/** Resolve a live, unrevoked JWT from the session cache or Supabase Auth. */
+export async function getCachedUser(jwt: string): Promise<User | null> {
+  const claims = readAccessTokenClaims(jwt);
+  if (!claims || claims.expiresAt <= Date.now()) return null;
+  if (await isTokenBlocked(claims.blockId)) return null;
 
+  const key = sessionCacheKey(jwt);
   try {
-    const cached = await redis.get(cacheKey);
-    if (cached) {
-      if (typeof cached === "string") {
-        cachedUser = JSON.parse(cached) as User;
-      } else {
-        cachedUser = cached as User;
-      }
-    }
+    const cached = await redis.get<User | string>(key);
+    const user =
+      typeof cached === "string" ? (JSON.parse(cached) as User) : cached;
+    if (user?.id) return claims.expiresAt > Date.now() ? user : null;
   } catch (error) {
     console.error("[getCachedUser] Redis get error:", error);
   }
 
-  if (cachedUser) {
-    return cachedUser;
-  }
-
-  // Cache miss or Redis connection failure: fall back to Supabase auth validation
   try {
     const supabase = await createClient();
     const {
       data: { user },
       error,
     } = await supabase.auth.getUser(jwt);
+    const remainingMs = claims.expiresAt - Date.now();
+    if (error || !user || remainingMs <= 0) return null;
 
-    if (error || !user) {
-      return null;
+    const ttl = Math.min(55, Math.floor(remainingMs / 1000));
+    if (ttl > 0) {
+      try {
+        await redis.setex(key, ttl, JSON.stringify(user));
+      } catch (error) {
+        console.error("[getCachedUser] Redis setex error:", error);
+      }
     }
 
-    // Cache the resolved user object in Redis for 55 seconds
-    try {
-      await redis.setex(cacheKey, 55, JSON.stringify(user));
-    } catch (setexErr) {
-      console.error("[getCachedUser] Redis setex error:", setexErr);
-    }
-
-    return user;
+    return claims.expiresAt > Date.now() ? user : null;
   } catch (error) {
     console.error("[getCachedUser] Supabase getUser failed:", error);
     return null;

@@ -66,10 +66,11 @@ const projectForm = (clientId: string) =>
   });
 const logoForm = () => {
   const body = new FormData();
-  body.set(
-    "file",
-    new File([new Uint8Array([1, 2, 3])], "image.png", { type: "image/png" }),
+  const pixel = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMwSJgAAAHkASHKbNIyAAAAAElFTkSuQmCC",
+    "base64",
   );
+  body.set("file", new File([pixel], "image.png", { type: "image/png" }));
   return body;
 };
 
