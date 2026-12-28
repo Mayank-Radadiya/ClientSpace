@@ -24,7 +24,7 @@ export type InvoiceSortDir = "asc" | "desc";
 export function useInvoiceFilters() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<InvoiceFilterStatus>("all");
-  const [sortBy, setSortBy] = useState<InvoiceSortBy>("due");
+  const [sortBy, setSortBy] = useState<InvoiceSortBy>("issued");
   const [sortDir, setSortDir] = useState<InvoiceSortDir>("desc");
 
   // Debounce search to avoid excessive API calls
@@ -39,7 +39,7 @@ export function useInvoiceFilters() {
   const resetFilters = () => {
     setSearch("");
     setStatus("all");
-    setSortBy("due");
+    setSortBy("issued");
     setSortDir("desc");
   };
 

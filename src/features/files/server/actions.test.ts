@@ -1,11 +1,13 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createFileVersion, getUploadToken } from "./actions";
+import { getUploadKeySecret } from "./mutations";
 
 const mocks = vi.hoisted(() => ({
   limit: vi.fn(),
   session: vi.fn(),
   project: vi.fn(),
+  client: vi.fn(),
   membership: vi.fn(),
   existingVersion: vi.fn(),
   issue: vi.fn(),
@@ -37,6 +39,7 @@ vi.mock("@/db/createDrizzleClient", () => ({
     callback({
       query: {
         projects: { findFirst: mocks.project },
+        clients: { findFirst: mocks.client },
         projectMembers: { findFirst: mocks.membership },
         organizations: { findFirst: async () => ({ plan: "starter" }) },
         fileVersions: { findFirst: mocks.existingVersion },
@@ -78,6 +81,8 @@ beforeEach(() => {
   vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.invalid");
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fake-upload-test-key");
+  vi.stubEnv("INTERNAL_API_SECRET", undefined);
+  vi.stubEnv("UPLOAD_KEY_SECRET", undefined);
   mocks.limit.mockResolvedValue({ success: true });
   mocks.session.mockResolvedValue(scope);
   mocks.project.mockResolvedValue({ id: upload.projectId });
@@ -105,6 +110,22 @@ it("denies upload issuance to a non-member of the project's team", async () => {
     new PgDialect().sqlToQuery(mocks.project.mock.calls[0]![0].where).params,
   ).toEqual([upload.projectId, scope.orgId]);
   expect(mocks.issue).not.toHaveBeenCalled();
+});
+
+it("rejects unsupported auto-approval before issuing an upload URL", async () => {
+  await expect(
+    getUploadToken({ ...upload, autoApproveAfterDays: 3 }),
+  ).resolves.toEqual({ error: "Automatic file approval is not supported." });
+  expect(mocks.issue).not.toHaveBeenCalled();
+});
+
+it("rejects unsupported auto-approval before recording a version", async () => {
+  const input = await requestUpload();
+  await expect(
+    createFileVersion({ ...input, autoApproveAfterDays: 3 }),
+  ).resolves.toEqual({ error: "Automatic file approval is not supported." });
+  expect(mocks.info).not.toHaveBeenCalled();
+  expect(mocks.insert).not.toHaveBeenCalled();
 });
 
 it("denies finalization by a different user even if they may access the project", async () => {
@@ -177,3 +198,33 @@ it.each(["timeout", "exception"])(
     expect(mocks.insert).not.toHaveBeenCalled();
   },
 );
+
+it("denies uploads from a client whose lifecycle is archived", async () => {
+  mocks.session.mockResolvedValue({ ...scope, role: "client" });
+  mocks.project.mockResolvedValue({ id: upload.projectId, clientId: "client" });
+  mocks.client.mockImplementation(async ({ where }) => {
+    const query = new PgDialect().sqlToQuery(where);
+    return /"clients"\."lifecycle_status" <>/.test(query.sql) &&
+      query.params.includes("archived")
+      ? undefined
+      : { id: "client" };
+  });
+  await expect(getUploadToken(upload)).resolves.toMatchObject({
+    error: "You do not have access to this project.",
+  });
+  expect(mocks.issue).not.toHaveBeenCalled();
+});
+
+it("derives the upload subkey and honors a dedicated upload secret", () => {
+  vi.stubEnv("INTERNAL_API_SECRET", "root-fixture");
+  vi.stubEnv("UPLOAD_KEY_SECRET", undefined);
+  const derived = getUploadKeySecret();
+  expect(derived).not.toBe("root-fixture");
+  expect(derived).not.toBe("fake-upload-test-key");
+  vi.stubEnv("UPLOAD_KEY_SECRET", "dedicated-upload-fixture");
+  expect(getUploadKeySecret()).toBe("dedicated-upload-fixture");
+  vi.stubEnv("UPLOAD_KEY_SECRET", undefined);
+  vi.stubEnv("INTERNAL_API_SECRET", undefined);
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", undefined);
+  expect(() => getUploadKeySecret()).toThrow(/unavailable/i);
+});

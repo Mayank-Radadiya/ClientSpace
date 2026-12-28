@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import { headers } from "next/headers";
+import { getClientIp } from "@/lib/auth/client-ip";
 import { tokenValidationRateLimitRedis } from "@/lib/rateLimit";
 import { pool } from "@/db/pool";
+
+export const CLIENT_INVITE_LEASE_SECONDS = 5 * 60;
 
 export type InvitationWithDetails = {
   id: string;
@@ -25,13 +28,7 @@ export type InvitationWithDetails = {
 };
 
 async function getRequestIp() {
-  const requestHeaders = await headers();
-  return (
-    requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    requestHeaders.get("x-real-ip")?.trim() ||
-    requestHeaders.get("cf-connecting-ip")?.trim() ||
-    "unknown"
-  );
+  return getClientIp(await headers()) ?? "unknown";
 }
 
 async function allowInvitationLookup(ip: string) {
@@ -78,10 +75,19 @@ export async function getInvitationByToken(
       FROM invitations i
       INNER JOIN organizations o ON i.org_id = o.id
       INNER JOIN clients c ON i.client_id = c.id
+        AND c.org_id = i.org_id
+        AND lower(c.email) = lower(i.email)
       WHERE i.token_hash = ${tokenHash}
         AND i.type = 'client'
-        AND i.status = 'pending'
-        AND i.expires_at > NOW()
+        AND (
+          i.status = 'pending'
+          OR (
+            i.status = 'in_use'
+            AND (i.reserved_at IS NULL OR i.reserved_at <= now() - ${CLIENT_INVITE_LEASE_SECONDS} * interval '1 second')
+          )
+        )
+        AND i.accepted_at IS NULL
+        AND i.expires_at > now()
       LIMIT 1
     `;
 
@@ -148,12 +154,22 @@ export async function reserveInvitationByToken(
         WHERE invitation.token_hash = ${tokenHash}
           AND lower(invitation.email) = lower(${email})
           AND invitation.type = 'client'
-          AND invitation.status = 'pending'
+          AND (
+            invitation.status = 'pending'
+            OR (
+              invitation.status = 'in_use'
+              AND (
+                invitation.reserved_at IS NULL
+                OR invitation.reserved_at <= now() - ${CLIENT_INVITE_LEASE_SECONDS} * interval '1 second'
+              )
+            )
+          )
+          AND invitation.accepted_at IS NULL
           AND invitation.expires_at > now()
         FOR UPDATE OF invitation NOWAIT
       )
       UPDATE invitations AS invitation
-      SET status = 'in_use'
+      SET status = 'in_use', reserved_at = now()
       FROM eligible
       WHERE invitation.id = eligible.id
       RETURNING invitation.id, invitation.email,

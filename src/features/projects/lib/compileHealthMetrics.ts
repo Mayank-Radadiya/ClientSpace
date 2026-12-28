@@ -2,7 +2,7 @@
 // Compiles health metrics for a single project — used by both nightly cron
 // and on-demand analysis. All queries run in parallel for performance.
 
-import { eq, and, count, desc, lt, gte, isNotNull, sql } from "drizzle-orm";
+import { eq, and, count, desc, lt, gte, isNotNull } from "drizzle-orm";
 import {
   projects,
   clients,

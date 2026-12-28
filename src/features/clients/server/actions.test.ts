@@ -5,6 +5,7 @@ import {
   acceptInviteSignUpAction,
   inviteClientAction,
   resendInviteAction,
+  revokeInviteAction,
 } from "./actions";
 
 const mocks = vi.hoisted(() => ({
@@ -23,7 +24,10 @@ const mocks = vi.hoisted(() => ({
   redirect: vi.fn(),
 }));
 
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("next/headers", () => ({
+  headers: async () =>
+    new Headers({ "x-forwarded-for": "192.0.2.99, 192.0.2.1" }),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/db/pool", () => ({ pool: mocks.pool }));
@@ -93,6 +97,9 @@ const user = {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("NODE_ENV", "test");
+  vi.stubEnv("VERCEL", "");
+  vi.stubEnv("TRUSTED_PROXY_IP_HEADER", "");
+  vi.stubEnv("TRUST_PROXY_X_FORWARDED_FOR", "true");
   vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
   mocks.limit.mockResolvedValue({ success: true });
@@ -102,6 +109,59 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllEnvs());
+
+function configureRedis() {
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.invalid");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
+}
+
+describe.each([
+  ["signup", acceptInviteSignUpAction],
+  ["signin", acceptInviteSignInAction],
+] as const)("invitation %s attempt limits", (_flow, accept) => {
+  it("stops a throttled email and IP before charging the email-wide quota", async () => {
+    configureRedis();
+    mocks.limit.mockResolvedValueOnce({ success: false });
+
+    expect((await accept({}, inviteForm())).error).toMatch(
+      /too many attempts/i,
+    );
+    expect(mocks.limit.mock.calls).toEqual([
+      ["invite:client@example.com:192.0.2.1"],
+    ]);
+    expect(mocks.pool).not.toHaveBeenCalled();
+  });
+
+  it("enforces the email-wide ceiling before reserving the invitation", async () => {
+    configureRedis();
+    mocks.limit.mockResolvedValueOnce({ success: true });
+    mocks.limit.mockResolvedValueOnce({ success: false });
+    mocks.pool.mockResolvedValue([]);
+
+    expect((await accept({}, inviteForm())).error).toMatch(
+      /too many attempts/i,
+    );
+    expect(mocks.limit.mock.calls).toEqual([
+      ["invite:client@example.com:192.0.2.1"],
+      ["client@example.com"],
+    ]);
+    expect(mocks.pool).not.toHaveBeenCalled();
+  });
+
+  it("uses the shared unknown bucket when no trusted proxy is configured", async () => {
+    configureRedis();
+    vi.stubEnv("TRUST_PROXY_X_FORWARDED_FOR", "");
+    mocks.limit.mockResolvedValueOnce({ success: false });
+
+    expect((await accept({}, inviteForm())).error).toMatch(
+      /too many attempts/i,
+    );
+    expect(mocks.limit).toHaveBeenCalledWith(
+      "invite:client@example.com:unknown",
+    );
+    expect(mocks.pool).not.toHaveBeenCalled();
+  });
+});
 
 describe.each([
   ["signup", acceptInviteSignUpAction],
@@ -193,6 +253,19 @@ describe("client invitation delivery", () => {
     });
     expect(mocks.pool.mock.calls[0]?.[0].join("?")).toContain("bounced_emails");
     expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("stops creating or emailing invitations when the actor is throttled", async () => {
+    configureRedis();
+    mocks.limit.mockResolvedValueOnce({ success: false });
+    mocks.sendClientInviteEmail.mockResolvedValue("sent");
+
+    expect(await inviteClientAction(input)).toEqual({
+      error: "Too many attempts. Please try again later.",
+    });
+    expect(mocks.limit).toHaveBeenCalledWith(user.id);
+    expect(mocks.withRLS).not.toHaveBeenCalled();
+    expect(mocks.sendClientInviteEmail).not.toHaveBeenCalled();
   });
 
   it("uses the saved company and contact names for an existing client", async () => {
@@ -294,6 +367,55 @@ describe("client invitation delivery", () => {
   });
 });
 
+describe("client invitation revocation", () => {
+  beforeEach(() => {
+    mocks.getSessionContext.mockResolvedValue({
+      orgId: reservation.orgId,
+      userId: user.id,
+      role: "owner",
+    });
+  });
+
+  it("rejects a malformed UUID before starting a database transaction", async () => {
+    expect(await revokeInviteAction("malformed")).toEqual({
+      error: "Invitation not found.",
+    });
+    expect(mocks.withRLS).not.toHaveBeenCalled();
+  });
+
+  it("leaves an invitation accepted concurrently untouched", async () => {
+    const id = "10000000-0000-4000-8000-000000000001";
+    const row = { id, orgId: reservation.orgId, status: "accepted" };
+    const where = vi.fn((predicate) => {
+      const query = new PgDialect().sqlToQuery(predicate);
+      const isPendingOnly =
+        query.sql.includes('"invitations"."status" =') &&
+        query.params.includes("pending");
+      if (!isPendingOnly) row.status = "revoked";
+      return { returning: async () => (isPendingOnly ? [] : [{ id }]) };
+    });
+    mocks.withRLS.mockImplementation((_context, run) =>
+      run({
+        query: {
+          invitations: {
+            findFirst: async () => ({ id, status: "pending" }),
+          },
+        },
+        update: () => ({ set: () => ({ where }) }),
+      }),
+    );
+
+    expect(await revokeInviteAction(id)).toEqual({
+      error: "Only pending invitations can be revoked.",
+    });
+    expect(row.status).toBe("accepted");
+    const { sql, params } = new PgDialect().sqlToQuery(where.mock.calls[0]![0]);
+    expect(sql).toContain('"invitations"."id" =');
+    expect(sql).toContain('"invitations"."org_id" =');
+    expect(params).toEqual([row.id, row.orgId, "pending"]);
+  });
+});
+
 function signUp() {
   return acceptInviteSignUpAction({}, inviteForm());
 }
@@ -311,6 +433,29 @@ function expectRelease(callIndex: number) {
 }
 
 describe("client invitation signup", () => {
+  it("returns a safe sign-in error and releases the reservation on provider failure", async () => {
+    mocks.pool.mockResolvedValueOnce([reservation]).mockResolvedValueOnce([]);
+    const providerError = {
+      code: "unexpected_failure",
+      message: "Auth service connection detail",
+    };
+    mocks.signInWithPassword.mockResolvedValue({
+      data: { user: null },
+      error: providerError,
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      expect(await acceptInviteSignInAction({}, inviteForm())).toEqual({
+        error: "Failed to sign in. Please try again.",
+      });
+      expect(log).toHaveBeenCalledWith(expect.any(String), providerError);
+      expectRelease(1);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("preserves an existing password and releases only this reservation after failed sign-in", async () => {
     mocks.pool.mockResolvedValueOnce([reservation]).mockResolvedValueOnce([]);
     mocks.signInWithPassword.mockResolvedValue({

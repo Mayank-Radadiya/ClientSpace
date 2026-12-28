@@ -1,7 +1,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
-import { format } from "date-fns";
+import { formatPortalDate } from "@/features/portal/lib/calendar";
+import {
+  formatTaxRate,
+  getInvoiceBreakdown,
+} from "@/features/portal/lib/invoice-breakdown";
+import { isPaymentReturn } from "@/features/portal/lib/payment-return";
 import { ArrowLeft } from "lucide-react";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
@@ -41,7 +46,15 @@ function getInvoiceBadge(status: string) {
 }
 
 // ── Inner page content (async server component) ───────────────────────────────
-async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
+async function InvoicePageContent({
+  invoiceId,
+  payment,
+  returnedIntent,
+}: {
+  invoiceId: string;
+  payment?: string;
+  returnedIntent?: string;
+}) {
   const session = await getSessionContext();
   if (!session) redirect("/login");
   if (!z.uuid().safeParse(invoiceId).success) notFound();
@@ -57,10 +70,12 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
     !!org?.stripeOnboardingComplete &&
     (invoice.status === "sent" || invoice.status === "overdue");
 
-  const taxCents = Math.round(
-    (invoice.amountCents * (invoice.taxRateBasisPoints ?? 0)) / 10000,
+  const rate = invoice.taxRateBasisPoints ?? 0;
+  const { subtotal, tax, adjustment } = getInvoiceBreakdown(
+    invoice.amountCents,
+    rate,
+    invoice.lineItems,
   );
-  const subtotalCents = invoice.amountCents - taxCents;
   const badge = getInvoiceBadge(invoice.status);
 
   return (
@@ -118,7 +133,7 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
                     <>
                       Due{" "}
                       <span className="text-foreground font-medium">
-                        {format(new Date(invoice.dueDate), "MMMM d, yyyy")}
+                        {formatPortalDate(invoice.dueDate, "long")}
                       </span>
                     </>
                   )}
@@ -126,7 +141,7 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
                 <div className="text-muted-foreground text-sm tabular-nums">
                   Issued{" "}
                   <span className="text-foreground font-medium">
-                    {format(new Date(invoice.createdAt), "MMMM d, yyyy")}
+                    {formatPortalDate(invoice.createdAt, "long")}
                   </span>
                 </div>
               </div>
@@ -190,17 +205,22 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
                 <div className="text-muted-foreground flex justify-between text-sm">
                   <span>Subtotal</span>
                   <span className="tabular-nums">
-                    {formatAmount(subtotalCents, invoice.currency)}
+                    {formatAmount(subtotal, invoice.currency)}
                   </span>
                 </div>
-                {(invoice.taxRateBasisPoints ?? 0) > 0 && (
+                {rate > 0 && (
                   <div className="text-muted-foreground flex justify-between text-sm">
-                    <span>
-                      Tax (
-                      {((invoice.taxRateBasisPoints ?? 0) / 100).toFixed(0)}%)
-                    </span>
+                    <span>Tax ({formatTaxRate(rate)})</span>
                     <span className="tabular-nums">
-                      {formatAmount(taxCents, invoice.currency)}
+                      {formatAmount(tax, invoice.currency)}
+                    </span>
+                  </div>
+                )}
+                {adjustment !== 0 && (
+                  <div className="text-muted-foreground flex justify-between text-sm">
+                    <span>Adjustment</span>
+                    <span className="tabular-nums">
+                      {formatAmount(adjustment, invoice.currency)}
                     </span>
                   </div>
                 )}
@@ -231,8 +251,11 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
               {canPay ? (
                 <PaymentPanel
                   invoiceId={invoice.id}
-                  amountCents={invoice.amountCents}
-                  currency={invoice.currency}
+                  returnedFromPayment={isPaymentReturn(
+                    payment,
+                    returnedIntent,
+                    invoice.stripePaymentIntentId,
+                  )}
                 />
               ) : (
                 <div className="space-y-2 py-2 text-center">
@@ -257,14 +280,25 @@ async function InvoicePageContent({ invoiceId }: { invoiceId: string }) {
 // ── Page export ───────────────────────────────────────────────────────────────
 interface PageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function PortalInvoiceDetailPage({ params }: PageProps) {
+export default async function PortalInvoiceDetailPage({
+  params,
+  searchParams,
+}: PageProps) {
   const { id } = await params;
+  const { payment, payment_intent } = await searchParams;
 
   return (
     <Suspense fallback={<InvoicePaymentSkeleton />}>
-      <InvoicePageContent invoiceId={id} />
+      <InvoicePageContent
+        invoiceId={id}
+        payment={typeof payment === "string" ? payment : undefined}
+        returnedIntent={
+          typeof payment_intent === "string" ? payment_intent : undefined
+        }
+      />
     </Suspense>
   );
 }

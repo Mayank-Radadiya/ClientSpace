@@ -1,3 +1,7 @@
+import {
+  effectiveInvoiceStatus,
+  utcInvoiceDay,
+} from "@/features/invoices/schemas";
 import { format, parseISO, subDays } from "date-fns";
 import { z } from "zod";
 
@@ -19,6 +23,7 @@ export interface ReportInvoice {
 }
 
 type InvoiceAmount = {
+  dueDate?: string | null;
   amountCents: number;
   currency: string;
   status: string;
@@ -31,6 +36,7 @@ function isOutstandingInvoice({ status }: { status: string }) {
 export function partitionInvoicesByCurrency<T extends InvoiceAmount>(
   invoices: readonly T[],
 ) {
+  const today = utcInvoiceDay();
   const groups = new Map<string, T[]>();
   for (const invoice of invoices) {
     const group = groups.get(invoice.currency);
@@ -41,7 +47,10 @@ export function partitionInvoicesByCurrency<T extends InvoiceAmount>(
   return Array.from(groups, ([currency, currencyInvoices]) => {
     const paid = currencyInvoices.filter(({ status }) => status === "paid");
     const outstanding = currencyInvoices.filter(isOutstandingInvoice);
-    const overdue = outstanding.filter(({ status }) => status === "overdue");
+    const overdue = outstanding.filter(
+      ({ status, dueDate }) =>
+        effectiveInvoiceStatus(status, dueDate, today) === "overdue",
+    );
     const sum = (rows: T[]) =>
       rows.reduce((total, invoice) => total + invoice.amountCents, 0);
     const paidCents = sum(paid);
@@ -129,7 +138,7 @@ export function formatInvoiceReportCsv(invoices: readonly ReportInvoice[]) {
         invoice.client?.email ||
         "Unknown",
       invoice.dueDate ?? "",
-      invoice.status,
+      effectiveInvoiceStatus(invoice.status, invoice.dueDate),
       invoiceCentsSchema.parse(invoice.amountCents) / 100,
       invoice.currency,
       invoice.paidAt ? format(parseISO(invoice.paidAt), "yyyy-MM-dd") : "",

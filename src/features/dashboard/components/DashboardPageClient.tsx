@@ -34,7 +34,15 @@ const metricIcons = {
   clients: Users,
 };
 
-export function DashboardPageClient({ userName }: { userName: string }) {
+export function DashboardPageClient({
+  userName,
+  role,
+}: {
+  userName: string;
+  role: string;
+}) {
+  const canManageBilling = role === "owner" || role === "admin";
+  const canCreateProject = canManageBilling || role === "member";
   const statsQuery = trpc.analytics.getDashboardStats.useQuery();
   const projectsQuery = trpc.dashboard.getRecentProjects.useQuery();
   const stats = analyticsStatsSchema.safeParse(statsQuery.data);
@@ -44,7 +52,12 @@ export function DashboardPageClient({ userName }: { userName: string }) {
   const isEmpty =
     hasStats &&
     projectsQuery.data?.length === 0 &&
-    metrics.every(({ value }) => value === 0 || value === "0.00");
+    stats.data.activeClients === 0 &&
+    stats.data.activeProjects === 0 &&
+    [
+      ...stats.data.revenueByCurrency,
+      ...stats.data.outstandingByCurrency,
+    ].every(({ amountCents }) => amountCents === 0);
 
   return (
     <>
@@ -61,30 +74,33 @@ export function DashboardPageClient({ userName }: { userName: string }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href="/clients"
+            href={canManageBilling ? "/clients?new=1" : "/clients"}
             className={cn(
               buttonVariants({ variant: "outline" }),
               "pointer-coarse:min-h-11",
             )}
           >
-            <UserPlus aria-hidden="true" /> Add client
+            <UserPlus aria-hidden="true" />{" "}
+            {canManageBilling ? "Add client" : "Browse clients"}
           </Link>
           {!isEmpty && (
             <Link
-              href="/invoices"
+              href={canManageBilling ? "/invoices/create" : "/invoices"}
               className={cn(
                 buttonVariants({ variant: "outline" }),
                 "pointer-coarse:min-h-11",
               )}
             >
-              <FileText aria-hidden="true" /> Create invoice
+              <FileText aria-hidden="true" />{" "}
+              {canManageBilling ? "Create invoice" : "Browse invoices"}
             </Link>
           )}
           <Link
-            href="/projects"
+            href={canCreateProject ? "/projects?new=1" : "/projects"}
             className={cn(buttonVariants(), "pointer-coarse:min-h-11")}
           >
-            <Plus aria-hidden="true" /> New project
+            <Plus aria-hidden="true" />{" "}
+            {canCreateProject ? "New project" : "Browse projects"}
           </Link>
         </div>
       </header>

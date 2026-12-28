@@ -73,7 +73,6 @@ type UploadScope = {
   projectId: string;
   folderId?: string | null;
   existingAssetId?: string | null;
-  autoApproveAfterDays?: number | null;
   fileType: string;
   fileSize: number;
 };
@@ -95,7 +94,8 @@ function uploadTag(
         directory(scope),
         scope.userId,
         scope.existingAssetId ?? null,
-        scope.autoApproveAfterDays ?? null,
+        // Keep the v1 field position for uploads issued before auto-approval was removed.
+        null,
         scope.fileType,
         scope.fileSize,
         id,

@@ -1,6 +1,12 @@
 "use server";
 
 import { revalidateTag } from "next/cache";
+import { and, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { withRLS } from "@/db/createDrizzleClient";
+import { assets } from "@/db/schema";
+import { findOrgProject } from "@/db/tenantReferences";
+import { revalidateMilestonesCache } from "./cache";
 import { getSessionContext } from "@/lib/auth/session";
 import { projectSchema, updateProjectSchema } from "../schemas";
 import { ProjectDeleteConflict } from "./project-delete-guards";
@@ -8,6 +14,7 @@ import {
   createProject,
   deleteProject,
   ProjectChecklistReassignmentConflict,
+  ProjectDateOrderError,
   ProjectQuotaExceeded,
   ProjectStatusForbidden,
 } from "./mutations";
@@ -122,17 +129,18 @@ export async function updateProjectAction(
     const val = formData.get(field);
     if (val !== null) raw[field] = val;
   }
-  const startDate = parseDate(formData.get("startDate"));
-  if (startDate !== null) raw.startDate = startDate;
-
-  const deadline = parseDate(formData.get("deadline"));
+  for (const field of ["startDate", "budget"] as const) {
+    const value = formData.get(field);
+    if (value !== null) {
+      raw[field] = typeof value === "string" && !value.trim() ? null : value;
+    }
+  }
+  const deadline = formData.get("deadline");
   if (deadline !== null) raw.deadline = deadline;
 
-  const budget = formData.get("budget");
-  if (budget) raw.budget = Number(budget);
-
   const tags = formData.get("tags");
-  if (tags) raw.tags = parseTags(tags);
+  if (tags !== null)
+    raw.tags = typeof tags === "string" ? parseTags(tags) : tags;
 
   const parsed = updateProjectSchema.safeParse(raw);
   if (!parsed.success) {
@@ -148,6 +156,9 @@ export async function updateProjectAction(
     await updateProjectWithSurvey(ctx, projectId, parsed.data);
     return { success: true };
   } catch (error) {
+    if (error instanceof ProjectDateOrderError) {
+      return { fieldErrors: { deadline: [error.message] } };
+    }
     return { error: projectErrorMessage(error, "Failed to update project.") };
   }
 }
@@ -177,30 +188,69 @@ export async function deleteProjectAction(
   }
 }
 
-// ── v4 revalidation wrappers ──────────────────────────────────────────────────
-// Called client-side after tRPC mutations resolve (Fix 7).
-// tRPC procedures cannot call revalidateTag() directly.
+type ProjectSession = NonNullable<
+  Awaited<ReturnType<typeof getSessionContext>>
+>;
+const cacheId = z.uuid();
 
-/** Invalidate the milestone list cache for a project. */
+async function getProjectCacheSession(projectId: string, teamOnly = false) {
+  if (!cacheId.safeParse(projectId).success) return null;
+  const ctx = await getSessionContext();
+  if (!ctx || (teamOnly && ctx.role === "client")) return null;
+  const project = await withRLS(ctx, (tx) =>
+    findOrgProject(tx, ctx.orgId, projectId),
+  );
+  return project ? ctx : null;
+}
+
+function invalidateProjectFiles(ctx: ProjectSession, projectId: string) {
+  revalidateTag(`files-${ctx.orgId}-${projectId}`, "max");
+  revalidateTag(`org-${ctx.orgId}-files`, "max");
+}
+
+/** Invalidate the milestone list cache for an accessible project. */
 export async function revalidateMilestones(projectId: string): Promise<void> {
-  revalidateTag(`milestones-${projectId}`, "max");
+  const ctx = await getProjectCacheSession(projectId);
+  if (ctx) revalidateMilestonesCache(ctx.orgId, projectId);
 }
 
-/** Invalidate the file/asset cache for a project. */
+/** Invalidate the file cache for an accessible project. */
 export async function revalidateFiles(projectId: string): Promise<void> {
-  revalidateTag(`files-${projectId}`, "max");
+  const ctx = await getProjectCacheSession(projectId);
+  if (ctx) invalidateProjectFiles(ctx, projectId);
 }
 
-/** Invalidate the project notes cache. */
+/** Invalidate the internal notes cache for an accessible project. */
 export async function revalidateProjectNotes(projectId: string): Promise<void> {
-  revalidateTag(`notes-${projectId}`, "max");
+  const ctx = await getProjectCacheSession(projectId, true);
+  if (ctx) revalidateTag(`notes-${ctx.orgId}-${projectId}`, "max");
 }
 
-/** Invalidate the asset approval status cache. */
+/** Invalidate approval status for an accessible asset in its project. */
 export async function revalidateAssetApproval(
   assetId: string,
   projectId: string,
 ): Promise<void> {
-  revalidateTag(`asset-${assetId}`, "max");
-  revalidateTag(`files-${projectId}`, "max");
+  if (
+    !cacheId.safeParse(assetId).success ||
+    !cacheId.safeParse(projectId).success
+  )
+    return;
+  const ctx = await getSessionContext();
+  if (!ctx) return;
+  const visible = await withRLS(ctx, async (tx) => {
+    if (!(await findOrgProject(tx, ctx.orgId, projectId))) return null;
+    return tx.query.assets.findFirst({
+      where: and(
+        eq(assets.orgId, ctx.orgId),
+        eq(assets.projectId, projectId),
+        eq(assets.id, assetId),
+        isNull(assets.deletedAt),
+      ),
+      columns: { id: true },
+    });
+  });
+  if (!visible) return;
+  revalidateTag(`org-${ctx.orgId}-asset-${assetId}`, "max");
+  invalidateProjectFiles(ctx, projectId);
 }

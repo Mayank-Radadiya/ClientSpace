@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { format } from "date-fns";
-import { FileText, MessageSquare } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { LifecycleRail } from "@/components/ui/lifecycle-rail";
 import type { ProjectFile } from "../types";
 import { Button } from "@/components/ui/button";
 import { FileCommentsSheet } from "@/features/comments/components/FileCommentsSheet";
+import { AssetPreview } from "./AssetPreview";
 import { FileVersionHistory } from "./FileVersionHistory";
 
 type Role = "owner" | "admin" | "member" | "client";
@@ -17,6 +18,8 @@ type AssetDetailViewProps = {
   assetName: string;
   approvalStatus: ProjectFile["approvalStatus"];
   mimeType: string;
+  previewUrl?: string | null;
+  storagePath?: string | null;
   updatedAt: string | Date;
   currentUserId: string;
   currentUserRole: Role;
@@ -27,6 +30,8 @@ export function AssetDetailView({
   assetName,
   approvalStatus,
   mimeType,
+  previewUrl = null,
+  storagePath = null,
   updatedAt,
   currentUserId,
   currentUserRole,
@@ -53,13 +58,13 @@ export function AssetDetailView({
             </span>
           </div>
         </header>
-        <section
-          aria-label="File preview"
-          className="bg-muted text-muted-foreground flex min-h-52 min-w-0 flex-col items-center justify-center gap-2 rounded-(--radius-panel) border px-4 py-8 text-center text-sm"
-        >
-          <FileText aria-hidden className="size-6" />
-          <p>Preview unavailable</p>
-        </section>
+        <AssetPreview
+          key={previewUrl}
+          assetName={assetName}
+          mimeType={mimeType}
+          url={previewUrl}
+          storagePath={storagePath}
+        />
         <div className="min-w-0 space-y-4">
           <section
             aria-labelledby="file-approval-title"

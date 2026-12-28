@@ -1,4 +1,5 @@
 import { formatCsv } from "@/features/reports/lib/report-format";
+import { getCurrencies } from "@/lib/analytics-format";
 import type { ClientListItem } from "../client.types";
 
 type ClientCsvRow = Pick<
@@ -9,7 +10,7 @@ type ClientCsvRow = Pick<
   | "email"
   | "displayStatus"
   | "activeProjectCount"
-  | "outstandingAmountCents"
+  | "outstandingByCurrency"
 >;
 
 export function getClientCsvRows<T extends Pick<ClientCsvRow, "id">>(
@@ -31,15 +32,29 @@ export function formatClientCsv(
 ): string | null {
   if (clients.length === 0) return null;
 
+  const currencies = getCurrencies(
+    clients.flatMap((client) => client.outstandingByCurrency),
+  );
+  const columns = currencies.length
+    ? currencies.map((currency) => `Outstanding (${currency})`)
+    : ["Outstanding"];
+
   return formatCsv([
-    ["Company", "Contact", "Email", "Status", "Projects", "Outstanding"],
+    ["Company", "Contact", "Email", "Status", "Projects", ...columns],
     ...clients.map((client) => [
       client.companyName ?? "",
       client.contactName ?? "",
       client.email,
       client.displayStatus,
       client.activeProjectCount,
-      client.outstandingAmountCents / 100,
+      ...(currencies.length
+        ? currencies.map(
+            (currency) =>
+              (client.outstandingByCurrency.find(
+                (balance) => balance.currency === currency,
+              )?.amountCents ?? 0) / 100,
+          )
+        : [0]),
     ]),
   ]);
 }

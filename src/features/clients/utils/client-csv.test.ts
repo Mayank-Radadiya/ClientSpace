@@ -12,8 +12,8 @@ function row(id: string, fields: Partial<ClientListItem> = {}): ClientListItem {
     dbStatus: "active",
     invitedAt: null,
     activeProjectCount: 0,
-    outstandingAmountCents: 0,
-    totalRevenueCents: 0,
+    outstandingByCurrency: [],
+    revenueByCurrency: [],
     pendingInvite: false,
     lastActivityAt: null,
     ...fields,
@@ -22,7 +22,7 @@ function row(id: string, fields: Partial<ClientListItem> = {}): ClientListItem {
 
 describe("client CSV", () => {
   const header =
-    '"Company","Contact","Email","Status","Projects","Outstanding"';
+    '"Company","Contact","Email","Status","Projects","Outstanding (USD)"';
 
   it("escapes commas, quotes and newlines, and neutralizes spreadsheet formulas", () => {
     const csv = formatClientCsv([
@@ -30,7 +30,7 @@ describe("client CSV", () => {
         companyName: 'Acme, "Inc."\r\nWest',
         contactName: "\t=1+1",
         activeProjectCount: 2,
-        outstandingAmountCents: 12345,
+        outstandingByCurrency: [{ currency: "USD", amountCents: 12345 }],
       }),
       row("beta", { companyName: " +sum(1,2)", contactName: "@office" }),
     ]);
@@ -40,6 +40,27 @@ describe("client CSV", () => {
         header,
         `"Acme, ""Inc.""\r\nWest","'\t=1+1","acme@example.com","active",2,123.45`,
         `"' +sum(1,2)","'@office","beta@example.com","active",0,0`,
+      ].join("\r\n"),
+    );
+  });
+
+  it("writes separate numeric columns for currencies across all exported customers", () => {
+    const csv = formatClientCsv([
+      row("acme", {
+        outstandingByCurrency: [
+          { currency: "USD", amountCents: 12000 },
+          { currency: "EUR", amountCents: 5000 },
+        ],
+      }),
+      row("beta", {
+        outstandingByCurrency: [{ currency: "EUR", amountCents: 500 }],
+      }),
+    ]);
+    expect(csv).toBe(
+      [
+        '"Company","Contact","Email","Status","Projects","Outstanding (EUR)","Outstanding (USD)"',
+        '"acme","","acme@example.com","active",0,50,120',
+        '"beta","","beta@example.com","active",0,5,0',
       ].join("\r\n"),
     );
   });

@@ -18,6 +18,7 @@ import {
 } from "@/lib/storage/private-documents";
 import { findOrgProject } from "@/db/tenantReferences";
 import { UploadValidationError } from "@/lib/storage/upload-keys";
+import { attachmentFilename } from "@/features/share-links/server/security";
 
 export const fileListInput = z.object({
   projectId: z.string().uuid("Invalid project ID"),
@@ -51,7 +52,7 @@ export const filesRouter = createTRPCRouter({
           items: resultItems,
           nextCursor,
         };
-      } catch (error) {
+      } catch {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to list files.",
@@ -68,7 +69,7 @@ export const filesRouter = createTRPCRouter({
           ctx.userId,
           input.assetId,
         );
-      } catch (error) {
+      } catch {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to fetch file versions.",
@@ -155,7 +156,7 @@ export const filesRouter = createTRPCRouter({
             ),
           )
           .orderBy(asc(folders.name));
-      } catch (error) {
+      } catch {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to fetch folders.",
@@ -215,7 +216,11 @@ export const filesRouter = createTRPCRouter({
       try {
         const version = await withRLS(ctx, async (tx) => {
           const [row] = await tx
-            .select({ storagePath: fileVersions.storagePath })
+            .select({
+              storagePath: fileVersions.storagePath,
+              name: assets.name,
+              type: assets.type,
+            })
             .from(fileVersions)
             .innerJoin(assets, eq(fileVersions.assetId, assets.id))
             .where(
@@ -240,7 +245,11 @@ export const filesRouter = createTRPCRouter({
             bucket: "project-files",
             key: version.storagePath,
             expiresInSeconds: PROJECT_ASSET_TTL_SECONDS,
-            download: input.fileName || true,
+            download:
+              version.type === "image/svg+xml" ||
+              /\.svg$/i.test(version.storagePath)
+                ? true
+                : attachmentFilename(version.name),
           },
           await createClient(),
         );

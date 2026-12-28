@@ -23,7 +23,7 @@ export default async function NotificationSettingsPage() {
 
   return (
     <NotificationPreferenceCentre
-      key={ctx.orgId}
+      workspaceOrgId={ctx.orgId}
       slackWorkspaceOrgId={manageSlack ? ctx.orgId : null}
       initialPreferences={preferences}
       slackConnected={slackConnected}

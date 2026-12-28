@@ -2,33 +2,13 @@
 // Dashboard router - provides aggregated metrics, recent activity, and quick insights
 
 import { z } from "zod";
-import { desc, eq, gte, sql, and } from "drizzle-orm";
+import { count, desc, eq, gte, isNull, lt, sql, sum, and } from "drizzle-orm";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
 import { requireActivityTeam } from "@/lib/activity/visibility";
 import { projects, invoices, assets, activityLogs } from "@/db/schema";
 
-// ─── Helper Functions ─────────────────────────────────────────────────────────
-
-/**
- * Calculate start of current month in user's timezone
- */
-function getStartOfCurrentMonth(): Date {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1);
-}
-
-/**
- * Format currency amount from cents to display string
- */
-function formatCurrency(cents: number, currency = "USD"): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-  }).format(cents / 100);
-}
-
-// ─── Router ───────────────────────────────────────────────────────────────────
+import { getUTCMonthStart, toCurrencyAmounts } from "@/lib/analytics-format";
 
 export const dashboardRouter = createTRPCRouter({
   /**
@@ -37,7 +17,13 @@ export const dashboardRouter = createTRPCRouter({
    */
   getMetrics: protectedProcedure.query(async ({ ctx }) => {
     return withRLS(ctx, async (tx) => {
-      const startOfMonth = getStartOfCurrentMonth();
+      const now = new Date();
+      const startOfMonth = getUTCMonthStart(now);
+      const startOfNextMonth = getUTCMonthStart(now, 1);
+      const liveAssets = and(
+        eq(assets.orgId, ctx.orgId),
+        isNull(assets.deletedAt),
+      );
 
       // Parallel queries for performance
       const [
@@ -50,16 +36,19 @@ export const dashboardRouter = createTRPCRouter({
         // 1. Revenue: Sum of paid invoices (current month)
         tx
           .select({
-            total: sql<number>`COALESCE(SUM(${invoices.amountCents}), 0)`,
+            currency: invoices.currency,
+            amountCents: sum(invoices.amountCents),
           })
           .from(invoices)
           .where(
             and(
               eq(invoices.orgId, ctx.orgId),
               eq(invoices.status, "paid"),
-              gte(invoices.updatedAt, startOfMonth),
+              gte(invoices.paidAt, startOfMonth),
+              lt(invoices.paidAt, startOfNextMonth),
             ),
-          ),
+          )
+          .groupBy(invoices.currency),
 
         // 2. Project stats: total count + active count
         tx
@@ -73,8 +62,9 @@ export const dashboardRouter = createTRPCRouter({
         // 3. Invoice stats: pending count + pending amount
         tx
           .select({
-            count: sql<number>`COUNT(*)`,
-            amount: sql<number>`COALESCE(SUM(${invoices.amountCents}), 0)`,
+            count: count(),
+            currency: invoices.currency,
+            amountCents: sum(invoices.amountCents),
           })
           .from(invoices)
           .where(
@@ -82,30 +72,28 @@ export const dashboardRouter = createTRPCRouter({
               eq(invoices.orgId, ctx.orgId),
               sql`${invoices.status} IN ('sent', 'overdue')`,
             ),
-          ),
+          )
+          .groupBy(invoices.currency),
 
         // 4. Total file count
-        tx
-          .select({ count: sql<number>`COUNT(*)` })
-          .from(assets)
-          .where(eq(assets.orgId, ctx.orgId)),
+        tx.select({ count: count() }).from(assets).where(liveAssets),
 
         // 5. Files uploaded this month
         tx
-          .select({ count: sql<number>`COUNT(*)` })
+          .select({ count: count() })
           .from(assets)
           .where(
             and(
-              eq(assets.orgId, ctx.orgId),
+              liveAssets,
               gte(assets.createdAt, startOfMonth),
+              lt(assets.createdAt, startOfNextMonth),
             ),
           ),
       ]);
 
       return {
         revenue: {
-          total: Number(revenueData[0]?.total ?? 0),
-          formatted: formatCurrency(Number(revenueData[0]?.total ?? 0)),
+          byCurrency: toCurrencyAmounts(revenueData),
           period: "current_month",
         },
         projects: {
@@ -113,11 +101,11 @@ export const dashboardRouter = createTRPCRouter({
           active: Number(projectStats[0]?.active ?? 0),
         },
         invoices: {
-          pendingCount: Number(invoiceStats[0]?.count ?? 0),
-          pendingAmount: Number(invoiceStats[0]?.amount ?? 0),
-          pendingAmountFormatted: formatCurrency(
-            Number(invoiceStats[0]?.amount ?? 0),
+          pendingCount: invoiceStats.reduce(
+            (total, row) => total + row.count,
+            0,
           ),
+          pendingByCurrency: toCurrencyAmounts(invoiceStats),
         },
         files: {
           total: Number(fileStats[0]?.count ?? 0),

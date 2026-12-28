@@ -10,7 +10,7 @@ import {
   SidebarBody,
   SidebarFooter,
   SidebarNav,
-  navigation,
+  workspaceNavigation,
 } from "@/components/global/sidebar/components";
 import { OrgDropdown } from "@/components/global/org-switcher/OrgDropdown";
 
@@ -48,12 +48,13 @@ function Sidebar({
       </div>
 
       <div className="obsidian-scroll min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain px-2 py-3">
-        {navigation.map((group) => (
+        {workspaceNavigation(currentRole).map((group) => (
           <SidebarNav key={group.title} title={group.title}>
-            {group.items.map(({ icon: Icon, ...item }) => (
+            {group.items.map(({ icon: Icon, href, label }) => (
               <SidebarLink
-                key={item.href}
-                {...item}
+                key={href}
+                href={href}
+                label={label}
                 icon={<Icon size={16} strokeWidth={1.75} />}
               />
             ))}

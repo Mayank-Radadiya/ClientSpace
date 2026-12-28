@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/auth/client-ip";
 import { LockKeyhole } from "lucide-react";
 import {
   checkSharedRateLimit,
@@ -64,9 +65,7 @@ export default async function SignContractPage({ params }: PageProps) {
 
   if (!signingTokenSchema.safeParse(token).success) return notFound();
 
-  const ip =
-    (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "unknown";
+  const ip = getClientIp(await headers()) ?? "unknown";
   let success: boolean;
   try {
     success = await checkSharedRateLimit(contractSignRateLimit, `view:${ip}`);

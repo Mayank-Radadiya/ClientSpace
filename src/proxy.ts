@@ -13,6 +13,7 @@
 //   5. Admin/dashboard paths on custom domains → redirect to the app dashboard
 
 import { NextResponse, type NextRequest } from "next/server";
+import { getClientIp } from "@/lib/auth/client-ip";
 import { updateSession } from "@/lib/supabase/middleware";
 import { PORTAL_WORKSPACE_PATH } from "@/lib/auth/portal-destination";
 import { and, eq } from "drizzle-orm";
@@ -104,6 +105,15 @@ type DomainBinding = {
 
 const PRIMARY_HOST = new URL(DEFAULT_APP_ORIGIN).hostname;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const AUTH_PATH =
+  /^\/(?:login|signup|sign-up|forgot-password|verify|update-password|portal\/update-password|invite\/accept|api\/auth)(?:\/|$)/;
+
+function allowsLocalHosts(): boolean {
+  return (
+    process.env.VERCEL_ENV !== "production" ||
+    process.env.ALLOW_LOCAL_HOSTS === "true"
+  );
+}
 
 /** Extract a normalized DNS name or bracketed IPv6 literal from a Host value. */
 export function normalizeHostname(hostHeader: string): string | null {
@@ -133,6 +143,7 @@ export function isClientspaceDomain(
 ): boolean {
   const hostname = normalizeHostname(host);
   if (!hostname) return false;
+  if (LOCAL_HOSTS.has(hostname)) return allowsLocalHosts();
 
   const isPrimarySubdomain =
     hostname.endsWith(`.${PRIMARY_HOST}`) &&
@@ -142,7 +153,6 @@ export function isClientspaceDomain(
       .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
   const appOrigin = parseAppOrigin(appUrl);
   return (
-    LOCAL_HOSTS.has(hostname) ||
     hostname === PRIMARY_HOST ||
     isPrimarySubdomain ||
     (appOrigin !== null &&
@@ -180,9 +190,6 @@ async function lookupOrgByDomain(domain: string): Promise<DomainBinding> {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    "127.0.0.1";
 
   // ── SECURITY: Strip any incoming custom-domain identity headers ───────────
   // These headers are SET by this middleware, not read from the incoming request.
@@ -232,8 +239,30 @@ export async function proxy(request: NextRequest) {
   }
 
   const domain = normalizeHostname(host);
+  if (domain && LOCAL_HOSTS.has(domain) && !allowsLocalHosts()) {
+    return new NextResponse(null, { status: 404 });
+  }
+
+  const isAuthEndpoint = AUTH_PATH.test(pathname);
+  if (isAuthEndpoint) {
+    const ip = getClientIp(request.headers) ?? "unknown";
+    const limited = await quotaResponse("authRateLimit", `auth_${ip}`, request);
+    if (limited) return limited;
+  }
+
   const isSignupPath =
     pathname.startsWith("/signup") || pathname.startsWith("/sign-up");
+
+  // The shared password action returns to /dashboard. Keep that specific
+  // same-origin navigation within the verified client portal.
+  const referer = request.headers.get("referer");
+  const source = referer && URL.canParse(referer) ? new URL(referer) : null;
+  const portalPasswordReturn =
+    !firstParty &&
+    pathname === "/dashboard" &&
+    source !== null &&
+    normalizeHostname(source.host) === domain &&
+    ["/portal/update-password", "/update-password"].includes(source.pathname);
 
   // ── 0. Custom domain routing ──────────────────────────────────────────────
   if (!firstParty) {
@@ -244,7 +273,7 @@ export async function proxy(request: NextRequest) {
     // Admin/dashboard paths on custom domains → redirect to main app
     // Custom domains are portal-only.
     if (
-      pathname.startsWith("/dashboard") ||
+      (pathname.startsWith("/dashboard") && !portalPasswordReturn) ||
       pathname.startsWith("/settings") ||
       isSignupPath
     ) {
@@ -279,17 +308,8 @@ export async function proxy(request: NextRequest) {
     }
 
     const isLogin = pathname === "/login";
-    if (isLogin) {
-      const limited = await quotaResponse(
-        "authRateLimit",
-        `auth_${ip}`,
-        request,
-      );
-      if (limited) return limited;
-    }
-
     const { response, user } = await updateSession(request, sanitizedHeaders);
-    if (user && !isLogin) {
+    if (user && !isAuthEndpoint) {
       const limited = await quotaResponse(
         "apiRateLimit",
         `user_${user.id}`,
@@ -302,16 +322,28 @@ export async function proxy(request: NextRequest) {
 
     const isPortalPath =
       pathname === "/portal" || pathname.startsWith("/portal/");
-    const portalPath = isPortalPath
-      ? pathname
-      : pathname === "/"
-        ? "/portal"
-        : `/portal${pathname}`;
+    const portalPath = portalPasswordReturn
+      ? "/portal/settings"
+      : isPortalPath
+        ? pathname
+        : pathname === "/"
+          ? "/portal"
+          : `/portal${pathname}`;
     if (!user) {
       const login = new URL("/login", request.url);
       login.host = host.trim();
       login.searchParams.set("next", portalPath + request.nextUrl.search);
       const redirect = NextResponse.redirect(login);
+      response.cookies
+        .getAll()
+        .forEach((cookie) => redirect.cookies.set(cookie));
+      return redirect;
+    }
+    if (portalPasswordReturn) {
+      const target = request.nextUrl.clone();
+      target.pathname = portalPath;
+      target.search = "";
+      const redirect = NextResponse.redirect(target);
       response.cookies
         .getAll()
         .forEach((cookie) => redirect.cookies.set(cookie));
@@ -326,17 +358,6 @@ export async function proxy(request: NextRequest) {
     });
     response.cookies.getAll().forEach((cookie) => rewrite.cookies.set(cookie));
     return rewrite;
-  }
-
-  // ── 1. Rate limit auth endpoints (IP-based, 20/min) ──────────────────────
-  const isAuthEndpoint =
-    pathname.startsWith("/login") ||
-    isSignupPath ||
-    pathname.startsWith("/api/auth");
-
-  if (isAuthEndpoint) {
-    const limited = await quotaResponse("authRateLimit", `auth_${ip}`, request);
-    if (limited) return limited;
   }
 
   // ── 2. Refresh session + route guards ────────────────────────────────────

@@ -1,8 +1,18 @@
+import { hkdfSync } from "node:crypto";
 import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import type { TransactionScope } from "@/db/rls";
 import { revalidateTag } from "next/cache";
 import { privateObject } from "@/lib/storage/private-documents";
-import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  sql,
+} from "drizzle-orm";
 import {
   assets,
   clients,
@@ -18,14 +28,23 @@ import {
   UploadValidationError,
   verifyUploadKey,
 } from "@/lib/storage/upload-keys";
+import { cleanupUnreferencedObjects } from "./storage-cleanup";
 import type { CreateFileVersionInput } from "../schemas";
 
 type FileContext = { orgId: string; userId: string; role: string };
 
+/** Use a dedicated upload key or derive a purpose-specific subkey during rollout. */
 export function getUploadKeySecret(): string {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!secret) throw new Error("Upload storage is unavailable.");
-  return secret;
+  const dedicated = process.env.UPLOAD_KEY_SECRET;
+  if (dedicated?.trim()) return dedicated;
+
+  const root =
+    process.env.INTERNAL_API_SECRET?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!root) throw new Error("Upload storage is unavailable.");
+  return Buffer.from(
+    hkdfSync("sha256", root, "", "clientspace:upload-key:v1", 32),
+  ).toString("base64url");
 }
 
 /** Resolve the current user's permitted upload destination and size limit. */
@@ -53,6 +72,7 @@ export async function authorizeUpload(
           eq(clients.orgId, ctx.orgId),
           eq(clients.userId, ctx.userId),
           eq(clients.status, "active"),
+          ne(clients.lifecycleStatus, "archived"),
         ),
         columns: { id: true },
       }));
@@ -180,9 +200,6 @@ export async function createFileVersionInDb(
         throw new UploadValidationError(
           "File name is required for new assets.",
         );
-      const autoApproveAt = input.autoApproveAfterDays
-        ? businessDaysFromNow(input.autoApproveAfterDays)
-        : null;
       const [asset] = await tx
         .insert(assets)
         .values({
@@ -192,7 +209,6 @@ export async function createFileVersionInDb(
           name: input.fileName.replace(/\p{Cc}/gu, "").trim(),
           type: input.fileType,
           approvalStatus: "pending_review",
-          autoApproveAt,
         })
         .returning({ id: assets.id });
       if (!asset) throw new Error("Failed to insert asset.");
@@ -243,16 +259,6 @@ export async function createFileVersionInDb(
   });
 }
 
-function businessDaysFromNow(days: number): Date {
-  const result = new Date();
-  for (let added = 0; added < days; ) {
-    result.setDate(result.getDate() + 1);
-    const day = result.getDay();
-    if (day !== 0 && day !== 6) added++;
-  }
-  return result;
-}
-
 /** Delete a file visible to the assigned team in the active organization. */
 export async function deleteAsset(
   ctx: FileContext,
@@ -275,7 +281,7 @@ export async function deleteAsset(
       if (!assignment) return null;
     }
 
-    const [asset] = await tx
+    const [updated] = await tx
       .update(assets)
       .set({ deletedAt: new Date() })
       .where(
@@ -298,6 +304,29 @@ export async function deleteAsset(
         createdAt: assets.createdAt,
         updatedAt: assets.updatedAt,
       });
+    // Tombstones retain version keys so the same authorized delete can retry cleanup.
+    const asset =
+      updated ??
+      (await tx.query.assets.findFirst({
+        where: and(
+          eq(assets.id, assetId),
+          eq(assets.projectId, projectId),
+          eq(assets.orgId, ctx.orgId),
+          isNotNull(assets.deletedAt),
+        ),
+        columns: {
+          id: true,
+          name: true,
+          type: true,
+          approvalStatus: true,
+          currentVersionId: true,
+          projectId: true,
+          orgId: true,
+          folderId: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }));
     if (!asset) return null;
 
     const versions = await tx
@@ -322,9 +351,11 @@ export async function deleteAsset(
       path.startsWith(`${ctx.orgId}/${projectId}/`) &&
       privateObject("project-files", path),
   );
-  if (paths.length) {
-    try {
-      // Historical rows may share a key. Keep an object used by any live asset.
+  await cleanupUnreferencedObjects(
+    "project-files",
+    paths,
+    async () => {
+      // Preserve keys still referenced by any live asset, including legacy shared versions.
       const retained = await withSystemRLS((tx) =>
         tx
           .select({ path: fileVersions.storagePath })
@@ -337,18 +368,10 @@ export async function deleteAsset(
             ),
           ),
       );
-      const livePaths = new Set(retained.map(({ path }) => path));
-      const removable = paths.filter((path) => !livePaths.has(path));
-      const { error } = removable.length
-        ? await createAdminClient()
-            .storage.from("project-files")
-            .remove(removable)
-        : { error: null };
-      if (error) console.error("[deleteAsset] Storage removal failed");
-    } catch {
-      console.error("[deleteAsset] Storage removal failed");
-    }
-  }
+      return new Set(retained.map(({ path }) => path));
+    },
+    { orgId: ctx.orgId, projectId, assetId },
+  );
 
   revalidateTag(`org-${ctx.orgId}-files`, { expire: 0 });
   revalidateTag(`org-${ctx.orgId}-asset-${assetId}`, { expire: 0 });

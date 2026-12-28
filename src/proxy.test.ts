@@ -343,6 +343,49 @@ describe("proxy request headers", () => {
     );
   });
 
+  it.each(["/portal/update-password", "/update-password"])(
+    "serves a signed-in custom-domain password page at %s",
+    async (path) => {
+      lookup.mockResolvedValue([{ id: "brand-org", slug: "portal" }]);
+      getUser.mockResolvedValue({ data: { user: { id: "client" } } });
+      const response = await proxy(request("portal.example", path));
+      expect(response.status).toBe(200);
+      expect(forwardedHeaders(response).get("x-org-id")).toBe("brand-org");
+      if (path === "/update-password") {
+        expect(response.headers.get("x-middleware-rewrite")).toBe(
+          "https://portal.example/portal/update-password",
+        );
+      } else {
+        expect(response.headers.get("x-middleware-next")).toBe("1");
+      }
+    },
+  );
+
+  it("keeps an expired branded password session on its same-origin login", async () => {
+    lookup.mockResolvedValue([{ id: "brand-org", slug: "portal" }]);
+    const response = await proxy(
+      request("portal.example", "/portal/update-password"),
+    );
+    const url = new URL(response.headers.get("location")!);
+    expect(url.origin).toBe("https://portal.example");
+    expect(url.pathname).toBe("/login");
+    expect(url.searchParams.get("next")).toBe("/portal/update-password");
+  });
+
+  it("keeps a branded password form's success redirect on the verified portal", async () => {
+    lookup.mockResolvedValue([{ id: "brand-org", slug: "portal" }]);
+    getUser.mockResolvedValue({ data: { user: { id: "client" } } });
+    const target = request("portal.example", "/dashboard");
+    target.headers.set(
+      "referer",
+      "https://portal.example/portal/update-password",
+    );
+    const response = await proxy(target);
+    expect(response.headers.get("location")).toBe(
+      "https://portal.example/portal/settings",
+    );
+  });
+
   it("keeps the requested portal resource through custom-host sign-in", async () => {
     lookup.mockResolvedValueOnce([{ id: "org", slug: "portal" }]);
     const response = await proxy(
@@ -374,4 +417,38 @@ describe("proxy request headers", () => {
       "https://clientspace.qzz.io/dashboard",
     );
   });
+});
+
+it.each([
+  "/forgot-password",
+  "/verify",
+  "/update-password",
+  "/invite/accept",
+  "/portal/update-password",
+])("applies the auth quota to %s submissions", async (path) => {
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.invalid");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
+  vi.stubEnv("VERCEL", "1");
+  limit.mockResolvedValue({ success: false });
+  const incoming = request("clientspace.qzz.io", path, "POST");
+  incoming.headers.set("x-forwarded-for", "192.0.2.1");
+  incoming.headers.set("x-vercel-forwarded-for", "203.0.113.5");
+  expect((await proxy(incoming)).status).toBe(429);
+  expect(limit).toHaveBeenCalledWith("auth_203.0.113.5");
+  expect(getUser).not.toHaveBeenCalled();
+});
+
+it("permits local next start hosts and requires explicit hosted production opt-in", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("VERCEL_ENV", undefined);
+  vi.stubEnv("ALLOW_LOCAL_HOSTS", undefined);
+  expect(isClientspaceDomain("localhost:3000")).toBe(true);
+  expect(isClientspaceDomain("127.0.0.1:3000")).toBe(true);
+  vi.stubEnv("VERCEL_ENV", "production");
+  expect(isClientspaceDomain("localhost:3000", "https://localhost:3000")).toBe(
+    false,
+  );
+  expect((await proxy(request("127.0.0.1:3000"))).status).toBe(404);
+  vi.stubEnv("ALLOW_LOCAL_HOSTS", "true");
+  expect(isClientspaceDomain("127.0.0.1:3000")).toBe(true);
 });

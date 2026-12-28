@@ -1,6 +1,12 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import DOMPurify from "isomorphic-dompurify";
+import { and, eq, exists, inArray } from "drizzle-orm";
+import { withSystemRLS } from "@/db/createDrizzleClient";
+import { organizations, orgMemberships } from "@/db/schema";
+import { cleanupOrgAsset } from "@/features/files/server/storage-cleanup";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionContext } from "@/lib/auth/session";
@@ -23,24 +29,43 @@ function validateChroma(color: string | null): boolean {
   return c <= 0.37;
 }
 
+const accentColorSchema = z
+  .string()
+  .regex(hexOrOklchRegex, "Must be a valid hex (#rrggbb) or oklch() color")
+  .refine(
+    validateChroma,
+    "oklch chroma (C) must be ≤ 0.37 (displayable P3 gamut)",
+  )
+  .nullable();
+
 const updateBrandingSchema = z.object({
-  brandName: z.string().max(50, "Brand name must be 50 characters or less").nullable(),
-  accentColor: z
+  brandName: z
     .string()
-    .regex(hexOrOklchRegex, "Must be a valid hex (#rrggbb) or oklch() color")
-    .refine(validateChroma, "oklch chroma (C) must be ≤ 0.37 (displayable P3 gamut)")
+    .max(50, "Brand name must be 50 characters or less")
     .nullable(),
-  accentColorDark: z
-    .string()
-    .regex(hexOrOklchRegex, "Must be a valid hex (#rrggbb) or oklch() color")
-    .nullable(),
+  accentColor: accentColorSchema,
+  accentColorDark: accentColorSchema,
   poweredByHidden: z.boolean(),
   customEmailFromName: z.string().max(100).nullable(),
 });
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
-const ALLOWED_LOGO_TYPES = ["image/png", "image/svg+xml", "image/webp"];
-const ALLOWED_FAVICON_TYPES = ["image/x-icon", "image/png", "image/svg+xml"];
+const logoExtensions = {
+  "image/png": "png",
+  "image/svg+xml": "svg",
+  "image/webp": "webp",
+} as const;
+const faviconExtensions = {
+  "image/x-icon": "ico",
+  "image/png": "png",
+  "image/svg+xml": "svg",
+} as const;
+const imageType = z.enum([
+  "image/png",
+  "image/svg+xml",
+  "image/webp",
+  "image/x-icon",
+]);
 const BUCKET = "org-assets";
 const logoVariantSchema = z.enum(["logo", "logoMark", "favicon"]);
 const logoColumns = {
@@ -48,6 +73,43 @@ const logoColumns = {
   logoMark: "logoMarkUrl",
   favicon: "faviconUrl",
 } as const;
+
+async function replaceLogo(
+  ctx: { orgId: string; userId: string },
+  column: (typeof logoColumns)[keyof typeof logoColumns],
+  nextUrl: string | null,
+) {
+  return withSystemRLS(async (tx) => {
+    const scope = and(
+      eq(organizations.id, ctx.orgId),
+      exists(
+        tx
+          .select({ id: orgMemberships.userId })
+          .from(orgMemberships)
+          .where(
+            and(
+              eq(orgMemberships.orgId, ctx.orgId),
+              eq(orgMemberships.userId, ctx.userId),
+              inArray(orgMemberships.role, ["owner", "admin"]),
+            ),
+          ),
+      ),
+    );
+    const [previous] = await tx
+      .select({ url: organizations[column] })
+      .from(organizations)
+      .where(scope)
+      .for("update");
+    if (!previous) throw new Error("Organization not found.");
+    const [updated] = await tx
+      .update(organizations)
+      .set({ [column]: nextUrl, updatedAt: new Date() })
+      .where(scope)
+      .returning({ id: organizations.id });
+    if (!updated) throw new Error("Could not save logo.");
+    return previous.url;
+  });
+}
 
 // ─── Update branding settings ─────────────────────────────────────────────────
 
@@ -99,8 +161,6 @@ export async function uploadLogoAction(
   if (!logoVariantSchema.safeParse(variant).success) {
     return { success: false, error: "Invalid logo variant." };
   }
-  const supabase = await createClient();
-
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
     return { success: false, error: "No file provided." };
@@ -109,47 +169,60 @@ export async function uploadLogoAction(
     return { success: false, error: "File must be 5MB or less." };
   }
 
-  const allowedTypes = variant === "favicon" ? ALLOWED_FAVICON_TYPES : ALLOWED_LOGO_TYPES;
-  if (!allowedTypes.includes(file.type)) {
+  const extensions: Partial<Record<z.infer<typeof imageType>, string>> =
+    variant === "favicon" ? faviconExtensions : logoExtensions;
+  const type = imageType.safeParse(file.type);
+  const extension = type.success ? extensions[type.data] : undefined;
+  if (!type.success || !extension) {
     return {
       success: false,
-      error: `Unsupported file type. Allowed: ${allowedTypes.join(", ")}`,
+      error: `Unsupported file type. Allowed: ${Object.keys(extensions).join(", ")}`,
     };
   }
 
-  // SVG sanitization — strip <script> tags, event handlers, and external references
-  let fileBuffer: ArrayBuffer | Buffer = await file.arrayBuffer();
-  if (file.type === "image/svg+xml") {
-    const svgText = new TextDecoder().decode(fileBuffer);
-    const sanitized = sanitizeSvg(svgText);
-    if (!sanitized) {
-      return { success: false, error: "Invalid SVG file." };
-    }
+  let fileBuffer = Buffer.from(await file.arrayBuffer());
+  if (type.data === "image/svg+xml") {
+    const sanitized = sanitizeSvg(fileBuffer);
+    if (!sanitized) return { success: false, error: "Invalid SVG file." };
     fileBuffer = Buffer.from(sanitized);
+  } else if (!hasImageSignature(fileBuffer, type.data)) {
+    return {
+      success: false,
+      error: "Image contents do not match the file type.",
+    };
   }
 
-  // Enforce path convention: {orgId}/{variant}-{timestamp}.{ext}
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "png";
-  const filename = `${variant}-${Date.now()}.${ext}`;
-  const storagePath = `${ctx.orgId}/${filename}`;
-
-  const { error: uploadError } = await supabase.storage
-    .from(BUCKET)
-    .upload(storagePath, fileBuffer, {
+  const prefix = `${ctx.orgId}/`;
+  const path = `${prefix}${variant}-${randomUUID()}.${extension}`;
+  let publicUrl: string | null = null;
+  try {
+    const bucket = (await createClient()).storage.from(BUCKET);
+    publicUrl = bucket.getPublicUrl(path).data.publicUrl;
+    const { error } = await bucket.upload(path, fileBuffer, {
       contentType: file.type,
-      upsert: true,
+      upsert: false,
     });
-
-  if (uploadError) {
-    return { success: false, error: `Upload failed: ${uploadError.message}` };
+    if (error) throw error;
+  } catch (error) {
+    console.error("[uploadLogoAction] Image upload failed:", error);
+    await cleanupOrgAsset(publicUrl, prefix);
+    return {
+      success: false,
+      error: "Failed to upload the image. Please try again.",
+    };
   }
 
-  const {
-    data: { publicUrl },
-  } = supabase.storage.from(BUCKET).getPublicUrl(storagePath);
-
-  // Persist the URL in organizations
-  await updateOrganizationSettings(ctx, { [logoColumns[variant]]: publicUrl });
+  let previous: string | null;
+  try {
+    previous = await replaceLogo(ctx, logoColumns[variant], publicUrl);
+  } catch {
+    await cleanupOrgAsset(publicUrl, prefix);
+    return {
+      success: false,
+      error: "Failed to save the image. Please try again.",
+    };
+  }
+  await cleanupOrgAsset(previous, prefix);
 
   revalidatePath("/settings/branding");
   return { success: true, url: publicUrl };
@@ -169,46 +242,106 @@ export async function removeLogoAction(
   if (!logoVariantSchema.safeParse(variant).success) {
     return { success: false, error: "Invalid logo variant." };
   }
-  await updateOrganizationSettings(ctx, { [logoColumns[variant]]: null });
+  let previous: string | null;
+  try {
+    previous = await replaceLogo(ctx, logoColumns[variant], null);
+  } catch {
+    return {
+      success: false,
+      error: "Failed to remove the image. Please try again.",
+    };
+  }
+  await cleanupOrgAsset(previous, `${ctx.orgId}/`);
 
   revalidatePath("/settings/branding");
   return { success: true };
 }
 
-// ─── SVG sanitizer (server-side, no DOMPurify/jsdom needed) ──────────────────
-// Strips <script>, event attributes, external references, and data: URIs.
-// This is a defense-in-depth strip for SVG uploads stored in Supabase.
+const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const icoSignature = Buffer.from([0, 0, 1, 0]);
 
-function sanitizeSvg(svg: string): string | null {
-  if (!svg.trim().toLowerCase().includes("<svg")) return null;
+function hasImageSignature(
+  buffer: Buffer,
+  type: Exclude<z.infer<typeof imageType>, "image/svg+xml">,
+): boolean {
+  switch (type) {
+    case "image/png":
+      return buffer.subarray(0, 8).equals(pngSignature);
+    case "image/webp":
+      return (
+        buffer.length >= 16 &&
+        buffer.toString("latin1", 0, 4) === "RIFF" &&
+        buffer.toString("latin1", 8, 12) === "WEBP" &&
+        ["VP8 ", "VP8L", "VP8X"].includes(buffer.toString("latin1", 12, 16))
+      );
+    case "image/x-icon":
+      return (
+        buffer.length >= 6 &&
+        buffer.subarray(0, 4).equals(icoSignature) &&
+        buffer.readUInt16LE(4) > 0
+      );
+  }
+}
 
-  let result = svg;
+function isRelativeSvgLink(value: string): boolean {
+  const url = value.trim();
+  return (
+    Boolean(url) &&
+    !url.startsWith("//") &&
+    !/^[a-z][a-z\d+.-]*:|[\\\p{Cc}]/iu.test(url)
+  );
+}
 
-  // Remove <script> blocks (case-insensitive, multiline)
-  result = result.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "");
-  result = result.replace(/<script[^>]*\/>/gi, "");
+function sanitizeSvg(bytes: Buffer): string | null {
+  try {
+    const fragment = DOMPurify.sanitize(
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      {
+        USE_PROFILES: { svg: true, svgFilters: false },
+        FORBID_TAGS: [
+          "script",
+          "foreignObject",
+          "style",
+          "animate",
+          "animateColor",
+          "animateMotion",
+          "animateTransform",
+          "filter",
+          "set",
+          "use",
+        ],
+        FORBID_ATTR: ["style", "xml:base"],
+        RETURN_DOM_FRAGMENT: true,
+      },
+    );
+    const root = fragment?.firstElementChild;
+    if (
+      !root ||
+      fragment.childElementCount !== 1 ||
+      root.localName !== "svg" ||
+      root.namespaceURI !== "http://www.w3.org/2000/svg" ||
+      !root.querySelector(
+        "circle, ellipse, image, line, path, polygon, polyline, rect, text",
+      )
+    ) {
+      return null;
+    }
 
-  // Remove event handler attributes (on*)
-  result = result.replace(/\s+on\w+\s*=\s*["'][^"']*["']/gi, "");
-  result = result.replace(/\s+on\w+\s*=\s*[^\s>]*/gi, "");
+    for (const element of [root, ...root.querySelectorAll("*")]) {
+      for (const name of ["href", "xlink:href"]) {
+        const value = element.getAttribute(name);
+        if (value !== null && !isRelativeSvgLink(value))
+          element.removeAttribute(name);
+      }
+    }
 
-  // Remove javascript: hrefs and src attributes
-  result = result.replace(/\s+href\s*=\s*["']?\s*javascript:[^"'\s>]*/gi, "");
-  result = result.replace(/\s+src\s*=\s*["']?\s*javascript:[^"'\s>]*/gi, "");
-
-  // Remove data: URIs (can embed scripts in SVG <image> elements)
-  result = result.replace(/\s+href\s*=\s*["']?\s*data:[^"'\s>]*/gi, "");
-  result = result.replace(/\s+src\s*=\s*["']?\s*data:[^"'\s>]*/gi, "");
-
-  // Remove <use> elements with external references (can be exploited for XSS)
-  result = result.replace(/<use[^>]+href\s*=\s*["']https?:\/\/[^"']*["'][^>]*\/?>/gi, "");
-
-  // Remove <?xml-stylesheet?> processing instructions (can load external CSS)
-  result = result.replace(/<\?xml-stylesheet[\s\S]*?\?>/gi, "");
-
-  // Remove <foreignObject> (can embed HTML)
-  result = result.replace(/<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi, "");
-  result = result.replace(/<foreignObject[^>]*\/>/gi, "");
-
-  return result;
+    // XML serialization supplies the namespaces required by a standalone SVG.
+    const xmlDocument = root.ownerDocument.implementation.createDocument(
+      null,
+      null,
+    );
+    return xmlDocument.importNode(root, true).outerHTML;
+  } catch {
+    return null;
+  }
 }

@@ -1,3 +1,4 @@
+import { getClientIp } from "@/lib/auth/client-ip";
 import { checkSharedRateLimit } from "@/lib/rate-limit-availability";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -24,10 +25,7 @@ export default async function SigningSuccessPage({
 
   if (signingTokenSchema.safeParse(token).success) {
     try {
-      const requestHeaders = await headers();
-      const ip =
-        requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-        "unknown";
+      const ip = getClientIp(await headers()) ?? "unknown";
       const success = await checkSharedRateLimit(
         contractSignRateLimit,
         `success:${ip}`,

@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { invoicesRouter } from "./invoicesRouter";
+import { getInvoiceList } from "./queries";
 import { INVOICE_STATUSES } from "../schemas";
 
 export const invoiceRouter = createTRPCRouter({
@@ -14,9 +15,7 @@ export const invoiceRouter = createTRPCRouter({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const caller = invoicesRouter.createCaller(ctx);
-      const result = await caller.list({ status: input.status });
-      return result.items;
+      return getInvoiceList(ctx.orgId, ctx.userId, input.status);
     }),
 
   getById: protectedProcedure
@@ -29,9 +28,13 @@ export const invoiceRouter = createTRPCRouter({
   getByProject: protectedProcedure
     .input(z.object({ projectId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
-      const caller = invoicesRouter.createCaller(ctx);
-      const result = await caller.list({ projectId: input.projectId });
-      return result.items;
+      return getInvoiceList(
+        ctx.orgId,
+        ctx.userId,
+        undefined,
+        undefined,
+        input.projectId,
+      );
     }),
 
   getProjectFinancials: protectedProcedure

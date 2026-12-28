@@ -32,6 +32,13 @@ import {
   retryDueWebhooks,
 } from "@/inngest/functions/webhooks/deliver";
 
+if (
+  process.env.VERCEL_ENV === "production" &&
+  !process.env.INNGEST_SIGNING_KEY?.trim()
+) {
+  throw new Error("INNGEST_SIGNING_KEY is required in production.");
+}
+
 export const { GET, POST, PUT } = serve({
   client: inngest,
   functions: [

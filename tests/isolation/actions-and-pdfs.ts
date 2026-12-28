@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { GET as invoicePdf } from "@/app/api/invoices/[invoiceId]/pdf/route";
 import { GET as contractPdf } from "@/app/api/contracts/[contractId]/pdf/route";
 import {
@@ -66,15 +66,17 @@ const projectForm = (clientId: string) =>
   });
 const logoForm = () => {
   const body = new FormData();
-  body.set(
-    "file",
-    new File([new Uint8Array([1, 2, 3])], "image.png", { type: "image/png" }),
+  const pixel = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMwSJgAAAHkASHKbNIyAAAAAElFTkSuQmCC",
+    "base64",
   );
+  body.set("file", new File([pixel], "image.png", { type: "image/png" }));
   return body;
 };
 
 export function testActionAndPdfIsolation() {
   it("rejects foreign invite, comment, invoice and project actions", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
     become(dualMember, a.id);
     await expect(resendInviteAction(b.invite)).resolves.toEqual({
       error: "Invitation not found.",

@@ -1,14 +1,11 @@
+import { getInvoicePage } from "./invoice-page";
 import {
   createTRPCRouter,
   protectedProcedure,
   rateLimitedProcedure,
 } from "@/lib/trpc/init";
 import { TRPCError } from "@trpc/server";
-import {
-  getInvoiceList,
-  getInvoiceDetail,
-  getProjectFinancialsCached,
-} from "./queries";
+import { getInvoiceDetail, getProjectFinancialsCached } from "./queries";
 import {
   createInvoiceInDb,
   updateInvoiceStatusInDb,
@@ -25,8 +22,8 @@ import {
 } from "../schemas";
 import { createDrizzleClient } from "@/db/createDrizzleClient";
 import { clients, invoices } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
-import { inngest } from "@/inngest/client";
+import { and, eq, ne } from "drizzle-orm";
+import { dispatchPdf, expireInvoiceCaches } from "./effects";
 import { InvoicePaymentConflict } from "@/lib/stripe/payment-intents";
 import { getActiveOrgId } from "@/lib/auth/orgSwitcher";
 import { duplicateInvoice } from "./duplicateInvoice";
@@ -36,33 +33,8 @@ export const invoicesRouter = createTRPCRouter({
     .input(listInvoicesSchema)
     .query(async ({ ctx, input }) => {
       try {
-        let clientId = input.clientId;
-        if (ctx.role === "client") {
-          const db = await createDrizzleClient(ctx);
-          const clientRecord = await db.query.clients.findFirst({
-            where: and(
-              eq(clients.userId, ctx.userId),
-              eq(clients.orgId, ctx.orgId),
-            ),
-            columns: { id: true },
-          });
-          if (!clientRecord) {
-            return { items: [] };
-          }
-          clientId = clientRecord.id;
-        }
-
-        const items = await getInvoiceList(
-          ctx.orgId,
-          ctx.userId,
-          input.status,
-          clientId,
-          input.projectId,
-        );
-        return {
-          items,
-        };
-      } catch (error) {
+        return await getInvoicePage(ctx.orgId, ctx.userId, input);
+      } catch {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to list invoices.",
@@ -119,10 +91,7 @@ export const invoicesRouter = createTRPCRouter({
         });
       }
       try {
-        return await createInvoiceInDb(ctx.orgId, {
-          ...input,
-          dueDate: input.dueDate ? new Date(input.dueDate) : undefined,
-        });
+        return await createInvoiceInDb(ctx.orgId, input);
       } catch (error) {
         if (error instanceof InvoiceMutationConflict) {
           throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
@@ -217,7 +186,7 @@ export const invoicesRouter = createTRPCRouter({
           ctx.userId,
           input.projectId,
         );
-      } catch (error) {
+      } catch {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to fetch project financials.",
@@ -273,18 +242,29 @@ export const invoicesRouter = createTRPCRouter({
         }
       }
 
-      // Reset pdfStatus to 'pending' so the UI shows the spinner immediately
-      await db
+      const [job] = await db
         .update(invoices)
         .set({ pdfStatus: "pending", updatedAt: new Date() })
-        .where(and(eq(invoices.id, input.id), eq(invoices.orgId, ctx.orgId)));
-
-      // Dispatch the Inngest event — generation happens in background
-      await inngest.send({
-        name: "invoices/generate.pdf.requested",
-        data: { invoiceId: input.id, orgId: ctx.orgId },
-      });
-
+        .where(
+          and(
+            eq(invoices.id, input.id),
+            eq(invoices.orgId, ctx.orgId),
+            eq(invoices.pdfStatus, "failed"),
+            ne(invoices.status, "draft"),
+          ),
+        )
+        .returning({
+          id: invoices.id,
+          orgId: invoices.orgId,
+          pdfRevision: invoices.pdfRevision,
+        });
+      if (!job)
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Only failed issued PDFs can be retried.",
+        });
+      expireInvoiceCaches(ctx.orgId, input.id);
+      await dispatchPdf(job);
       return { ok: true };
     }),
 });

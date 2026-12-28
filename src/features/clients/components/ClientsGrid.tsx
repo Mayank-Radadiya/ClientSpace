@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { ClientListItem } from "../client.types";
-import { formatCents, formatRelative } from "../utils/formatters";
+import { formatRelative } from "../utils/formatters";
+import { formatCurrencyTotals } from "@/lib/analytics-format";
 import { ClientActionsMenu } from "./ClientActionsMenu";
 import { ClientAvatar } from "./ClientAvatar";
 import { StatusBadge } from "./ClientStatusBadge";
@@ -126,10 +127,12 @@ export function ClientsGrid({
                   <dd
                     className={cn(
                       "font-medium break-words",
-                      client.outstandingAmountCents > 0 && "text-warning",
+                      client.outstandingByCurrency.some(
+                        ({ amountCents }) => amountCents > 0,
+                      ) && "text-warning",
                     )}
                   >
-                    {formatCents(Math.max(client.outstandingAmountCents, 0))}
+                    {formatCurrencyTotals(client.outstandingByCurrency)}
                   </dd>
                 </div>
               </dl>

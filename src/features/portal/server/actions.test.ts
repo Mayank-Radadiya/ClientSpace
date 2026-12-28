@@ -9,7 +9,10 @@ const { after, send, register, withRLS, withSystemRLS } = vi.hoisted(() => ({
   withSystemRLS: vi.fn(),
 }));
 vi.mock("next/server", () => ({ after }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("next/headers", () => ({
+  headers: async () =>
+    new Headers({ "x-forwarded-for": "192.0.2.99, 192.0.2.1" }),
+}));
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
   revalidateTag: vi.fn(),
@@ -60,6 +63,7 @@ type NotificationHandler = (context: {
 }) => Promise<unknown>;
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   after.mockReset();
@@ -69,6 +73,9 @@ afterEach(() => {
 it.each([true, false])(
   "sends exactly one Slack alert when outbound enqueue acknowledgment is %s",
   async (acknowledged) => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("TRUSTED_PROXY_IP_HEADER", "");
+    vi.stubEnv("TRUST_PROXY_X_FORWARDED_FOR", "true");
     const { updateAssetStatusAction } = await import("./actions");
     const { sendSlackAlert } = await import("@/features/webhooks/server/slack");
     await import("@/inngest/functions/notification-dispatch");
@@ -84,6 +91,7 @@ it.each([true, false])(
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     let approvalStatus = "pending_review";
     let committed = false;
+    const recordActivity = vi.fn();
     const enqueue = Promise.withResolvers<{ ids: string[] }>();
     withRLS.mockImplementation(async (_scope, run) => {
       const result = await run({
@@ -115,7 +123,7 @@ it.each([true, false])(
                 }),
               }),
             }),
-            insert: () => ({ values: async () => {} }),
+            insert: () => ({ values: recordActivity }),
           }),
       });
       committed = true;
@@ -140,6 +148,11 @@ it.each([true, false])(
     ).toEqual({ success: true });
     expect(approvalStatus).toBe("approved");
     expect(committed).toBe(true);
+    expect(recordActivity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ ipAddress: "192.0.2.1" }),
+      }),
+    );
     expect(send).not.toHaveBeenCalled();
 
     const runAfter = after.mock.calls[0]?.[0] as () => Promise<void>;

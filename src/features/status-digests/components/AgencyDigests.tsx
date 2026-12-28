@@ -227,7 +227,7 @@ export function AgencyDigests({
         )}
         {digest && (
           <DigestEditor
-            key={`${digest.id}:${digest.revision}`}
+            key={digest.id}
             digest={digest}
             scope={scope}
             canPublish={canPublish}

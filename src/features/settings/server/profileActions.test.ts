@@ -2,12 +2,33 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getSessionContext } from "@/lib/auth/session";
 import { uploadAvatarAction } from "./profileActions";
 
-const { upload } = vi.hoisted(() => ({ upload: vi.fn() }));
+const { upload, replace, cleanup } = vi.hoisted(() => ({
+  upload: vi.fn(),
+  replace: vi.fn(),
+  cleanup: vi.fn(),
+}));
 
 vi.mock("@/lib/auth/session", () => ({ getSessionContext: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ storage: { from: () => ({ upload }) } }),
+  createClient: async () => ({
+    storage: {
+      from: () => ({
+        upload,
+        getPublicUrl: (path: string) => ({
+          data: {
+            publicUrl: `https://files.test/storage/v1/object/public/org-assets/${path}`,
+          },
+        }),
+      }),
+    },
+  }),
 }));
+
+vi.mock("@/db/createDrizzleClient", () => ({ withRLS: replace }));
+vi.mock("@/features/files/server/storage-cleanup", () => ({
+  cleanupOrgAsset: cleanup,
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 function avatarForm(type = "image/png") {
   const form = new FormData();
@@ -16,6 +37,7 @@ function avatarForm(type = "image/png") {
 }
 
 beforeEach(() => {
+  vi.resetAllMocks();
   vi.mocked(getSessionContext).mockResolvedValue({
     orgId: "org",
     userId: "owner",
@@ -60,4 +82,19 @@ it("preserves avatar file type guidance", async () => {
     success: false,
     error: "Unsupported file type. Allowed: image/jpeg, image/png, image/webp",
   });
+});
+
+it("cleans up the uploaded avatar if its database attachment fails", async () => {
+  upload.mockResolvedValue({ error: null });
+  replace.mockRejectedValue(new Error("database unavailable"));
+  await expect(uploadAvatarAction(avatarForm())).resolves.toEqual({
+    success: false,
+    error: "Failed to save avatar image in profile.",
+  });
+  expect(cleanup).toHaveBeenCalledExactlyOnceWith(
+    expect.stringMatching(
+      /^https:\/\/files.test\/storage\/v1\/object\/public\/org-assets\/avatars\/owner\/avatar-.*\.png$/,
+    ),
+    "avatars/owner/",
+  );
 });

@@ -226,3 +226,31 @@ it.each(["timeout", "exception"])(
     expect(mocks.send).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  [
+    "transparent",
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+  ],
+  [
+    "white",
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=",
+  ],
+  [
+    "nearly invisible",
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgBAAABgACpSjotQAAAABJRU5ErkJggg==",
+  ],
+])(
+  "rejects a %s drawn PNG before writing the signature",
+  async (_label, png) => {
+    await expect(
+      signContractAction({
+        ...input,
+        tabMode: "draw",
+        signatureDataUrl: `data:image/png;base64,${png}`,
+      }),
+    ).rejects.toThrow(/visible ink/);
+    expect(mocks.withSystemRLS).not.toHaveBeenCalled();
+    expect(mocks.upload).not.toHaveBeenCalled();
+  },
+);

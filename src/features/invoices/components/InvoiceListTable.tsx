@@ -25,6 +25,7 @@ interface InvoiceListTableProps {
   onSelectAll: (checked: boolean) => void;
   onSelectRow: (id: string, checked: boolean) => void;
   onDuplicate: (id: string) => void;
+  onDelete: (id: string) => void;
   onRefresh: () => void;
   onPreview: (id: string) => void;
 }
@@ -40,6 +41,7 @@ export function InvoiceListTable({
   onSelectAll,
   onSelectRow,
   onDuplicate,
+  onDelete,
   onRefresh,
   onPreview,
 }: InvoiceListTableProps) {
@@ -94,6 +96,7 @@ export function InvoiceListTable({
                   indeterminate={indeterminate}
                   onCheckedChange={onSelectAll}
                   aria-label="Select all invoices"
+                  title="Select this page"
                 />
               </TableHead>
             )}
@@ -135,6 +138,7 @@ export function InvoiceListTable({
               invoice={invoice}
               canManage={canManage}
               onDuplicate={() => onDuplicate(invoice.id)}
+              onDelete={() => onDelete(invoice.id)}
               isDuplicatePending={pendingIds.has(invoice.id)}
               isSelected={selectedIds.has(invoice.id)}
               onSelectChange={

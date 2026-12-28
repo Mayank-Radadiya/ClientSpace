@@ -18,16 +18,24 @@ import { MAX_MESSAGE_LENGTH, type MessagingWorkspace } from "../schemas";
 import { MessageText } from "./MessageText";
 import { ThreadSkeleton } from "./MessagesSkeleton";
 
+function isThreadUnavailable(code?: string) {
+  return (
+    code === "FORBIDDEN" || code === "UNAUTHORIZED" || code === "NOT_FOUND"
+  );
+}
+
 export function ThreadView({
   id,
   workspace,
   heading,
   onBack,
+  onUnavailable,
 }: {
   id: string;
   workspace: MessagingWorkspace;
   heading: RefObject<HTMLHeadingElement | null>;
   onBack: () => void;
+  onUnavailable: (id: string) => void;
 }) {
   const [body, setBody] = useState("");
   const viewport = useRef<HTMLDivElement>(null);
@@ -42,6 +50,8 @@ export function ThreadView({
       getNextPageParam: (page) => page.nextCursor ?? undefined,
       refetchOnMount: "always",
       refetchInterval: 20_000,
+      retry: (failureCount, error) =>
+        !isThreadUnavailable(error.data?.code) && failureCount < 3,
     },
   );
   const { mutate: mark, isError: markFailed } =
@@ -64,11 +74,11 @@ export function ThreadView({
       ]);
     },
   });
-  const queryError = query.error?.data?.code;
-  const accessLost =
-    queryError === "FORBIDDEN" ||
-    queryError === "UNAUTHORIZED" ||
-    queryError === "NOT_FOUND";
+  const accessLost = isThreadUnavailable(query.error?.data?.code);
+  useEffect(() => {
+    if (accessLost) onUnavailable(id);
+  }, [accessLost, id, onUnavailable]);
+
   const page = accessLost ? undefined : query.data?.pages[0];
   const newest = page?.items[0]?.id;
   const ready = Boolean(page);
@@ -162,7 +172,7 @@ export function ThreadView({
         tabIndex={0}
       >
         {query.isPending && <ThreadSkeleton />}
-        {query.isError && (
+        {query.isError && !accessLost && (
           <div role="alert" className="space-y-2 p-4 text-sm">
             <p>Couldn’t load messages.</p>
             <Button

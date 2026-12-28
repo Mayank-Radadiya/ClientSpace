@@ -27,21 +27,117 @@ script creates or updates `invoices-pdf`, `contracts-pdf`, and `signatures` as
 private buckets. Existing public URLs stop serving files when their buckets
 become private.
 
-## Phase 4 deployment
+## Fresh installation
 
-Apply the journal through `0022_phase4_features.sql`. Apply the previously
-deployed base policies and supplemental migrations in their original order on a
-fresh installation. Apply these migrations from `supabase/migrations/` in order.
+Use a Supabase database with its Auth and Storage schemas and roles. Keep the
+application offline while installing the schema and grants. Run `bun run db:migrate`
+through `0024_invoice_pdf_revision.sql` with a migration login.
+Do not glob numbered files. Apply `supabase/rls-policies.sql` once, then apply
+the following files from `supabase/migrations/` with stop-on-error enabled.
+Record the release, target, filename, SHA-256 and successful application time
+for each supplemental file separately from the Drizzle journal.
 
-1. `phase11-v2-rls-completeness.sql`
-2. `phase12-lock-project-files-uploads.sql`
-3. `phase13-p4-features-rls.sql` after Drizzle 0022 is installed
-4. `phase14-security-polish-rls.sql` after deploying the app version that uses
+1. `phase5-security-hardening.sql`
+2. `phase7-token-reuse-prevention.sql`
+3. `phase8-fix-rls-auth-users.sql`
+4. `phase9-fix-user-insert-policy.sql`
+5. `phase10-client-portal-rls.sql`
+6. `phase11-v2-rls-completeness.sql`
+7. `phase12-lock-project-files-uploads.sql`
+8. `phase13-p4-features-rls.sql` after Drizzle 0022 is installed
+9. `phase14-security-polish-rls.sql` after deploying the app version that uses
    explicit organization column lists for reads and inserts
-5. `phase15-release-security-hardening.sql` **app first**: deploy the version
-   using service-only organization onboarding and serialized Connect binding,
-   live billing membership checks, and portal reads without Stripe IDs before
-   applying this migration. It is serialized and safe to apply twice.
+10. `phase15-release-security-hardening.sql` **app first**: deploy the version
+    using service-only organization onboarding and serialized Connect binding,
+    live billing membership checks, and portal reads without Stripe IDs before
+    applying this migration. It is serialized and safe to apply twice.
+11. `phase16-security-audit-hardening.sql` after deploying the contract router
+    that checks signing tokens through the service role. Run this phase last,
+    including after replaying older policies that restore invite acceptance or
+    client visibility. The migration is transactional and safe to repeat.
+
+## Existing database
+
+Back up first and rehearse on a staging copy. Compare
+`SELECT created_at, hash FROM drizzle.__drizzle_migrations ORDER BY created_at`
+with journal `when` values and SHA-256 of each corresponding SQL file from the
+deployed release. Direct SQL application does not populate this table.
+The migrator uses timestamps to select pending migrations. Reconcile missing
+history, standalone alternatives and schema drift before proceeding. Preserve
+historical hashes and record any reviewed differences in the release log.
+
+- 0004 tolerates the comment soft-delete column and self-FK from 0003.
+  Confirm one `comments_parent_id_comments_id_fk` with `ON DELETE SET NULL`.
+- 0008 now leaves transaction control to Drizzle. Its old embedded commit
+  could partially commit a failed replay. Verify both indexes and history
+  before retrying an interrupted deployment.
+- 0011 uses `0011_purple_sasquatch.sql` only. Never also apply the historical
+  `0011_contracts_esigning.sql`. Before upgrading a legacy table, resolve every
+  missing or cross-organization project/client link and unknown or conflicting
+  status. Pending becomes draft. The project name supplies the title, with
+  a contract ID fallback. IP and document references move to `signer_ip` and
+  `pdf_url`. Compare the original rows in the restricted
+  `migration_archive.contracts_0011` with the converted records, including
+  signer IDs and timestamps. Keep the archive outside exposed API schemas
+  under the deployment's retention policy. Already upgraded installations
+  must consult backups for any previously discarded evidence.
+
+These historical SQL revisions change the hashes for 0004, 0008 and 0011.
+Do not rerun them on an already migrated database. Before 0023, inspect both
+invoice index definitions and reconcile duplicate numbers with the business
+owner. The migration stops on duplicates. Retain issued-document history and
+check each organization's next invoice counter after reconciliation.
+
+```sql
+SELECT org_id, number, count(*) FROM public.invoices
+GROUP BY org_id, number HAVING count(*) > 1;
+
+SELECT indexname, indexdef FROM pg_indexes
+WHERE schemaname = 'public' AND tablename = 'invoices'
+  AND indexname IN ('invoices_overdue_idx', 'invoices_org_status_due_date_idx');
+```
+
+Both indexes should cover `(org_id, status, due_date)`. Keep
+`invoices_overdue_idx`. Allow for table locking during constraint creation.
+Run `bun run db:migrate` for pending entries, then apply only missing
+supplemental files in the order above, observing the app deployment points.
+
+## Release verification
+
+On each target confirm the latest journal entry, the supplemental release log
+through Phase 16, and the following checks using the migration login.
+
+```sql
+SELECT plan, max_projects, max_clients, max_storage_gb, max_members
+FROM public.plan_limits ORDER BY plan;
+
+SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+WHERE conrelid = 'public.invoices'::regclass AND conname = 'invoices_org_number_key';
+
+SELECT has_column_privilege('authenticated', 'public.organizations', 'name', 'SELECT') AS profile_read,
+       has_column_privilege('authenticated', 'public.organizations', 'stripe_account_id', 'SELECT') AS account_read,
+       has_column_privilege('authenticated', 'public.organizations', 'stripe_customer_id', 'SELECT') AS customer_read,
+       has_column_privilege('authenticated', 'public.organizations', 'plan', 'UPDATE') AS plan_write;
+
+SELECT has_table_privilege('anon', 'public.activity_logs', 'INSERT') AS public_log_write,
+       has_function_privilege('anon', 'public.get_project_org(uuid)', 'EXECUTE') AS public_project_lookup,
+       has_column_privilege('authenticated', 'public.contracts', 'signing_token', 'SELECT') AS token_read;
+```
+
+Expect Starter, Pro, Growth and Business, a unique key on `(org_id, number)`,
+only the retained due-date index from the earlier check, and privileges
+`true, false, false, false`. All three Phase 16 checks must return false.
+0023 preserves existing plan rows. For missing
+tiers zero denotes no configured cap. The repository specifies per-file
+upload sizes only. Confirm workspace quotas with the product owner before
+release. The organization FK requires a catalog row for each active tier.
+
+Run `REQUIRE_ISOLATION_DB=1 bun run test tests/isolation` as a non-root user
+with PostgreSQL 18 binaries. These tests replay disposable databases, including
+legacy rows and repeated policy upgrades. Verify a staging owner can use the
+workspace and an unrelated user cannot read its projects before enabling traffic.
+
+## Phase 4 deployment details
 
 Phase 15 reserves provider-managed organization fields for `service_role` and
 removes direct authenticated reads of Stripe account/customer IDs. Authenticated

@@ -8,7 +8,9 @@ import { createOrgSchema, type CreateOrgInput } from "../schemas";
 import { revalidatePath } from "next/cache";
 import { onboardClientSchema, type OnboardClientInput } from "../schemas";
 import { createClientInDb, createOrganizationInDb } from "./mutations";
-import { getUserExistingMembership } from "./queries";
+import { getOrgMemberships } from "@/lib/auth/getOrgMemberships";
+import { getActiveOrgId } from "@/lib/auth/orgSwitcher";
+import { onboardingWorkspaceIdSchema, workspaceLookupError } from "./queries";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getClientInviteUrl } from "@/lib/app-url";
 import {
@@ -21,6 +23,7 @@ export type CreateOrgState = {
   fieldErrors?: Partial<Record<keyof CreateOrgInput, string[]>>;
 };
 
+/** Create the workspace for the authenticated user and select it for onboarding. */
 export async function createOrganizationAction(
   _prevState: CreateOrgState,
   formData: FormData,
@@ -50,8 +53,9 @@ export async function createOrganizationAction(
   const { name, type } = validationResult.data;
 
   // Step 3: Execute DB Mutation
+  let orgId: string;
   try {
-    await createOrganizationInDb(user.id, name);
+    ({ id: orgId } = await createOrganizationInDb(user.id, name));
   } catch (error) {
     if (error instanceof Error && error.message === "NAME_CONFLICT") {
       return {
@@ -87,7 +91,7 @@ export async function createOrganizationAction(
   });
 
   // Step 6: Redirect
-  redirect("/onboarding/add-client");
+  redirect(`/onboarding/add-client?${new URLSearchParams({ orgId })}`);
 }
 
 export type OnboardClientState = {
@@ -127,15 +131,36 @@ export async function onboardClientAction(
     };
   }
 
+  const orgId = onboardingWorkspaceIdSchema.safeParse(formData.get("orgId"));
+  if (!orgId.success || formData.getAll("orgId").length !== 1) {
+    return { error: "Open the add-client page again before submitting." };
+  }
+
+  if (orgId.data !== (await getActiveOrgId())) {
+    return {
+      error:
+        "Your selected workspace changed. Refresh this page and try again.",
+    };
+  }
+  // Keep the exact workspace selected by the form, even for multi-org users.
+  let memberships;
+  try {
+    memberships = await getOrgMemberships(user.id);
+  } catch {
+    return { error: workspaceLookupError };
+  }
+  if (memberships.length === 0) {
+    return { error: "No organization found for this account." };
+  }
+  const workspace = memberships.find((entry) => entry.orgId === orgId.data);
+  if (workspace?.role !== "owner" && workspace?.role !== "admin") {
+    return {
+      error: "You don’t have access to add clients to the selected workspace.",
+    };
+  }
+
   let warning: string | undefined;
   try {
-    // Re-use our centralized query
-    const membership = await getUserExistingMembership(user.id);
-
-    if (!membership) {
-      return { error: "No organization found for this account." };
-    }
-
     const email = validationResult.data.email.toLowerCase();
     const companyName = validationResult.data.companyName;
     const contactName = validationResult.data.contactName;
@@ -148,7 +173,7 @@ export async function onboardClientAction(
     // Call our abstracted mutation, passing the invitation metadata
     const { isFirstClient, orgName } = await createClientInDb(
       user.id,
-      membership.orgId,
+      workspace.orgId,
       validationResult.data,
       { tokenHash, expiresAt },
     );
@@ -163,7 +188,7 @@ export async function onboardClientAction(
           companyName,
           inviterName: orgName,
           inviteUrl,
-          orgId: membership.orgId,
+          orgId: workspace.orgId,
         });
         if (delivery === "suppressed_bounce") {
           warning =
@@ -187,7 +212,7 @@ export async function onboardClientAction(
           clientCompanyName: companyName,
           clientContactName: contactName,
           clientEmail: email,
-          orgId: membership.orgId,
+          orgId: workspace.orgId,
         });
       } catch (emailError) {
         console.error(
@@ -197,12 +222,10 @@ export async function onboardClientAction(
       }
     }
   } catch (err) {
-    console.error("onboardClientAction error:", {
-      error: err instanceof Error ? err.message : String(err),
-      stack: err instanceof Error ? err.stack : undefined,
-      userId: user.id,
-      input: validationResult.data.email,
-    });
+    console.error(
+      "onboardClientAction: could not create the client.",
+      err instanceof Error ? err.name : undefined,
+    );
     return {
       error: "Something went wrong creating the client. Please try again.",
     };

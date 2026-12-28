@@ -1,4 +1,10 @@
-import { expect, it } from "vitest";
+import { createHash, randomUUID } from "node:crypto";
+import { expect, it, vi } from "vitest";
+import { resendInviteAction } from "@/features/clients/server/actions";
+import {
+  getInvitationByToken,
+  reserveInvitationByToken,
+} from "@/features/clients/server/queries";
 import { a, b, dualMember, emailFor, storagePath } from "./fixtures";
 import { become, integrations } from "./runtime";
 import {
@@ -20,7 +26,11 @@ export function testRouterWrites(rpc: IsolationCaller) {
     try {
       await expect(
         rpc.portal.bulkApproveForProject({ projectId: a.project }),
-      ).resolves.toEqual({ success: true, approvedCount: 1 });
+      ).resolves.toEqual({
+        success: true,
+        approvedCount: 1,
+        approvedIds: [a.asset],
+      });
       expect(
         await sql`SELECT approval_status FROM assets WHERE id = ${a.asset}`,
       ).toEqual([{ approval_status: "approved" }]);
@@ -434,7 +444,9 @@ export function testRouterWrites(rpc: IsolationCaller) {
       preferences: { [event]: defaults },
     });
     await expect(
-      rpc.notifications.updatePreferences({ preferences: { [event]: bPrefs } }),
+      rpc.notifications.updatePreferences({
+        preferences: { [event]: bPrefs },
+      }),
     ).resolves.toEqual({ success: true });
     await expect(rpc.notifications.getPreferences()).resolves.toMatchObject({
       preferences: { [event]: bPrefs },
@@ -447,6 +459,101 @@ export function testRouterWrites(rpc: IsolationCaller) {
     await expect(rpc.notifications.getPreferences()).resolves.toMatchObject({
       preferences: { [event]: defaults },
     });
+  });
+
+  it("merges concurrent first writes by event and channel in the current workspace", async () => {
+    become(a.member, a.id);
+    const update = (
+      preferences: Parameters<
+        typeof rpc.notifications.patchPreferences
+      >[0]["preferences"],
+    ) =>
+      rpc.notifications.patchPreferences({ expectedOrgId: a.id, preferences });
+
+    await Promise.all([
+      update({ "invoice.overdue": { email: false } }),
+      update({ "invoice.overdue": { slack: false } }),
+      update({ "invoice.paid": { in_app: false } }),
+    ]);
+    await expect(rpc.notifications.getPreferences()).resolves.toMatchObject({
+      preferences: {
+        "invoice.overdue": { in_app: true, email: false, slack: false },
+        "invoice.paid": { in_app: false, email: true, slack: true },
+      },
+    });
+    await expect(
+      rpc.notifications.patchPreferences({
+        expectedOrgId: b.id,
+        preferences: { "invoice.overdue": { slack: true } },
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("recovers interrupted invite leases without reopening accepted or expired tokens", async () => {
+    const id = randomUUID();
+    const token = "lease-fixture-token";
+    const hash = createHash("sha256").update(token).digest("hex");
+    const email = emailFor(a.clientUser);
+    await sql`INSERT INTO invitations (id, org_id, client_id, email, type, token_hash, status, expires_at)
+      VALUES (${id}, ${a.id}, ${a.client}, ${email}, 'client', ${hash}, 'in_use', now() + interval '1 hour')`;
+    try {
+      await expect(getInvitationByToken(token)).resolves.toMatchObject({ id });
+      const claims = await Promise.all([
+        reserveInvitationByToken(token, email),
+        reserveInvitationByToken(token, email),
+      ]);
+      expect(claims.filter(Boolean)).toHaveLength(1);
+      await expect(
+        sql`SELECT reserved_at IS NOT NULL AS stamped FROM invitations WHERE id = ${id}`,
+      ).resolves.toEqual([{ stamped: true }]);
+      await expect(getInvitationByToken(token)).resolves.toBeNull();
+      await expect(reserveInvitationByToken(token, email)).resolves.toBeNull();
+
+      await sql`UPDATE invitations SET reserved_at = now() - interval '6 minutes' WHERE id = ${id}`;
+      const renewed = await reserveInvitationByToken(token, email);
+      expect(renewed).toMatchObject({ id });
+      expect(renewed?.reservationVersion).not.toBe(
+        claims.find(Boolean)?.reservationVersion,
+      );
+
+      await sql`UPDATE invitations SET status = 'accepted', accepted_at = now() WHERE id = ${id}`;
+      await expect(reserveInvitationByToken(token, email)).resolves.toBeNull();
+      await sql`UPDATE invitations SET status = 'in_use', accepted_at = NULL,
+        expires_at = now() - interval '1 minute', reserved_at = NULL WHERE id = ${id}`;
+      await expect(reserveInvitationByToken(token, email)).resolves.toBeNull();
+      await expect(
+        sql`SELECT status, reserved_at FROM invitations WHERE id = ${id}`,
+      ).resolves.toEqual([{ status: "in_use", reserved_at: null }]);
+    } finally {
+      await sql`DELETE FROM invitations WHERE id = ${id}`;
+    }
+  });
+
+  it("resends a stale claim and rotates the token without touching a live or expired claim", async () => {
+    const id = randomUUID();
+    const email = emailFor(a.clientUser);
+    become(a.admin, a.id);
+    vi.stubEnv("RESEND_API_KEY", "local-test-key");
+    await sql`INSERT INTO invitations (id, org_id, client_id, email, type, token_hash, status, expires_at, reserved_at)
+      VALUES (${id}, ${a.id}, ${a.client}, ${email}, 'client', ${id}, 'in_use', now() + interval '1 hour', now())`;
+    try {
+      await expect(resendInviteAction(id)).resolves.toHaveProperty("error");
+      await sql`UPDATE invitations SET expires_at = now() - interval '1 second', reserved_at = NULL WHERE id = ${id}`;
+      await expect(resendInviteAction(id)).resolves.toHaveProperty("error");
+      expect(integrations.send).not.toHaveBeenCalled();
+
+      await sql`UPDATE invitations SET expires_at = now() + interval '1 hour' WHERE id = ${id}`;
+      await expect(resendInviteAction(id)).resolves.toEqual({
+        delivery: "sent",
+      });
+      const [rotated] =
+        await sql`SELECT token_hash, status, reserved_at FROM invitations WHERE id = ${id}`;
+      expect(rotated).toMatchObject({ status: "pending", reserved_at: null });
+      expect(rotated?.token_hash).not.toBe(id);
+      expect(integrations.send).toHaveBeenCalledOnce();
+    } finally {
+      await sql`DELETE FROM invitations WHERE id = ${id}`;
+    }
   });
 
   it("lets an assigned member select an in-org milestone assignee", async () => {

@@ -10,5 +10,10 @@ export default async function PortalProjectsPage() {
 
   const projects = await caller.portal.activeProjects();
 
-  return <ProjectsPageClient projects={projects} />;
+  return (
+    <ProjectsPageClient
+      projects={projects}
+      today={new Date().toISOString().slice(0, 10)}
+    />
+  );
 }

@@ -1,4 +1,10 @@
-import { format } from "date-fns";
+"use client";
+
+import { useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { formatPortalDate } from "../lib/calendar";
+import { getPortalPdfState } from "../lib/invoice-pdf";
 import { ChevronRight, Download } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +17,7 @@ type ClientInvoice = {
   dueDate: string | null;
   amountCents: number;
   currency: Currency;
+  pdfStatus?: string;
   pdfSignedUrl?: string | null;
 };
 
@@ -49,9 +56,29 @@ function InvoiceLink({ invoice }: { invoice: ClientInvoice }) {
 }
 
 function InvoiceDownload({ invoice }: { invoice: ClientInvoice }) {
-  if (!invoice.pdfSignedUrl) {
-    return <span className="text-muted-foreground text-xs">Unavailable</span>;
-  }
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
+  const state = getPortalPdfState(invoice.pdfStatus, invoice.pdfSignedUrl);
+  if (state === "preparing")
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={refreshing}
+        aria-label={`Refresh PDF status for invoice ${invoice.number}`}
+        className="relative z-10"
+        onClick={() => startRefresh(() => router.refresh())}
+      >
+        {refreshing ? "Checking…" : "Preparing PDF · Refresh"}
+      </Button>
+    );
+  if (state !== "download")
+    return (
+      <span className="text-muted-foreground text-xs">
+        {state === "failed" ? "PDF generation failed" : "PDF unavailable"}
+      </span>
+    );
 
   return (
     <a
@@ -67,9 +94,7 @@ function InvoiceDownload({ invoice }: { invoice: ClientInvoice }) {
 }
 
 function invoiceDueDate(invoice: ClientInvoice) {
-  return invoice.dueDate
-    ? format(new Date(invoice.dueDate), "MMM d, yyyy")
-    : "—";
+  return invoice.dueDate ? formatPortalDate(invoice.dueDate) : "—";
 }
 
 export function ClientInvoiceList({
@@ -120,7 +145,7 @@ export function ClientInvoiceList({
           </li>
         ))}
       </ul>
-      <div className="bg-card hidden min-w-0 overflow-x-auto rounded-xl border sm:block">
+      <div className="bg-card relative hidden min-w-0 overflow-x-auto rounded-xl border sm:block">
         <table aria-label="Invoices" className="w-full text-sm">
           <thead className="bg-sidebar text-muted-foreground">
             <tr>

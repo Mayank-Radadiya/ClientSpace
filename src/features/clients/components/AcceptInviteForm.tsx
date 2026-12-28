@@ -1,14 +1,15 @@
 "use client";
 
-import { useState, useActionState } from "react";
-import { motion, useReducedMotion, type Variants } from "motion/react";
-import { Building2, Lock, Mail, User } from "lucide-react";
+import { useActionState, useState } from "react";
+import { Building2, Lock, Mail, User, type LucideIcon } from "lucide-react";
 import Image from "next/image";
-import type { InvitationWithDetails } from "../server/queries";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { useFormStatus } from "react-dom";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Input, type InputProps } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import type { InvitationWithDetails } from "../server/queries";
 import {
   acceptInviteSignUpAction,
   acceptInviteSignInAction,
@@ -19,30 +20,61 @@ type AcceptInviteFormProps = {
   token: string;
 };
 
-const EASE_OUT_QUART = [0.25, 1, 0.5, 1] as const;
-
-const containerVariants: Variants = {
-  hidden: { opacity: 0, y: 12 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      staggerChildren: 0.04,
-      delayChildren: 0.04,
-      ease: EASE_OUT_QUART,
-      duration: 0.2,
-    },
-  },
+type InviteFieldProps = InputProps & {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  hint?: string;
+  error?: string;
 };
 
-const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 6 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.18, ease: EASE_OUT_QUART },
-  },
-};
+function InviteField({
+  id,
+  label,
+  icon: Icon,
+  hint,
+  error,
+  ...input
+}: InviteFieldProps) {
+  const hintId = hint ? `${id}-hint` : undefined;
+  const errorId = error ? `${id}-error` : undefined;
+
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-foreground text-xs font-medium">
+        {label}
+      </Label>
+      <div className="group relative">
+        <Icon
+          aria-hidden
+          className="text-muted-foreground group-focus-within:text-accent-blue transition-control pointer-events-none absolute top-1/2 left-3.5 z-10 size-4 -translate-y-1/2"
+        />
+        <Input
+          {...input}
+          id={id}
+          aria-invalid={!!error}
+          aria-describedby={
+            [hintId, errorId].filter(Boolean).join(" ") || undefined
+          }
+          className={cn(
+            "border-input h-11 rounded-lg text-sm font-medium [&>input]:h-full [&>input]:pr-4 [&>input]:pl-10",
+            input.readOnly && "bg-muted/60",
+          )}
+        />
+      </div>
+      {hint && (
+        <p id={hintId} className="text-muted-foreground px-1 text-xs">
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p id={errorId} className="text-destructive px-1 text-xs" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function SubmitButton({ mode }: { mode: "signup" | "signin" }) {
   const { pending } = useFormStatus();
@@ -60,9 +92,7 @@ function SubmitButton({ mode }: { mode: "signup" | "signin" }) {
 }
 
 export function AcceptInviteForm({ invitation, token }: AcceptInviteFormProps) {
-  const [activeTab, setActiveTab] = useState<"signup" | "signin">("signup");
-  const reducedMotion = useReducedMotion();
-
+  const [activeTab, setActiveTab] = useState("signup");
   const [signUpState, signUpAction] = useActionState(
     acceptInviteSignUpAction,
     {},
@@ -71,281 +101,168 @@ export function AcceptInviteForm({ invitation, token }: AcceptInviteFormProps) {
     acceptInviteSignInAction,
     {},
   );
-
   const currentState = activeTab === "signup" ? signUpState : signInState;
 
   return (
-    <motion.div
-      initial={reducedMotion ? false : { opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: reducedMotion ? 0 : 0.2, ease: EASE_OUT_QUART }}
-      className="relative z-10 w-full max-w-[520px]"
-    >
-      <div className="bg-card border-border relative z-10 overflow-hidden rounded-(--radius-panel) border p-6 shadow-(--shadow-panel) sm:p-8">
-        <motion.div
-          variants={containerVariants}
-          initial={reducedMotion ? false : "hidden"}
-          animate="show"
-          className="flex flex-col space-y-6"
-        >
-          {/* Header */}
-          <div className="space-y-2.5 text-center">
-            <motion.div
-              variants={itemVariants}
-              className="bg-accent-blue-soft border-border mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border"
-            >
-              <Image src="/logo.svg" alt="ClientSpace" width={24} height={24} />
-            </motion.div>
-            <motion.h2
-              variants={itemVariants}
-              className="text-foreground text-2xl font-semibold tracking-tight"
-            >
-              You&apos;ve been invited!
-            </motion.h2>
-            <motion.p
-              variants={itemVariants}
-              className="text-muted-foreground text-sm leading-relaxed"
-            >
-              <strong className="text-foreground font-semibold">
-                {invitation.organization.name}
-              </strong>{" "}
-              has invited you to access their client portal.
-            </motion.p>
+    <div className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-3 relative z-10 w-full max-w-[520px] duration-(--duration-base) ease-(--ease-out-quart)">
+      <div className="bg-card border-border relative z-10 flex flex-col space-y-6 overflow-hidden rounded-(--radius-panel) border p-6 shadow-(--shadow-panel) sm:p-8">
+        <div className="space-y-2.5 text-center">
+          <div className="bg-accent-blue-soft border-border mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border">
+            <Image src="/logo.svg" alt="ClientSpace" width={24} height={24} />
           </div>
+          <h2 className="text-foreground text-2xl font-semibold tracking-tight">
+            You&apos;ve been invited!
+          </h2>
+          <p className="text-muted-foreground text-sm leading-relaxed">
+            <strong className="text-foreground font-semibold">
+              {invitation.organization.name}
+            </strong>{" "}
+            has invited you to access their client portal.
+          </p>
+        </div>
 
-          {/* Invitation Details */}
-          <motion.div
-            variants={itemVariants}
-            className="bg-muted/40 border-border rounded-lg border p-4"
-          >
-            <div className="space-y-2 text-sm">
-              <div className="flex items-center gap-2">
-                <Building2
-                  className="text-muted-foreground h-4 w-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="text-muted-foreground">Company:</span>
-                <span className="text-foreground font-medium">
-                  {invitation.client.companyName || "N/A"}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <User
-                  className="text-muted-foreground h-4 w-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="text-muted-foreground">Contact:</span>
-                <span className="text-foreground font-medium">
-                  {invitation.client.contactName || "N/A"}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Mail
-                  className="text-muted-foreground h-4 w-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="text-muted-foreground">Email:</span>
-                <span className="text-foreground font-medium">
-                  {invitation.email}
-                </span>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Error Display */}
-          {currentState.error && (
-            <motion.div
-              initial={reducedMotion ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: reducedMotion ? 0 : 0.16 }}
-              role="alert"
-              className="bg-danger-soft border-danger/25 text-danger flex items-center gap-2 rounded-lg border p-3 text-sm font-medium"
-            >
-              <span
-                className="bg-danger h-1.5 w-1.5 shrink-0 rounded-full"
-                aria-hidden="true"
+        <div className="bg-muted/40 border-border rounded-lg border p-4">
+          <div className="space-y-2 text-sm">
+            <div className="flex items-center gap-2">
+              <Building2
+                className="text-muted-foreground h-4 w-4 shrink-0"
+                aria-hidden
               />
-              {currentState.error}
-            </motion.div>
-          )}
+              <span className="text-muted-foreground shrink-0">Company:</span>
+              <span className="text-foreground font-medium">
+                {invitation.client.companyName || "N/A"}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <User
+                className="text-muted-foreground h-4 w-4 shrink-0"
+                aria-hidden
+              />
+              <span className="text-muted-foreground shrink-0">Contact:</span>
+              <span className="text-foreground font-medium">
+                {invitation.client.contactName || "N/A"}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Mail
+                className="text-muted-foreground h-4 w-4 shrink-0"
+                aria-hidden
+              />
+              <span className="text-muted-foreground shrink-0">Email:</span>
+              <span className="text-foreground font-medium">
+                {invitation.email}
+              </span>
+            </div>
+          </div>
+        </div>
 
-          {/* Tabs for Sign Up / Sign In */}
-          <motion.div variants={itemVariants}>
-            <Tabs
-              value={activeTab}
-              onValueChange={(value) =>
-                setActiveTab(value as "signup" | "signin")
-              }
-            >
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="signup">Create Account</TabsTrigger>
-                <TabsTrigger value="signin">Sign In</TabsTrigger>
-              </TabsList>
+        {currentState.error && (
+          <div
+            role="alert"
+            className="bg-danger-soft border-danger/25 text-danger motion-safe:animate-in motion-safe:fade-in flex items-center gap-2 rounded-lg border p-3 text-sm font-medium duration-(--duration-fast)"
+          >
+            <span
+              className="bg-danger size-1.5 shrink-0 rounded-full"
+              aria-hidden
+            />
+            {currentState.error}
+          </div>
+        )}
 
-              {/* Sign Up Tab */}
-              <TabsContent value="signup" className="mt-6">
-                <form action={signUpAction} className="space-y-4">
-                  <input type="hidden" name="token" value={token} />
-                  <input type="hidden" name="email" value={invitation.email} />
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="signup">Create Account</TabsTrigger>
+            <TabsTrigger value="signin">Sign In</TabsTrigger>
+          </TabsList>
 
-                  {/* Email (read-only) */}
-                  <div className="space-y-1.5">
-                    <div className="group relative">
-                      <Mail
-                        className="text-muted-foreground absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2"
-                        aria-hidden="true"
-                      />
-                      <Input
-                        type="email"
-                        value={invitation.email}
-                        readOnly
-                        disabled
-                        className="bg-muted/60 border-border h-11 cursor-not-allowed rounded-lg pr-4 pl-10 text-sm font-medium"
-                      />
-                    </div>
-                    <p className="text-muted-foreground px-1 text-xs">
-                      This email is locked to your invitation
-                    </p>
-                  </div>
+          <TabsContent value="signup" className="mt-6">
+            <form action={signUpAction} className="space-y-4">
+              <input type="hidden" name="token" value={token} />
+              <InviteField
+                id="signup-email"
+                label="Email address"
+                name="email"
+                type="email"
+                autoComplete="email"
+                value={invitation.email}
+                icon={Mail}
+                readOnly
+                hint="This email is locked to your invitation"
+                error={signUpState.fieldErrors?.email?.[0]}
+              />
+              <InviteField
+                id="name"
+                label="Full name"
+                name="name"
+                autoComplete="name"
+                defaultValue={invitation.client.contactName || ""}
+                required
+                icon={User}
+                error={signUpState.fieldErrors?.name?.[0]}
+              />
+              <InviteField
+                id="password"
+                label="Password"
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                required
+                icon={Lock}
+                hint="Use at least 8 characters"
+                error={signUpState.fieldErrors?.password?.[0]}
+              />
+              <InviteField
+                id="confirmPassword"
+                label="Confirm password"
+                name="confirmPassword"
+                type="password"
+                autoComplete="new-password"
+                required
+                icon={Lock}
+                error={signUpState.fieldErrors?.confirmPassword?.[0]}
+              />
+              <div className="pt-2">
+                <SubmitButton mode="signup" />
+              </div>
+            </form>
+          </TabsContent>
 
-                  {/* Name */}
-                  <div className="space-y-1.5">
-                    <div className="group relative">
-                      <User
-                        className="text-muted-foreground group-focus-within:text-accent-blue transition-control absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2"
-                        aria-hidden="true"
-                      />
-                      <Input
-                        id="name"
-                        name="name"
-                        type="text"
-                        placeholder="Your full name"
-                        required
-                        defaultValue={invitation.client.contactName || ""}
-                        className="bg-background border-input hover:border-border-strong transition-control h-11 rounded-lg pr-4 pl-10 text-sm font-medium"
-                      />
-                    </div>
-                    {signUpState.fieldErrors?.name && (
-                      <p className="text-destructive px-1 text-xs" role="alert">
-                        {signUpState.fieldErrors.name[0]}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Password */}
-                  <div className="space-y-1.5">
-                    <div className="group relative">
-                      <Lock
-                        className="text-muted-foreground group-focus-within:text-accent-blue transition-control absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2"
-                        aria-hidden="true"
-                      />
-                      <Input
-                        id="password"
-                        name="password"
-                        type="password"
-                        placeholder="Create a password (min 8 chars)"
-                        required
-                        className="bg-background border-input hover:border-border-strong transition-control h-11 rounded-lg pr-4 pl-10 text-sm font-medium"
-                      />
-                    </div>
-                    {signUpState.fieldErrors?.password && (
-                      <p className="text-destructive px-1 text-xs" role="alert">
-                        {signUpState.fieldErrors.password[0]}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Confirm Password */}
-                  <div className="space-y-1.5">
-                    <div className="group relative">
-                      <Lock
-                        className="text-muted-foreground group-focus-within:text-accent-blue transition-control absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2"
-                        aria-hidden="true"
-                      />
-                      <Input
-                        id="confirmPassword"
-                        name="confirmPassword"
-                        type="password"
-                        placeholder="Confirm your password"
-                        required
-                        className="bg-background border-input hover:border-border-strong transition-control h-11 rounded-lg pr-4 pl-10 text-sm font-medium"
-                      />
-                    </div>
-                    {signUpState.fieldErrors?.confirmPassword && (
-                      <p className="text-destructive px-1 text-xs" role="alert">
-                        {signUpState.fieldErrors.confirmPassword[0]}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="pt-2">
-                    <SubmitButton mode="signup" />
-                  </div>
-                </form>
-              </TabsContent>
-
-              {/* Sign In Tab */}
-              <TabsContent value="signin" className="mt-6">
-                <form action={signInAction} className="space-y-4">
-                  <input type="hidden" name="token" value={token} />
-                  <input type="hidden" name="email" value={invitation.email} />
-
-                  {/* Email (read-only) */}
-                  <div className="space-y-1.5">
-                    <div className="group relative">
-                      <Mail
-                        className="text-muted-foreground absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2"
-                        aria-hidden="true"
-                      />
-                      <Input
-                        type="email"
-                        value={invitation.email}
-                        readOnly
-                        disabled
-                        className="bg-muted/60 border-border h-11 cursor-not-allowed rounded-lg pr-4 pl-10 text-sm font-medium"
-                      />
-                    </div>
-                    <p className="text-muted-foreground px-1 text-xs">
-                      This email is locked to your invitation
-                    </p>
-                  </div>
-
-                  {/* Password */}
-                  <div className="space-y-1.5">
-                    <div className="group relative">
-                      <Lock
-                        className="text-muted-foreground group-focus-within:text-accent-blue transition-control absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2"
-                        aria-hidden="true"
-                      />
-                      <Input
-                        id="signin-password"
-                        name="password"
-                        type="password"
-                        placeholder="Enter your password"
-                        required
-                        className="bg-background border-input hover:border-border-strong transition-control h-11 rounded-lg pr-4 pl-10 text-sm font-medium"
-                      />
-                    </div>
-                    {signInState.fieldErrors?.password && (
-                      <p className="text-destructive px-1 text-xs" role="alert">
-                        {signInState.fieldErrors.password[0]}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="space-y-3 pt-2">
-                    <SubmitButton mode="signin" />
-                    <p className="text-muted-foreground text-center text-xs">
-                      Don&apos;t have an account? Use the &quot;Create
-                      Account&quot; tab instead.
-                    </p>
-                  </div>
-                </form>
-              </TabsContent>
-            </Tabs>
-          </motion.div>
-        </motion.div>
+          <TabsContent value="signin" className="mt-6">
+            <form action={signInAction} className="space-y-4">
+              <input type="hidden" name="token" value={token} />
+              <InviteField
+                id="signin-email"
+                label="Email address"
+                name="email"
+                type="email"
+                autoComplete="username"
+                value={invitation.email}
+                icon={Mail}
+                readOnly
+                hint="This email is locked to your invitation"
+                error={signInState.fieldErrors?.email?.[0]}
+              />
+              <InviteField
+                id="signin-password"
+                label="Password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                icon={Lock}
+                error={signInState.fieldErrors?.password?.[0]}
+              />
+              <div className="space-y-3 pt-2">
+                <SubmitButton mode="signin" />
+                <p className="text-muted-foreground text-center text-xs">
+                  Don&apos;t have an account? Use the &quot;Create Account&quot;
+                  tab instead.
+                </p>
+              </div>
+            </form>
+          </TabsContent>
+        </Tabs>
       </div>
-    </motion.div>
+    </div>
   );
 }

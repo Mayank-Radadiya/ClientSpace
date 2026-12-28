@@ -1,3 +1,5 @@
+import { WorkspaceAccessDenied } from "@/app/(dashboard)/_components/WorkspaceAccessDenied";
+import { canManageWorkspace } from "@/lib/auth/workspace-capabilities";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
@@ -16,6 +18,10 @@ export default async function BrandingPage() {
   const ctx = await getSessionContext();
   if (!ctx) {
     redirect("/login");
+  }
+
+  if (!canManageWorkspace(ctx.role)) {
+    return <WorkspaceAccessDenied action="manage branding" />;
   }
 
   const org = await withRLS(

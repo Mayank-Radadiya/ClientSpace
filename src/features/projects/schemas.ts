@@ -25,6 +25,12 @@ export const PRIORITY_LABELS: Record<
   urgent: "Urgent",
 };
 
+const projectBudget = z
+  .number()
+  .int("Budget must be a whole number")
+  .min(0, "Budget cannot be negative")
+  .max(1000000000, "Budget cannot exceed $1 billion");
+
 // org_id is intentionally excluded — always injected server-side from session
 export const baseProjectSchema = z.object({
   name: z
@@ -41,13 +47,7 @@ export const baseProjectSchema = z.object({
   priority: z.enum(PROJECT_PRIORITIES),
   startDate: z.coerce.date().nullable(),
   deadline: z.coerce.date(),
-  budget: z.coerce
-    .number()
-    .int("Budget must be a whole number")
-    .min(0, "Budget cannot be negative")
-    .max(1000000000, "Budget cannot exceed $1 billion")
-    .optional()
-    .nullable(),
+  budget: z.coerce.number().pipe(projectBudget).optional().nullable(),
   tags: z
     .array(
       z
@@ -93,7 +93,32 @@ export const projectSchema = baseProjectSchema
 export type ProjectInput = z.infer<typeof projectSchema>;
 
 // Partial version for updates — all fields optional
-export const updateProjectSchema = baseProjectSchema.partial();
+export const projectDateOrderMessage =
+  "Deadline must be on or after the start date";
+const projectUpdateDate = z
+  .union([z.date(), z.string().trim().min(1)])
+  .pipe(z.coerce.date());
+
+export const updateProjectSchema = baseProjectSchema
+  .partial()
+  .extend({
+    startDate: projectUpdateDate.nullable().optional(),
+    deadline: projectUpdateDate.optional(),
+    budget: z
+      .union([z.number(), z.string().trim().min(1)])
+      .transform(Number)
+      .pipe(projectBudget)
+      .nullable()
+      .optional(),
+  })
+  .refine(
+    ({ startDate, deadline }) =>
+      !startDate ||
+      !deadline ||
+      startDate.toISOString().slice(0, 10) <=
+        deadline.toISOString().slice(0, 10),
+    { message: projectDateOrderMessage, path: ["deadline"] },
+  );
 export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
 
 // ─── Milestone Schemas ────────────────────────────────────────────────────────

@@ -1,10 +1,15 @@
 import { z } from "zod";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
+import {
+  createTRPCRouter,
+  protectedProcedure,
+  rateLimitedProcedure,
+} from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
 import { comments, orgMemberships, assets, users } from "@/db/schema";
 import { TRPCError } from "@trpc/server";
 import { createClient } from "@/lib/supabase/server";
+import { loadProofAnnotations } from "@/features/portal/server/annotations";
 import type { CommentMetadata } from "@/features/comments/types";
 
 import {
@@ -78,7 +83,7 @@ export const commentsRouter = createTRPCRouter({
       });
     }),
 
-  createAnnotation: protectedProcedure
+  createAnnotation: rateLimitedProcedure
     .input(
       z.object({
         assetId: z.string().uuid(),
@@ -181,7 +186,7 @@ export const commentsRouter = createTRPCRouter({
       return annotation;
     }),
 
-  createReply: protectedProcedure
+  createReply: rateLimitedProcedure
     .input(
       z.object({
         parentId: z.string().uuid(),
@@ -317,98 +322,10 @@ export const commentsRouter = createTRPCRouter({
     .input(z.object({ assetId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       return withRLS(ctx, async (tx) => {
-        const rows = await tx.query.comments.findMany({
-          where: and(
-            eq(comments.assetId, input.assetId),
-            eq(comments.orgId, ctx.orgId),
-            isNull(comments.parentId),
-            eq(comments.resolved, false),
-          ),
-          with: {
-            author: {
-              columns: {
-                id: true,
-                name: true,
-                avatarUrl: true,
-                email: true,
-              },
-            },
-            replies: {
-              where: eq(comments.orgId, ctx.orgId),
-              with: {
-                author: {
-                  columns: {
-                    id: true,
-                    name: true,
-                    avatarUrl: true,
-                    email: true,
-                  },
-                },
-              },
-              orderBy: [asc(comments.createdAt)],
-            },
-          },
-        });
-
-        // Resolve roles
-        const authorIds = new Set<string>();
-        for (const c of rows) {
-          authorIds.add(c.authorId);
-          if (c.replies) {
-            for (const r of c.replies) {
-              authorIds.add(r.authorId);
-            }
-          }
-        }
-
-        const authorIdsArr = Array.from(authorIds);
-        const memberships =
-          authorIdsArr.length > 0
-            ? await tx.query.orgMemberships.findMany({
-                where: and(
-                  eq(orgMemberships.orgId, ctx.orgId),
-                  inArray(orgMemberships.userId, authorIdsArr),
-                ),
-                columns: { userId: true, role: true },
-              })
-            : [];
-        const roleByUserId = new Map(
-          memberships.map((m) => [m.userId, m.role]),
-        );
-
-        const formatUser = (
-          profile: {
-            name: string | null;
-            avatarUrl: string | null;
-            email: string | null;
-          } | null,
-          authorId: string,
-        ) => ({
-          // A comment can be visible even when its author's profile is hidden by RLS.
-          id: authorId,
-          name: profile ? profile.name : "Unknown author",
-          avatarUrl: profile?.avatarUrl ?? null,
-          email: profile?.email ?? "",
-          role: roleByUserId.get(authorId) ?? null,
-        });
-
-        const sortedRows = rows.map((c) => ({
-          ...c,
-          author: formatUser(c.author, c.authorId),
-          replies: c.replies.map((r) => ({
-            ...r,
-            author: formatUser(r.author, r.authorId),
-          })),
-        }));
-
-        // Sort by pinNumber inside metadata
-        sortedRows.sort((a, b) => {
-          const pinA = (a.metadata as CommentMetadata)?.pinNumber ?? 0;
-          const pinB = (b.metadata as CommentMetadata)?.pinNumber ?? 0;
-          return pinA - pinB;
-        });
-
-        return sortedRows;
+        const byAsset = await loadProofAnnotations(tx, ctx.orgId, [
+          input.assetId,
+        ]);
+        return byAsset.get(input.assetId) ?? [];
       });
     }),
 });

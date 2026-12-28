@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { ArrowRight, Search } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { workspacePages } from "./sidebar/components/Constants";
+import { workspaceNavigation } from "./sidebar/components/Constants";
 
-export function CommandPalette() {
+export function CommandPalette({ role }: { role: string }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const router = useRouter();
@@ -38,6 +38,9 @@ export function CommandPalette() {
     router.push(href);
   };
 
+  const workspacePages = workspaceNavigation(role).flatMap(
+    (group) => group.items,
+  );
   const filtered = search.trim()
     ? workspacePages.filter((p) =>
         p.label.toLowerCase().includes(search.toLowerCase()),

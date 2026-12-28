@@ -1,8 +1,9 @@
 import { getActiveOrgRole } from "@/db/tenantReferences";
 import { withRLS } from "@/db/createDrizzleClient";
 import { redis } from "@/lib/redis";
-import { and, eq, count, sum, sql } from "drizzle-orm";
+import { and, eq, count, gte, lt, sum, sql } from "drizzle-orm";
 import { clients, invoices, projects } from "@/db/schema";
+import { getUTCMonthStart, toCurrencyAmounts } from "@/lib/analytics-format";
 
 async function withAnalyticsCache<T>(
   key: string | null,
@@ -48,8 +49,8 @@ export async function getDashboardStatsCached(orgId: string, userId: string) {
 
     if (!access) {
       return {
-        revenueTotalCents: 0,
-        outstandingCents: 0,
+        revenueByCurrency: [],
+        outstandingByCurrency: [],
         activeProjects: 0,
         activeClients: 0,
       };
@@ -59,24 +60,32 @@ export async function getDashboardStatsCached(orgId: string, userId: string) {
     const cacheKey =
       access.role === "client"
         ? null
-        : `analytics:${orgId}:${userId}:${access.role}:dashboard_totals`;
+        : `analytics:${orgId}:${userId}:${access.role}:dashboard_totals_by_currency`;
 
     const totals = await withAnalyticsCache(cacheKey, () =>
       withRLS(ctx, async (tx) => {
         const [revenueRows, outstandingRows, clientsRows] = await Promise.all([
           tx
-            .select({ value: sum(invoices.amountCents) })
+            .select({
+              currency: invoices.currency,
+              amountCents: sum(invoices.amountCents),
+            })
             .from(invoices)
-            .where(and(eq(invoices.orgId, orgId), eq(invoices.status, "paid"))),
+            .where(and(eq(invoices.orgId, orgId), eq(invoices.status, "paid")))
+            .groupBy(invoices.currency),
           tx
-            .select({ value: sum(invoices.amountCents) })
+            .select({
+              currency: invoices.currency,
+              amountCents: sum(invoices.amountCents),
+            })
             .from(invoices)
             .where(
               and(
                 eq(invoices.orgId, orgId),
                 sql`${invoices.status} IN ('draft', 'sent')`,
               ),
-            ),
+            )
+            .groupBy(invoices.currency),
           tx
             .select({ value: count() })
             .from(clients)
@@ -84,8 +93,8 @@ export async function getDashboardStatsCached(orgId: string, userId: string) {
         ]);
 
         return {
-          revenueTotalCents: Number(revenueRows[0]?.value ?? 0),
-          outstandingCents: Number(outstandingRows[0]?.value ?? 0),
+          revenueByCurrency: toCurrencyAmounts(revenueRows),
+          outstandingByCurrency: toCurrencyAmounts(outstandingRows),
           activeClients: clientsRows[0]?.value ?? 0,
         };
       }),
@@ -104,18 +113,21 @@ export async function getRevenueChartCached(orgId: string, userId: string) {
   try {
     const role = await withRLS(ctx, (tx) => getActiveOrgRole(tx, ctx));
     if (!role) return [];
+    const now = new Date();
+    const monthKey = now.toISOString().slice(0, 7);
     const cacheKey =
       role === "client"
         ? null
-        : `analytics:${orgId}:${userId}:${role}:revenue_chart`;
+        : `analytics:${orgId}:${userId}:${role}:revenue_chart_by_currency:${monthKey}`;
 
     return await withAnalyticsCache(cacheKey, () =>
       withRLS(ctx, async (tx) => {
-        const monthTrunc = sql`DATE_TRUNC('month', ${invoices.paidAt})`;
+        const monthTrunc = sql`DATE_TRUNC('month', ${invoices.paidAt} AT TIME ZONE 'UTC')`;
         const rows = await tx
           .select({
             month: sql<string>`TO_CHAR(${monthTrunc}, 'Mon YYYY')`,
             monthKey: sql<string>`TO_CHAR(${monthTrunc}, 'YYYY-MM')`,
+            currency: invoices.currency,
             amountCents: sum(invoices.amountCents),
           })
           .from(invoices)
@@ -123,15 +135,17 @@ export async function getRevenueChartCached(orgId: string, userId: string) {
             and(
               eq(invoices.orgId, orgId),
               eq(invoices.status, "paid"),
-              sql`${invoices.paidAt} >= NOW() - INTERVAL '12 months'`,
+              gte(invoices.paidAt, getUTCMonthStart(now, -11)),
+              lt(invoices.paidAt, getUTCMonthStart(now, 1)),
             ),
           )
-          .groupBy(monthTrunc)
-          .orderBy(monthTrunc);
+          .groupBy(monthTrunc, invoices.currency)
+          .orderBy(monthTrunc, sql`${invoices.currency}::text`);
 
         return rows.map((row) => ({
           month: row.month,
           monthKey: row.monthKey,
+          currency: row.currency,
           amountCents: Number(row.amountCents ?? 0),
         }));
       }),

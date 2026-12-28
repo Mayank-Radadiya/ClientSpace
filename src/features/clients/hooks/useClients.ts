@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { getCurrencies } from "@/lib/analytics-format";
 import { useDebounce } from "@/lib/hooks/useDebounce";
 import type {
   ClientDisplayStatus,
@@ -19,10 +20,6 @@ type UseClientsParams = {
   clients: ClientListItem[];
 };
 
-function parseMoney(value: number): number {
-  return Number.isFinite(value) ? value : 0;
-}
-
 export function useClients({ clients }: UseClientsParams) {
   const [search, setSearchRaw] = useState("");
   const debouncedSearch = useDebounce(search, 300);
@@ -30,6 +27,24 @@ export function useClients({ clients }: UseClientsParams) {
   const [statusFilter, setStatusFilterRaw] = useState<StatusFilter>("all");
   const [statFilter, setStatFilterRaw] = useState<StatFilter>("all");
   const [sort, setSortRaw] = useState<ClientSortOption>("last_activity_desc");
+  const [preferredSortCurrency, setPreferredSortCurrency] = useState<string>();
+  const sortBalance =
+    sort === "revenue_desc"
+      ? "revenueByCurrency"
+      : sort === "outstanding_desc"
+        ? "outstandingByCurrency"
+        : undefined;
+  const sortCurrencies = useMemo(
+    () =>
+      sortBalance
+        ? getCurrencies(clients.flatMap((client) => client[sortBalance]))
+        : [],
+    [clients, sortBalance],
+  );
+  const sortCurrency =
+    preferredSortCurrency && sortCurrencies.includes(preferredSortCurrency)
+      ? preferredSortCurrency
+      : sortCurrencies[0];
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const [view, setView] = useState<ViewMode>(() => {
@@ -72,7 +87,7 @@ export function useClients({ clients }: UseClientsParams) {
 
       if (
         statFilter === "has_outstanding" &&
-        parseMoney(client.outstandingAmountCents) <= 0
+        !client.outstandingByCurrency.some(({ amountCents }) => amountCents > 0)
       ) {
         return false;
       }
@@ -124,20 +139,15 @@ export function useClients({ clients }: UseClientsParams) {
         );
       }
 
-      if (sort === "revenue_desc") {
-        return (
-          parseMoney(b.totalRevenueCents) - parseMoney(a.totalRevenueCents)
-        );
-      }
-
-      return (
-        parseMoney(b.outstandingAmountCents) -
-        parseMoney(a.outstandingAmountCents)
-      );
+      if (!sortBalance) return 0;
+      const value = (client: ClientListItem) =>
+        client[sortBalance].find(({ currency }) => currency === sortCurrency)
+          ?.amountCents ?? 0;
+      return value(b) - value(a);
     });
 
     return rows;
-  }, [filtered, sort]);
+  }, [filtered, sort, sortBalance, sortCurrency]);
 
   const visibleClients = useMemo(
     () => sorted.slice(0, visibleCount),
@@ -155,6 +165,7 @@ export function useClients({ clients }: UseClientsParams) {
     setStatusFilterRaw("all");
     setStatFilterRaw("all");
     setSortRaw("last_activity_desc");
+    setPreferredSortCurrency(undefined);
     setVisibleCount(PAGE_SIZE);
   };
 
@@ -178,6 +189,12 @@ export function useClients({ clients }: UseClientsParams) {
     setVisibleCount(PAGE_SIZE);
   };
 
+  const setSortCurrency = (currency: string) => {
+    if (!sortCurrencies.includes(currency)) return;
+    setPreferredSortCurrency(currency);
+    setVisibleCount(PAGE_SIZE);
+  };
+
   return {
     view,
     setView,
@@ -190,6 +207,9 @@ export function useClients({ clients }: UseClientsParams) {
     setStatFilter,
     sort,
     setSort,
+    sortCurrency,
+    sortCurrencies,
+    setSortCurrency,
     counts: {
       all: clients.length,
       ...byStatusCounts,

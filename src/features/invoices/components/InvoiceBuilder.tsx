@@ -42,6 +42,7 @@ import {
   CURRENCIES,
   type Currency,
   calculateTotals,
+  lineTotalCents,
   createInvoiceSchema,
   type CreateInvoiceInput,
   formatCents,
@@ -668,7 +669,7 @@ export function InvoiceBuilder({
                   const qty = Number(watchedItems?.[idx]?.quantity) || 0;
                   const price =
                     Number(watchedItems?.[idx]?.unitPriceCents) || 0;
-                  const lineTotal = Math.round(qty * price);
+                  const lineTotal = lineTotalCents(qty, price);
 
                   return (
                     <div

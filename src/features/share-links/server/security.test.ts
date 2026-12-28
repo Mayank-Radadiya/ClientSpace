@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   attachmentFilename,
   createShareToken,
@@ -8,6 +8,11 @@ import {
   verifyShareProof,
 } from "./security";
 
+beforeEach(() => {
+  vi.stubEnv("SHARE_PROOF_SECRET", undefined);
+  vi.stubEnv("INTERNAL_API_SECRET", undefined);
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", undefined);
+});
 afterEach(() => vi.unstubAllEnvs());
 
 const binding = {
@@ -87,4 +92,16 @@ it("cannot issue or validate proofs without a configured server secret", () => {
 it("sanitizes an attachment name into quoted-header-safe ASCII", () => {
   expect(attachmentFilename('../Ångström"\\\r\n.svg')).toBe("ngstr_m_.svg");
   expect(attachmentFilename("..")).toBe("download");
+});
+
+it("prefers a dedicated share-proof secret and fails closed without key material", () => {
+  const binding = { id: "link", tokenHash: "digest", passwordHash: null };
+  vi.stubEnv("NODE_ENV", "production");
+  expect(issueShareProof("unlock", binding)).toBeNull();
+  vi.stubEnv("SHARE_PROOF_SECRET", "dedicated-share-fixture");
+  const proof = issueShareProof("unlock", binding);
+  expect(proof).toEqual(expect.any(String));
+  expect(verifyShareProof("unlock", binding, proof)).toBe(true);
+  vi.stubEnv("SHARE_PROOF_SECRET", "other-share-fixture");
+  expect(verifyShareProof("unlock", binding, proof)).toBe(false);
 });

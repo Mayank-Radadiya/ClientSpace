@@ -1,5 +1,10 @@
-import { revalidateTag } from "next/cache";
-import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
+import {
+  expireInvoiceCaches,
+  nextDocument,
+  dispatchPdf,
+  removeInvoicePdf,
+} from "./effects";
+import { withRLS } from "@/db/createDrizzleClient";
 import { sql, and, asc, eq, inArray } from "drizzle-orm";
 import {
   activityLogs,
@@ -33,7 +38,11 @@ async function withLockedInvoice<T>(
   ) => Promise<T>,
 ) {
   const ctx = await resolveRequestContext();
-  if (!ctx || ctx.orgId !== orgId)
+  if (
+    !ctx ||
+    ctx.orgId !== orgId ||
+    (ctx.role !== "owner" && ctx.role !== "admin")
+  )
     throw new Error("Invoice not found or unauthorized.");
 
   return withRLS(ctx, async (tx) => {
@@ -58,7 +67,7 @@ export async function createInvoiceInDb(
   input: {
     clientId: string;
     projectId?: string | null;
-    dueDate?: Date | null;
+    dueDate?: string | null;
     currency: "USD" | "EUR" | "GBP" | "CAD" | "AUD";
     taxRateBasisPoints?: number;
     notes?: string | null;
@@ -107,10 +116,6 @@ export async function createInvoiceInDb(
         input.taxRateBasisPoints ?? 0,
       );
 
-      const toDateString = (date: Date): string => {
-        return date.toISOString().split("T")[0]!;
-      };
-
       // 5. Insert invoice
       const [newInvoice] = await tx
         .insert(invoices)
@@ -120,7 +125,7 @@ export async function createInvoiceInDb(
           projectId: input.projectId || null,
           number: claimedNumber,
           status: "draft",
-          dueDate: input.dueDate ? toDateString(input.dueDate) : null,
+          dueDate: input.dueDate ?? null,
           currency: input.currency,
           amountCents: grandTotalCents,
           taxRateBasisPoints: input.taxRateBasisPoints ?? 0,
@@ -170,13 +175,7 @@ export async function createInvoiceInDb(
       return newInvoice;
     });
 
-    try {
-      revalidateTag(`org-${orgId}-activity`, "max");
-    } catch {
-      console.error(
-        "Could not invalidate the activity cache after invoice creation",
-      );
-    }
+    expireInvoiceCaches(orgId, created.id);
     return created;
   } catch (error) {
     console.error("[createInvoiceInDb] Invoice creation failed");
@@ -193,54 +192,75 @@ export async function updateInvoiceStatusInDb(
   newStatus: InvoiceStatus,
 ) {
   try {
-    return await withLockedInvoice(orgId, invoiceId, async (tx, existing) => {
-      if (!canTransition(existing.status, newStatus)) {
-        throw new InvoiceMutationConflict(
-          `Cannot transition invoice from "${existing.status}" to "${newStatus}".`,
-        );
-      }
+    const result = await withLockedInvoice(
+      orgId,
+      invoiceId,
+      async (tx, existing) => {
+        // An acknowledged send may be retried after the response was lost.
+        if (existing.status === "sent" && newStatus === "sent") {
+          return { row: existing, previous: null, dispatch: false };
+        }
+        if (!canTransition(existing.status, newStatus)) {
+          throw new InvoiceMutationConflict(
+            `Cannot transition invoice from "${existing.status}" to "${newStatus}".`,
+          );
+        }
 
-      const intentId = existing.stripePaymentIntentId;
-      const retirePayment = intentId && newStatus === "paid";
-      if (retirePayment) await cancelInvoicePaymentIntents([intentId]);
+        const intentId = existing.stripePaymentIntentId;
+        const retirePayment = intentId && newStatus === "paid";
+        if (retirePayment) await cancelInvoicePaymentIntents([intentId]);
 
-      const updateValues: Partial<typeof invoices.$inferInsert> = {
-        ...(retirePayment ? { stripePaymentIntentId: null } : {}),
-        status: newStatus,
-        updatedAt: new Date(),
-      };
-      if (newStatus === "paid") {
-        updateValues.paidAt = new Date();
-      }
+        const updateValues: Partial<typeof invoices.$inferInsert> = {
+          ...(retirePayment ? { stripePaymentIntentId: null } : {}),
+          ...(newStatus === "sent" ? nextDocument(existing.pdfRevision) : {}),
+          status: newStatus,
+          updatedAt: new Date(),
+        };
+        if (newStatus === "paid") {
+          updateValues.paidAt = new Date();
+        }
 
-      const [updated] = await tx
-        .update(invoices)
-        .set(updateValues)
-        .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
-        .returning({
-          id: invoices.id,
-          orgId: invoices.orgId,
-          clientId: invoices.clientId,
-          projectId: invoices.projectId,
-          number: invoices.number,
-          status: invoices.status,
-          dueDate: invoices.dueDate,
-          currency: invoices.currency,
-          amountCents: invoices.amountCents,
-          taxRateBasisPoints: invoices.taxRateBasisPoints,
-          notes: invoices.notes,
-          pdfUrl: invoices.pdfUrl,
-          pdfStatus: invoices.pdfStatus,
-          pdfGeneratedAt: invoices.pdfGeneratedAt,
-          createdAt: invoices.createdAt,
-          updatedAt: invoices.updatedAt,
-        });
+        const [updated] = await tx
+          .update(invoices)
+          .set(updateValues)
+          .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
+          .returning();
 
-      if (!updated) {
-        throw new Error("Invoice not found or update failed.");
-      }
-      return updated;
-    });
+        if (!updated) {
+          throw new Error("Invoice not found or update failed.");
+        }
+        return {
+          row: updated,
+          previous:
+            newStatus === "sent"
+              ? (existing.pdfStorageKey ?? existing.pdfUrl)
+              : null,
+          dispatch: newStatus === "sent",
+        };
+      },
+    );
+    expireInvoiceCaches(orgId, invoiceId);
+    if (result.dispatch) await dispatchPdf(result.row);
+    await removeInvoicePdf(orgId, invoiceId, result.previous);
+    const row = result.row;
+    return {
+      id: row.id,
+      orgId: row.orgId,
+      clientId: row.clientId,
+      projectId: row.projectId,
+      number: row.number,
+      status: row.status,
+      dueDate: row.dueDate,
+      currency: row.currency,
+      amountCents: row.amountCents,
+      taxRateBasisPoints: row.taxRateBasisPoints,
+      notes: row.notes,
+      pdfUrl: row.pdfUrl,
+      pdfStatus: row.pdfStatus,
+      pdfGeneratedAt: row.pdfGeneratedAt,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
   } catch (error) {
     if (
       error instanceof InvoiceMutationConflict ||
@@ -271,13 +291,15 @@ export async function deleteInvoicesInDb(orgId: string, invoiceIds: string[]) {
       throw new InvoiceMutationConflict("Invoices not found or unauthorized.");
     }
 
-    return await withRLS(ctx, async (tx) => {
+    const result = await withRLS(ctx, async (tx) => {
       // Lock in a consistent order so overlapping bulk deletes cannot deadlock.
       const locked = await tx
         .select({
           id: invoices.id,
           status: invoices.status,
           stripePaymentIntentId: invoices.stripePaymentIntentId,
+          key: invoices.pdfStorageKey,
+          url: invoices.pdfUrl,
         })
         .from(invoices)
         .where(invoiceScope)
@@ -340,8 +362,12 @@ export async function deleteInvoicesInDb(orgId: string, invoiceIds: string[]) {
         .returning({ id: invoices.id });
       if (deleted.length !== locked.length)
         throw new Error("Invoice delete did not affect every locked row.");
-      return deleted;
+      return { deleted, locked };
     });
+    expireInvoiceCaches(orgId, ...ids);
+    for (const row of result.locked)
+      await removeInvoicePdf(orgId, row.id, row.key ?? row.url);
+    return result.deleted;
   } catch (error) {
     if (
       error instanceof InvoiceMutationConflict ||
@@ -354,39 +380,6 @@ export async function deleteInvoicesInDb(orgId: string, invoiceIds: string[]) {
 }
 
 /**
- * Updates PDF generation state fields on an invoice.
- * Called by the Inngest generateInvoicePdf worker steps.
- * orgId is required to scope the update to the correct tenant.
- */
-export async function updateInvoicePdfStatus(
-  orgId: string,
-  invoiceId: string,
-  update: {
-    pdfStatus: "pending" | "generating" | "ready" | "failed";
-    pdfUrl?: string | null;
-    pdfGeneratedAt?: Date | null;
-  },
-) {
-  try {
-    const db = await createDrizzleClient();
-    await db
-      .update(invoices)
-      .set({
-        pdfStatus: update.pdfStatus,
-        ...(update.pdfUrl !== undefined ? { pdfUrl: update.pdfUrl } : {}),
-        ...(update.pdfGeneratedAt !== undefined
-          ? { pdfGeneratedAt: update.pdfGeneratedAt }
-          : {}),
-        updatedAt: new Date(),
-      })
-      .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)));
-  } catch (error) {
-    console.error("[updateInvoicePdfStatus] Database update failed:", error);
-    throw error;
-  }
-}
-
-/**
  * Updates an existing invoice, deleting and rewriting its line items in a transaction.
  */
 export async function updateInvoiceInDb(
@@ -395,7 +388,7 @@ export async function updateInvoiceInDb(
   input: {
     clientId: string;
     projectId?: string | null;
-    dueDate?: Date | null;
+    dueDate?: string | null;
     currency: "USD" | "EUR" | "GBP" | "CAD" | "AUD";
     taxRateBasisPoints?: number;
     notes?: string | null;
@@ -407,81 +400,91 @@ export async function updateInvoiceInDb(
   },
 ) {
   try {
-    return await withLockedInvoice(orgId, invoiceId, async (tx, existing) => {
-      // 2. Calculate totals
-      if (existing.status === "paid") {
-        throw new InvoiceMutationConflict(
-          "Paid invoices cannot be edited. Create a new invoice or draft adjustment instead.",
+    const result = await withLockedInvoice(
+      orgId,
+      invoiceId,
+      async (tx, existing) => {
+        // 2. Calculate totals
+        if (existing.status === "paid") {
+          throw new InvoiceMutationConflict(
+            "Paid invoices cannot be edited. Create a new invoice or draft adjustment instead.",
+          );
+        }
+        const { total: grandTotalCents } = calculateTotals(
+          input.items,
+          input.taxRateBasisPoints ?? 0,
         );
-      }
-      const { total: grandTotalCents } = calculateTotals(
-        input.items,
-        input.taxRateBasisPoints ?? 0,
-      );
 
-      const intentId = existing.stripePaymentIntentId;
-      const retirePayment =
-        intentId &&
-        (existing.amountCents !== grandTotalCents ||
-          existing.currency !== input.currency ||
-          existing.clientId !== input.clientId);
-      if (retirePayment) await cancelInvoicePaymentIntents([intentId]);
+        const intentId = existing.stripePaymentIntentId;
+        const retirePayment =
+          intentId &&
+          (existing.amountCents !== grandTotalCents ||
+            existing.currency !== input.currency ||
+            existing.clientId !== input.clientId);
+        if (retirePayment) await cancelInvoicePaymentIntents([intentId]);
 
-      const toDateString = (date: Date): string => {
-        return date.toISOString().split("T")[0]!;
-      };
+        // 3. Update invoice header
+        const [updatedInvoice] = await tx
+          .update(invoices)
+          .set({
+            ...nextDocument(existing.pdfRevision),
+            ...(retirePayment ? { stripePaymentIntentId: null } : {}),
+            clientId: input.clientId,
+            projectId: input.projectId ?? null,
+            dueDate: input.dueDate ?? null,
+            currency: input.currency,
+            amountCents: grandTotalCents,
+            taxRateBasisPoints: input.taxRateBasisPoints ?? 0,
+            notes: input.notes ?? null,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
+          .returning({
+            id: invoices.id,
+            orgId: invoices.orgId,
+            clientId: invoices.clientId,
+            projectId: invoices.projectId,
+            number: invoices.number,
+            status: invoices.status,
+            dueDate: invoices.dueDate,
+            currency: invoices.currency,
+            amountCents: invoices.amountCents,
+            taxRateBasisPoints: invoices.taxRateBasisPoints,
+            notes: invoices.notes,
+            pdfUrl: invoices.pdfUrl,
+            createdAt: invoices.createdAt,
+            updatedAt: invoices.updatedAt,
+          });
 
-      // 3. Update invoice header
-      const [updatedInvoice] = await tx
-        .update(invoices)
-        .set({
-          ...(retirePayment ? { stripePaymentIntentId: null } : {}),
-          clientId: input.clientId,
-          projectId: input.projectId ?? null,
-          dueDate: input.dueDate ? toDateString(input.dueDate) : null,
-          currency: input.currency,
-          amountCents: grandTotalCents,
-          taxRateBasisPoints: input.taxRateBasisPoints ?? 0,
-          notes: input.notes ?? null,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
-        .returning({
-          id: invoices.id,
-          orgId: invoices.orgId,
-          clientId: invoices.clientId,
-          projectId: invoices.projectId,
-          number: invoices.number,
-          status: invoices.status,
-          dueDate: invoices.dueDate,
-          currency: invoices.currency,
-          amountCents: invoices.amountCents,
-          taxRateBasisPoints: invoices.taxRateBasisPoints,
-          notes: invoices.notes,
-          pdfUrl: invoices.pdfUrl,
-          createdAt: invoices.createdAt,
-          updatedAt: invoices.updatedAt,
-        });
+        if (!updatedInvoice) throw new Error("Failed to update invoice.");
 
-      if (!updatedInvoice) throw new Error("Failed to update invoice.");
+        // 4. Delete old line items
+        await tx
+          .delete(invoiceLineItems)
+          .where(eq(invoiceLineItems.invoiceId, invoiceId));
 
-      // 4. Delete old line items
-      await tx
-        .delete(invoiceLineItems)
-        .where(eq(invoiceLineItems.invoiceId, invoiceId));
+        // 5. Insert new line items
+        await tx.insert(invoiceLineItems).values(
+          input.items.map((item) => ({
+            invoiceId: invoiceId,
+            description: item.description,
+            quantity: item.quantity.toString(),
+            unitPriceCents: item.unitPriceCents,
+          })),
+        );
 
-      // 5. Insert new line items
-      await tx.insert(invoiceLineItems).values(
-        input.items.map((item) => ({
-          invoiceId: invoiceId,
-          description: item.description,
-          quantity: item.quantity.toString(),
-          unitPriceCents: item.unitPriceCents,
-        })),
-      );
-
-      return updatedInvoice;
-    });
+        return {
+          row: updatedInvoice,
+          previous: existing.pdfStorageKey ?? existing.pdfUrl,
+          revision: existing.pdfRevision + 1,
+        };
+      },
+    );
+    expireInvoiceCaches(orgId, invoiceId);
+    if (result.row.status !== "draft")
+      await dispatchPdf({ id: invoiceId, orgId, pdfRevision: result.revision });
+    await removeInvoicePdf(orgId, invoiceId, result.previous);
+    return result.row;
   } catch (error) {
     if (
       error instanceof InvoicePaymentConflict ||

@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   expect,
@@ -16,10 +16,14 @@ const accountsSchema = z.object({
   accounts: z.object({
     owner: z.object({ session: z.string(), orgId: z.uuid() }),
     empty: z.object({ session: z.string(), orgId: z.uuid() }),
+    client: z.object({ session: z.string(), orgId: z.uuid() }),
   }),
 });
 
-async function signIn(context: BrowserContext, accountName: "owner" | "empty") {
+async function signIn(
+  context: BrowserContext,
+  accountName: "owner" | "empty" | "client",
+) {
   const response = await context.request.get(`${auth}/design-demo`);
   expect(response.ok()).toBe(true);
   const { orgId, session } = accountsSchema.parse(await response.json())
@@ -43,6 +47,32 @@ async function open(page: Page, route: string) {
 test.describe("Dashboard and invoice list design fixture", () => {
   test.skip(!app || !auth, "Uses the local Phase 0 design fixture.");
   test.use({ reducedMotion: "reduce" });
+
+  test("keeps wide invoice rows inside the tablet portal", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await signIn(context, "client");
+
+    for (const route of ["/portal", "/portal/invoices"]) {
+      await open(page, route);
+      const table = page.getByRole("table", { name: "Invoices", exact: true });
+      await expect(table).toBeVisible();
+      expect(
+        await table.evaluate((element) => {
+          const scroller = element.parentElement!;
+          return scroller.scrollWidth > scroller.clientWidth;
+        }),
+      ).toBe(true);
+      expect(
+        await page.evaluate(() => {
+          const root = document.documentElement;
+          return root.scrollWidth - root.clientWidth;
+        }),
+      ).toBe(0);
+    }
+  });
 
   for (const route of ["dashboard", "invoices"] as const) {
     for (const account of ["owner", "empty"] as const) {
@@ -217,12 +247,63 @@ test.describe("Dashboard and invoice list design fixture", () => {
       .getByRole("searchbox", { name: "Search invoices" })
       .fill("#1004");
     await expect(table.getByRole("row")).toHaveCount(2);
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export CSV" }).click();
+    const csv = await readFile(await (await download).path(), "utf8");
+    expect(csv).toContain("1004");
+    expect(csv).not.toContain("1003");
+    expect(csv.trim().split("\n")).toHaveLength(2);
     await table
       .getByRole("button", { name: "Open actions for INV-1004" })
       .click();
     await expect(
       page.getByRole("menuitem", { name: "Duplicate invoice" }),
     ).toBeVisible();
+  });
+
+  test("invoice row and bulk deletion require confirmation and a paid conflict preserves every row", async ({
+    page,
+    context,
+  }) => {
+    await signIn(context, "owner");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, "/invoices");
+    const dialog = page.getByRole("alertdialog");
+    await page
+      .getByRole("button", { name: "Open actions for INV-1004" })
+      .click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await expect(dialog).toContainText("INV-1004");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+    const table = page.getByRole("table", { name: "Invoices" });
+    await expect(table.getByRole("row")).toHaveCount(5);
+    await page.getByRole("checkbox", { name: "Select all invoices" }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(dialog).toContainText("INV-1002");
+    await dialog.getByRole("button", { name: "Delete permanently" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Paid invoices");
+    await page.reload();
+    await expect(table.getByRole("row")).toHaveCount(5);
+  });
+
+  test("invoice bulk export creates one ZIP and reports unavailable files", async ({
+    page,
+    context,
+  }) => {
+    await signIn(context, "owner");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, "/invoices");
+    await page.getByRole("checkbox", { name: "Select all invoices" }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download ZIP" }).click();
+    expect((await download).suggestedFilename()).toBe("invoices.zip");
+    await expect(page.getByText(/Prepared a ZIP/)).toContainText("INV-1003");
+    await page.setViewportSize({ width: 390, height: 900 });
+    await expect(page.getByRole("link", { name: /Download PDF/ })).toHaveCount(
+      1,
+    );
+    await expect(page.getByText("Preparing PDF…").first()).toBeVisible();
   });
 
   test.describe("Touch controls", () => {

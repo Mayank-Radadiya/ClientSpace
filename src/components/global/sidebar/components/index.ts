@@ -31,6 +31,6 @@ export { SidebarNav } from "./SidebarNav";
 export { SidebarFooter } from "./SidebarFooter";
 
 // Constants
-export { navigation, workspacePages } from "./Constants";
+export { workspaceNavigation, workspacePages } from "./Constants";
 
 export { ThemeToggle } from "./ThemeToggle";

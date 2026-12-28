@@ -11,7 +11,7 @@ type CachedInvoiceDetail = Omit<InvoiceDetail, "updatedAt"> & {
 const GC_TIME = 10 * 60 * 1000;
 
 /**
- * Hook to fetch project invoices list with staleTime: Infinity.
+ * Hook to fetch project invoices list with staleTime: 15_000.
  */
 export function useInvoiceList(
   orgId: string,
@@ -23,20 +23,20 @@ export function useInvoiceList(
   return trpc.invoices.list.useQuery(
     { status: filters?.status, clientId: filters?.clientId },
     {
-      staleTime: Infinity,
+      staleTime: 15_000,
       gcTime: GC_TIME,
     },
   );
 }
 
 /**
- * Hook to fetch a single invoice by ID with staleTime: Infinity.
+ * Hook to fetch a single invoice by ID with staleTime: 15_000.
  */
 export function useInvoiceDetail(orgId: string, invoiceId: string) {
   return trpc.invoices.byId.useQuery(
     { id: invoiceId },
     {
-      staleTime: Infinity,
+      staleTime: 15_000,
       gcTime: GC_TIME,
       enabled: !!invoiceId,
     },

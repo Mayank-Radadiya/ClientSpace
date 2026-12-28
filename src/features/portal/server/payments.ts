@@ -25,6 +25,47 @@ async function retrievePlatformIntent(id: string) {
   }
 }
 
+/** Check settlement for an invoice already scoped to the portal client. */
+export async function getInvoicePaymentStatus(
+  userId: string,
+  client: { id: string; orgId: string },
+  invoiceId: string,
+) {
+  const invoice = await withRLS({ userId, orgId: client.orgId }, (tx) =>
+    tx.query.invoices.findFirst({
+      where: and(
+        eq(invoices.id, invoiceId),
+        eq(invoices.orgId, client.orgId),
+        eq(invoices.clientId, client.id),
+        ne(invoices.status, "draft"),
+      ),
+      columns: { id: true, status: true, stripePaymentIntentId: true },
+    }),
+  );
+  if (!invoice)
+    throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
+  if (invoice.status === "paid") return "paid";
+  if (!invoice.stripePaymentIntentId) return "failed";
+
+  const intent = await retrievePlatformIntent(invoice.stripePaymentIntentId);
+  if (
+    !intent ||
+    intent.metadata?.invoiceId !== invoice.id ||
+    intent.metadata?.clientId !== client.id ||
+    intent.metadata?.orgId !== client.orgId
+  ) {
+    return "unavailable";
+  }
+  if (isSettlingPaymentIntent(intent)) return "settling";
+  if (
+    intent.status === "requires_payment_method" ||
+    intent.status === "canceled" ||
+    intent.status === "requires_action"
+  )
+    return "failed";
+  return "unavailable";
+}
+
 /** Get a payable platform PaymentIntent for the portal client's current invoice. */
 export async function createInvoicePaymentIntent({
   userId,

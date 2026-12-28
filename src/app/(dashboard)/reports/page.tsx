@@ -1,3 +1,5 @@
+import { WorkspaceAccessDenied } from "@/app/(dashboard)/_components/WorkspaceAccessDenied";
+import { canManageWorkspace } from "@/lib/auth/workspace-capabilities";
 import { PageLayout } from "@/app/(dashboard)/_components/PageLayout";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
@@ -13,9 +15,8 @@ export default async function ReportsPage() {
   const ctx = await createTRPCContext();
   if (!ctx || !ctx.orgId) redirect("/onboarding");
 
-  // Only allow owners and admins to view reports
-  if (ctx.role !== "owner" && ctx.role !== "admin") {
-    redirect("/dashboard");
+  if (!canManageWorkspace(ctx.role)) {
+    return <WorkspaceAccessDenied action="view reports" />;
   }
 
   // Fetch clients and invoices in parallel

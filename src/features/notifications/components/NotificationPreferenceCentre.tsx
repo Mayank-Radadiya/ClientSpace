@@ -11,7 +11,7 @@
 //   - Slack integration: connect / test / disconnect webhook
 //   - Accessible: aria-labels on all toggles, focus-visible ring
 
-import { useCallback, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, CheckCircle2, Loader2, Mail, Slack } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/trpc/client";
@@ -31,9 +31,21 @@ import {
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type PrefsMap = Record<string, ChannelPreference>;
+type PrefsPatch = Partial<
+  Record<NotificationEventType, Partial<ChannelPreference>>
+>;
+
+function mergePatches(earlier: PrefsPatch, later: PrefsPatch): PrefsPatch {
+  const merged = { ...earlier };
+  for (const type of Object.keys(later) as NotificationEventType[]) {
+    merged[type] = { ...merged[type], ...later[type] };
+  }
+  return merged;
+}
 
 type Props = {
   initialPreferences: PrefsMap;
+  workspaceOrgId: string;
   slackConnected: boolean;
   slackWorkspaceOrgId: string | null;
 };
@@ -68,29 +80,41 @@ function getEventsByCategory(category: string): NotificationEventType[] {
 
 // ─── Preference matrix component ──────────────────────────────────────────────
 
-export function NotificationPreferenceCentre({
+export function NotificationPreferenceCentre(props: Props) {
+  return <WorkspacePreferenceCentre key={props.workspaceOrgId} {...props} />;
+}
+
+function WorkspacePreferenceCentre({
   initialPreferences,
+  workspaceOrgId,
   slackConnected,
   slackWorkspaceOrgId,
 }: Props) {
   const utils = trpc.useUtils();
   const [prefs, setPrefs] = useState<PrefsMap>(initialPreferences);
-  const [saving, setSaving] = useState(false);
+  const [saveState, setSaveState] = useState<"idle" | "pending" | "failed">(
+    "idle",
+  );
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [slackUrl, setSlackUrl] = useState("");
   const [isSlackConnected, setIsSlackConnected] = useState(slackConnected);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const updatePrefs = trpc.notifications.updatePreferences.useMutation({
-    onSuccess: () => {
-      setSaving(false);
-      setSavedAt(new Date());
-    },
-    onError: (err) => {
-      setSaving(false);
-      toast.error(`Failed to save: ${err.message}`);
-    },
+  const queue = useRef({
+    pending: {} as PrefsPatch,
+    timer: null as ReturnType<typeof setTimeout> | null,
+    inFlight: false,
+    failed: false,
+    active: true,
   });
+  const updatePrefs = trpc.notifications.patchPreferences.useMutation();
+
+  useEffect(() => {
+    const current = queue.current;
+    current.active = true;
+    return () => {
+      current.active = false;
+      if (current.timer) clearTimeout(current.timer);
+    };
+  }, []);
 
   const updateSlack = trpc.notifications.updateSlackWebhook.useMutation({
     gcTime: 0,
@@ -112,36 +136,76 @@ export function NotificationPreferenceCentre({
     onError: (err) => toast.error(`Test failed: ${err.message}`),
   });
 
-  // Debounced autosave
-  const scheduleAutosave = useCallback(
-    (updated: PrefsMap) => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      setSaving(true);
-      debounceRef.current = setTimeout(() => {
-        updatePrefs.mutate({ preferences: updated });
-      }, 800);
-    },
-    [updatePrefs],
-  );
+  async function flushPreferences() {
+    const current = queue.current;
+    if (!current.active || current.inFlight || current.failed) return;
+    if (!Object.keys(current.pending).length) return;
+
+    const patch = current.pending;
+    current.pending = {};
+    current.inFlight = true;
+    setSaveState("pending");
+    try {
+      await updatePrefs.mutateAsync({
+        expectedOrgId: workspaceOrgId,
+        preferences: patch,
+      });
+    } catch {
+      if (!current.active) return;
+      current.pending = mergePatches(patch, current.pending);
+      current.failed = true;
+      setSaveState("failed");
+      return;
+    } finally {
+      current.inFlight = false;
+    }
+    if (!current.active) return;
+    if (!Object.keys(current.pending).length) {
+      setSavedAt(new Date());
+      setSaveState("idle");
+    } else if (!current.timer) {
+      void flushPreferences();
+    }
+  }
 
   function handleToggle(
     type: NotificationEventType,
     channel: keyof ChannelPreference,
     value: boolean,
   ) {
-    const current = prefs[type] ?? DEFAULT_PREFERENCES[type];
-    const updated: PrefsMap = {
-      ...prefs,
-      [type]: { ...current, [channel]: value },
-    };
-    setPrefs(updated);
-    scheduleAutosave(updated);
+    setPrefs((previous) => ({
+      ...previous,
+      [type]: {
+        ...(previous[type] ?? DEFAULT_PREFERENCES[type]),
+        [channel]: value,
+      },
+    }));
+    const current = queue.current;
+    current.pending = mergePatches(current.pending, {
+      [type]: { [channel]: value },
+    });
+    if (current.failed) return;
+
+    if (current.timer) clearTimeout(current.timer);
+    setSaveState("pending");
+    current.timer = setTimeout(() => {
+      current.timer = null;
+      void flushPreferences();
+    }, 800);
+  }
+
+  function retryPreferences() {
+    const current = queue.current;
+    if (current.timer) clearTimeout(current.timer);
+    current.timer = null;
+    current.failed = false;
+    void flushPreferences();
   }
 
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
             Notification preferences
@@ -151,12 +215,28 @@ export function NotificationPreferenceCentre({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {saving && (
-            <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+          {saveState === "pending" && (
+            <span
+              role="status"
+              className="text-muted-foreground flex items-center gap-1.5 text-xs"
+            >
               <Loader2 className="h-3 w-3 motion-safe:animate-spin" /> Saving…
             </span>
           )}
-          {!saving && savedAt && (
+          {saveState === "failed" && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-2 text-xs"
+            >
+              <span className="text-destructive">
+                Couldn’t save preferences.
+              </span>
+              <Button size="sm" variant="outline" onClick={retryPreferences}>
+                Retry
+              </Button>
+            </div>
+          )}
+          {saveState === "idle" && savedAt && (
             <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
               <CheckCircle2 className="text-success h-3 w-3" />
               Saved{" "}

@@ -19,7 +19,7 @@ export function testRouterReads(rpc: IsolationCaller) {
     become(dualMember, a.id);
     await expect(rpc.auth.me()).resolves.toMatchObject({ id: dualMember });
     await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
-      outstandingCents: 1200,
+      outstandingByCurrency: [{ currency: "USD", amountCents: 1200 }],
       activeProjects: 1,
     });
     await expect(rpc.analytics.getRevenueChart()).resolves.toEqual([]);
@@ -40,12 +40,42 @@ export function testRouterReads(rpc: IsolationCaller) {
 
     become(dualMember, b.id);
     await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
-      outstandingCents: 4400,
+      outstandingByCurrency: [{ currency: "USD", amountCents: 4400 }],
       activeProjects: 1,
     });
     expect((await rpc.activity.getActivityLogs({})).logs).toEqual([
       expect.objectContaining({ id: b.activity }),
     ]);
+  });
+
+  it("paginates tied activity and preserves sub-millisecond ordering", async () => {
+    const ids = [
+      "9f1ab394-8221-48ba-a428-2c1173420001",
+      "9f1ab394-8221-48ba-a428-2c1173420002",
+      "9f1ab394-8221-48ba-a428-2c1173420003",
+    ];
+    const at = "2099-01-01T12:00:00.123456Z";
+    await sql`INSERT INTO activity_logs (id, org_id, project_id, actor_id, event_type, metadata, created_at)
+      VALUES (${ids[0]!}, ${a.id}, ${a.project}, ${a.owner}, 'project_created', '{}', '2099-01-01T12:00:00.123455Z'),
+             (${ids[1]!}, ${a.id}, ${a.project}, ${a.owner}, 'project_created', '{}', ${at}),
+             (${ids[2]!}, ${a.id}, ${a.project}, ${a.owner}, 'project_created', '{}', ${at})`;
+    try {
+      become(a.owner, a.id);
+      const first = await rpc.activity.byProject({
+        projectId: a.project,
+        limit: 1,
+      });
+      expect(first.items.map(({ id }) => id)).toEqual([ids[2]]);
+      expect(first.nextCursor).toEqual({ at, id: ids[2] });
+      const second = await rpc.activity.byProject({
+        projectId: a.project,
+        limit: 2,
+        cursor: first.nextCursor,
+      });
+      expect(second.items.map(({ id }) => id)).toEqual([ids[1], ids[0]]);
+    } finally {
+      await sql`DELETE FROM activity_logs WHERE id IN ${sql(ids)}`;
+    }
   });
 
   it("keeps cached project, file, activity and analytics results separate by user", async () => {
@@ -144,20 +174,27 @@ export function testRouterReads(rpc: IsolationCaller) {
     ).resolves.toMatchObject({ totalBilled: 0 });
   });
 
-  it("keys invoice detail by the requesting user even when both users can read the invoice", async () => {
-    for (const [userId, role] of [
-      [b.owner, "owner"],
-      [b.clientUser, "client"],
-    ] as const) {
-      become(userId, b.id);
-      await expect(rpc.invoices.byId({ id: b.invoice })).resolves.toMatchObject(
-        { id: b.invoice },
-      );
-      expect(
-        integrations.cache.has(
-          JSON.stringify(["invoice-detail", b.id, userId, role, b.invoice]),
-        ),
-      ).toBe(true);
+  it("reads live invoice detail under each requesting user's access scope", async () => {
+    try {
+      for (const userId of [b.owner, b.clientUser]) {
+        become(userId, b.id);
+        const read = () => rpc.invoices.byId({ id: b.invoice });
+        await sql`UPDATE invoices SET pdf_status='pending' WHERE id=${b.invoice}`;
+        await expect(read()).resolves.toMatchObject({
+          id: b.invoice,
+          pdfStatus: "pending",
+        });
+        await sql`UPDATE invoices SET pdf_status='ready' WHERE id=${b.invoice}`;
+        await expect(read()).resolves.toMatchObject({
+          id: b.invoice,
+          pdfStatus: "ready",
+        });
+        await expect(
+          rpc.invoices.byId({ id: a.invoice }),
+        ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      }
+    } finally {
+      await sql`UPDATE invoices SET pdf_status='ready' WHERE id=${b.invoice}`;
     }
   });
 
@@ -184,7 +221,7 @@ export function testRouterReads(rpc: IsolationCaller) {
       await expect(rpc.activity.dashboard({})).resolves.toEqual([]);
       await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
         activeProjects: 1,
-        revenueTotalCents: 1200,
+        revenueByCurrency: [{ currency: "USD", amountCents: 1200 }],
       });
       await expect(rpc.analytics.getRevenueChart()).resolves.toMatchObject([
         { amountCents: 1200 },
@@ -204,8 +241,8 @@ export function testRouterReads(rpc: IsolationCaller) {
       await expect(rpc.analytics.getDashboardStats()).resolves.toEqual({
         activeClients: 0,
         activeProjects: 0,
-        outstandingCents: 0,
-        revenueTotalCents: 0,
+        outstandingByCurrency: [],
+        revenueByCurrency: [],
       });
       await expect(rpc.analytics.getRevenueChart()).resolves.toEqual([]);
     } finally {
@@ -280,8 +317,8 @@ export function testRouterReads(rpc: IsolationCaller) {
       await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
         activeProjects: 1,
         activeClients: 2,
-        revenueTotalCents: 2900,
-        outstandingCents: 800,
+        revenueByCurrency: [{ currency: "USD", amountCents: 2900 }],
+        outstandingByCurrency: [{ currency: "USD", amountCents: 800 }],
       });
       await expect(rpc.analytics.getRevenueChart()).resolves.toMatchObject([
         { amountCents: 2900 },
@@ -293,8 +330,8 @@ export function testRouterReads(rpc: IsolationCaller) {
       await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
         activeProjects: 1,
         activeClients: 1,
-        revenueTotalCents: 1200,
-        outstandingCents: 0,
+        revenueByCurrency: [{ currency: "USD", amountCents: 1200 }],
+        outstandingByCurrency: [],
       });
       await expect(rpc.analytics.getRevenueChart()).resolves.toMatchObject([
         { amountCents: 1200 },

@@ -1,12 +1,5 @@
 import type { ClientDisplayStatus } from "../client.types";
 
-export function formatCents(cents: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(cents / 100);
-}
-
 export function statusLabel(status: ClientDisplayStatus): string {
   if (status === "active") return "Active";
   if (status === "inactive") return "Inactive";

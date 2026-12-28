@@ -10,7 +10,7 @@ export default async function SettingsLayout({
   const ctx = await createTRPCContext();
 
   return (
-    <SettingsNavigation showWebhooks={canManageWebhooks(ctx)}>
+    <SettingsNavigation role={ctx?.role} showWebhooks={canManageWebhooks(ctx)}>
       {children}
     </SettingsNavigation>
   );

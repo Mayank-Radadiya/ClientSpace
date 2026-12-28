@@ -379,7 +379,7 @@ describe("Stripe event workers", () => {
     invoice.status = "overdue";
     await apply("stripe/payment.failed", failure);
     await apply("stripe/payment.failed", failure);
-    expect(invoice.status).toBe("sent");
+    expect(invoice.status).toBe("overdue");
     expect(activity).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         eventType: "invoice.payment_failed",

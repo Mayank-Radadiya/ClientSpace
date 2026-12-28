@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { and, count, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { withRLS, createDrizzleClient } from "@/db/createDrizzleClient";
-import { activityLogs, notifications, orgMemberships } from "@/db/schema";
+import { activityLogs, notifications } from "@/db/schema";
 import { notificationActionPath } from "@/lib/notifications/links";
 import { requireActivityTeam } from "@/lib/activity/visibility";
 import { getActivityLogsCached } from "./queries";
@@ -36,7 +36,12 @@ export const activityRouter = createTRPCRouter({
       z.object({
         projectId: z.string().uuid(),
         limit: z.number().int().min(1).max(100).default(50),
-        cursor: z.string().datetime().optional(),
+        cursor: z
+          .object({
+            at: z.iso.datetime({ precision: 6 }),
+            id: z.uuid(),
+          })
+          .optional(),
       }),
     )
     .query(async ({ ctx, input }) => {

@@ -2,10 +2,12 @@
 
 import { useMemo, useState, useTransition, type ComponentProps } from "react";
 import { FileText } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { QueryError } from "@/components/global/QueryError";
-import { bulkUpdateInvoiceStatus, deleteInvoices } from "../server/actions";
+import { DeleteInvoicesDialog } from "./DeleteInvoicesDialog";
+import { invoiceArchive } from "../lib/invoice-download";
+import { canTransition } from "../schemas";
+import { bulkUpdateInvoiceStatus } from "../server/actions";
 import { InvoiceListTable } from "./InvoiceListTable";
 import { InvoiceCard } from "./InvoiceCard";
 import { InvoiceBulkActionBar } from "./InvoiceBulkActionBar";
@@ -22,7 +24,6 @@ import { useDuplicateInvoice } from "../hooks/useDuplicateInvoice";
 interface InvoiceListProps {
   statusFilter: InvoiceFilterStatus;
   hasActiveFilters: boolean;
-  hasRowLimit: boolean;
   rows: ListedInvoice[];
   projectNames?: ReadonlyMap<string, string>;
   summaries: ComponentProps<typeof InvoiceFinancialSummary>["summaries"];
@@ -38,12 +39,10 @@ interface InvoiceListProps {
 function EmptyTabState({
   status,
   hasActiveFilters,
-  hasRowLimit,
   onCreateClick,
 }: {
   status: InvoiceFilterStatus;
   hasActiveFilters: boolean;
-  hasRowLimit: boolean;
   onCreateClick?: () => void;
 }) {
   const copyMap: Record<
@@ -77,9 +76,7 @@ function EmptyTabState({
   const copy = hasActiveFilters
     ? {
         title: "No matching invoices",
-        subtitle: hasRowLimit
-          ? "No invoices in the latest 100 loaded match these filters. Change or clear the filters to see more."
-          : "Change or clear the filters to see more invoices.",
+        subtitle: "Change or clear the filters to see more invoices.",
       }
     : copyMap[status];
 
@@ -104,7 +101,6 @@ function EmptyTabState({
 export function InvoiceList({
   statusFilter,
   hasActiveFilters,
-  hasRowLimit,
   rows,
   projectNames,
   summaries,
@@ -156,7 +152,76 @@ export function InvoiceList({
     setSelectedIds(next);
   };
 
-  const selectedTotal = selectedIds.size;
+  const selected = rows.filter((row) => selectedIds.has(row.id));
+  const [deleting, setDeleting] = useState<ListedInvoice[]>([]);
+  const [feedback, setFeedback] = useState("");
+  function update(status: "paid" | "sent") {
+    if (isBulkPending) return;
+    startBulkTransition(async () => {
+      try {
+        const { updatedIds, failed, error } = await bulkUpdateInvoiceStatus({
+          invoiceIds: [...selectedIds],
+          status,
+        });
+        if (error) {
+          setFeedback(error);
+          return;
+        }
+        const committed = selected
+          .filter((row) => updatedIds.includes(row.id))
+          .map((row) => "INV-" + row.number);
+        setFeedback(
+          [
+            committed.length
+              ? "Marked " + committed.join(", ") + " as " + status + "."
+              : "",
+            ...failed.map(
+              (row) =>
+                (row.number ? "INV-" + row.number : "Invoice") +
+                " — " +
+                row.reason,
+            ),
+          ].join(" "),
+        );
+        setSelectedIds(new Set(failed.map((row) => row.id)));
+        onRefresh();
+      } catch {
+        setFeedback("Could not confirm updates. Refresh before retrying.");
+        onRefresh();
+      }
+    });
+  }
+  function download() {
+    if (isBulkPending) return;
+    startBulkTransition(async () => {
+      try {
+        const { failed, zip, count } = await invoiceArchive(selected);
+        if (zip) {
+          const link = document.createElement("a");
+          const url = URL.createObjectURL(
+            new Blob([new Uint8Array(zip)], { type: "application/zip" }),
+          );
+          link.href = url;
+          link.download = "invoices.zip";
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }
+        setFeedback(
+          [
+            zip
+              ? "Prepared a ZIP with " + count + " PDFs."
+              : "No PDFs available.",
+            ...failed.map((row) => "INV-" + row.number + " — " + row.reason),
+          ].join(" "),
+        );
+        setSelectedIds(new Set(failed.map((row) => row.id)));
+      } catch {
+        setFeedback("Could not prepare the download. Please try again.");
+      }
+    });
+  }
 
   if (isError) {
     return (
@@ -174,82 +239,51 @@ export function InvoiceList({
     <div className="space-y-4">
       {canManage && (
         <InvoiceBulkActionBar
-          selectedCount={selectedTotal}
-          totalCount={sortedData.length}
-          onSelectAll={() =>
-            setSelectedIds(new Set(sortedData.map((inv) => inv.id)))
+          selectedCount={selected.length}
+          pending={isBulkPending}
+          sendCount={
+            selected.filter((row) => canTransition(row.status, "sent")).length
           }
-          onClearSelection={() => setSelectedIds(new Set())}
-          onMarkSent={() => {
-            if (isBulkPending) return;
-            startBulkTransition(async () => {
-              const ids = Array.from(selectedIds);
-              const res = await bulkUpdateInvoiceStatus({
-                invoiceIds: ids,
-                status: "sent",
-              });
-              if (res.success) {
-                toast.success(
-                  `Marked ${ids.length} ${ids.length === 1 ? "invoice" : "invoices"} as sent.`,
-                );
-                setSelectedIds(new Set());
-                onRefresh();
-              } else {
-                toast.error("Could not mark all selected invoices as sent.");
-                onRefresh();
-              }
-            });
-          }}
-          onDownload={() => {
-            const ids = Array.from(selectedIds);
-            ids.forEach((id, idx) => {
-              const url = `/api/invoices/${id}/pdf`;
-              setTimeout(() => {
-                window.open(url, "_blank", "noopener,noreferrer");
-              }, idx * 250);
-            });
-            toast.success(`Downloading ${ids.length} PDFs...`);
-          }}
-          onMarkPaid={() => {
-            if (isBulkPending) return;
-            startBulkTransition(async () => {
-              const ids = Array.from(selectedIds);
-              const res = await bulkUpdateInvoiceStatus({
-                invoiceIds: ids,
-                status: "paid",
-              });
-              if (res.success) {
-                toast.success(`Marked ${ids.length} invoices as paid.`);
-                setSelectedIds(new Set());
-                onRefresh();
-              } else {
-                toast.error(res.error ?? "Failed to mark invoices as paid.");
-                onRefresh();
-              }
-            });
-          }}
-          onDelete={() => {
-            if (isBulkPending) return;
-            startBulkTransition(async () => {
-              const ids = Array.from(selectedIds);
-              const res = await deleteInvoices(ids);
-              if (res.success) {
-                toast.success(`Deleted ${ids.length} invoices.`);
-                setSelectedIds(new Set());
-                onRefresh();
-              } else {
-                toast.error(res.error ?? "Failed to delete invoices.");
-              }
-            });
+          payCount={
+            selected.filter((row) => canTransition(row.status, "paid")).length
+          }
+          totalCount={sortedData.length}
+          onSelectAll={() => handleSelectAllChange(true)}
+          onClearSelection={() => handleSelectAllChange(false)}
+          onMarkSent={() => update("sent")}
+          onDownload={download}
+          onMarkPaid={() => update("paid")}
+          onDelete={() => setDeleting(selected)}
+        />
+      )}
+      {deleting.length > 0 && (
+        <DeleteInvoicesDialog
+          rows={deleting}
+          onClose={() => setDeleting([])}
+          onDeleted={() => {
+            setSelectedIds(
+              new Set(
+                [...selectedIds].filter(
+                  (id) => !deleting.some((row) => row.id === id),
+                ),
+              ),
+            );
+            setDeleting([]);
+            setFeedback("");
+            onRefresh();
           }}
         />
+      )}
+      {feedback && (
+        <p role="status" className="text-sm wrap-anywhere">
+          {feedback}
+        </p>
       )}
 
       {showEmpty ? (
         <EmptyTabState
           status={statusFilter}
           hasActiveFilters={hasActiveFilters}
-          hasRowLimit={hasRowLimit}
           onCreateClick={onCreateClick}
         />
       ) : (
@@ -264,6 +298,7 @@ export function InvoiceList({
             onSortChange={onSortChange}
             onSelectAll={handleSelectAllChange}
             onSelectRow={handleRowSelectChange}
+            onDelete={(id) => setDeleting(rows.filter((row) => row.id === id))}
             onDuplicate={(id) => void duplicate(id)}
             onRefresh={onRefresh}
             onPreview={setPreviewInvoiceId}
@@ -283,10 +318,7 @@ export function InvoiceList({
         </>
       )}
 
-      <InvoiceFinancialSummary
-        summaries={summaries}
-        hasRowLimit={hasRowLimit}
-      />
+      <InvoiceFinancialSummary summaries={summaries} />
 
       <InvoicePreviewPanel
         invoiceId={previewInvoiceId}

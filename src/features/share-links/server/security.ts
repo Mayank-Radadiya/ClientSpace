@@ -1,6 +1,7 @@
 import {
   createHash,
   createHmac,
+  hkdfSync,
   randomBytes,
   scrypt,
   timingSafeEqual,
@@ -66,8 +67,16 @@ function signProof(
   binding: ProofBinding,
   expiresAt: number,
 ) {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!secret?.trim()) return null;
+  const root =
+    process.env.INTERNAL_API_SECRET?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const secret =
+    process.env.SHARE_PROOF_SECRET?.trim() ||
+    (root &&
+      Buffer.from(
+        hkdfSync("sha256", root, "", "clientspace:share-proof:v1", 32),
+      ));
+  if (!secret) return null;
 
   const passwordDigest =
     binding.passwordHash === null ? null : hashShareToken(binding.passwordHash);

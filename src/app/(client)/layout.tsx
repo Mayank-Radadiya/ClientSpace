@@ -10,6 +10,7 @@ import { clients, organizations } from "@/db/schema";
 import { ClientHeader } from "@/features/portal/components/ClientHeader";
 import { PortalSidebar } from "@/features/portal/components/PortalSidebar";
 import { PortalThemeProvider } from "@/features/portal/components/PortalThemeProvider";
+import { TRPCProvider } from "@/trpc/provider";
 import { GlobalRealtimeProvider } from "@/app/_components/GlobalRealtimeProvider";
 import "./portal.css";
 
@@ -57,7 +58,7 @@ const portalBranding = cache(async () => {
     redirect("/login");
   }
 
-  return { org, client };
+  return { org, client, session };
 });
 
 /** Override the inherited icon only when this portal has a custom favicon. */
@@ -78,7 +79,7 @@ export default async function ClientLayout({
   children: React.ReactNode;
 }) {
   const customDomain = (await headers()).get("x-custom-domain");
-  const { org, client } = await portalBranding();
+  const { org, client, session } = await portalBranding();
   const effectiveBrandName = org.brandName ?? org.name;
 
   const theme = {
@@ -96,36 +97,44 @@ export default async function ClientLayout({
     !org.poweredByHidden && org.plan === "starter" && !customDomain;
 
   return (
-    <GlobalRealtimeProvider orgId={client.orgId}>
-      <PortalThemeProvider theme={theme}>
-        <ClientHeader
-          orgName={effectiveBrandName}
-          orgLogoUrl={org.logoUrl ?? undefined}
-          clientName={client.contactName ?? client.email}
-        />
-        <div className="flex min-w-0 flex-1">
-          <PortalSidebar
+    <TRPCProvider
+      scope={{
+        userId: session.userId,
+        orgId: session.orgId,
+        role: session.role,
+      }}
+    >
+      <GlobalRealtimeProvider orgId={client.orgId}>
+        <PortalThemeProvider theme={theme}>
+          <ClientHeader
             orgName={effectiveBrandName}
-            logoMarkUrl={org.logoMarkUrl}
+            orgLogoUrl={org.logoUrl ?? undefined}
+            clientName={client.contactName ?? client.email}
           />
-          <main className="min-h-0 min-w-0 flex-1 space-y-8 px-4 py-6 md:px-6 lg:px-8">
-            {children}
-          </main>
-        </div>
+          <div className="flex min-w-0 flex-1">
+            <PortalSidebar
+              orgName={effectiveBrandName}
+              logoMarkUrl={org.logoMarkUrl}
+            />
+            <main className="min-h-0 min-w-0 flex-1 space-y-8 px-4 py-6 md:px-6 lg:px-8">
+              {children}
+            </main>
+          </div>
 
-        {showPoweredBy ? (
-          <footer className="bg-sidebar text-muted-foreground border-t px-4 py-6 text-center text-xs">
-            <a
-              href={new URL("/?ref=powered-by", getAppOrigin()).href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="transition-control hover:text-foreground focus-visible:ring-ring focus-visible:ring-offset-sidebar rounded-xs underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-offset-2"
-            >
-              Powered by ClientSpace
-            </a>
-          </footer>
-        ) : null}
-      </PortalThemeProvider>
-    </GlobalRealtimeProvider>
+          {showPoweredBy ? (
+            <footer className="bg-sidebar text-muted-foreground border-t px-4 py-6 text-center text-xs">
+              <a
+                href={new URL("/?ref=powered-by", getAppOrigin()).href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="transition-control hover:text-foreground focus-visible:ring-ring focus-visible:ring-offset-sidebar rounded-xs underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-offset-2"
+              >
+                Powered by ClientSpace
+              </a>
+            </footer>
+          ) : null}
+        </PortalThemeProvider>
+      </GlobalRealtimeProvider>
+    </TRPCProvider>
   );
 }

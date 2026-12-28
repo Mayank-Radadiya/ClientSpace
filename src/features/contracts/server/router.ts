@@ -249,7 +249,13 @@ export const contractsRouter = createTRPCRouter({
           message: "The contract has already been sent.",
         });
 
-      return { ok: true };
+      return {
+        ok: true,
+        bodyHtml:
+          input.bodyHtml === undefined
+            ? undefined
+            : sanitizeContractHtml(input.bodyHtml),
+      };
     }),
 
   /**
@@ -435,14 +441,17 @@ export const contractsRouter = createTRPCRouter({
         });
       }
 
-      const current = await db.query.contracts.findFirst({
-        where: and(
-          contractScope,
-          eq(contracts.signingToken, signingToken),
-          inArray(contracts.status, ["viewed", "signed"]),
-        ),
-        columns: { id: true },
-      });
+      // The digest is service-only, including comparisons after a delivery race.
+      const current = await withSystemRLS((tx) =>
+        tx.query.contracts.findFirst({
+          where: and(
+            contractScope,
+            eq(contracts.signingToken, signingToken),
+            inArray(contracts.status, ["viewed", "signed"]),
+          ),
+          columns: { id: true },
+        }),
+      );
       if (!current)
         throw new TRPCError({
           code: "CONFLICT",
@@ -490,7 +499,12 @@ export const contractsRouter = createTRPCRouter({
       const [voided] = await withSystemRLS((tx) =>
         tx
           .update(contracts)
-          .set({ status: "expired", updatedAt: new Date() })
+          .set({
+            status: "expired",
+            signingToken: null,
+            signingTokenExpiresAt: null,
+            updatedAt: new Date(),
+          })
           .where(
             and(
               eq(contracts.id, input.contractId),

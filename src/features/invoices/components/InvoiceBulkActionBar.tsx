@@ -7,6 +7,9 @@ import { cn } from "@/lib/utils";
 
 interface InvoiceBulkActionBarProps {
   selectedCount: number;
+  pending: boolean;
+  sendCount: number;
+  payCount: number;
   totalCount: number;
   onClearSelection: () => void;
   onSelectAll: () => void;
@@ -18,6 +21,9 @@ interface InvoiceBulkActionBarProps {
 
 export function InvoiceBulkActionBar({
   selectedCount,
+  pending,
+  sendCount,
+  payCount,
   totalCount,
   onClearSelection,
   onSelectAll,
@@ -50,15 +56,16 @@ export function InvoiceBulkActionBar({
           <div className="relative flex flex-wrap items-center justify-center gap-1 md:flex-nowrap">
             <div className="flex items-center gap-3 px-3 py-1">
               <span className="bg-muted text-foreground inline-flex h-7 items-center rounded-md px-2 text-xs font-semibold tabular-nums">
-                {selectedCount} selected
+                {pending ? "Working…" : selectedCount + " selected"}
               </span>
               {canSelectAll && (
                 <button
                   type="button"
                   className="text-muted-foreground hover:text-foreground active:text-link focus-visible:outline-ring cursor-pointer rounded-sm text-xs font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                  disabled={pending}
                   onClick={onSelectAll}
                 >
-                  Select all
+                  Select page
                 </button>
               )}
             </div>
@@ -69,33 +76,37 @@ export function InvoiceBulkActionBar({
               <Button
                 variant="ghost"
                 size="sm"
+                disabled={pending || !sendCount}
                 onClick={onMarkSent}
                 className="text-muted-foreground h-9 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 <Send className="mr-1.5 h-3.5 w-3.5" />
-                Mark as sent
+                Mark as sent ({sendCount})
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
+                disabled={pending}
                 onClick={onDownload}
                 className="text-muted-foreground h-9 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 <FileDown className="mr-1.5 h-3.5 w-3.5" />
-                Download
+                Download ZIP
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
+                disabled={pending || !payCount}
                 onClick={onMarkPaid}
                 className="text-muted-foreground h-9 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-                Mark paid
+                Mark paid ({payCount})
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
+                disabled={pending}
                 onClick={onDelete}
                 className="text-danger h-9 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
@@ -110,6 +121,7 @@ export function InvoiceBulkActionBar({
               type="button"
               variant="ghost"
               size="icon"
+              disabled={pending}
               onClick={onClearSelection}
               className="text-muted-foreground hidden md:inline-flex pointer-coarse:size-11"
               aria-label="Clear invoice selection"

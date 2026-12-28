@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { format } from "date-fns";
+import {
+  formatPortalDate,
+  isPastPortalDate,
+} from "@/features/portal/lib/calendar";
+import { isActiveProject } from "@/features/portal/lib/project-status";
 import {
   AlertTriangle,
   ArrowRight,
@@ -60,7 +64,13 @@ const STATUS_FILTERS = [
   { value: "on_hold", label: "On hold" },
 ] as const;
 
-export function ProjectsPageClient({ projects }: { projects: Project[] }) {
+export function ProjectsPageClient({
+  projects,
+  today,
+}: {
+  projects: Project[];
+  today: string;
+}) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<string>("all");
 
@@ -69,7 +79,9 @@ export function ProjectsPageClient({ projects }: { projects: Project[] }) {
       !search ||
       p.name.toLowerCase().includes(search.toLowerCase()) ||
       (p.description ?? "").toLowerCase().includes(search.toLowerCase());
-    const matchFilter = filter === "all" || p.status === filter;
+    const matchFilter =
+      filter === "all" ||
+      (filter === "active" ? isActiveProject(p.status) : p.status === filter);
     return matchSearch && matchFilter;
   });
 
@@ -163,11 +175,9 @@ export function ProjectsPageClient({ projects }: { projects: Project[] }) {
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {filtered.map((project) => {
-            const deadlineDate = new Date(project.deadline);
             const overdue =
-              deadlineDate < new Date() &&
-              project.status !== "completed" &&
-              project.status !== "archived";
+              isPastPortalDate(project.deadline, today) &&
+              isActiveProject(project.status);
             const { done, total, percent } = calcProgress(project.milestones);
 
             return (
@@ -218,7 +228,7 @@ export function ProjectsPageClient({ projects }: { projects: Project[] }) {
                         overdue && "text-danger font-medium",
                       )}
                     >
-                      Due {format(deadlineDate, "MMM d, yyyy")}
+                      Due {formatPortalDate(project.deadline)}
                     </span>
                     {overdue && (
                       <Badge dot variant="error" size="sm">

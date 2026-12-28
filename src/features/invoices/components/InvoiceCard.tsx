@@ -4,6 +4,9 @@ import Link from "next/link";
 import { CopyPlus, FileDownIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { trpc } from "@/trpc/client";
+import { getInvoicePdfState } from "../lib/invoice-pdf-state";
 import { InvoiceStatusButton } from "./InvoiceStatusButton";
 import {
   formatListAmount,
@@ -16,7 +19,7 @@ import {
 } from "./InvoiceListDisplay";
 
 interface InvoiceCardProps {
-  invoice: InvoiceListDisplayData;
+  invoice: InvoiceListDisplayData & { pdfStatus: string | null };
   canManage: boolean;
   onDuplicate: () => void;
   isDuplicatePending: boolean;
@@ -31,8 +34,12 @@ export function InvoiceCard({
   onStatusUpdate,
 }: InvoiceCardProps) {
   const status = normalizeStatus(invoice.status);
-  const canDownload =
-    status === "sent" || status === "paid" || status === "overdue";
+  const pdfState = getInvoicePdfState(status, invoice.pdfStatus);
+  const retry = trpc.invoices.regeneratePdf.useMutation({
+    onSuccess: () => onStatusUpdate?.(),
+    onError: (error) => toast.error(error.message),
+  });
+  const issued = status === "sent" || status === "paid" || status === "overdue";
 
   return (
     <Card className="min-w-0">
@@ -71,9 +78,29 @@ export function InvoiceCard({
           </p>
         </div>
       </div>
-      {(canDownload || canManage) && (
+      {(issued || canManage) && (
         <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-t px-4 py-2">
-          {canDownload && (
+          {pdfState === "preparing" && (
+            <span role="status" className="text-muted-foreground text-sm">
+              Preparing PDF…
+            </span>
+          )}
+          {pdfState === "failed" && (
+            <>
+              <span className="text-danger text-sm">PDF failed</span>
+              {canManage && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={retry.isPending}
+                  onClick={() => retry.mutate({ id: invoice.id })}
+                >
+                  Retry PDF
+                </Button>
+              )}
+            </>
+          )}
+          {pdfState === "ready" && (
             <Button
               variant="ghost"
               size="icon-sm"
@@ -95,7 +122,7 @@ export function InvoiceCard({
               <InvoiceStatusButton
                 invoice={{
                   id: invoice.id,
-                  status: canDownload ? status : "draft",
+                  status: issued ? status : "draft",
                   number: invoice.number,
                 }}
                 onSuccess={onStatusUpdate}

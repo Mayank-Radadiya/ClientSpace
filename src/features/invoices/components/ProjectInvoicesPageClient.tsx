@@ -42,6 +42,7 @@ export function ProjectInvoicesPageClient({
     <div className="min-w-0 flex-1 space-y-6 p-4 md:p-8">
       <InvoiceCollection
         invoices={invoices}
+        projectId={projectId}
         userRole={userRole}
         onCreateClick={
           canCreate

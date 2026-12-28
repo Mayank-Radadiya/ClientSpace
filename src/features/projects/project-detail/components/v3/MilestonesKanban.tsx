@@ -199,6 +199,7 @@ function MilestoneCard({
     <div
       role="button"
       tabIndex={0}
+      aria-label={`Open milestone details for ${milestone.title}`}
       draggable={!!onDragStart}
       onDragStart={
         onDragStart ? (event) => onDragStart(event, milestone) : undefined

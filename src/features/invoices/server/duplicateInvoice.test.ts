@@ -122,7 +122,7 @@ describe.runIf(hasPostgres18)("invoice writes under PostgreSQL RLS", () => {
         status: "draft",
         currency: "EUR",
         tax_rate_basis_points: 750,
-        amount_cents: 304,
+        amount_cents: 305,
         notes: "Original terms",
         paid_at: null,
         stripe_payment_intent_id: null,

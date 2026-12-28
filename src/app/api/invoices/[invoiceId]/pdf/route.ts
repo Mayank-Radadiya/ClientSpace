@@ -49,7 +49,14 @@ export async function GET(
         pdfStatus: true,
       },
       with: {
-        client: { columns: { userId: true, orgId: true, status: true } },
+        client: {
+          columns: {
+            userId: true,
+            orgId: true,
+            status: true,
+            lifecycleStatus: true,
+          },
+        },
       },
     } as const;
 
@@ -83,7 +90,8 @@ export async function GET(
       ctx?.role === "client" &&
       (invoice.client?.userId !== ctx.userId ||
         invoice.client.orgId !== ctx.orgId ||
-        invoice.client.status !== "active")
+        invoice.client.status !== "active" ||
+        invoice.client.lifecycleStatus === "archived")
     ) {
       return NextResponse.json(
         { error: "Forbidden" },

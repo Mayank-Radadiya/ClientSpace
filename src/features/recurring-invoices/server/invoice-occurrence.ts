@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
 import { NonRetriableError } from "inngest";
-import { revalidateTag } from "next/cache";
+import {
+  expireInvoiceCaches,
+  nextDocument,
+} from "@/features/invoices/server/effects";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import {
   invoiceLineItems,
@@ -44,15 +47,6 @@ function occurrenceInvoiceId(data: Occurrence) {
     .update(occurrenceEvent(data).id)
     .digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
-
-function expireInvoiceCaches(orgId: string, invoiceId: string) {
-  try {
-    revalidateTag(`org-${orgId}-invoices`, { expire: 0 });
-    revalidateTag(`org-${orgId}-invoice-${invoiceId}`, { expire: 0 });
-  } catch {
-    console.error("Could not refresh caches for a recurring invoice.");
-  }
 }
 
 /** Find one batch of due schedule references for the cron to dispatch. */
@@ -193,6 +187,7 @@ export async function sendRecurringInvoice(
       .select({
         clientId: invoices.clientId,
         status: invoices.status,
+        pdfRevision: invoices.pdfRevision,
         number: invoices.number,
         amountCents: invoices.amountCents,
         currency: invoices.currency,
@@ -226,7 +221,11 @@ export async function sendRecurringInvoice(
     });
     await tx
       .update(invoices)
-      .set({ status: "sent", updatedAt: new Date() })
+      .set({
+        ...nextDocument(invoice.pdfRevision),
+        status: "sent",
+        updatedAt: new Date(),
+      })
       .where(where);
     return true;
   });

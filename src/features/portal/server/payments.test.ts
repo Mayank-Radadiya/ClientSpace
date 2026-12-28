@@ -2,7 +2,10 @@ import Stripe from "stripe";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createInvoicePaymentIntent } from "./payments";
+import {
+  createInvoicePaymentIntent,
+  getInvoicePaymentStatus,
+} from "./payments";
 
 const {
   withRLS,
@@ -285,5 +288,44 @@ describe("portal Stripe payments", () => {
       code: "CONFLICT",
     });
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe("portal settlement status", () => {
+  it("only confirms payment once the persisted invoice is paid", async () => {
+    findVisibleInvoice
+      .mockResolvedValueOnce(invoice)
+      .mockResolvedValueOnce({ ...invoice, status: "paid" });
+    retrieve.mockResolvedValue({ ...platformIntent, status: "succeeded" });
+    const check = () =>
+      getInvoicePaymentStatus(input.userId, client, input.invoiceId);
+
+    await expect(check()).resolves.toBe("settling");
+    await expect(check()).resolves.toBe("paid");
+    expect(retrieve).toHaveBeenCalledExactlyOnceWith("pi_current");
+  });
+
+  it("keeps processing separate from a failed payment attempt and verifies ownership", async () => {
+    findVisibleInvoice.mockResolvedValue(invoice);
+    retrieve
+      .mockResolvedValueOnce({ ...platformIntent, status: "processing" })
+      .mockResolvedValueOnce(platformIntent)
+      .mockResolvedValueOnce({
+        ...platformIntent,
+        metadata: { ...platformIntent.metadata, orgId: "other" },
+      });
+    const check = () =>
+      getInvoicePaymentStatus(input.userId, client, input.invoiceId);
+
+    await expect(check()).resolves.toBe("settling");
+    await expect(check()).resolves.toBe("failed");
+    await expect(check()).resolves.toBe("unavailable");
+    const where = findVisibleInvoice.mock.calls[0]![0].where as SQL;
+    expect(new PgDialect().sqlToQuery(where).params).toEqual([
+      invoice.id,
+      client.orgId,
+      client.id,
+      "draft",
+    ]);
   });
 });

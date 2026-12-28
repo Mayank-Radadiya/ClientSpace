@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import { useTheme } from "next-themes";
 import { loadStripe } from "@stripe/stripe-js";
 import {
@@ -10,7 +10,7 @@ import {
   useElements,
 } from "@stripe/react-stripe-js";
 import { AlertCircle, Loader2, Lock } from "lucide-react";
-import { toast } from "sonner";
+import { paymentReturnUrl } from "../lib/payment-return";
 import { Button } from "@/components/ui/button";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -20,7 +20,7 @@ interface PaymentFormProps {
   invoiceId: string;
   amount: number;
   currency: string;
-  onSuccess: () => void;
+  onSettling: () => void;
 }
 
 // ── Amount formatter ──────────────────────────────────────────────────────────
@@ -41,52 +41,63 @@ function CheckoutForm({
   invoiceId,
   amount,
   currency,
-  onSuccess,
+  onSettling,
 }: {
   invoiceId: string;
   amount: number;
   currency: string;
-  onSuccess: () => void;
+  onSettling: () => void;
 }) {
   const stripe = useStripe();
   const elements = useElements();
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  const submitting = useRef(false);
 
   const handleSubmit = useCallback(
-    async (e: React.FormEvent<HTMLFormElement>) => {
-      e.preventDefault();
-
-      if (!stripe || !elements) return;
-
+    async (event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (!stripe || !elements || submitting.current) return;
+      submitting.current = true;
       setIsProcessing(true);
       setErrorMessage(null);
 
-      const { error } = await stripe.confirmPayment({
-        elements,
-        confirmParams: {
-          return_url: `${appUrl}/portal/invoices/${invoiceId}?payment=success`,
-        },
-        redirect: "if_required",
-      });
+      try {
+        const { error, paymentIntent } = await stripe.confirmPayment({
+          elements,
+          confirmParams: {
+            return_url: paymentReturnUrl(window.location.origin, invoiceId),
+          },
+          redirect: "if_required",
+        });
 
-      if (error) {
-        const message =
-          error.type === "card_error" || error.type === "validation_error"
-            ? (error.message ??
-              "Your payment could not be processed. Please check your card details.")
-            : "An unexpected error occurred. Please try again.";
-
-        setErrorMessage(message);
+        if (error) {
+          setErrorMessage(
+            error.type === "card_error" || error.type === "validation_error"
+              ? (error.message ??
+                  "Could not process your payment. Check your payment details.")
+              : "Could not confirm your payment. Please try again.",
+          );
+        } else if (
+          paymentIntent?.status === "succeeded" ||
+          paymentIntent?.status === "processing" ||
+          paymentIntent?.status === "requires_capture"
+        ) {
+          onSettling();
+        } else {
+          setErrorMessage(
+            "Payment was not completed. Check your payment details and try again.",
+          );
+        }
+      } catch {
+        setErrorMessage("Could not confirm your payment. Please try again.");
+      } finally {
+        submitting.current = false;
         setIsProcessing(false);
-      } else {
-        toast.success("Payment successful! Your invoice is being updated.");
-        onSuccess();
       }
     },
-    [stripe, elements, invoiceId, appUrl, onSuccess],
+    [stripe, elements, invoiceId, onSettling],
   );
 
   return (
@@ -113,7 +124,7 @@ function CheckoutForm({
         type="submit"
         id="pay-now-btn"
         size="lg"
-        disabled={!stripe || isProcessing}
+        disabled={!stripe || !elements || isProcessing}
         className="w-full tabular-nums pointer-coarse:min-h-11"
       >
         {isProcessing ? (
@@ -141,7 +152,7 @@ export function PaymentForm({
   invoiceId,
   amount,
   currency,
-  onSuccess,
+  onSettling,
 }: PaymentFormProps) {
   const { resolvedTheme } = useTheme();
   const stripePromise = useMemo(
@@ -175,7 +186,7 @@ export function PaymentForm({
         invoiceId={invoiceId}
         amount={amount}
         currency={currency}
-        onSuccess={onSuccess}
+        onSettling={onSettling}
       />
     </Elements>
   );

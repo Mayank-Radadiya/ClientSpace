@@ -1,3 +1,4 @@
+import { isActiveProject } from "@/features/portal/lib/project-status";
 import { ChevronRight } from "lucide-react";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -47,10 +48,9 @@ export default async function PortalHomePage() {
       caller.portal.recentActivity(),
     ]);
 
+  const today = new Date().toISOString().slice(0, 10);
   const overviewCards = {
-    activeProjects: projects.filter(
-      (p) => p.status !== "completed" && p.status !== "archived",
-    ).length,
+    activeProjects: projects.filter((p) => isActiveProject(p.status)).length,
     pendingInvoices: openInvoices.length,
     completedMilestones: projects.reduce(
       (s, p) => s + p.milestones.filter((m) => m.completed).length,
@@ -96,7 +96,11 @@ export default async function PortalHomePage() {
         ) : (
           <div className="grid gap-4 lg:grid-cols-2 lg:[&>a:last-child:nth-child(odd)]:col-span-2">
             {projects.map((project) => (
-              <ClientProjectCard key={project.id} project={project} />
+              <ClientProjectCard
+                key={project.id}
+                project={project}
+                today={today}
+              />
             ))}
           </div>
         )}

@@ -1,3 +1,5 @@
+import type { CurrencyAmount } from "@/lib/analytics-format";
+
 export const CLIENT_DISPLAY_STATUSES = [
   "active",
   "inactive",
@@ -27,8 +29,8 @@ export type ClientListItem = {
   displayStatus: ClientDisplayStatus;
   invitedAt: string | null;
   activeProjectCount: number;
-  outstandingAmountCents: number;
-  totalRevenueCents: number;
+  outstandingByCurrency: CurrencyAmount[];
+  revenueByCurrency: CurrencyAmount[];
   pendingInvite: boolean;
   lastActivityAt: string | null;
 };
@@ -37,7 +39,7 @@ export type ClientBootstrapStats = {
   totalClients: number;
   activeClients: number;
   activeProjects: number;
-  outstandingInvoicesCents: number;
+  outstandingByCurrency: CurrencyAmount[];
 };
 
 export type ClientProjectItem = {
@@ -59,6 +61,7 @@ export type ClientInvoiceItem = {
   number: number;
   status: "draft" | "sent" | "paid" | "overdue";
   amountCents: number;
+  currency: string;
   dueDate: string | null;
   updatedAt: string;
 };

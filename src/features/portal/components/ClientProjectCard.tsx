@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { format } from "date-fns";
+import { formatPortalDate, isPastPortalDate } from "../lib/calendar";
+import { isActiveProject } from "../lib/project-status";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 type Milestone = { id: string; completed: boolean };
 
 interface ClientProjectCardProps {
+  today: string;
   project: {
     id: string;
     name: string;
@@ -32,12 +34,10 @@ function statusLabel(status: string) {
   return status.replace(/_/g, " ");
 }
 
-export function ClientProjectCard({ project }: ClientProjectCardProps) {
-  const deadlineDate = new Date(project.deadline);
+export function ClientProjectCard({ project, today }: ClientProjectCardProps) {
   const overdue =
-    deadlineDate < new Date() &&
-    project.status !== "completed" &&
-    project.status !== "archived";
+    isPastPortalDate(project.deadline, today) &&
+    isActiveProject(project.status);
 
   const total = project.milestones.length;
   const done = project.milestones.filter((m) => m.completed).length;
@@ -68,7 +68,7 @@ export function ClientProjectCard({ project }: ClientProjectCardProps) {
 
       <div className="text-muted-foreground mb-3 flex flex-wrap items-center gap-2 text-xs">
         <span className="tabular-nums">
-          Due {format(deadlineDate, "MMM d, yyyy")}
+          Due {formatPortalDate(project.deadline)}
         </span>
         {overdue && (
           <Badge dot variant="error" size="sm">

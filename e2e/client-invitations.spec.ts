@@ -43,6 +43,11 @@ for (const width of [360, 1440]) {
 
         const errors: string[] = [];
         page.on("pageerror", (error) => errors.push(error.message));
+        page.on("console", (message) => {
+          if (message.type() === "error" && /hydrat/i.test(message.text())) {
+            errors.push(message.text());
+          }
+        });
         const email = `invite-${width}-${colorScheme}@example.test`;
         await page.goto("/clients");
         const modal = page.getByRole("dialog", { name: "Add client" });
@@ -110,6 +115,55 @@ for (const width of [360, 1440]) {
           expect(hasLocalLink).toBe(false);
           expect(tokenSaved).toBe(true);
         }
+        await context.clearCookies();
+        await page.emulateMedia({
+          colorScheme,
+          reducedMotion: colorScheme === "dark" ? "reduce" : "no-preference",
+        });
+        const token = new URL(deliveries[1].url).searchParams.get("token")!;
+        expect(
+          (
+            await page.goto(`/invite/accept?${new URLSearchParams({ token })}`)
+          )?.ok(),
+        ).toBe(true);
+        const signUp = page.getByRole("tabpanel", { name: "Create Account" });
+        await expect(
+          signUp.getByRole("button", { name: "Create Account & Accept" }),
+        ).toBeVisible();
+        await expect(signUp.getByLabel("Email address")).toHaveValue(email);
+        await expect(signUp.getByLabel("Full name")).toHaveValue("Avery");
+        await expect(
+          page.getByLabel("Password", { exact: true }),
+        ).toHaveAttribute("autocomplete", "new-password");
+        await expect(page.getByLabel("Confirm password")).toHaveAttribute(
+          "autocomplete",
+          "new-password",
+        );
+        await page.screenshot({
+          path: testInfo.outputPath(
+            `accept-invite-${width}-${colorScheme}.png`,
+          ),
+          style: "nextjs-portal { display: none; }",
+        });
+        const password = page.getByLabel("Password", { exact: true });
+        await password.fill("short");
+        await page.getByLabel("Confirm password").fill("short");
+        await page
+          .getByRole("button", { name: "Create Account & Accept" })
+          .click();
+        await expect(password).toHaveAttribute("aria-invalid", "true");
+        await expect(password).toHaveAccessibleDescription(
+          /Password must be at least 8 characters/,
+        );
+        await page.getByRole("tab", { name: "Sign In", exact: true }).click();
+        const signIn = page.getByRole("tabpanel", { name: "Sign In" });
+        await expect(signIn.getByLabel("Email address")).toHaveAttribute(
+          "autocomplete",
+          "username",
+        );
+        await expect(
+          signIn.getByLabel("Password", { exact: true }),
+        ).toHaveAttribute("autocomplete", "current-password");
         expect(errors).toEqual([]);
       });
     });

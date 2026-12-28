@@ -8,6 +8,20 @@ import { z } from "zod";
 
 export const INVOICE_STATUSES = ["draft", "sent", "paid", "overdue"] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+export const PAYABLE_INVOICE_STATUSES = ["sent", "overdue"] as const;
+
+export function utcInvoiceDay(now = new Date()) {
+  return now.toISOString().slice(0, 10);
+}
+
+export function effectiveInvoiceStatus<T extends string>(
+  status: T,
+  dueDate?: string | null,
+  today = utcInvoiceDay(),
+): T | "overdue" {
+  return status === "sent" && dueDate && dueDate < today ? "overdue" : status;
+}
+
 export const MAX_INVOICE_LINE_ITEMS = 50;
 
 export const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD"] as const;
@@ -57,16 +71,6 @@ export const NEXT_STATUS_LABELS: Record<InvoiceStatus, string | null> = {
   paid: null,
 };
 
-// ─── Currency Symbols ─────────────────────────────────────────────────────────
-
-const CURRENCY_SYMBOLS: Record<Currency, string> = {
-  USD: "$",
-  EUR: "€",
-  GBP: "£",
-  CAD: "CA$",
-  AUD: "A$",
-};
-
 // ─── Money Math Utilities ─────────────────────────────────────────────────────
 
 /**
@@ -76,6 +80,7 @@ const CURRENCY_SYMBOLS: Record<Currency, string> = {
  * @example formatCents(1050, "USD") → "$10.50"
  */
 export function formatCents(cents: number, currency: Currency = "USD"): string {
+  if (!Number.isFinite(cents)) return "—";
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency,
@@ -94,6 +99,20 @@ export interface InvoiceTotals {
   total: number; // integer cents
 }
 
+export const MAX_INVOICE_CENTS = 2_147_483_647;
+const invoiceDate = z.iso
+  .date()
+  .refine((value) => !value.startsWith("0000"), "Invalid calendar year");
+
+// A valid line fits comfortably within the safe integer range even before division.
+// Return a non-finite value for unsafe input so live forms can still show field errors.
+export function lineTotalCents(quantity: number, unitPriceCents: number) {
+  const numerator = Math.round(quantity * 100) * unitPriceCents;
+  return Number.isSafeInteger(numerator + 50)
+    ? Math.floor((numerator + 50) / 100)
+    : Number.NaN;
+}
+
 /**
  * Deterministic invoice totals calculation.
  * Single source of truth — called identically on client (preview) and server (storage).
@@ -108,11 +127,14 @@ export function calculateTotals(
   taxRateBasisPoints: number,
 ): InvoiceTotals {
   const subtotal = items.reduce((acc, item) => {
-    const lineTotal = Math.round(item.quantity * item.unitPriceCents);
+    const lineTotal = lineTotalCents(item.quantity, item.unitPriceCents);
     return acc + lineTotal;
   }, 0);
 
-  const tax = Math.round((subtotal * taxRateBasisPoints) / 10000);
+  const numerator = subtotal * taxRateBasisPoints;
+  const tax = Number.isSafeInteger(numerator + 5000)
+    ? Math.floor((numerator + 5000) / 10000)
+    : Number.NaN;
   const total = subtotal + tax;
 
   return { subtotal, tax, total };
@@ -128,14 +150,38 @@ export const invoiceLineItemSchema = z.object({
   quantity: z
     .number()
     .positive("Quantity must be positive")
+    .max(99_999_999.99, "Quantity cannot exceed 99,999,999.99")
     .multipleOf(0.01, "Quantity allows at most 2 decimal places"),
   unitPriceCents: z
     .number()
     .int("Unit price must be a whole number (cents)")
-    .positive("Unit price must be positive"),
+    .positive("Unit price must be positive")
+    .max(MAX_INVOICE_CENTS, "Unit price cannot exceed 2,147,483,647 cents"),
 });
 
 export type InvoiceLineItemInput = z.infer<typeof invoiceLineItemSchema>;
+
+export function validInvoiceAmounts(items: LineItemInput[], rate: number) {
+  const totals = calculateTotals(items, rate);
+  return (
+    Number.isInteger(rate) &&
+    rate >= 0 &&
+    rate <= 10000 &&
+    totals.total > 0 &&
+    Object.values(totals).every(
+      (cents) =>
+        Number.isSafeInteger(cents) && cents >= 0 && cents <= MAX_INVOICE_CENTS,
+    )
+  );
+}
+const amountCheck = (data: {
+  items: LineItemInput[];
+  taxRateBasisPoints: number;
+}) => validInvoiceAmounts(data.items, data.taxRateBasisPoints);
+const amountError = {
+  message: "Invoice total must be between 1 and 2,147,483,647 cents",
+  path: ["items"],
+};
 
 export const createInvoiceSchema = z
   .object({
@@ -147,10 +193,7 @@ export const createInvoiceSchema = z
       .int("Tax rate must be a whole number of basis points")
       .min(0, "Tax rate cannot be negative")
       .max(10000, "Tax rate cannot exceed 100%"),
-    dueDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format (YYYY-MM-DD)")
-      .optional(),
+    dueDate: invoiceDate.optional(),
     notes: z
       .string()
       .max(1000, "Notes must be at most 1000 characters")
@@ -163,13 +206,7 @@ export const createInvoiceSchema = z
         `Maximum ${MAX_INVOICE_LINE_ITEMS} line items allowed`,
       ),
   })
-  .refine(
-    (data) => {
-      const { total } = calculateTotals(data.items, data.taxRateBasisPoints);
-      return total > 0;
-    },
-    { message: "Invoice total must be greater than zero", path: ["items"] },
-  );
+  .refine(amountCheck, amountError);
 
 export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 
@@ -184,11 +221,7 @@ export const editInvoiceSchema = z
       .int("Tax rate must be a whole number of basis points")
       .min(0, "Tax rate cannot be negative")
       .max(10000, "Tax rate cannot exceed 100%"),
-    dueDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format (YYYY-MM-DD)")
-      .optional()
-      .nullable(),
+    dueDate: invoiceDate.optional().nullable(),
     notes: z
       .string()
       .max(1000, "Notes must be at most 1000 characters")
@@ -202,17 +235,11 @@ export const editInvoiceSchema = z
         `Maximum ${MAX_INVOICE_LINE_ITEMS} line items allowed`,
       ),
   })
-  .refine(
-    (data) => {
-      const { total } = calculateTotals(data.items, data.taxRateBasisPoints);
-      return total > 0;
-    },
-    { message: "Invoice total must be greater than zero", path: ["items"] },
-  );
+  .refine(amountCheck, amountError);
 
 export type EditInvoiceInput = z.infer<typeof editInvoiceSchema>;
 
-export const updateInvoiceStatusSchema = z.object({
+export const updateInvoiceStatusSchema = z.strictObject({
   invoiceId: z
     .string()
     .uuid("Invalid invoice ID")
@@ -226,25 +253,9 @@ export type UpdateInvoiceStatusInput = z.infer<
   typeof updateInvoiceStatusSchema
 >;
 
-// ─── Full update input (status + optional PDF URL) ────────────────────────────
-
-/**
- * Used by invoicesRouter.update — extends status transition with an optional
- * pdfUrl so the PDF storage path can be persisted atomically on send.
- */
-export const updateInvoiceInputSchema = z.object({
-  id: z
-    .string()
-    .uuid("Invalid invoice ID")
-    .describe("UUID of the invoice to update"),
-  status: z
-    .enum(["draft", "sent", "paid", "overdue"] as const)
-    .describe("New invoice status"),
-  pdfUrl: z
-    .string()
-    .optional()
-    .nullable()
-    .describe("Storage path for the generated PDF — set when marking as sent"),
+export const updateInvoiceInputSchema = z.strictObject({
+  id: updateInvoiceStatusSchema.shape.invoiceId,
+  status: updateInvoiceStatusSchema.shape.status,
 });
 
 export type UpdateInvoiceInput = z.infer<typeof updateInvoiceInputSchema>;
@@ -253,6 +264,18 @@ export type UpdateInvoiceInput = z.infer<typeof updateInvoiceInputSchema>;
 
 /** Filter inputs for the invoice list endpoint. */
 export const listInvoicesSchema = z.object({
+  search: z.string().trim().max(200).optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
+  sortBy: z.enum(["issued", "number", "due", "amount"]).optional(),
+  sortDir: z.enum(["asc", "desc"]).optional(),
+  cursor: z
+    .strictObject({
+      createdAt: z.iso.datetime(),
+      id: z.uuid(),
+      sortValue: z.number().int().min(-2147483648).max(MAX_INVOICE_CENTS),
+    })
+    .optional(),
   status: z
     .enum(INVOICE_STATUSES)
     .optional()

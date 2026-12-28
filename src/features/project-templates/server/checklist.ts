@@ -1,4 +1,4 @@
-import { and, count, eq, exists, gt, ne, sql } from "drizzle-orm";
+import { and, eq, exists, gt, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { withRLS } from "@/db/createDrizzleClient";
@@ -205,16 +205,17 @@ export async function myChecklist(ctx: SessionContext, cursor?: string) {
     );
     return {
       ...page,
-      items: page.items.map(
-        ({
-          requiredTotal: _total,
-          requiredCompleted: _completed,
-          ...item
-        }) => ({
-          ...item,
-          actionUrl: actionUrl.safeParse(item.actionUrl).data ?? null,
-        }),
-      ),
+      items: page.items.map((item) => ({
+        id: item.id,
+        projectId: item.projectId,
+        projectName: item.projectName,
+        title: item.title,
+        description: item.description,
+        status: item.status,
+        required: item.required,
+        actionUrl: actionUrl.safeParse(item.actionUrl).data ?? null,
+        sortOrder: item.sortOrder,
+      })),
       requiredTotal: page.items[0]?.requiredTotal ?? 0,
       requiredCompleted: page.items[0]?.requiredCompleted ?? 0,
     };

@@ -2,6 +2,7 @@
 
 import {
   calculateTotals,
+  lineTotalCents,
   formatCents,
   type CreateInvoiceInput,
 } from "../schemas";
@@ -101,7 +102,7 @@ export function InvoicePreview({ data, clients }: InvoicePreviewProps) {
                   </td>
                   <td className="pr-2 text-right font-medium whitespace-nowrap">
                     {formatCents(
-                      Math.round(item.quantity * item.unitPriceCents),
+                      lineTotalCents(item.quantity, item.unitPriceCents),
                       currency,
                     )}
                   </td>

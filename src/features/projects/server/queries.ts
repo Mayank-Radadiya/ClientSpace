@@ -142,16 +142,19 @@ export async function getProjectList(
         const db = await createDrizzleClient({ orgId, userId });
         return await db
           .select({
-            ...projectColumns,
+            id: projects.id,
             client: clientColumns,
-            isOverdue: sql<boolean>`(${overdueCondition})`,
-            milestoneProgress: sql<number | null>`(
+            project: {
+              ...projectColumns,
+              isOverdue: sql<boolean>`(${overdueCondition})`,
+              milestoneProgress: sql<number | null>`(
             select round(100.0 * count(*) filter (where progress.completed or progress.status = 'done')
               / nullif(count(*), 0))::int
             from ${milestones} as progress
             where progress.project_id = ${projects.id}
               and progress.org_id = ${orgId}::uuid
           )`,
+            },
             // Preserve PostgreSQL's microsecond precision across page boundaries.
             cursorTime: sql<string>`to_char(${projects.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
           })
@@ -176,7 +179,7 @@ export async function getProjectList(
       }
     },
     [
-      "projects-list-v2",
+      "projects-list-v3",
       orgId,
       userId,
       access.role,
@@ -198,7 +201,7 @@ export async function getProjectList(
   )();
   const { items, nextCursor } = paginateProjects(rows, limit);
   return {
-    items: items.map(({ cursorTime: _cursorTime, ...project }) => project),
+    items: items.map(({ project, client }) => ({ ...project, client })),
     nextCursor,
   };
 }

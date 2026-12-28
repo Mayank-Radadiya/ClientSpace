@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, useTransition, useRef, useCallback } from "react";
+import {
+  useState,
+  useTransition,
+  useRef,
+  useCallback,
+  type CSSProperties,
+} from "react";
 import Image from "next/image";
 import { Upload, X, Check, AlertCircle, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +19,7 @@ import {
   uploadLogoAction,
   removeLogoAction,
 } from "@/features/settings/server/brandingActions";
-import { getContrastTextColor } from "@/features/portal/components/PortalThemeProvider";
+import { getBrandActionContrast } from "@/features/portal/lib/brand-contrast";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -45,61 +51,6 @@ function rgbToHex(r: number, g: number, b: number) {
 }
 
 const DEFAULT_BRAND_ACCENT = rgbToHex(37, 99, 235);
-const LIGHT_CONTRAST_HEX = rgbToHex(255, 255, 255);
-const DARK_CONTRAST_HEX = rgbToHex(26, 26, 26);
-
-// ─── WCAG Contrast calculation ───────────────────────────────────────────────
-
-function getRelativeLuminance(hex: string): number | null {
-  const h = hex.replace("#", "");
-  const full =
-    h.length === 3
-      ? h
-          .split("")
-          .map((c) => c + c)
-          .join("")
-      : h;
-  if (full.length !== 6) return null;
-  const toLinear = (c: number) =>
-    c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-  const r = toLinear(parseInt(full.slice(0, 2), 16) / 255);
-  const g = toLinear(parseInt(full.slice(2, 4), 16) / 255);
-  const b = toLinear(parseInt(full.slice(4, 6), 16) / 255);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function getContrastRatio(hex1: string, hex2: string): number | null {
-  const l1 = getRelativeLuminance(hex1);
-  const l2 = getRelativeLuminance(hex2);
-  if (l1 === null || l2 === null) return null;
-  const lighter = Math.max(l1, l2);
-  const darker = Math.min(l1, l2);
-  return (lighter + 0.05) / (darker + 0.05);
-}
-
-interface ContrastResult {
-  ratio: number | null;
-  label: string;
-  variant: "success" | "warning" | "error";
-}
-
-function evaluateContrast(accentColor: string): ContrastResult {
-  if (!accentColor.startsWith("#")) {
-    return { ratio: null, label: "OKLCH color", variant: "success" };
-  }
-  const textColor = getContrastTextColor(accentColor);
-  const ratio = getContrastRatio(
-    accentColor,
-    textColor === LIGHT_CONTRAST_HEX ? LIGHT_CONTRAST_HEX : DARK_CONTRAST_HEX,
-  );
-  if (ratio === null)
-    return { ratio: null, label: "Invalid color", variant: "error" };
-  if (ratio >= 4.5) return { ratio, label: "AA pass", variant: "success" };
-  if (ratio >= 3.0)
-    return { ratio, label: "Large text only", variant: "warning" };
-  return { ratio, label: "Low contrast", variant: "error" };
-}
-
 // ─── Upload Zone ──────────────────────────────────────────────────────────────
 
 function UploadZone({
@@ -243,12 +194,21 @@ function PortalPreview({
   brandName,
   logoUrl,
   accentColor,
+  accentColorDark,
 }: {
   brandName: string;
   logoUrl: string | null;
   accentColor: string;
+  accentColorDark: string;
 }) {
-  const textColor = getContrastTextColor(accentColor);
+  const light = getBrandActionContrast(accentColor);
+  const dark = getBrandActionContrast(accentColorDark);
+  const colors = {
+    "--preview-action-light": light?.surface,
+    "--preview-action-dark": dark?.surface,
+    "--preview-ink-light": light?.ink,
+    "--preview-ink-dark": dark?.ink,
+  } as CSSProperties;
 
   return (
     <div className="border-border bg-background overflow-hidden rounded-xl border shadow-(--shadow-panel)">
@@ -277,8 +237,8 @@ function PortalPreview({
       <div className="bg-background space-y-4 p-4">
         <div className="flex flex-wrap items-center gap-3">
           <span
-            style={{ backgroundColor: accentColor, color: textColor }}
-            className="inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium shadow-(--shadow-control)"
+            style={colors}
+            className="inline-flex h-8 items-center rounded-md bg-(--preview-action-light) px-3.5 text-xs font-medium text-(--preview-ink-light) shadow-(--shadow-primary) dark:bg-(--preview-action-dark) dark:text-(--preview-ink-dark)"
           >
             Approve files
           </span>
@@ -340,7 +300,11 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
   const [logoMarkUrl, setLogoMarkUrl] = useState(org.logoMarkUrl);
   const [faviconUrl, setFaviconUrl] = useState(org.faviconUrl);
 
-  const contrast = evaluateContrast(accentColor);
+  const darkAccent = org.accentColorDark ?? accentColor;
+  const contrast = Math.min(
+    getBrandActionContrast(accentColor)?.ratio ?? 0,
+    getBrandActionContrast(darkAccent)?.ratio ?? 0,
+  );
   const effectiveBrandName = brandName.trim() || org.name;
 
   const handleSave = () => {
@@ -350,6 +314,7 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
       const fd = new FormData();
       fd.set("brandName", brandName);
       fd.set("accentColor", accentColor);
+      if (org.accentColorDark) fd.set("accentColorDark", org.accentColorDark);
       fd.set("poweredByHidden", String(poweredByHidden));
       fd.set("customEmailFromName", customEmailFromName);
       const result = await updateBrandingAction(fd);
@@ -461,10 +426,15 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={contrast.variant}>
-                {contrast.label}
-                {contrast.ratio ? ` (${contrast.ratio.toFixed(2)}:1)` : ""}
+              <Badge variant={contrast >= 4.5 ? "success" : "error"}>
+                {contrast >= 4.5
+                  ? `AA pass (${contrast.toFixed(2)}:1 minimum)`
+                  : "Invalid button color"}
               </Badge>
+              <span className="text-muted-foreground text-xs">
+                Button text contrast at rest, on hover, and on focus in both
+                themes
+              </span>
             </div>
           </div>
 
@@ -476,6 +446,7 @@ export function BrandingSettings({ org }: BrandingSettingsProps) {
               brandName={effectiveBrandName}
               logoUrl={logoUrl}
               accentColor={accentColor}
+              accentColorDark={darkAccent}
             />
           </div>
         </div>

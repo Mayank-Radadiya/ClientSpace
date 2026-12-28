@@ -42,6 +42,10 @@ export type ActionState = {
   data?: Record<string, unknown>;
 };
 
+const unsupportedAutoApproval = z
+  .null({ error: "Automatic file approval is not supported." })
+  .optional();
+
 // ─── Step 1: Request a Signed Upload URL ──────────────────────────────────────
 
 export const uploadRequestSchema = z.object({
@@ -51,7 +55,7 @@ export const uploadRequestSchema = z.object({
   fileSize: z.number().int().positive(),
   folderId: z.string().uuid().optional().nullable(),
   existingAssetId: z.string().uuid().optional().nullable(), // null = new asset
-  autoApproveAfterDays: z.number().int().min(1).max(30).optional().nullable(),
+  autoApproveAfterDays: unsupportedAutoApproval,
 });
 
 export type UploadRequest = z.infer<typeof uploadRequestSchema>;
@@ -66,7 +70,7 @@ export const createFileVersionSchema = z.object({
   fileName: z.string().max(255).optional().nullable(), // required for new assets
   folderId: z.string().uuid().optional().nullable(),
   existingAssetId: z.string().uuid().optional().nullable(),
-  autoApproveAfterDays: z.number().int().min(1).max(30).optional().nullable(),
+  autoApproveAfterDays: unsupportedAutoApproval,
 });
 
 export type CreateFileVersionInput = z.infer<typeof createFileVersionSchema>;

@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import type { TransactionScope } from "@/db/rls";
 import { clients, invoiceReminderLogs as logs, invoices } from "@/db/schema";
+import { PAYABLE_INVOICE_STATUSES } from "@/features/invoices/schemas";
 import { dateWithOffset } from "../recurrence";
 import {
   reminderLabels,
@@ -24,7 +25,6 @@ const stageOffsets: Record<ReminderStage, number> = {
   overdue_7d: -7,
   overdue_14d: -14,
 };
-const payableStatuses = ["sent", "overdue"] as const;
 
 /** Find a page of invoices due for one of the four UTC reminder stages. */
 export async function findReminderCandidates(today: string, after?: string) {
@@ -51,7 +51,7 @@ export async function findReminderCandidates(today: string, after?: string) {
       )
       .where(
         and(
-          inArray(invoices.status, payableStatuses),
+          inArray(invoices.status, PAYABLE_INVOICE_STATUSES),
           inArray(invoices.dueDate, [...dueDates.keys()]),
           after ? gt(invoices.id, after) : undefined,
         ),
@@ -78,7 +78,7 @@ async function reminderInvoice(tx: TransactionScope, data: ReminderCandidate) {
       and(
         eq(invoices.id, data.invoiceId),
         eq(invoices.orgId, data.orgId),
-        inArray(invoices.status, payableStatuses),
+        inArray(invoices.status, PAYABLE_INVOICE_STATUSES),
         eq(
           invoices.dueDate,
           dateWithOffset(data.today, stageOffsets[data.stage]),

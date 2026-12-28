@@ -20,7 +20,7 @@ export interface AssetStatusEmailProps {
   assetName: string;
   projectName: string;
   actionUrl: string;
-  bodyHtml: string;
+  bodyText: string;
 }
 
 const STYLES = {
@@ -40,7 +40,7 @@ export function AssetStatusEmail({
   assetName,
   projectName,
   actionUrl,
-  bodyHtml,
+  bodyText,
 }: AssetStatusEmailProps) {
   const style = STYLES[status];
 
@@ -77,10 +77,7 @@ export function AssetStatusEmail({
               this file in <strong>{projectName}</strong>.
             </Text>
 
-            <Text
-              style={paragraph}
-              dangerouslySetInnerHTML={{ __html: bodyHtml }}
-            />
+            <Text style={paragraph}>{bodyText}</Text>
 
             <Section style={buttonContainer}>
               <Button href={actionUrl} style={button}>

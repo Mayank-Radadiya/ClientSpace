@@ -276,11 +276,12 @@ it("shows historical fractional line amounts consistently with the saved total",
     ),
   );
   expect(container.querySelector("tbody tr td:last-child")?.textContent).toBe(
-    "$0.56",
+    "$0.57",
   );
   expect(
     container.querySelector("tfoot tr:last-child td:last-child")?.textContent,
   ).toBe("$0.56");
+  expect(container.querySelector("tfoot")?.textContent).toContain("-$0.01");
 });
 
 it.each(["list", "detail"] as const)(
@@ -461,4 +462,115 @@ it("shows the same rounded cents per line and in the preview totals", async () =
   expect(
     container.querySelector("dl:last-child dd:last-child")?.textContent,
   ).toBe("$1.02");
+});
+
+async function selectPage() {
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  await act(() =>
+    container
+      .querySelector<HTMLButtonElement>('[aria-label="Select all invoices"]')!
+      .click(),
+  );
+}
+const other = { ...draft, id: copyId, number: 18 };
+it("requires confirmation before deleting an issued invoice from its menu", async () => {
+  const { deleteInvoices } = await import("../server/actions");
+  await act(() =>
+    render(<InvoiceCollection userRole="owner" invoices={[sent]} />),
+  );
+  await act(() =>
+    container
+      .querySelector('[aria-label="Open actions for INV-17"]')!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      ),
+  );
+  await act(() =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((e) => e.textContent === "Delete")!
+      .click(),
+  );
+  expect(deleteInvoices).not.toHaveBeenCalled();
+  const dialog = document.querySelector('[role="alertdialog"]');
+  expect(dialog?.textContent).toContain("INV-17");
+  expect(dialog?.textContent).toMatch(/issued/i);
+  await act(() => dialog!.querySelector("button")!.click());
+  expect(deleteInvoices).not.toHaveBeenCalled();
+});
+it("guards repeated bulk confirmation and keeps conflicts visible", async () => {
+  const { deleteInvoices } = await import("../server/actions");
+  vi.mocked(deleteInvoices)
+    .mockReset()
+    .mockResolvedValue({ error: "Paid invoices cannot be deleted." });
+  await act(() =>
+    render(
+      <InvoiceCollection
+        userRole="owner"
+        invoices={[sent, { ...other, status: "paid" }]}
+      />,
+    ),
+  );
+  await selectPage();
+  await act(() => findButton("Delete")!.click());
+  expect(deleteInvoices).not.toHaveBeenCalled();
+  const dialog = document.querySelector('[role="alertdialog"]')!;
+  expect(dialog.textContent).toContain("INV-18");
+  const confirm = dialog.querySelectorAll("button")[1]!;
+  await act(() => {
+    confirm.click();
+    confirm.click();
+  });
+  expect(deleteInvoices).toHaveBeenCalledExactlyOnceWith([draft.id, other.id]);
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toContain(
+    "Paid invoices",
+  );
+});
+it("offers download on mobile only for ready rows and shows pending and retry states", async () => {
+  await act(() =>
+    render(
+      <InvoiceCollection
+        userRole="owner"
+        invoices={[sent, { ...other, status: "paid", pdfStatus: "failed" }]}
+      />,
+    ),
+  );
+  expect(container.querySelector('a[href$="/pdf"]')).toBeNull();
+  expect(container.textContent).toContain("Preparing PDF");
+  expect(findButton("Retry PDF")).toBeDefined();
+  await act(() =>
+    render(<InvoiceCollection userRole="owner" invoices={[ready]} />),
+  );
+  expect(container.querySelectorAll('a[href$="/pdf"]')).toHaveLength(1);
+});
+it("retains only failed IDs after partial bulk success", async () => {
+  const { bulkUpdateInvoiceStatus } = await import("../server/actions");
+  vi.mocked(bulkUpdateInvoiceStatus).mockResolvedValue({
+    updatedIds: [other.id],
+    failed: [{ id: draft.id, number: 17, reason: "Already sent" }],
+    error: undefined,
+  });
+  await act(() =>
+    render(<InvoiceCollection userRole="owner" invoices={[sent, other]} />),
+  );
+  await selectPage();
+  await act(() =>
+    [...container.querySelectorAll("button")]
+      .find(
+        (button) =>
+          button.textContent?.includes("Mark as sent") &&
+          button.closest(".fixed"),
+      )!
+      .click(),
+  );
+  expect(
+    container
+      .querySelector('[aria-label="Select invoice INV-18"]')
+      ?.getAttribute("aria-checked"),
+  ).toBe("false");
+  expect(
+    container
+      .querySelector('[aria-label="Select invoice INV-17"]')
+      ?.getAttribute("aria-checked"),
+  ).toBe("true");
+  expect(container.textContent).toContain("Already sent");
 });

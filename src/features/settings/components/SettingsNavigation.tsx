@@ -12,29 +12,55 @@ import {
   Palette,
   Webhook,
 } from "lucide-react";
+import { canManageWorkspace } from "@/lib/auth/workspace-capabilities";
 import { cn } from "@/lib/utils";
 
 const SETTINGS_NAV = [
   { label: "Profile", href: "/settings/profile", icon: User },
   { label: "Business", href: "/settings/business", icon: Building },
-  { label: "Branding", href: "/settings/branding", icon: Paintbrush },
-  { label: "Domain", href: "/settings/domain", icon: Globe },
-  { label: "Billing", href: "/settings/billing", icon: CreditCard },
+  {
+    label: "Branding",
+    href: "/settings/branding",
+    icon: Paintbrush,
+    requiresManagement: true,
+  },
+  {
+    label: "Domain",
+    href: "/settings/domain",
+    icon: Globe,
+    requiresManagement: true,
+  },
+  {
+    label: "Billing",
+    href: "/settings/billing",
+    icon: CreditCard,
+    requiresManagement: true,
+  },
   { label: "Notifications", href: "/settings/notifications", icon: Bell },
   { label: "Appearance", href: "/settings/appearance", icon: Palette },
-  { label: "Webhooks", href: "/settings/webhooks", icon: Webhook },
+  {
+    label: "Webhooks",
+    href: "/settings/webhooks",
+    icon: Webhook,
+    requiresManagement: true,
+  },
 ];
 
 export function SettingsNavigation({
   children,
   showWebhooks,
+  role,
 }: {
   children: React.ReactNode;
   showWebhooks: boolean;
+  role: string | undefined;
 }) {
   const pathname = usePathname();
+  const canManage = canManageWorkspace(role);
   const nav = SETTINGS_NAV.filter(
-    ({ href }) => href !== "/settings/webhooks" || showWebhooks,
+    ({ href, requiresManagement }) =>
+      (!requiresManagement || canManage) &&
+      (href !== "/settings/webhooks" || showWebhooks),
   );
 
   return (

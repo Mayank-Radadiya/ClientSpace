@@ -298,7 +298,7 @@ export function SettingsPageClient({ profile }: { profile: Profile }) {
                 </p>
               </div>
               <Button asChild className="pointer-coarse:min-h-11">
-                <Link href="/update-password">Change password</Link>
+                <Link href="/portal/update-password">Change password</Link>
               </Button>
             </div>
           )}

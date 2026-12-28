@@ -1,3 +1,5 @@
+import { WorkspaceAccessDenied } from "@/app/(dashboard)/_components/WorkspaceAccessDenied";
+import { canManageWorkspace } from "@/lib/auth/workspace-capabilities";
 // src/app/(dashboard)/settings/domain/page.tsx
 // Custom domain settings page — agency white-label portal configuration.
 
@@ -20,8 +22,8 @@ export const dynamic = "force-dynamic";
 export default async function DomainSettingsPage() {
   const session = await getSessionContext();
   if (!session) redirect("/login");
-  if (session.role !== "owner" && session.role !== "admin") {
-    redirect("/dashboard");
+  if (!canManageWorkspace(session.role)) {
+    return <WorkspaceAccessDenied action="manage custom domains" />;
   }
 
   const org = await withRLS(session, async (tx) => {

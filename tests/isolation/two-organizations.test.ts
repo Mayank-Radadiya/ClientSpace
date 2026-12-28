@@ -510,8 +510,20 @@ describe.runIf(hasPostgres18)(
           await expect(
             getProjectActivity({ userId: user, orgId: b.id }, projectId),
           ).resolves.toEqual([]);
+          const portalActivity = await rpc.portal.recentActivity();
+          expect(portalActivity).toEqual(
+            user === b.clientUser
+              ? [
+                  {
+                    id: b.activity,
+                    eventType: "project_created",
+                    createdAt: expect.anything(),
+                  },
+                ]
+              : [],
+          );
           const visible = [
-            ...(await rpc.portal.recentActivity()),
+            ...portalActivity,
             ...(await rpc.activity.dashboard({})),
             ...(await rpc.activity.byProject({ projectId })).items,
           ];
@@ -520,6 +532,41 @@ describe.runIf(hasPostgres18)(
         }
       } finally {
         await sql`DELETE FROM activity_logs WHERE id IN (${signed}, ${draft})`;
+      }
+    });
+
+    it("keeps resolved proofs and replies visible when their author's profile is hidden", async () => {
+      const rootId = "10000000-0000-4000-8000-000000000711";
+      const replyId = "10000000-0000-4000-8000-000000000712";
+      const deletedId = "10000000-0000-4000-8000-000000000713";
+      await sql`INSERT INTO comments (id, org_id, project_id, asset_id, author_id, parent_id, body, resolved, deleted_at)
+        VALUES
+          (${rootId}, ${a.id}, ${a.project}, ${a.asset}, ${outsider}, NULL, 'Resolved proof', true, NULL),
+          (${replyId}, ${a.id}, ${a.project}, ${a.asset}, ${outsider}, ${rootId}, 'Reply', false, NULL),
+          (${deletedId}, ${a.id}, ${a.project}, ${a.asset}, ${a.owner}, NULL, 'Deleted proof', false, now())`;
+      try {
+        become(a.clientUser, a.id);
+        const [asset] = await rpc.portal.projectAssets({
+          projectId: a.project,
+        });
+        expect(asset?.openAnnotationsCount).toBe(1);
+        const annotations = await rpc.comments.getAnnotationsForAsset({
+          assetId: a.asset,
+        });
+        expect(asset?.initialAnnotations).toEqual(annotations);
+        expect(annotations.some(({ id }) => id === deletedId)).toBe(false);
+        expect(annotations.find(({ id }) => id === rootId)).toMatchObject({
+          resolved: true,
+          author: { id: outsider, name: "Unknown author", email: "" },
+          replies: [
+            {
+              id: replyId,
+              author: { id: outsider, name: "Unknown author", email: "" },
+            },
+          ],
+        });
+      } finally {
+        await sql`DELETE FROM comments WHERE id IN (${replyId}, ${rootId}, ${deletedId})`;
       }
     });
 
