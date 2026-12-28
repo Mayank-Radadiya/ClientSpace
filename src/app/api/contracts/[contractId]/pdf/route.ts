@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { and, eq, exists } from "drizzle-orm";
+import { and, eq, exists, sql } from "drizzle-orm";
 import { z } from "zod";
 import { clients, contracts } from "@/db/schema";
 import { withSystemRLS } from "@/db/createDrizzleClient";
@@ -75,6 +75,7 @@ export async function GET(
                         eq(clients.orgId, ctx.orgId),
                         eq(clients.userId, ctx.userId),
                         eq(clients.status, "active"),
+                        sql`${clients.lifecycleStatus} <> 'archived'`,
                       ),
                     ),
                 ),

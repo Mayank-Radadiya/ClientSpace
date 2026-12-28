@@ -179,12 +179,24 @@ it("preserves an already-viewed issuance and returns its link when delivery is u
   mocks.returning
     .mockResolvedValueOnce([{ id: contract.id }])
     .mockResolvedValueOnce([]);
-  await expect(
-    caller.sendToClient({ contractId: contract.id }),
-  ).resolves.toMatchObject({
+  mocks.lookup.mockResolvedValueOnce({ id: contract.id, status: "viewed" });
+  const result = await caller.sendToClient({ contractId: contract.id });
+  expect(result).toMatchObject({
     emailDelivered: false,
     signingUrl: expect.stringContaining("/sign/"),
   });
+  const token = new URL(result.signingUrl).pathname.split("/").at(-1)!;
+  const { sql, params } = new PgDialect().sqlToQuery(
+    mocks.lookup.mock.calls[0]![0].where,
+  );
+  expect(sql).toContain('"contracts"."signing_token" = $3');
+  expect(params).toEqual([
+    contract.id,
+    "org",
+    createHash("sha256").update(token).digest("hex"),
+    "viewed",
+    "signed",
+  ]);
 });
 
 it("sends no email when another request changed the draft first", async () => {

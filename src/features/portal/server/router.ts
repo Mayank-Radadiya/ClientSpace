@@ -1,17 +1,19 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import {
   createTRPCRouter,
   protectedProcedure,
   rateLimitedProcedure,
 } from "@/lib/trpc/init";
-import { withRLS } from "@/db/createDrizzleClient";
-import { pool } from "@/db/pool";
+import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
+import { createClient } from "@/lib/supabase/server";
+import { createShortLivedSignedUrl } from "@/lib/storage/private-documents";
 import { revalidateTag } from "next/cache";
 import {
   activityLogs,
   assets,
+  clients,
   fileVersions,
   folders,
   invoices,
@@ -39,40 +41,55 @@ async function resolveClient(ctx: {
     throw new TRPCError({ code: "FORBIDDEN", message: "Access denied." });
   }
 
-  // The server can resolve legacy client profiles without an existing user link.
-  const rows = await pool`
-    SELECT id, email, contact_name, status
-    FROM clients
-    WHERE user_id = ${userId} AND org_id = ${orgId}
-    LIMIT 1
-  `;
-  let client = rows[0];
+  const columns = { id: true, email: true, contactName: true } as const;
+  const active = and(
+    eq(clients.orgId, orgId),
+    eq(clients.status, "active"),
+    ne(clients.lifecycleStatus, "archived"),
+  );
+  const client = await withRLS(ctx, (tx) =>
+    tx.query.clients.findFirst({
+      columns,
+      where: and(active, eq(clients.userId, userId)),
+    }),
+  );
+  if (client) return { ...client, orgId };
 
-  if (!client) {
-    const linked = await pool`
-      UPDATE clients SET user_id = ${userId}
-      WHERE id = (
-        SELECT clients.id
-        FROM clients JOIN users ON lower(clients.email) = lower(users.email)
-        WHERE users.id = ${userId} AND clients.org_id = ${orgId}
-          AND clients.status = 'active' AND clients.user_id IS NULL
-        LIMIT 1
-      ) AND org_id = ${orgId} AND user_id IS NULL AND status = 'active'
-      RETURNING id, email, contact_name, status
-    `;
-    client = linked[0];
+  // Legacy profiles have no user link. Only Auth can attest to the address.
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (user?.id === userId && user.email_confirmed_at && user.email) {
+    const email = user.email;
+    const [linked] = await withSystemRLS((tx) =>
+      tx
+        .update(clients)
+        .set({ userId })
+        .where(
+          and(
+            active,
+            isNull(clients.userId),
+            sql`lower(${clients.email}) = lower(${email})`,
+            sql`EXISTS (SELECT 1 FROM public.org_memberships
+              WHERE org_id = ${orgId} AND user_id = ${userId} AND role = 'client')`,
+            sql`NOT EXISTS (SELECT 1 FROM public.clients
+              WHERE org_id = ${orgId} AND user_id = ${userId})`,
+            // Fail closed if the legacy address identifies multiple profiles.
+            sql`1 = (SELECT count(*) FROM public.clients
+              WHERE org_id = ${orgId} AND lower(email) = lower(${email}))`,
+          ),
+        )
+        .returning({
+          id: clients.id,
+          email: clients.email,
+          contactName: clients.contactName,
+        }),
+    );
+    if (linked) return { ...linked, orgId };
   }
 
-  if (!client || client.status !== "active") {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Access denied." });
-  }
-
-  return {
-    id: client.id as string,
-    orgId,
-    email: client.email as string,
-    contactName: client.contact_name as string | null,
-  };
+  throw new TRPCError({ code: "FORBIDDEN", message: "Access denied." });
 }
 
 export const portalRouter = createTRPCRouter({
@@ -295,13 +312,34 @@ export const portalRouter = createTRPCRouter({
         },
       );
 
+      const downloads: Array<{ index: number; key: string }> = [];
       const signedUrls = await signProjectFiles(
-        rows.map((row) =>
-          getFilePreviewType(row.type)
-            ? (row.currentVersion?.storagePath ?? null)
-            : null,
-        ),
+        rows.map((row, index) => {
+          const key = row.currentVersion?.storagePath;
+          if (!key || !getFilePreviewType(row.type)) return null;
+          if (
+            row.type.split(";", 1)[0]?.trim().toLowerCase() !== "image/svg+xml"
+          )
+            return key;
+          downloads.push({ index, key });
+          return null;
+        }),
       );
+      // Keep active SVG content out of the inline preview signer.
+      if (downloads.length) {
+        const supabase = await createClient();
+        for (const { index, key } of downloads) {
+          signedUrls[index] = await createShortLivedSignedUrl(
+            {
+              bucket: "project-files",
+              key,
+              expiresInSeconds: 300,
+              download: true,
+            },
+            supabase,
+          );
+        }
+      }
       return rows.map((row, index) => ({
         ...row,
         signedUrl: signedUrls[index] ?? null,

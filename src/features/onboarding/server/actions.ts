@@ -8,11 +8,9 @@ import { createOrgSchema, type CreateOrgInput } from "../schemas";
 import { revalidatePath } from "next/cache";
 import { onboardClientSchema, type OnboardClientInput } from "../schemas";
 import { createClientInDb, createOrganizationInDb } from "./mutations";
-import {
-  getOnboardingWorkspace,
-  onboardingWorkspaceIdSchema,
-  workspaceLookupError,
-} from "./queries";
+import { getOrgMemberships } from "@/lib/auth/getOrgMemberships";
+import { getActiveOrgId } from "@/lib/auth/orgSwitcher";
+import { onboardingWorkspaceIdSchema, workspaceLookupError } from "./queries";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getClientInviteUrl } from "@/lib/app-url";
 import {
@@ -138,20 +136,24 @@ export async function onboardClientAction(
     return { error: "Open the add-client page again before submitting." };
   }
 
-  const workspace = await getOnboardingWorkspace(user.id, orgId.data);
-  if (workspace.status === "changed") {
+  if (orgId.data !== (await getActiveOrgId())) {
     return {
       error:
         "Your selected workspace changed. Refresh this page and try again.",
     };
   }
-  if (workspace.status === "unavailable") {
+  // Keep the exact workspace selected by the form, even for multi-org users.
+  let memberships;
+  try {
+    memberships = await getOrgMemberships(user.id);
+  } catch {
     return { error: workspaceLookupError };
   }
-  if (workspace.status === "missing") {
+  if (memberships.length === 0) {
     return { error: "No organization found for this account." };
   }
-  if (workspace.status === "denied") {
+  const workspace = memberships.find((entry) => entry.orgId === orgId.data);
+  if (workspace?.role !== "owner" && workspace?.role !== "admin") {
     return {
       error: "You don’t have access to add clients to the selected workspace.",
     };
