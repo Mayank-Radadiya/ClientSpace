@@ -18,7 +18,74 @@ function pngChecksum(data: Buffer) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-export function isSignaturePng(bytes: Buffer): boolean {
+function paeth(left: number, above: number, diagonal: number) {
+  const estimate = left + above - diagonal;
+  const distanceLeft = Math.abs(estimate - left);
+  const distanceAbove = Math.abs(estimate - above);
+  const distanceDiagonal = Math.abs(estimate - diagonal);
+  if (distanceLeft <= distanceAbove && distanceLeft <= distanceDiagonal)
+    return left;
+  return distanceAbove <= distanceDiagonal ? above : diagonal;
+}
+
+function hasVisibleInk(
+  pixels: Buffer,
+  rowBytes: number,
+  channels: number,
+  transparency: Buffer | undefined,
+): boolean {
+  const colors = channels >= 3 ? 3 : 1;
+  for (let row = 0; row < pixels.length; row += rowBytes) {
+    const filter = pixels[row];
+    for (let i = row + 1; i < row + rowBytes; i++) {
+      const hasLeft = i > row + channels;
+      const left = hasLeft ? pixels[i - channels]! : 0;
+      const above = row ? pixels[i - rowBytes]! : 0;
+      const diagonal = row && hasLeft ? pixels[i - rowBytes - channels]! : 0;
+      let predictor = 0;
+      switch (filter) {
+        case 1:
+          predictor = left;
+          break;
+        case 2:
+          predictor = above;
+          break;
+        case 3:
+          predictor = (left + above) >> 1;
+          break;
+        case 4:
+          predictor = paeth(left, above, diagonal);
+          break;
+      }
+      pixels[i] = (pixels[i]! + predictor) & 0xff;
+    }
+
+    for (let i = row + 1; i < row + rowBytes; i += channels) {
+      let darkest = pixels[i]!;
+      let matchesTransparentColor = !!transparency;
+      for (let color = 0; color < colors; color++) {
+        const sample = pixels[i + color]!;
+        darkest = Math.min(darkest, sample);
+        matchesTransparentColor &&= sample === transparency?.[color * 2 + 1];
+      }
+      const alpha =
+        channels > colors
+          ? pixels[i + colors]!
+          : matchesTransparentColor
+            ? 0
+            : 255;
+      // Compare the visible pixel against white, the background of the signed PDF.
+      if (alpha * (255 - darkest) >= 16 * 255) return true;
+    }
+  }
+  return false;
+}
+
+/** Validate the format of a stored signature, including historical PNGs. */
+export function isSignaturePng(
+  bytes: Buffer,
+  requireVisibleInk = false,
+): boolean {
   if (
     bytes.length < 45 ||
     bytes.length > MAX_SIGNATURE_BYTES ||
@@ -47,6 +114,7 @@ export function isSignaturePng(bytes: Buffer): boolean {
 
   const chunks: Buffer[] = [];
   const metadata = new Set<string>();
+  let transparency: Buffer | undefined;
   let ended = false;
   for (let offset = 8; offset + 12 <= bytes.length; ) {
     const length = bytes.readUInt32BE(offset);
@@ -76,6 +144,7 @@ export function isSignaturePng(bytes: Buffer): boolean {
       )
         return false;
       metadata.add(type);
+      if (type === "tRNS") transparency = payload;
     }
     offset = payloadEnd + 4;
   }
@@ -90,7 +159,10 @@ export function isSignaturePng(bytes: Buffer): boolean {
     for (let row = 0; row < pixels.length; row += rowBytes) {
       if (pixels[row]! > 4) return false;
     }
-    return true;
+    return (
+      !requireVisibleInk ||
+      hasVisibleInk(pixels, rowBytes, channels, transparency)
+    );
   } catch {
     return false;
   }
@@ -180,7 +252,7 @@ export function decodeSignaturePng(value: string): Buffer | null {
     return null;
   const base64 = value.slice(PREFIX.length);
   const bytes = Buffer.from(base64, "base64");
-  return bytes.toString("base64") === base64 && isSignaturePng(bytes)
+  return bytes.toString("base64") === base64 && isSignaturePng(bytes, true)
     ? bytes
     : null;
 }

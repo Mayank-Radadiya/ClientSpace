@@ -155,3 +155,27 @@ it("keeps project completion successful when survey delivery rejects after commi
   expect(committedAtDelivery).toBe(true);
   expect(mocks.completedSurvey).toHaveBeenCalledOnce();
 });
+
+it("locks the current dates and rejects a partial write before the stored start date", async () => {
+  const lock = vi
+    .fn()
+    .mockResolvedValue([{ startDate: "2027-02-01", deadline: "2027-03-01" }]);
+  const update = vi.fn();
+  const tx = {
+    select: () => ({ from: () => ({ where: () => ({ for: lock }) }) }),
+    update,
+  };
+  mocks.withRLS.mockImplementation((_ctx, run: (scope: typeof tx) => unknown) =>
+    run(tx),
+  );
+  await expect(
+    updateProjectWithSurvey({ ...session, role: "owner" }, "project", {
+      deadline: new Date("2027-01-01"),
+    }),
+  ).rejects.toMatchObject({
+    code: "BAD_REQUEST",
+    message: "Deadline must be on or after the start date",
+  });
+  expect(lock).toHaveBeenCalledExactlyOnceWith("update");
+  expect(update).not.toHaveBeenCalled();
+});

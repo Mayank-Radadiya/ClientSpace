@@ -22,7 +22,17 @@ export const processSignedContract = inngest.createFunction(
   {
     id: "contracts-process-signed",
     retries: 3,
-    concurrency: { limit: 5, key: "event.data.orgId" },
+    concurrency: [
+      { limit: 5, key: "event.data.orgId" },
+      { limit: 1, key: "event.data.contractId" },
+    ],
+    onFailure: ({ event }) => {
+      const { contractId, orgId } = event.data.event.data;
+      console.error(
+        "[contracts] Signed contract processing exhausted its retries",
+        { contractId, orgId },
+      );
+    },
   },
   { event: "contracts/signed" },
   async ({ event, step }) => {
@@ -58,7 +68,6 @@ export const processSignedContract = inngest.createFunction(
           },
           with: {
             organization: { columns: { name: true, logoUrl: true } },
-            client: { columns: { email: true, orgId: true, status: true } },
           },
         });
 
@@ -169,12 +178,47 @@ export const processSignedContract = inngest.createFunction(
       process.env.NEXT_PUBLIC_APP_URL,
     ).href;
 
+    const readDeliveryState = () =>
+      withSystemRLS((tx) =>
+        tx.query.contracts.findFirst({
+          where: contractScope,
+          columns: {
+            signedClientEmailSentAt: true,
+            signedAgencyEmailSentAt: true,
+          },
+          with: {
+            client: { columns: { email: true, orgId: true, status: true } },
+          },
+        }),
+      );
+
+    async function recordDelivery(recipient: "client" | "agency") {
+      const clientCopy = recipient === "client";
+      const column = clientCopy
+        ? contracts.signedClientEmailSentAt
+        : contracts.signedAgencyEmailSentAt;
+      const sentAt = new Date();
+      await withSystemRLS(async (tx) => {
+        await tx
+          .update(contracts)
+          .set(
+            clientCopy
+              ? { signedClientEmailSentAt: sentAt }
+              : { signedAgencyEmailSentAt: sentAt },
+          )
+          .where(and(contractScope, isNull(column)));
+      });
+    }
+
     await Promise.all([
       step.run("send-client-email", async () => {
+        const delivery = await readDeliveryState();
         if (
-          !contract.client?.email ||
-          contract.client.orgId !== orgId ||
-          contract.client.status !== "active"
+          !delivery ||
+          delivery.signedClientEmailSentAt ||
+          !delivery.client?.email ||
+          delivery.client.orgId !== orgId ||
+          delivery.client.status !== "active"
         )
           return;
         // A signing-link recipient may have no portal account, so include their copy.
@@ -186,7 +230,7 @@ export const processSignedContract = inngest.createFunction(
         const { error } = await getResend().emails.send(
           {
             from,
-            to: contract.client.email,
+            to: delivery.client.email,
             subject: `Your signed copy: ${document.title}`,
             attachments: [
               {
@@ -211,8 +255,11 @@ export const processSignedContract = inngest.createFunction(
         );
         if (error)
           throw new Error("Failed to email the signed contract to the client");
+        await recordDelivery("client");
       }),
       step.run("send-agency-email", async () => {
+        const delivery = await readDeliveryState();
+        if (!delivery || delivery.signedAgencyEmailSentAt) return;
         const [owner] = await withSystemRLS((tx) =>
           tx
             .select({ email: users.email })
@@ -256,6 +303,7 @@ export const processSignedContract = inngest.createFunction(
           throw new Error(
             "Failed to email the agency about the signed contract",
           );
+        await recordDelivery("agency");
       }),
     ]);
 

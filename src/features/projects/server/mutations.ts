@@ -16,6 +16,7 @@ import {
   projects,
   users,
 } from "@/db/schema";
+import { projectDateOrderMessage } from "../schemas";
 import { revalidateProjectCache } from "./cache";
 import { assertProjectCanBeDeleted } from "./project-delete-guards";
 
@@ -166,6 +167,12 @@ export class ProjectStatusForbidden extends Error {
   }
 }
 
+export class ProjectDateOrderError extends TRPCError {
+  constructor() {
+    super({ code: "BAD_REQUEST", message: projectDateOrderMessage });
+  }
+}
+
 /**
  * Updates a project and reports whether it transitioned to completed.
  */
@@ -193,14 +200,23 @@ export async function updateProject(
   const { orgId } = ctx;
   const { updatedProject, completed } = await withRLS(ctx, async (db) => {
     const scope = and(eq(projects.id, projectId), eq(projects.orgId, orgId));
+    const toDateString = (date: Date) => date.toISOString().slice(0, 10);
+    const changesDates =
+      input.startDate !== undefined || input.deadline !== undefined;
     let completed = false;
     if (
+      changesDates ||
       input.clientId !== undefined ||
       input.status === "completed" ||
       (ctx.role === "member" && input.status !== undefined)
     ) {
       const [current] = await db
-        .select({ status: projects.status, clientId: projects.clientId })
+        .select({
+          status: projects.status,
+          clientId: projects.clientId,
+          startDate: projects.startDate,
+          deadline: projects.deadline,
+        })
         .from(projects)
         .where(scope)
         .for("update");
@@ -216,6 +232,17 @@ export async function updateProject(
         throw new ProjectStatusForbidden();
       completed =
         input.status === "completed" && current.status !== "completed";
+
+      if (changesDates) {
+        const start =
+          input.startDate === undefined
+            ? current.startDate
+            : input.startDate && toDateString(input.startDate);
+        const deadline = input.deadline
+          ? toDateString(input.deadline)
+          : current.deadline;
+        if (start && start > deadline) throw new ProjectDateOrderError();
+      }
 
       if (input.clientId !== undefined && input.clientId !== current.clientId) {
         const [checklistItem] = await db
@@ -235,10 +262,6 @@ export async function updateProject(
     if (input.clientId && !(await findOrgClient(db, orgId, input.clientId))) {
       throw new Error("Client not found in this organization.");
     }
-
-    const toDateString = (date: Date): string => {
-      return date.toISOString().split("T")[0]!;
-    };
 
     const updateValues: Partial<typeof projects.$inferInsert> = {
       updatedAt: new Date(),

@@ -249,7 +249,13 @@ export const contractsRouter = createTRPCRouter({
           message: "The contract has already been sent.",
         });
 
-      return { ok: true };
+      return {
+        ok: true,
+        bodyHtml:
+          input.bodyHtml === undefined
+            ? undefined
+            : sanitizeContractHtml(input.bodyHtml),
+      };
     }),
 
   /**

@@ -8,6 +8,7 @@ import {
   createProject,
   deleteProject,
   ProjectChecklistReassignmentConflict,
+  ProjectDateOrderError,
   ProjectQuotaExceeded,
   ProjectStatusForbidden,
 } from "./mutations";
@@ -122,17 +123,18 @@ export async function updateProjectAction(
     const val = formData.get(field);
     if (val !== null) raw[field] = val;
   }
-  const startDate = parseDate(formData.get("startDate"));
-  if (startDate !== null) raw.startDate = startDate;
-
-  const deadline = parseDate(formData.get("deadline"));
+  for (const field of ["startDate", "budget"] as const) {
+    const value = formData.get(field);
+    if (value !== null) {
+      raw[field] = typeof value === "string" && !value.trim() ? null : value;
+    }
+  }
+  const deadline = formData.get("deadline");
   if (deadline !== null) raw.deadline = deadline;
 
-  const budget = formData.get("budget");
-  if (budget) raw.budget = Number(budget);
-
   const tags = formData.get("tags");
-  if (tags) raw.tags = parseTags(tags);
+  if (tags !== null)
+    raw.tags = typeof tags === "string" ? parseTags(tags) : tags;
 
   const parsed = updateProjectSchema.safeParse(raw);
   if (!parsed.success) {
@@ -148,6 +150,9 @@ export async function updateProjectAction(
     await updateProjectWithSurvey(ctx, projectId, parsed.data);
     return { success: true };
   } catch (error) {
+    if (error instanceof ProjectDateOrderError) {
+      return { fieldErrors: { deadline: [error.message] } };
+    }
     return { error: projectErrorMessage(error, "Failed to update project.") };
   }
 }

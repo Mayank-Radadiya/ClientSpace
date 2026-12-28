@@ -4,7 +4,7 @@
 // Full milestone detail panel — position: absolute inside relative wrapper.
 // Replaces MilestoneSlideOver.tsx (position: fixed + backdrop).
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useId } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useReducedMotion } from "../../hooks/useReducedMotion";
 import { X, Trash2, Plus, Check, Calendar, User } from "lucide-react";
@@ -66,6 +66,7 @@ export function MilestoneCommandPanel({
   onDelete,
   isSaving,
 }: MilestoneCommandPanelProps) {
+  const statusGroup = useId();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<MilestoneStatus>("todo");
@@ -239,15 +240,12 @@ export function MilestoneCommandPanel({
 
               {/* Status — Segmented control */}
               <div className="mb-5">
-                <label
-                  className="mb-2 block"
-                  style={{
-                    fontSize: 11,
-                    color: "var(--pd-text-muted)",
-                  }}
+                <div
+                  className="mb-2"
+                  style={{ fontSize: 11, color: "var(--pd-text-muted)" }}
                 >
                   Status
-                </label>
+                </div>
                 <div
                   className="flex overflow-hidden rounded-lg"
                   style={{
@@ -261,11 +259,9 @@ export function MilestoneCommandPanel({
                     const isActive = status === s.value;
                     const colors = statusSegmentColor(s.value, isActive);
                     return (
-                      <button
-                        type="button"
+                      <label
                         key={s.value}
-                        onClick={() => setStatus(s.value)}
-                        className="focus-visible:ring-ring/70 focus-visible:ring-offset-background flex-1 cursor-pointer py-2 text-center duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none motion-safe:transition-colors"
+                        className="has-focus-visible:outline-ring relative flex-1 cursor-pointer py-2 text-center duration-(--duration-fast) has-focus-visible:z-10 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 motion-safe:transition-colors"
                         style={{
                           fontSize: 12,
                           fontWeight: isActive ? 600 : 400,
@@ -276,11 +272,17 @@ export function MilestoneCommandPanel({
                               ? "1px solid var(--pd-divider)"
                               : "none",
                         }}
-                        role="radio"
-                        aria-checked={isActive}
                       >
+                        <input
+                          className="sr-only"
+                          type="radio"
+                          name={statusGroup}
+                          value={s.value}
+                          checked={isActive}
+                          onChange={() => setStatus(s.value)}
+                        />
                         {s.label}
-                      </button>
+                      </label>
                     );
                   })}
                 </div>

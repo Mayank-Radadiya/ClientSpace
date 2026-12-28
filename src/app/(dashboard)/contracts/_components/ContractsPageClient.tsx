@@ -39,7 +39,11 @@ function deriveClientLabel(
 const columns =
   "grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_5.25rem_6.5rem_6.5rem_1rem] items-center gap-3 px-4";
 
-export function ContractsPageClient() {
+export function ContractsPageClient({
+  canManageContracts,
+}: {
+  canManageContracts: boolean;
+}) {
   const [status, setStatus] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -65,14 +69,16 @@ export function ContractsPageClient() {
           <Button asChild variant="ghost">
             <Link href="/contracts/templates">Templates</Link>
           </Button>
-          <Button
-            id="new-contract-btn"
-            onClick={() => setModalOpen(true)}
-            className="gap-2"
-          >
-            <Plus size={15} />
-            New contract
-          </Button>
+          {canManageContracts && (
+            <Button
+              id="new-contract-btn"
+              onClick={() => setModalOpen(true)}
+              className="gap-2"
+            >
+              <Plus size={15} />
+              New contract
+            </Button>
+          )}
         </div>
       </div>
 
@@ -163,19 +169,23 @@ export function ContractsPageClient() {
               <p className="text-foreground text-sm font-medium">
                 No contracts yet
               </p>
-              <p className="text-muted-foreground mt-1 text-sm">
-                Create your first contract to get started.
-              </p>
+              {canManageContracts && (
+                <p className="text-muted-foreground mt-1 text-sm">
+                  Create your first contract to get started.
+                </p>
+              )}
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setModalOpen(true)}
-              className="mt-1 gap-2"
-            >
-              <Plus size={14} />
-              New contract
-            </Button>
+            {canManageContracts && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setModalOpen(true)}
+                className="mt-1 gap-2"
+              >
+                <Plus size={14} />
+                New contract
+              </Button>
+            )}
           </div>
         )}
 
@@ -243,7 +253,9 @@ export function ContractsPageClient() {
         )}
       </Card>
 
-      <NewContractModal open={modalOpen} onOpenChange={setModalOpen} />
+      {canManageContracts && (
+        <NewContractModal open={modalOpen} onOpenChange={setModalOpen} />
+      )}
     </div>
   );
 }
