@@ -232,7 +232,11 @@ if (fixturePath) {
         page.getByText("Design services agreement", { exact: true }).first(),
       ).toBeVisible();
       await expect(page.getByText("Fee: EUR 2,600.00.")).toBeVisible();
-      await expect(page.getByText("Draft", { exact: true })).toBeVisible();
+      await expect(
+        page
+          .getByRole("list", { name: "Contract lifecycle" })
+          .locator('[aria-current="step"] [data-step-label]'),
+      ).toHaveText("Draft");
       await page.screenshot({
         path: `${fixture.screenshots}/draft.png`,
         fullPage: true,
