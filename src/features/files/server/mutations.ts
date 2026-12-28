@@ -2,7 +2,7 @@ import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import type { TransactionScope } from "@/db/rls";
 import { revalidateTag } from "next/cache";
 import { privateObject } from "@/lib/storage/private-documents";
-import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   assets,
   clients,
@@ -18,6 +18,7 @@ import {
   UploadValidationError,
   verifyUploadKey,
 } from "@/lib/storage/upload-keys";
+import { cleanupUnreferencedObjects } from "./storage-cleanup";
 import type { CreateFileVersionInput } from "../schemas";
 
 type FileContext = { orgId: string; userId: string; role: string };
@@ -275,7 +276,7 @@ export async function deleteAsset(
       if (!assignment) return null;
     }
 
-    const [asset] = await tx
+    const [updated] = await tx
       .update(assets)
       .set({ deletedAt: new Date() })
       .where(
@@ -298,6 +299,29 @@ export async function deleteAsset(
         createdAt: assets.createdAt,
         updatedAt: assets.updatedAt,
       });
+    // Tombstones retain version keys so the same authorized delete can retry cleanup.
+    const asset =
+      updated ??
+      (await tx.query.assets.findFirst({
+        where: and(
+          eq(assets.id, assetId),
+          eq(assets.projectId, projectId),
+          eq(assets.orgId, ctx.orgId),
+          isNotNull(assets.deletedAt),
+        ),
+        columns: {
+          id: true,
+          name: true,
+          type: true,
+          approvalStatus: true,
+          currentVersionId: true,
+          projectId: true,
+          orgId: true,
+          folderId: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }));
     if (!asset) return null;
 
     const versions = await tx
@@ -322,9 +346,11 @@ export async function deleteAsset(
       path.startsWith(`${ctx.orgId}/${projectId}/`) &&
       privateObject("project-files", path),
   );
-  if (paths.length) {
-    try {
-      // Historical rows may share a key. Keep an object used by any live asset.
+  await cleanupUnreferencedObjects(
+    "project-files",
+    paths,
+    async () => {
+      // Preserve keys still referenced by any live asset, including legacy shared versions.
       const retained = await withSystemRLS((tx) =>
         tx
           .select({ path: fileVersions.storagePath })
@@ -337,18 +363,10 @@ export async function deleteAsset(
             ),
           ),
       );
-      const livePaths = new Set(retained.map(({ path }) => path));
-      const removable = paths.filter((path) => !livePaths.has(path));
-      const { error } = removable.length
-        ? await createAdminClient()
-            .storage.from("project-files")
-            .remove(removable)
-        : { error: null };
-      if (error) console.error("[deleteAsset] Storage removal failed");
-    } catch {
-      console.error("[deleteAsset] Storage removal failed");
-    }
-  }
+      return new Set(retained.map(({ path }) => path));
+    },
+    { orgId: ctx.orgId, projectId, assetId },
+  );
 
   revalidateTag(`org-${ctx.orgId}-files`, { expire: 0 });
   revalidateTag(`org-${ctx.orgId}-asset-${assetId}`, { expire: 0 });

@@ -1,6 +1,11 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { and, eq, exists, inArray } from "drizzle-orm";
+import { withSystemRLS } from "@/db/createDrizzleClient";
+import { organizations, orgMemberships } from "@/db/schema";
+import { cleanupOrgAsset } from "@/features/files/server/storage-cleanup";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionContext } from "@/lib/auth/session";
@@ -24,11 +29,17 @@ function validateChroma(color: string | null): boolean {
 }
 
 const updateBrandingSchema = z.object({
-  brandName: z.string().max(50, "Brand name must be 50 characters or less").nullable(),
+  brandName: z
+    .string()
+    .max(50, "Brand name must be 50 characters or less")
+    .nullable(),
   accentColor: z
     .string()
     .regex(hexOrOklchRegex, "Must be a valid hex (#rrggbb) or oklch() color")
-    .refine(validateChroma, "oklch chroma (C) must be ≤ 0.37 (displayable P3 gamut)")
+    .refine(
+      validateChroma,
+      "oklch chroma (C) must be ≤ 0.37 (displayable P3 gamut)",
+    )
     .nullable(),
   accentColorDark: z
     .string()
@@ -48,6 +59,43 @@ const logoColumns = {
   logoMark: "logoMarkUrl",
   favicon: "faviconUrl",
 } as const;
+
+async function replaceLogo(
+  ctx: { orgId: string; userId: string },
+  column: (typeof logoColumns)[keyof typeof logoColumns],
+  nextUrl: string | null,
+) {
+  return withSystemRLS(async (tx) => {
+    const scope = and(
+      eq(organizations.id, ctx.orgId),
+      exists(
+        tx
+          .select({ id: orgMemberships.userId })
+          .from(orgMemberships)
+          .where(
+            and(
+              eq(orgMemberships.orgId, ctx.orgId),
+              eq(orgMemberships.userId, ctx.userId),
+              inArray(orgMemberships.role, ["owner", "admin"]),
+            ),
+          ),
+      ),
+    );
+    const [previous] = await tx
+      .select({ url: organizations[column] })
+      .from(organizations)
+      .where(scope)
+      .for("update");
+    if (!previous) throw new Error("Organization not found.");
+    const [updated] = await tx
+      .update(organizations)
+      .set({ [column]: nextUrl, updatedAt: new Date() })
+      .where(scope)
+      .returning({ id: organizations.id });
+    if (!updated) throw new Error("Could not save logo.");
+    return previous.url;
+  });
+}
 
 // ─── Update branding settings ─────────────────────────────────────────────────
 
@@ -99,8 +147,6 @@ export async function uploadLogoAction(
   if (!logoVariantSchema.safeParse(variant).success) {
     return { success: false, error: "Invalid logo variant." };
   }
-  const supabase = await createClient();
-
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
     return { success: false, error: "No file provided." };
@@ -109,7 +155,8 @@ export async function uploadLogoAction(
     return { success: false, error: "File must be 5MB or less." };
   }
 
-  const allowedTypes = variant === "favicon" ? ALLOWED_FAVICON_TYPES : ALLOWED_LOGO_TYPES;
+  const allowedTypes =
+    variant === "favicon" ? ALLOWED_FAVICON_TYPES : ALLOWED_LOGO_TYPES;
   if (!allowedTypes.includes(file.type)) {
     return {
       success: false,
@@ -128,28 +175,42 @@ export async function uploadLogoAction(
     fileBuffer = Buffer.from(sanitized);
   }
 
-  // Enforce path convention: {orgId}/{variant}-{timestamp}.{ext}
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "png";
-  const filename = `${variant}-${Date.now()}.${ext}`;
-  const storagePath = `${ctx.orgId}/${filename}`;
-
-  const { error: uploadError } = await supabase.storage
-    .from(BUCKET)
-    .upload(storagePath, fileBuffer, {
+  const extensions: Record<string, string> = {
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/svg+xml": "svg",
+    "image/x-icon": "ico",
+  };
+  const prefix = `${ctx.orgId}/`;
+  const path = `${prefix}${variant}-${randomUUID()}.${extensions[file.type]}`;
+  let publicUrl: string | null = null;
+  try {
+    const bucket = (await createClient()).storage.from(BUCKET);
+    publicUrl = bucket.getPublicUrl(path).data.publicUrl;
+    const { error } = await bucket.upload(path, fileBuffer, {
       contentType: file.type,
-      upsert: true,
+      upsert: false,
     });
-
-  if (uploadError) {
-    return { success: false, error: `Upload failed: ${uploadError.message}` };
+    if (error) throw error;
+  } catch {
+    await cleanupOrgAsset(publicUrl, prefix);
+    return {
+      success: false,
+      error: "Failed to upload the image. Please try again.",
+    };
   }
 
-  const {
-    data: { publicUrl },
-  } = supabase.storage.from(BUCKET).getPublicUrl(storagePath);
-
-  // Persist the URL in organizations
-  await updateOrganizationSettings(ctx, { [logoColumns[variant]]: publicUrl });
+  let previous: string | null;
+  try {
+    previous = await replaceLogo(ctx, logoColumns[variant], publicUrl);
+  } catch {
+    await cleanupOrgAsset(publicUrl, prefix);
+    return {
+      success: false,
+      error: "Failed to save the image. Please try again.",
+    };
+  }
+  await cleanupOrgAsset(previous, prefix);
 
   revalidatePath("/settings/branding");
   return { success: true, url: publicUrl };
@@ -169,7 +230,16 @@ export async function removeLogoAction(
   if (!logoVariantSchema.safeParse(variant).success) {
     return { success: false, error: "Invalid logo variant." };
   }
-  await updateOrganizationSettings(ctx, { [logoColumns[variant]]: null });
+  let previous: string | null;
+  try {
+    previous = await replaceLogo(ctx, logoColumns[variant], null);
+  } catch {
+    return {
+      success: false,
+      error: "Failed to remove the image. Please try again.",
+    };
+  }
+  await cleanupOrgAsset(previous, `${ctx.orgId}/`);
 
   revalidatePath("/settings/branding");
   return { success: true };
@@ -201,13 +271,19 @@ function sanitizeSvg(svg: string): string | null {
   result = result.replace(/\s+src\s*=\s*["']?\s*data:[^"'\s>]*/gi, "");
 
   // Remove <use> elements with external references (can be exploited for XSS)
-  result = result.replace(/<use[^>]+href\s*=\s*["']https?:\/\/[^"']*["'][^>]*\/?>/gi, "");
+  result = result.replace(
+    /<use[^>]+href\s*=\s*["']https?:\/\/[^"']*["'][^>]*\/?>/gi,
+    "",
+  );
 
   // Remove <?xml-stylesheet?> processing instructions (can load external CSS)
   result = result.replace(/<\?xml-stylesheet[\s\S]*?\?>/gi, "");
 
   // Remove <foreignObject> (can embed HTML)
-  result = result.replace(/<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi, "");
+  result = result.replace(
+    /<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi,
+    "",
+  );
   result = result.replace(/<foreignObject[^>]*\/>/gi, "");
 
   return result;

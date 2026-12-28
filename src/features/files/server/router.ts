@@ -1,3 +1,6 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { assets, fileVersions } from "@/db/schema";
+import { withRLS } from "@/db/createDrizzleClient";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
@@ -50,25 +53,35 @@ export const fileRouter = createTRPCRouter({
   getAssetById: protectedProcedure
     .input(z.object({ assetId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
-      // FIX: Was missing RLS context — using createDrizzleClient without ctx can bypass RLS
-      const { createDrizzleClient } = await import("@/db/createDrizzleClient");
-      const db = await createDrizzleClient(ctx);
-      const asset = await db.query.assets.findFirst({
-        where: (assets, { and, eq, isNull }) =>
-          and(
-            eq(assets.id, input.assetId),
-            eq(assets.orgId, ctx.orgId),
-            isNull(assets.deletedAt),
-          ),
-        columns: {
-          id: true,
-          name: true,
-          projectId: true,
-          approvalStatus: true,
-          type: true,
-          updatedAt: true,
-        },
-      });
+      const [asset] = await withRLS(ctx, (tx) =>
+        tx
+          .select({
+            id: assets.id,
+            name: assets.name,
+            projectId: assets.projectId,
+            approvalStatus: assets.approvalStatus,
+            type: assets.type,
+            updatedAt: assets.updatedAt,
+            storagePath: fileVersions.storagePath,
+          })
+          .from(assets)
+          .leftJoin(
+            fileVersions,
+            and(
+              eq(fileVersions.id, assets.currentVersionId),
+              eq(fileVersions.assetId, assets.id),
+              eq(fileVersions.orgId, assets.orgId),
+            ),
+          )
+          .where(
+            and(
+              eq(assets.id, input.assetId),
+              eq(assets.orgId, ctx.orgId),
+              isNull(assets.deletedAt),
+            ),
+          )
+          .limit(1),
+      );
       if (!asset)
         throw new TRPCError({ code: "NOT_FOUND", message: "Asset not found." });
       return asset;

@@ -45,8 +45,7 @@ export function InlinePopover({
   const [body, setBody] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Quadrant-aware anchoring: If in right/bottom parts, show left/above.
-  const isRightHalf = x > 50;
+  // Keep the composer inside the page horizontally, including at fit width on phones.
   const isBottomHalf = y > 60;
 
   useEffect(() => {
@@ -61,13 +60,13 @@ export function InlinePopover({
 
   return (
     <div
-      className="bg-popover border-border transition-popup absolute z-50 flex w-[280px] flex-col rounded-xl border p-3 shadow-(--shadow-popover)"
+      className="bg-popover border-border transition-popup absolute z-50 flex flex-col rounded-xl border p-3 shadow-(--shadow-popover)"
       style={{
         top: isBottomHalf ? undefined : `${y}%`,
         bottom: isBottomHalf ? `${100 - y}%` : undefined,
-        left: isRightHalf ? undefined : `${x}%`,
-        right: isRightHalf ? `${100 - x}%` : undefined,
-        transform: `translate(${isRightHalf ? "-12px" : "12px"}, ${isBottomHalf ? "-12px" : "12px"})`,
+        width: "min(280px, calc(100% - 16px))",
+        left: `clamp(8px, calc(${x}% - 140px), max(8px, calc(100% - 288px)))`,
+        transform: `translateY(${isBottomHalf ? "-12px" : "12px"})`,
       }}
     >
       <form onSubmit={handleSubmit} className="space-y-3">
@@ -287,34 +286,39 @@ export function ThreadSidePanel({
         </div>
 
         {/* Reply Footer Input */}
-        <div className="border-border bg-muted/20 border-t p-3">
-          <form onSubmit={handleSendReply} className="flex items-center gap-2">
-            <textarea
-              maxLength={MAX_PROOFING_BODY_LENGTH}
-              className="border-input bg-background text-foreground placeholder:text-muted-foreground transition-control focus-visible:border-ring focus-visible:ring-ring/70 focus-visible:ring-offset-background max-h-[72px] min-h-[36px] flex-1 resize-none rounded-lg border px-3 py-1.5 text-xs focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-              placeholder="Reply to this thread..."
-              rows={1}
-              value={replyText}
-              disabled={isSubmitting}
-              onChange={(e) => setReplyText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSendReply(e);
-                }
-              }}
-            />
-            <Button
-              type="submit"
-              size="icon-xs"
-              aria-label="Send reply"
-              className="shrink-0"
-              disabled={!replyText.trim() || isSubmitting}
+        {!annotation.resolved && (
+          <div className="border-border bg-muted/20 border-t p-3">
+            <form
+              onSubmit={handleSendReply}
+              className="flex items-center gap-2"
             >
-              <Send className="size-3.5" aria-hidden="true" />
-            </Button>
-          </form>
-        </div>
+              <textarea
+                maxLength={MAX_PROOFING_BODY_LENGTH}
+                className="border-input bg-background text-foreground placeholder:text-muted-foreground transition-control focus-visible:border-ring focus-visible:ring-ring/70 focus-visible:ring-offset-background max-h-[72px] min-h-[36px] flex-1 resize-none rounded-lg border px-3 py-1.5 text-xs focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                placeholder="Reply to this thread..."
+                rows={1}
+                value={replyText}
+                disabled={isSubmitting}
+                onChange={(e) => setReplyText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendReply(e);
+                  }
+                }}
+              />
+              <Button
+                type="submit"
+                size="icon-xs"
+                aria-label="Send reply"
+                className="shrink-0"
+                disabled={!replyText.trim() || isSubmitting}
+              >
+                <Send className="size-3.5" aria-hidden="true" />
+              </Button>
+            </form>
+          </div>
+        )}
       </motion.div>
     </>
   );
@@ -406,9 +410,13 @@ export function AnnotationsSidebar({
           {resolvedExpanded && (
             <div className="mt-2 max-h-36 space-y-1.5 overflow-y-auto">
               {resolvedAnnotations.map((ann) => (
-                <div
+                <button
                   key={ann.id}
-                  className="border-border bg-muted/30 flex w-full gap-2 rounded-lg border border-dashed p-2 opacity-70"
+                  type="button"
+                  onClick={() =>
+                    onSelectPin(ann.id, ann.metadata?.page ?? null)
+                  }
+                  className="border-border bg-muted/30 hover:bg-muted focus-visible:ring-ring flex w-full gap-2 rounded-lg border border-dashed p-2 text-left focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
                 >
                   <span className="bg-muted-foreground text-background flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums">
                     {ann.metadata?.pinNumber}
@@ -421,7 +429,7 @@ export function AnnotationsSidebar({
                       {ann.body}
                     </p>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}

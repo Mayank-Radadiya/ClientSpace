@@ -1,15 +1,21 @@
 "use server";
 
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { withRLS } from "@/db/createDrizzleClient";
 import { users } from "@/db/schema";
+import { cleanupOrgAsset } from "@/features/files/server/storage-cleanup";
 import { getSessionContext } from "@/lib/auth/session";
 
 const MAX_FILE_SIZE = 3 * 1024 * 1024; // 3MB limit for avatars
-const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const AVATAR_EXTENSIONS = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+} as const;
 const BUCKET = "org-assets";
 
 const updateProfileSchema = z.object({
@@ -17,6 +23,7 @@ const updateProfileSchema = z.object({
   phone: z.string().max(30).nullable().optional(),
 });
 
+/** Update contact details for the current account. */
 export async function updateProfileAction(formData: FormData) {
   const ctx = await getSessionContext();
   if (!ctx) return { success: false, error: "Unauthorized" };
@@ -52,80 +59,97 @@ export async function updateProfileAction(formData: FormData) {
   }
 }
 
+async function replaceAvatar(
+  ctx: NonNullable<Awaited<ReturnType<typeof getSessionContext>>>,
+  nextUrl: string | null,
+) {
+  return withRLS(ctx, async (tx) => {
+    const [previous] = await tx
+      .select({ url: users.avatarUrl })
+      .from(users)
+      .where(eq(users.id, ctx.userId))
+      .for("update");
+    if (!previous) throw new Error("Account not found.");
+    const [updated] = await tx
+      .update(users)
+      .set({ avatarUrl: nextUrl })
+      .where(eq(users.id, ctx.userId))
+      .returning({ id: users.id });
+    if (!updated) throw new Error("Could not save avatar.");
+    return previous.url;
+  });
+}
+
+/** Store a new avatar and detach the prior object after the profile update commits. */
 export async function uploadAvatarAction(formData: FormData) {
   const ctx = await getSessionContext();
   if (!ctx) return { success: false, error: "Unauthorized" };
-  const file = formData.get("file") as File | null;
-  if (!file || file.size === 0) {
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) {
     return { success: false, error: "No file provided." };
   }
   if (file.size > MAX_FILE_SIZE) {
     return { success: false, error: "Avatar file must be 3MB or less." };
   }
-  if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+  const ext = Object.hasOwn(AVATAR_EXTENSIONS, file.type)
+    ? AVATAR_EXTENSIONS[file.type as keyof typeof AVATAR_EXTENSIONS]
+    : null;
+  if (!ext) {
     return {
       success: false,
-      error: `Unsupported file type. Allowed: ${ALLOWED_AVATAR_TYPES.join(", ")}`,
+      error:
+        "Unsupported file type. Allowed: image/jpeg, image/png, image/webp",
     };
   }
 
-  let publicUrl: string;
+  const prefix = `avatars/${ctx.userId}/`;
+  const storagePath = `${prefix}avatar-${randomUUID()}.${ext}`;
+  let publicUrl: string | null = null;
   try {
-    const supabase = await createClient();
-    const bucket = supabase.storage.from(BUCKET);
-    const fileBuffer = await file.arrayBuffer();
-    const ext = file.name.split(".").pop()?.toLowerCase() ?? "png";
-    const filename = `avatar-${Date.now()}.${ext}`;
-    const storagePath = `avatars/${ctx.userId}/${filename}`;
-    const { error } = await bucket.upload(storagePath, fileBuffer, {
-      contentType: file.type,
-      upsert: true,
-    });
-    if (error) throw error;
-
+    const bucket = (await createClient()).storage.from(BUCKET);
     publicUrl = bucket.getPublicUrl(storagePath).data.publicUrl;
+    const { error } = await bucket.upload(
+      storagePath,
+      await file.arrayBuffer(),
+      {
+        contentType: file.type,
+        upsert: false,
+      },
+    );
+    if (error) throw error;
   } catch {
-    console.error("[uploadAvatarAction] Avatar upload failed");
+    await cleanupOrgAsset(publicUrl, prefix);
     return {
       success: false,
       error: "Failed to upload avatar. Please try again.",
     };
   }
 
+  let previous: string | null;
   try {
-    await withRLS(ctx, async (tx) => {
-      await tx
-        .update(users)
-        .set({
-          avatarUrl: publicUrl,
-        })
-        .where(eq(users.id, ctx.userId));
-    });
-
-    revalidatePath("/settings/profile");
-    return { success: true, url: publicUrl };
+    previous = await replaceAvatar(ctx, publicUrl);
   } catch {
-    console.error("[uploadAvatarAction] Database save failed");
+    await cleanupOrgAsset(publicUrl, prefix);
     return { success: false, error: "Failed to save avatar image in profile." };
   }
+
+  await cleanupOrgAsset(previous, prefix);
+  revalidatePath("/settings/profile");
+  return { success: true, url: publicUrl };
 }
 
+/** Clear the current account's avatar and clean up the detached object. */
 export async function removeAvatarAction() {
   const ctx = await getSessionContext();
   if (!ctx) return { success: false, error: "Unauthorized" };
 
+  let previous: string | null;
   try {
-    await withRLS(ctx, async (tx) => {
-      await tx
-        .update(users)
-        .set({ avatarUrl: null })
-        .where(eq(users.id, ctx.userId));
-    });
-
-    revalidatePath("/settings/profile");
-    return { success: true };
+    previous = await replaceAvatar(ctx, null);
   } catch {
-    console.error("[removeAvatarAction] Database reset failed");
     return { success: false, error: "Failed to remove avatar image." };
   }
+  await cleanupOrgAsset(previous, `avatars/${ctx.userId}/`);
+  revalidatePath("/settings/profile");
+  return { success: true };
 }

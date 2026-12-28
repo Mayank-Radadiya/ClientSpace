@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -34,11 +34,27 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
-vi.mock("react-pdf", () => ({
-  Document: () => null,
-  Page: () => null,
-  pdfjs: { GlobalWorkerOptions: {} },
-}));
+vi.mock("react-pdf", async () => {
+  const { useEffect } = await import("react");
+  return {
+    Document: ({
+      children,
+      onLoadSuccess,
+    }: {
+      children: ReactNode;
+      onLoadSuccess: (document: { numPages: number }) => void;
+    }) => {
+      useEffect(() => {
+        onLoadSuccess({ numPages: 20 });
+      }, [onLoadSuccess]);
+      return <div>{children}</div>;
+    },
+    Page: ({ pageNumber, width }: { pageNumber: number; width: number }) => (
+      <canvas data-page={pageNumber} width={width} />
+    ),
+    pdfjs: { GlobalWorkerOptions: {} },
+  };
+});
 
 vi.mock("@/trpc/client", () => {
   const client = {
@@ -194,4 +210,172 @@ it("renders the thread even if an older annotation or reply has an invalid times
   expect(html).toContain("Original feedback");
   expect(html).toContain("Earlier reply");
   expect(html).toContain("Time unavailable");
+});
+
+function dispatchTouch(
+  target: HTMLElement,
+  name: string,
+  x: number,
+  y: number,
+) {
+  const event = new Event(name, { bubbles: true });
+  Object.defineProperty(event, "touches", {
+    value: [{ clientX: x, clientY: y }],
+  });
+  target.dispatchEvent(event);
+}
+
+async function loadedImageOverlay() {
+  const image = container.querySelector("img")!;
+  await act(() => image.dispatchEvent(new Event("load")));
+  const overlay = container.querySelector<HTMLButtonElement>(
+    '[aria-label="Add feedback pin on asset"]',
+  )!;
+  vi.spyOn(overlay, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(10, 20, 100, 200),
+  );
+  return overlay;
+}
+
+it("places a long-press pin using coordinates captured during dispatch", async () => {
+  const overlay = await loadedImageOverlay();
+  await act(() => dispatchTouch(overlay, "touchstart", 35, 170));
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  const pendingPin = Array.from(
+    container.querySelectorAll<HTMLElement>("div"),
+  ).find((element) => element.textContent === "?" && element.style.left);
+  expect(pendingPin?.style.left).toBe("25%");
+  expect(pendingPin?.style.top).toBe("75%");
+});
+
+it.each(["touchmove", "touchcancel", "touchend"])(
+  "cancels long press on %s",
+  async (event) => {
+    const overlay = await loadedImageOverlay();
+    await act(() => {
+      dispatchTouch(overlay, "touchstart", 35, 170);
+      dispatchTouch(overlay, event, 65, 180);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(container.textContent).not.toContain("?");
+  },
+);
+
+it("fits a long PDF to the viewport and mounts only nearby canvases", async () => {
+  let visibility: (
+    entries: Array<{ target: Element; isIntersecting: boolean }>,
+  ) => void = () => undefined;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(
+        private callback: (
+          entries: Array<{ contentRect: { width: number } }>,
+        ) => void,
+      ) {}
+      observe() {
+        this.callback([{ contentRect: { width: 280 } }]);
+      }
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: typeof visibility) {
+        visibility = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  await act(() =>
+    root.render(
+      <ProofingCanvas
+        key="pdf"
+        assetId={assetId}
+        orgId={orgId}
+        assetType="pdf"
+        assetUrl="/proof.pdf"
+        initialAnnotations={[]}
+        canAddAnnotations
+        currentUserId="reviewer"
+        currentUserName="Reviewer"
+        currentUserRole="client"
+      />,
+    ),
+  );
+  const pages = container.querySelectorAll("[data-proof-page]");
+  expect(pages).toHaveLength(20);
+  expect(container.querySelectorAll("canvas")).toHaveLength(1);
+  expect(container.querySelector("canvas")?.width).toBe(280);
+
+  await act(() =>
+    visibility([
+      { target: pages[7]!, isIntersecting: true },
+      { target: pages[8]!, isIntersecting: true },
+    ]),
+  );
+  expect(container.querySelector("canvas[data-page='8']")).not.toBeNull();
+  expect(container.querySelectorAll("canvas")).toHaveLength(3);
+});
+
+it("keeps the complete resolved feedback thread readable on reopening", async () => {
+  const annotation = {
+    ...original,
+    resolved: true,
+    replies: [
+      {
+        ...original,
+        id: "resolved-reply",
+        body: "Reply on the resolved proof",
+      },
+    ],
+  };
+  await act(() =>
+    root.render(
+      <ProofingCanvas
+        key="reopened"
+        orgId={orgId}
+        assetId={assetId}
+        assetType="image"
+        assetUrl="/asset.png"
+        initialAnnotations={[annotation]}
+        canAddAnnotations={false}
+        currentUserId="reviewer"
+        currentUserName="Reviewer"
+        currentUserRole="client"
+      />,
+    ),
+  );
+  function click(label: string) {
+    Array.from(container.querySelectorAll("button"))
+      .find((node) => node.textContent?.includes(label))
+      ?.click();
+  }
+  expect(container.textContent).toContain("0 Open");
+  await act(() => click("Resolved (1)"));
+  const scrollIntoView = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "scrollIntoView",
+  );
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value: vi.fn(),
+  });
+  try {
+    await act(() => click("Original feedback"));
+    expect(container.textContent).toContain("Reply on the resolved proof");
+    expect(
+      container.querySelector('[placeholder="Reply to this thread..."]'),
+    ).toBeNull();
+  } finally {
+    if (scrollIntoView)
+      Object.defineProperty(
+        HTMLElement.prototype,
+        "scrollIntoView",
+        scrollIntoView,
+      );
+    else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  }
 });

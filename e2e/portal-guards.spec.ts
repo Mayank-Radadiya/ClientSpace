@@ -5,6 +5,7 @@ const portalRoutes = [
   "/portal/documents",
   "/portal/invoices",
   "/portal/settings",
+  "/portal/update-password",
   "/portal/messages",
 ];
 

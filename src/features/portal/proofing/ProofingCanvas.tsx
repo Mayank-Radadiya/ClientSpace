@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Document, Page, pdfjs } from "react-pdf";
+import { useEffect, useState, type ReactNode } from "react";
+import { Document, pdfjs } from "react-pdf";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ChevronLeft,
@@ -21,6 +21,9 @@ import {
 } from "./AnnotationPopover";
 import type { Annotation } from "./types";
 import { useProofingAnnotations } from "./useProofingAnnotations";
+import { useProofViewport } from "./useProofViewport";
+import { ProofPdfPage } from "./ProofPdfPage";
+import { ProofPinTarget, type PinPosition } from "./ProofPinTarget";
 
 // Standard react-pdf styles for annotations & text layer selection
 import "react-pdf/dist/Page/AnnotationLayer.css";
@@ -43,6 +46,8 @@ interface ProofingCanvasProps {
   currentUserName: string;
   currentUserAvatar?: string;
   currentUserRole: string;
+  onRetryPreview?: () => void;
+  downloadAction?: ReactNode;
 }
 
 export function ProofingCanvas({
@@ -54,6 +59,8 @@ export function ProofingCanvas({
   canAddAnnotations,
   currentUserId,
   currentUserRole,
+  onRetryPreview,
+  downloadAction,
 }: ProofingCanvasProps) {
   const { annotations, applyConfirmedChange } = useProofingAnnotations(
     assetId,
@@ -65,21 +72,18 @@ export function ProofingCanvas({
     setNumPages(numPages);
   };
   const [activePage, setActivePage] = useState<number>(1);
-  const [pendingPin, setPendingPin] = useState<{
-    x: number;
-    y: number;
-    page: number | null;
-  } | null>(null);
+  const [pendingPin, setPendingPin] = useState<PinPosition | null>(null);
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const [showPulsingHint, setShowPulsingHint] = useState(
     initialAnnotations.length === 0,
   );
   const [isSaving, setIsSaving] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
 
-  const containerRef = useRef<HTMLDivElement>(null);
-  const touchTimerRef = useRef<NodeJS.Timeout | null>(null);
-
+  const { containerRef, width, visiblePages } = useProofViewport(numPages ?? 0);
   const createAnnotationMutation = trpc.comments.createAnnotation.useMutation();
   const createReplyMutation = trpc.comments.createReply.useMutation();
   const resolveAnnotationMutation =
@@ -95,82 +99,11 @@ export function ProofingCanvas({
     }
   }, [showPulsingHint]);
 
-  // Click / Tap coordinate calculations
-  const calculateCoords = (
-    e: React.MouseEvent<HTMLButtonElement>,
-    pageNum: number | null,
-  ) => {
-    // Keyboard activation (Enter/Space) fires click with detail === 0; drop pin centered.
-    if (e.detail === 0) {
-      return { x: 50, y: 50, page: pageNum };
-    }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = parseFloat(
-      (((e.clientX - rect.left) / rect.width) * 100).toFixed(2),
-    );
-    const y = parseFloat(
-      (((e.clientY - rect.top) / rect.height) * 100).toFixed(2),
-    );
-    return {
-      x: Math.max(0, Math.min(x, 100)),
-      y: Math.max(0, Math.min(y, 100)),
-      page: pageNum,
-    };
-  };
-
-  const handleCanvasClick = (
-    e: React.MouseEvent<HTMLButtonElement>,
-    pageNum: number | null,
-  ) => {
-    if (!canAddAnnotations) return;
-
-    // Discard hints
+  function placePin(position: PinPosition) {
+    setPendingPin(position);
+    setSelectedPinId(null);
     setShowPulsingHint(false);
-
-    // If clicked exactly on a saved pin, do nothing (let the pin click handle it)
-    if ((e.target as HTMLElement).closest(".annotation-pin-bubble")) {
-      return;
-    }
-
-    const coords = calculateCoords(e, pageNum);
-    setPendingPin(coords);
-    setSelectedPinId(null); // Close active thread
-  };
-
-  // Mobile Long-press (500ms) support
-  const handleTouchStart = (
-    e: React.TouchEvent<HTMLButtonElement>,
-    pageNum: number | null,
-  ) => {
-    if (!canAddAnnotations) return;
-    const touch = e.touches[0];
-    if (!touch) return;
-
-    // Trigger long press after 500ms
-    touchTimerRef.current = setTimeout(() => {
-      const rect = e.currentTarget.getBoundingClientRect();
-      const x = parseFloat(
-        (((touch.clientX - rect.left) / rect.width) * 100).toFixed(2),
-      );
-      const y = parseFloat(
-        (((touch.clientY - rect.top) / rect.height) * 100).toFixed(2),
-      );
-
-      setPendingPin({
-        x: Math.max(0, Math.min(x, 100)),
-        y: Math.max(0, Math.min(y, 100)),
-        page: pageNum,
-      });
-      setSelectedPinId(null);
-      toast.success("Tap location selected!");
-    }, 500);
-  };
-
-  const handleTouchEnd = () => {
-    if (touchTimerRef.current) {
-      clearTimeout(touchTimerRef.current);
-    }
-  };
+  }
 
   // Save new annotation pin
   const handleAddAnnotation = async (body: string) => {
@@ -232,7 +165,9 @@ export function ProofingCanvas({
     try {
       await resolveAnnotationMutation.mutateAsync({ commentId: selectedPinId });
       applyConfirmedChange((prev) =>
-        prev.filter((a) => a.id !== selectedPinId),
+        prev.map((a) =>
+          a.id === selectedPinId ? { ...a, resolved: true } : a,
+        ),
       );
       setSelectedPinId(null);
       toast.success("Feedback pin resolved!");
@@ -259,27 +194,54 @@ export function ProofingCanvas({
   const selectedAnnotation =
     annotations.find((a) => a.id === selectedPinId) || null;
 
+  function renderPins(page: number | null) {
+    return (
+      <>
+        {canAddAnnotations && <ProofPinTarget page={page} onPlace={placePin} />}
+        {annotations
+          .filter(
+            (annotation) =>
+              !annotation.resolved && annotation.metadata?.page === page,
+          )
+          .map((annotation) => (
+            <AnnotationPin
+              key={annotation.id}
+              annotation={annotation}
+              onSelect={() => handleSelectSidebarPin(annotation.id, page)}
+              active={selectedPinId === annotation.id}
+            />
+          ))}
+        {pendingPin && pendingPin.page === page && (
+          <>
+            <PendingPin x={pendingPin.x} y={pendingPin.y} />
+            <InlinePopover
+              x={pendingPin.x}
+              y={pendingPin.y}
+              onSave={handleAddAnnotation}
+              onCancel={() => setPendingPin(null)}
+              isSaving={isSaving}
+            />
+          </>
+        )}
+      </>
+    );
+  }
+
   return (
-    <div
-      className={cn(
-        "bg-card border-border flex flex-col overflow-hidden transition-shadow duration-200 ease-out md:flex-row",
-        isFullscreen
-          ? "fixed inset-4 z-50 h-[calc(100vh-32px)] rounded-xl border shadow-(--shadow-popover)"
-          : "h-full w-full",
+    <div className="bg-card border-border flex h-full min-h-0 w-full flex-col overflow-hidden md:flex-row">
+      {!expanded && (
+        <AnnotationsSidebar
+          annotations={annotations.filter((a) => !a.resolved)}
+          resolvedAnnotations={annotations.filter((a) => a.resolved)}
+          onSelectPin={handleSelectSidebarPin}
+          openCount={annotations.filter((a) => !a.resolved).length}
+        />
       )}
-    >
-      {/* 1. Sidebar Index Panel */}
-      <AnnotationsSidebar
-        annotations={annotations.filter((a) => !a.resolved)}
-        resolvedAnnotations={annotations.filter((a) => a.resolved)}
-        onSelectPin={handleSelectSidebarPin}
-        openCount={annotations.filter((a) => !a.resolved).length}
-      />
 
       {/* 2. Interactive Main Proofing Frame */}
-      <div className="bg-muted/30 relative flex min-w-0 flex-1 flex-col">
+      <div className="bg-muted/30 relative flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Top Control Bar */}
-        <div className="border-border bg-card flex items-center justify-between border-b px-4 py-2.5">
+        <div className="border-border bg-card flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
           <div className="flex items-center gap-2">
             <span className="text-foreground text-sm font-semibold tracking-tight">
               Review Canvas
@@ -328,12 +290,22 @@ export function ProofingCanvas({
               </div>
             )}
 
+            {assetType === "pdf" && !previewFailed && numPages !== null && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setZoom(zoom === 1 ? 1.5 : 1)}
+              >
+                {zoom === 1 ? "Zoom in" : "Fit width"}
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
               size="icon-xs"
-              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-              onClick={() => setIsFullscreen(!isFullscreen)}
+              aria-label={expanded ? "Show feedback sidebar" : "Expand canvas"}
+              onClick={() => setExpanded(!expanded)}
               className="hover:bg-muted"
             >
               <Maximize2 className="size-4" aria-hidden="true" />
@@ -344,178 +316,106 @@ export function ProofingCanvas({
         {/* Scrollable Workspace */}
         <div
           ref={containerRef}
+          data-proof-viewport
           className="relative flex min-h-0 flex-1 flex-col items-start gap-4 overflow-auto p-4 select-none sm:p-8"
         >
           {/* Floating instruction hint */}
           <AnimatePresence>
-            {showPulsingHint && canAddAnnotations && (
-              <motion.div
-                initial={{ opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.2 }}
-                className="portal-accent-bg pointer-events-none z-30 mx-auto flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold shadow-(--shadow-control)"
-              >
-                <Info className="size-4 shrink-0" aria-hidden="true" />
-                <span>Click anywhere to drop feedback pins!</span>
-              </motion.div>
-            )}
+            {showPulsingHint &&
+              canAddAnnotations &&
+              !previewFailed &&
+              (imageLoaded || numPages) && (
+                <motion.div
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="portal-accent-bg pointer-events-none z-30 mx-auto flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold shadow-(--shadow-control)"
+                >
+                  <Info className="size-4 shrink-0" aria-hidden="true" />
+                  <span>Click anywhere to drop feedback pins!</span>
+                </motion.div>
+              )}
           </AnimatePresence>
 
-          {/* Canvas Render Logic */}
-          <div className="border-border bg-background relative mx-auto shrink-0 overflow-hidden rounded-xl border shadow-(--shadow-panel)">
-            {assetType === "image" ? (
-              <div className="relative inline-block max-w-full">
-                {/* Image underlay */}
-                {/* eslint-disable-next-line @next/next/no-img-element -- dynamic signed asset preview needs intrinsic aspect box for pin coordinates */}
-                <img
-                  src={assetUrl}
-                  alt="Asset Preview"
-                  className="pointer-events-none block max-h-[600px] w-auto object-contain"
-                />
-
-                {/* Keyboard-accessible click / touch overlay */}
-                <button
-                  type="button"
-                  disabled={!canAddAnnotations}
-                  aria-label="Add feedback pin on asset"
-                  className={cn(
-                    "focus-visible:ring-ring/70 pointer-events-auto absolute inset-0 z-20 appearance-none bg-transparent p-0 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-                    canAddAnnotations ? "cursor-crosshair" : "cursor-default",
-                  )}
-                  onClick={(e) => handleCanvasClick(e, null)}
-                  onTouchStart={(e) => handleTouchStart(e, null)}
-                  onTouchEnd={handleTouchEnd}
-                />
-
-                {/* Render pins */}
-                {annotations
-                  .filter(
-                    (a) =>
-                      !a.resolved && a.metadata && a.metadata.page === null,
-                  )
-                  .map((ann) => (
-                    <AnnotationPin
-                      key={ann.id}
-                      annotation={ann}
-                      onSelect={() => handleSelectSidebarPin(ann.id, null)}
-                      active={selectedPinId === ann.id}
-                    />
-                  ))}
-
-                {/* Render unsaved pending pin */}
-                {pendingPin && pendingPin.page === null && (
-                  <PendingPin x={pendingPin.x} y={pendingPin.y} />
+          {previewFailed || !assetUrl ? (
+            <div
+              role="alert"
+              className="text-muted-foreground m-auto space-y-3 text-center text-sm"
+            >
+              <p>Could not open the preview.</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {onRetryPreview && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={onRetryPreview}
+                  >
+                    Retry preview
+                  </Button>
                 )}
-
-                {/* Render inline comment popover */}
-                {pendingPin && pendingPin.page === null && (
-                  <InlinePopover
-                    x={pendingPin.x}
-                    y={pendingPin.y}
-                    onSave={handleAddAnnotation}
-                    onCancel={() => setPendingPin(null)}
-                    isSaving={isSaving}
-                  />
-                )}
+                {downloadAction}
               </div>
-            ) : (
-              /* PDF Support (Phase E) */
-              <div className="bg-muted/15 relative max-w-full space-y-8 p-4">
-                <Document
-                  file={assetUrl}
-                  onLoadSuccess={onDocumentLoadSuccess}
-                  loading={
-                    <div className="flex flex-col items-center justify-center gap-2 p-12">
-                      <Loader2
-                        className="text-accent-blue size-8 animate-spin"
-                        aria-hidden="true"
-                      />
-                      <span className="text-foreground text-sm font-medium">
-                        Opening PDF...
-                      </span>
-                    </div>
-                  }
+            </div>
+          ) : assetType === "image" ? (
+            <div className="bg-background relative mx-auto max-w-full shrink-0">
+              {!imageLoaded && (
+                <p role="status" className="p-4 text-sm">
+                  Loading preview…
+                </p>
+              )}
+              {/* eslint-disable-next-line @next/next/no-img-element -- Private preview uses the rendered image as the pin coordinate box. */}
+              <img
+                src={assetUrl}
+                alt="Asset preview"
+                className="block max-h-[600px] max-w-full object-contain"
+                onLoad={() => setImageLoaded(true)}
+                onError={() => setPreviewFailed(true)}
+              />
+              {imageLoaded && renderPins(null)}
+            </div>
+          ) : (
+            <Document
+              file={assetUrl}
+              onLoadSuccess={onDocumentLoadSuccess}
+              onSourceError={() => setPreviewFailed(true)}
+              onLoadError={() => setPreviewFailed(true)}
+              className="mx-auto flex min-w-fit shrink-0 flex-col gap-4"
+              loading={
+                <p
+                  role="status"
+                  className="flex items-center gap-2 p-6 text-sm"
                 >
-                  {Array.from(new Array(numPages ?? 0), (_, index) => {
-                    const pageNum = index + 1;
-                    return (
-                      <div
-                        key={pageNum}
-                        id={`pdf-page-${pageNum}`}
-                        className="bg-background border-border relative mx-auto overflow-hidden rounded-lg border shadow-(--shadow-panel)"
-                        style={{ width: "fit-content" }}
-                      >
-                        <Page
-                          pageNumber={pageNum}
-                          width={650}
-                          loading={
-                            <div className="bg-background/50 flex h-[800px] w-[650px] items-center justify-center">
-                              <Loader2
-                                className="text-muted-foreground size-6 animate-spin"
-                                aria-hidden="true"
-                              />
-                            </div>
-                          }
-                        />
-
-                        {/* Keyboard-accessible page click capture overlay */}
-                        <button
-                          type="button"
-                          disabled={!canAddAnnotations}
-                          aria-label={`Add feedback pin on page ${pageNum}`}
-                          className={cn(
-                            "focus-visible:ring-ring/70 pointer-events-auto absolute inset-0 z-20 appearance-none bg-transparent p-0 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-                            canAddAnnotations
-                              ? "cursor-crosshair"
-                              : "cursor-default",
-                          )}
-                          onClick={(e) => handleCanvasClick(e, pageNum)}
-                          onTouchStart={(e) => handleTouchStart(e, pageNum)}
-                          onTouchEnd={handleTouchEnd}
-                        />
-
-                        {/* Render Page Pins */}
-                        {annotations
-                          .filter(
-                            (a) =>
-                              !a.resolved &&
-                              a.metadata &&
-                              a.metadata.page === pageNum,
-                          )
-                          .map((ann) => (
-                            <AnnotationPin
-                              key={ann.id}
-                              annotation={ann}
-                              onSelect={() =>
-                                handleSelectSidebarPin(ann.id, pageNum)
-                              }
-                              active={selectedPinId === ann.id}
-                            />
-                          ))}
-
-                        {/* Unsaved page pin */}
-                        {pendingPin && pendingPin.page === pageNum && (
-                          <PendingPin x={pendingPin.x} y={pendingPin.y} />
-                        )}
-
-                        {/* Inline popover inside page coordinate space */}
-                        {pendingPin && pendingPin.page === pageNum && (
-                          <InlinePopover
-                            x={pendingPin.x}
-                            y={pendingPin.y}
-                            onSave={handleAddAnnotation}
-                            onCancel={() => setPendingPin(null)}
-                            isSaving={isSaving}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </Document>
-              </div>
-            )}
-          </div>
+                  <Loader2
+                    className="size-4 motion-safe:animate-spin"
+                    aria-hidden="true"
+                  />{" "}
+                  Opening PDF…
+                </p>
+              }
+            >
+              {width > 0 &&
+                Array.from({ length: numPages ?? 0 }, (_, index) => {
+                  const page = index + 1;
+                  return (
+                    <ProofPdfPage
+                      key={page}
+                      number={page}
+                      width={Math.floor(width * zoom)}
+                      visible={
+                        visiblePages.has(page) ||
+                        activePage === page ||
+                        pendingPin?.page === page
+                      }
+                      onError={() => setPreviewFailed(true)}
+                    >
+                      {renderPins(page)}
+                    </ProofPdfPage>
+                  );
+                })}
+            </Document>
+          )}
         </div>
 
         {/* 3. Thread side panel */}
@@ -574,7 +474,7 @@ function AnnotationPin({ annotation, onSelect, active }: AnnotationPinProps) {
           "annotation-pin-bubble ring-background transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums shadow-(--shadow-control) ring-2 select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95",
           active
             ? "bg-warning text-warning-foreground z-40 scale-110 hover:opacity-95"
-            : "portal-accent-bg hover:opacity-95",
+            : "portal-accent-bg",
         )}
       >
         {annotation.metadata.pinNumber}

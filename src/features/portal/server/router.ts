@@ -1,27 +1,14 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  exists,
-  inArray,
-  isNull,
-  ne,
-  sql,
-} from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
   createTRPCRouter,
   protectedProcedure,
   rateLimitedProcedure,
 } from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
-import { CLIENT_VISIBLE_ACTIVITY_EVENTS } from "@/lib/activity/visibility";
-import { createClient } from "@/lib/supabase/server";
 import { pool } from "@/db/pool";
 import { revalidateTag } from "next/cache";
-import type { CommentMetadata } from "@/features/comments/types";
 import {
   activityLogs,
   assets,
@@ -32,27 +19,15 @@ import {
   projects,
 } from "@/db/schema";
 import { scheduleWebhookEvents } from "@/features/webhooks/server/events";
-import { createInvoicePaymentIntent } from "./payments";
-
 import {
-  createShortLivedSignedUrl,
-  PROJECT_ASSET_TTL_SECONDS,
-} from "@/lib/storage/private-documents";
+  createInvoicePaymentIntent,
+  getInvoicePaymentStatus,
+} from "./payments";
 
-async function getSignedProjectAssetUrl(key: string): Promise<string | null> {
-  try {
-    return await createShortLivedSignedUrl(
-      {
-        bucket: "project-files",
-        key,
-        expiresInSeconds: PROJECT_ASSET_TTL_SECONDS,
-      },
-      await createClient(),
-    );
-  } catch {
-    return null;
-  }
-}
+import { signProjectFiles } from "@/features/files/server/preview";
+import { getFilePreviewType } from "@/features/files/preview-type";
+import { listPortalActivity } from "./activity";
+import { loadProofAnnotations } from "./annotations";
 
 async function resolveClient(ctx: {
   userId: string;
@@ -185,37 +160,10 @@ export const portalRouter = createTRPCRouter({
   recentActivity: protectedProcedure.query(async ({ ctx }) => {
     const client = await resolveClient(ctx);
 
-    return withRLS({ userId: ctx.userId, orgId: client.orgId }, async (tx) => {
-      return tx
-        .select({
-          id: activityLogs.id,
-          projectId: activityLogs.projectId,
-          actorId: activityLogs.actorId,
-          eventType: activityLogs.eventType,
-          metadata: activityLogs.metadata,
-          createdAt: activityLogs.createdAt,
-        })
-        .from(activityLogs)
-        .where(
-          and(
-            eq(activityLogs.orgId, client.orgId),
-            inArray(activityLogs.eventType, CLIENT_VISIBLE_ACTIVITY_EVENTS),
-            exists(
-              tx
-                .select({ one: sql`1` })
-                .from(projects)
-                .where(
-                  and(
-                    eq(projects.id, activityLogs.projectId),
-                    eq(projects.clientId, client.id),
-                    eq(projects.orgId, client.orgId),
-                  ),
-                ),
-            ),
-          ),
-        )
-        .orderBy(desc(activityLogs.createdAt))
-        .limit(10);
+    return listPortalActivity({
+      orgId: client.orgId,
+      userId: ctx.userId,
+      clientId: client.id,
     });
   }),
 
@@ -256,7 +204,7 @@ export const portalRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const client = await resolveClient(ctx);
 
-      return withRLS(
+      const rows = await withRLS(
         { userId: ctx.userId, orgId: client.orgId },
         async (tx) => {
           const project = await tx.query.projects.findFirst({
@@ -329,139 +277,36 @@ export const portalRouter = createTRPCRouter({
             )
             .orderBy(desc(assets.updatedAt));
 
-          // Fetch annotations counts and signed urls in parallel
-          return Promise.all(
-            rows.map(async (row) => {
-              const signedUrl = row.currentVersion?.storagePath
-                ? await getSignedProjectAssetUrl(row.currentVersion.storagePath)
-                : null;
-
-              const commentsModule = await import("@/db/schema");
-
-              const openCountRes = await tx
-                .select({ count: sql<number>`count(*)::int` })
-                .from(commentsModule.comments)
-                .where(
-                  and(
-                    eq(commentsModule.comments.assetId, row.id),
-                    eq(commentsModule.comments.orgId, client.orgId),
-                    isNull(commentsModule.comments.parentId),
-                    eq(commentsModule.comments.resolved, false),
-                  ),
-                );
-
-              const totalCountRes = await tx
-                .select({ count: sql<number>`count(*)::int` })
-                .from(commentsModule.comments)
-                .where(
-                  and(
-                    eq(commentsModule.comments.assetId, row.id),
-                    eq(commentsModule.comments.orgId, client.orgId),
-                    isNull(commentsModule.comments.parentId),
-                  ),
-                );
-
-              const annotationsList = await tx.query.comments.findMany({
-                where: and(
-                  eq(commentsModule.comments.assetId, row.id),
-                  eq(commentsModule.comments.orgId, client.orgId),
-                  isNull(commentsModule.comments.parentId),
-                  eq(commentsModule.comments.resolved, false),
-                ),
-                with: {
-                  author: {
-                    columns: {
-                      id: true,
-                      name: true,
-                      avatarUrl: true,
-                      email: true,
-                    },
-                  },
-                  replies: {
-                    with: {
-                      author: {
-                        columns: {
-                          id: true,
-                          name: true,
-                          avatarUrl: true,
-                          email: true,
-                        },
-                      },
-                    },
-                    orderBy: [asc(commentsModule.comments.createdAt)],
-                  },
-                },
-              });
-
-              // Resolve roles
-              const authorIds = new Set<string>();
-              for (const c of annotationsList) {
-                authorIds.add(c.authorId);
-                if (c.replies) {
-                  for (const r of c.replies) {
-                    authorIds.add(r.authorId);
-                  }
-                }
-              }
-
-              const authorIdsArr = Array.from(authorIds);
-              const memberships =
-                authorIdsArr.length > 0
-                  ? await tx.query.orgMemberships.findMany({
-                      where: and(
-                        eq(commentsModule.orgMemberships.orgId, row.orgId),
-                        inArray(
-                          commentsModule.orgMemberships.userId,
-                          authorIdsArr,
-                        ),
-                      ),
-                      columns: { userId: true, role: true },
-                    })
-                  : [];
-              const roleByUserId = new Map(
-                memberships.map((m) => [m.userId, m.role]),
-              );
-
-              const formatUser = (
-                u: {
-                  id: string;
-                  name: string | null;
-                  avatarUrl: string | null;
-                  email: string | null;
-                },
-                id: string,
-              ) => ({
-                ...u,
-                email: u.email ?? "",
-                role: roleByUserId.get(id) ?? null,
-              });
-
-              const sortedAnnotations = annotationsList.map((c) => ({
-                ...c,
-                author: formatUser(c.author, c.authorId),
-                replies: c.replies.map((r) => ({
-                  ...r,
-                  author: formatUser(r.author, r.authorId),
-                })),
-              }));
-
-              sortedAnnotations.sort((a, b) => {
-                const pinA = (a.metadata as CommentMetadata)?.pinNumber ?? 0;
-                const pinB = (b.metadata as CommentMetadata)?.pinNumber ?? 0;
-                return pinA - pinB;
-              });
-
-              return {
-                ...row,
-                signedUrl,
-                openAnnotationsCount: openCountRes[0]?.count ?? 0,
-                hasAnnotations: (totalCountRes[0]?.count ?? 0) > 0,
-                initialAnnotations: sortedAnnotations,
-              };
-            }),
+          const annotations = await loadProofAnnotations(
+            tx,
+            client.orgId,
+            rows.map(({ id }) => id),
           );
+          return rows.map((row) => {
+            const initialAnnotations = annotations.get(row.id) ?? [];
+            return {
+              ...row,
+              openAnnotationsCount: initialAnnotations.filter(
+                (item) => !item.resolved,
+              ).length,
+              hasAnnotations: initialAnnotations.length > 0,
+              initialAnnotations,
+            };
+          });
         },
       );
+
+      const signedUrls = await signProjectFiles(
+        rows.map((row) =>
+          getFilePreviewType(row.type)
+            ? (row.currentVersion?.storagePath ?? null)
+            : null,
+        ),
+      );
+      return rows.map((row, index) => ({
+        ...row,
+        signedUrl: signedUrls[index] ?? null,
+      }));
     }),
 
   createPaymentIntent: rateLimitedProcedure
@@ -473,6 +318,13 @@ export const portalRouter = createTRPCRouter({
         client,
         invoiceId: input.invoiceId,
       });
+    }),
+
+  paymentStatus: rateLimitedProcedure
+    .input(z.object({ invoiceId: z.uuid() }))
+    .query(async ({ ctx, input }) => {
+      const client = await resolveClient(ctx);
+      return getInvoicePaymentStatus(ctx.userId, client, input.invoiceId);
     }),
 
   /** Approve eligible files owned by the current portal client. */
@@ -550,6 +402,6 @@ export const portalRouter = createTRPCRouter({
         })),
       );
       revalidateTag(`org-${client.orgId}-files`, { expire: 0 });
-      return { success: true, approvedCount: approvedIds.length };
+      return { success: true, approvedCount: approvedIds.length, approvedIds };
     }),
 });
