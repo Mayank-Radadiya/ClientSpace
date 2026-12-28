@@ -107,6 +107,22 @@ it("denies upload issuance to a non-member of the project's team", async () => {
   expect(mocks.issue).not.toHaveBeenCalled();
 });
 
+it("rejects unsupported auto-approval before issuing an upload URL", async () => {
+  await expect(
+    getUploadToken({ ...upload, autoApproveAfterDays: 3 }),
+  ).resolves.toEqual({ error: "Automatic file approval is not supported." });
+  expect(mocks.issue).not.toHaveBeenCalled();
+});
+
+it("rejects unsupported auto-approval before recording a version", async () => {
+  const input = await requestUpload();
+  await expect(
+    createFileVersion({ ...input, autoApproveAfterDays: 3 }),
+  ).resolves.toEqual({ error: "Automatic file approval is not supported." });
+  expect(mocks.info).not.toHaveBeenCalled();
+  expect(mocks.insert).not.toHaveBeenCalled();
+});
+
 it("denies finalization by a different user even if they may access the project", async () => {
   const input = await requestUpload();
   mocks.session.mockResolvedValue({

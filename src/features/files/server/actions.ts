@@ -68,7 +68,6 @@ export async function getUploadToken(input: unknown): Promise<ActionState> {
         pendingAssetName: request.fileName,
         folderId,
         existingAssetId: request.existingAssetId ?? null,
-        autoApproveAfterDays: request.autoApproveAfterDays ?? null,
       },
     };
   } catch (error) {

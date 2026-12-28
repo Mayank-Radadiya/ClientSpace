@@ -233,7 +233,6 @@ export const portalRouter = createTRPCRouter({
               type: assets.type,
               currentVersionId: assets.currentVersionId,
               approvalStatus: assets.approvalStatus,
-              autoApproveAt: assets.autoApproveAt,
               deletedAt: assets.deletedAt,
               createdAt: assets.createdAt,
               updatedAt: assets.updatedAt,

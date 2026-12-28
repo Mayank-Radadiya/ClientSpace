@@ -181,9 +181,6 @@ export async function createFileVersionInDb(
         throw new UploadValidationError(
           "File name is required for new assets.",
         );
-      const autoApproveAt = input.autoApproveAfterDays
-        ? businessDaysFromNow(input.autoApproveAfterDays)
-        : null;
       const [asset] = await tx
         .insert(assets)
         .values({
@@ -193,7 +190,6 @@ export async function createFileVersionInDb(
           name: input.fileName.replace(/\p{Cc}/gu, "").trim(),
           type: input.fileType,
           approvalStatus: "pending_review",
-          autoApproveAt,
         })
         .returning({ id: assets.id });
       if (!asset) throw new Error("Failed to insert asset.");
@@ -242,16 +238,6 @@ export async function createFileVersionInDb(
     if (!asset) throw new Error("Failed to update asset.");
     return { asset, version };
   });
-}
-
-function businessDaysFromNow(days: number): Date {
-  const result = new Date();
-  for (let added = 0; added < days; ) {
-    result.setDate(result.getDate() + 1);
-    const day = result.getDay();
-    if (day !== 0 && day !== 6) added++;
-  }
-  return result;
 }
 
 /** Delete a file visible to the assigned team in the active organization. */

@@ -440,8 +440,7 @@ export const assets = pgTable(
     approvalStatus: approvalStatusEnum("approval_status")
       .default("pending_review")
       .notNull(),
-    // Inngest cron checks this column to auto-approve files with no action taken.
-    // null means auto-approve is disabled for this asset.
+    // Legacy metadata retained for existing asset rows.
     autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }), // Soft delete
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -467,7 +466,7 @@ export const assets = pgTable(
       t.deletedAt,
       t.updatedAt,
     ),
-    index("assets_auto_approve_idx").on(t.autoApproveAt), // Inngest cron hot path
+    index("assets_auto_approve_idx").on(t.autoApproveAt),
     index("assets_project_folder_created_idx").on(
       t.projectId,
       t.folderId,
