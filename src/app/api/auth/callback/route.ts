@@ -1,11 +1,10 @@
+import { parseReturnPath } from "@/lib/auth/return-path";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
 import { createClient } from "@/lib/supabase/server";
 import { withRLS } from "@/db/createDrizzleClient";
 import { orgMemberships } from "@/db/schema";
-
-// const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -18,10 +17,7 @@ const COOKIE_OPTIONS = {
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  let next = searchParams.get("next") ?? "/dashboard";
-  if (!next.startsWith("/") || next.startsWith("//")) {
-    next = "/dashboard";
-  }
+  const next = parseReturnPath(searchParams.get("next")) ?? "/dashboard";
 
   if (code) {
     const supabase = await createClient();

@@ -1,5 +1,7 @@
 "use server";
 
+import { getClientIp } from "@/lib/auth/client-ip";
+
 import { checkSharedRateLimit } from "@/lib/rate-limit-availability";
 
 import { createHash, randomUUID } from "node:crypto";
@@ -49,10 +51,10 @@ const inputSchema = z.object({
 /** Record one signature against the document associated with this signing link. */
 export async function signContractAction(input: unknown): Promise<void> {
   const requestHeaders = await headers();
-  const ip = requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const ip = getClientIp(requestHeaders);
   const success = await checkSharedRateLimit(
     contractSignRateLimit,
-    ip || "unknown",
+    ip ?? "unknown",
   );
   if (!success) throw new Error(RATE_LIMIT_ERROR);
 

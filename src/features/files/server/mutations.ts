@@ -1,8 +1,18 @@
+import { hkdfSync } from "node:crypto";
 import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import type { TransactionScope } from "@/db/rls";
 import { revalidateTag } from "next/cache";
 import { privateObject } from "@/lib/storage/private-documents";
-import { and, count, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  sql,
+} from "drizzle-orm";
 import {
   assets,
   clients,
@@ -23,10 +33,18 @@ import type { CreateFileVersionInput } from "../schemas";
 
 type FileContext = { orgId: string; userId: string; role: string };
 
+/** Use a dedicated upload key or derive a purpose-specific subkey during rollout. */
 export function getUploadKeySecret(): string {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!secret) throw new Error("Upload storage is unavailable.");
-  return secret;
+  const dedicated = process.env.UPLOAD_KEY_SECRET;
+  if (dedicated?.trim()) return dedicated;
+
+  const root =
+    process.env.INTERNAL_API_SECRET?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!root) throw new Error("Upload storage is unavailable.");
+  return Buffer.from(
+    hkdfSync("sha256", root, "", "clientspace:upload-key:v1", 32),
+  ).toString("base64url");
 }
 
 /** Resolve the current user's permitted upload destination and size limit. */
@@ -54,6 +72,7 @@ export async function authorizeUpload(
           eq(clients.orgId, ctx.orgId),
           eq(clients.userId, ctx.userId),
           eq(clients.status, "active"),
+          ne(clients.lifecycleStatus, "archived"),
         ),
         columns: { id: true },
       }));

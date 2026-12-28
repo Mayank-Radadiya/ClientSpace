@@ -8,7 +8,7 @@ export default function AssetStatusEmailPreview() {
       assetName="Homepage Hero Concept.png"
       projectName="Acme Website Redesign"
       actionUrl="http://localhost:3000/projects/123"
-      bodyHtml="The client approved this file. You can proceed to final delivery."
+      bodyText="The client approved this file. You can proceed to final delivery."
     />
   );
 }
@@ -21,7 +21,7 @@ export function ChangesRequestedPreview() {
       assetName="Homepage Hero Concept.png"
       projectName="Acme Website Redesign"
       actionUrl="http://localhost:3000/projects/123"
-      bodyHtml="The client requested updates to typography and spacing."
+      bodyText="The client requested updates to typography and spacing."
     />
   );
 }

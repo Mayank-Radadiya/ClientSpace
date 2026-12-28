@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { getMutationRateLimiter, mutationRateLimiter } from "./redis";
+import {
+  getMutationRateLimiter,
+  isTokenBlocked,
+  mutationRateLimiter,
+} from "./redis";
 
-const limit = vi.hoisted(() => vi.fn());
-vi.mock("@upstash/redis", () => ({ Redis: { fromEnv: () => ({}) } }));
+const { limit, get } = vi.hoisted(() => ({ limit: vi.fn(), get: vi.fn() }));
+vi.mock("@upstash/redis", () => ({ Redis: { fromEnv: () => ({ get }) } }));
 vi.mock("@upstash/ratelimit", () => ({
   Ratelimit: class {
     static slidingWindow = vi.fn();
@@ -48,4 +52,15 @@ it("denies missing Redis in production even after a limiter has been cached", as
   await expect(getMutationRateLimiter().limit("actor")).rejects.toThrow(
     /temporarily unavailable/i,
   );
+});
+
+it("fails closed when the production token blocklist is unavailable", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  get.mockRejectedValueOnce(new Error("connection unavailable"));
+  await expect(isTokenBlocked("previous-token")).resolves.toBe(true);
+});
+
+it("recognizes the block flag as decoded by Upstash", async () => {
+  get.mockResolvedValueOnce(1);
+  await expect(isTokenBlocked("previous-token")).resolves.toBe(true);
 });

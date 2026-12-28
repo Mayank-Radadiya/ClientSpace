@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getSessionContext } from "@/lib/auth/session";
 import { InvoicePaymentConflict } from "@/lib/stripe/payment-intents";
 import {
+  bulkUpdateInvoiceStatus,
   createInvoice,
   deleteInvoices,
   updateInvoice,
@@ -23,8 +24,9 @@ const input = {
   items: [{ description: "Consulting", quantity: 1, unitPriceCents: 100 }],
 };
 
+const limit = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/redis", () => ({
-  getMutationRateLimiter: () => ({ limit: async () => ({ success: true }) }),
+  getMutationRateLimiter: () => ({ limit }),
 }));
 vi.mock("@/lib/auth/session", () => ({ getSessionContext: vi.fn() }));
 vi.mock("@/db/createDrizzleClient", () => ({
@@ -52,6 +54,10 @@ const preflightTransaction = {
 };
 
 beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.invalid");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
+  limit.mockResolvedValue({ success: true });
   vi.mocked(getSessionContext).mockResolvedValue({
     orgId: "org",
     userId: "owner",
@@ -61,7 +67,10 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 it.each([
   {
@@ -154,4 +163,32 @@ it("returns the safe paid invoice edit conflict after settlement", async () => {
   await expect(updateInvoice({ ...input, id: invoiceId })).resolves.toEqual({
     error: message,
   });
+});
+
+it.each([0, 101])(
+  "rejects bulk status updates with %s invoice IDs",
+  async (size) => {
+    const invoiceIds = Array.from({ length: size }, () => invoiceId);
+    await expect(
+      bulkUpdateInvoiceStatus({ invoiceIds, status: "sent" }),
+    ).resolves.toMatchObject({
+      updatedIds: [],
+      error: "Invalid or unauthorized invoice selection.",
+    });
+    expect(updateInvoiceStatusInDb).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  () => createInvoice(input),
+  () => updateInvoice({ ...input, id: invoiceId }),
+  () => updateInvoiceStatus({ invoiceId, status: "sent" }),
+  () => bulkUpdateInvoiceStatus({ invoiceIds: [invoiceId], status: "sent" }),
+  () => deleteInvoices([invoiceId]),
+])("blocks invoice writes when the user quota is exhausted", async (submit) => {
+  limit.mockResolvedValue({ success: false });
+  await expect(submit()).resolves.toMatchObject({
+    error: expect.stringMatching(/too many/i),
+  });
+  expect(limit).toHaveBeenCalledWith("owner");
 });

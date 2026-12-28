@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
+import {
+  createTRPCRouter,
+  protectedProcedure,
+  rateLimitedProcedure,
+} from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
 import { comments, orgMemberships, assets, users } from "@/db/schema";
 import { TRPCError } from "@trpc/server";
@@ -79,7 +83,7 @@ export const commentsRouter = createTRPCRouter({
       });
     }),
 
-  createAnnotation: protectedProcedure
+  createAnnotation: rateLimitedProcedure
     .input(
       z.object({
         assetId: z.string().uuid(),
@@ -182,7 +186,7 @@ export const commentsRouter = createTRPCRouter({
       return annotation;
     }),
 
-  createReply: protectedProcedure
+  createReply: rateLimitedProcedure
     .input(
       z.object({
         parentId: z.string().uuid(),

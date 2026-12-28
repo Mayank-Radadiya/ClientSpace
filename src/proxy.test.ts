@@ -418,3 +418,37 @@ describe("proxy request headers", () => {
     );
   });
 });
+
+it.each([
+  "/forgot-password",
+  "/verify",
+  "/update-password",
+  "/invite/accept",
+  "/portal/update-password",
+])("applies the auth quota to %s submissions", async (path) => {
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.invalid");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "fixture");
+  vi.stubEnv("VERCEL", "1");
+  limit.mockResolvedValue({ success: false });
+  const incoming = request("clientspace.qzz.io", path, "POST");
+  incoming.headers.set("x-forwarded-for", "192.0.2.1");
+  incoming.headers.set("x-vercel-forwarded-for", "203.0.113.5");
+  expect((await proxy(incoming)).status).toBe(429);
+  expect(limit).toHaveBeenCalledWith("auth_203.0.113.5");
+  expect(getUser).not.toHaveBeenCalled();
+});
+
+it("permits local next start hosts and requires explicit hosted production opt-in", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("VERCEL_ENV", undefined);
+  vi.stubEnv("ALLOW_LOCAL_HOSTS", undefined);
+  expect(isClientspaceDomain("localhost:3000")).toBe(true);
+  expect(isClientspaceDomain("127.0.0.1:3000")).toBe(true);
+  vi.stubEnv("VERCEL_ENV", "production");
+  expect(isClientspaceDomain("localhost:3000", "https://localhost:3000")).toBe(
+    false,
+  );
+  expect((await proxy(request("127.0.0.1:3000"))).status).toBe(404);
+  vi.stubEnv("ALLOW_LOCAL_HOSTS", "true");
+  expect(isClientspaceDomain("127.0.0.1:3000")).toBe(true);
+});
