@@ -164,7 +164,30 @@ export function SigningPageClient({
 
       if (tab === "draw") {
         const canvas = canvasRef.current;
-        signatureDataUrl = canvas?.toDataURL("image/png");
+        const ctx = canvas?.getContext("2d");
+        const pixels =
+          canvas && ctx
+            ? ctx.getImageData(0, 0, canvas.width, canvas.height).data
+            : null;
+        const visibleInk = pixels?.some(
+          (alpha, index) =>
+            index % 4 === 3 &&
+            alpha *
+              (255 -
+                Math.min(
+                  pixels[index - 3]!,
+                  pixels[index - 2]!,
+                  pixels[index - 1]!,
+                )) >=
+              16 * 255,
+        );
+        if (!visibleInk || !canvas) {
+          setHasDrawn(false);
+          setIsPending(false);
+          setError("Draw a visible signature before signing.");
+          return;
+        }
+        signatureDataUrl = canvas.toDataURL("image/png");
       }
 
       await signContractAction({
@@ -326,7 +349,10 @@ export function SigningPageClient({
                       type="button"
                       id={`signature-tab-${t}`}
                       aria-pressed={tab === t}
-                      onClick={() => setTab(t)}
+                      onClick={() => {
+                        onPointerUp();
+                        setTab(t);
+                      }}
                       className={cn(
                         "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-3 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 motion-safe:active:scale-[0.985]",
                         tab === t
@@ -361,39 +387,38 @@ export function SigningPageClient({
                 )}
 
                 {/* Draw mode */}
-                {tab === "draw" && (
-                  <div className="space-y-2">
-                    <div className="relative">
-                      <canvas
-                        ref={canvasRef}
-                        id="signature-canvas"
-                        width={600}
-                        height={150}
-                        className="bg-background border-control min-h-24 w-full cursor-crosshair touch-none rounded-md border"
-                        onPointerDown={onPointerDown}
-                        onPointerMove={onPointerMove}
-                        onPointerUp={onPointerUp}
-                        onPointerLeave={onPointerUp}
-                        style={{ touchAction: "none" }}
-                      />
-                      {!hasDrawn && (
-                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                          <span className="text-muted-foreground text-sm">
-                            Draw your signature here
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={clearCanvas}
-                      className="text-link transition-control hover:bg-accent-blue-soft focus-visible:ring-ring/70 focus-visible:ring-offset-background inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:opacity-80 disabled:pointer-events-none disabled:opacity-50"
-                    >
-                      <Eraser size={12} />
-                      Clear
-                    </button>
+                <div hidden={tab !== "draw"} className="space-y-2">
+                  <div className="relative">
+                    <canvas
+                      ref={canvasRef}
+                      id="signature-canvas"
+                      width={600}
+                      height={150}
+                      className="bg-background border-control min-h-24 w-full cursor-crosshair touch-none rounded-md border"
+                      onPointerDown={onPointerDown}
+                      onPointerMove={onPointerMove}
+                      onPointerUp={onPointerUp}
+                      onPointerCancel={onPointerUp}
+                      onPointerLeave={onPointerUp}
+                      style={{ touchAction: "none" }}
+                    />
+                    {!hasDrawn && (
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <span className="text-muted-foreground text-sm">
+                          Draw your signature here
+                        </span>
+                      </div>
+                    )}
                   </div>
-                )}
+                  <button
+                    type="button"
+                    onClick={clearCanvas}
+                    className="text-link transition-control hover:bg-accent-blue-soft focus-visible:ring-ring/70 focus-visible:ring-offset-background inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:opacity-80 disabled:pointer-events-none disabled:opacity-50"
+                  >
+                    <Eraser size={12} />
+                    Clear
+                  </button>
+                </div>
               </div>
 
               {/* Agreement + submit */}

@@ -33,8 +33,14 @@ export function DigestEditor({
   canPublish: boolean;
   refresh: () => void;
 }) {
-  const [summary, setSummary] = useState(digest.summaryMarkdown);
-  const [orders, setOrders] = useState(digest.changeOrders.join("\n"));
+  const serverCopy = {
+    summary: digest.summaryMarkdown,
+    orders: digest.changeOrders.join("\n"),
+  };
+  const serverVersion = { revision: digest.revision, ...serverCopy };
+  const [baseline, setBaseline] = useState(serverVersion);
+  const [copy, setCopy] = useState(serverCopy);
+  const { summary, orders } = copy;
   const [preview, setPreview] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const submitting = useRef(false);
@@ -48,15 +54,9 @@ export function DigestEditor({
       .map((item) => item.trim())
       .filter(Boolean),
   });
-  const dirty =
-    summary !== digest.summaryMarkdown ||
-    orders !== digest.changeOrders.join("\n");
-  const edit = trpc.statusDigests.edit.useMutation({
-    onSuccess: () => {
-      toast.success("Draft saved.");
-      refresh();
-    },
-  });
+  const dirty = summary !== baseline.summary || orders !== baseline.orders;
+  const serverIsNewer = digest.revision > baseline.revision;
+  const edit = trpc.statusDigests.edit.useMutation();
   function showDelivery(
     outcome:
       | "sent"
@@ -111,11 +111,42 @@ export function DigestEditor({
   }
   const draft = digest.status === "draft";
   const showingPreview = preview || !draft;
-  const payload = { scope, id: digest.id, revision: digest.revision };
+  const payload = { scope, id: digest.id, revision: baseline.revision };
   const busy = edit.isPending || publish.isPending || retryEmail.isPending;
-  const changed =
+  const conflict =
     edit.error?.data?.code === "CONFLICT" ||
     publish.error?.data?.code === "CONFLICT";
+  const changed = conflict || (serverIsNewer && dirty);
+
+  if (serverIsNewer && !dirty && !busy && !conflict) {
+    setBaseline(serverVersion);
+    setCopy(serverCopy);
+  }
+
+  function reconcile(keepEdits: boolean) {
+    setBaseline(serverVersion);
+    if (!keepEdits) setCopy(serverCopy);
+    edit.reset();
+    publish.reset();
+  }
+
+  async function saveDraft() {
+    if (!parsed.success || !dirty || changed) return;
+    const result = await edit.mutateAsync({ ...payload, ...parsed.data });
+    const acknowledged = {
+      revision: result.revision,
+      summary: parsed.data.summaryMarkdown,
+      orders: parsed.data.changeOrders.join("\n"),
+    };
+    setBaseline(acknowledged);
+    setCopy((current) => ({
+      summary:
+        current.summary === summary ? acknowledged.summary : current.summary,
+      orders: current.orders === orders ? acknowledged.orders : current.orders,
+    }));
+    toast.success("Draft saved.");
+    refresh();
+  }
 
   return (
     <section
@@ -161,10 +192,7 @@ export function DigestEditor({
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (parsed.success)
-              void submit(() =>
-                edit.mutateAsync({ ...payload, ...parsed.data }),
-              );
+            void submit(saveDraft);
           }}
         >
           <label className="grid gap-1.5 text-xs font-medium">
@@ -175,7 +203,10 @@ export function DigestEditor({
               className="[&_textarea]:min-h-32 [&_textarea]:leading-relaxed"
               maxLength={digestSummaryLimit}
               value={summary}
-              onChange={(event) => setSummary(event.target.value)}
+              onChange={(event) => {
+                const summary = event.target.value;
+                setCopy((current) => ({ ...current, summary }));
+              }}
             />
           </label>
           <label className="grid gap-1.5 text-xs font-medium">
@@ -186,7 +217,10 @@ export function DigestEditor({
               maxLength={10_020}
               aria-describedby="orders-format"
               value={orders}
-              onChange={(event) => setOrders(event.target.value)}
+              onChange={(event) => {
+                const orders = event.target.value;
+                setCopy((current) => ({ ...current, orders }));
+              }}
             />
             <span id="orders-format" className="text-muted-foreground text-xs">
               Enter one request per line, up to 20 requests and 500 characters
@@ -220,7 +254,12 @@ export function DigestEditor({
                     variant={showingPreview ? "default" : "outline"}
                   />
                 }
-                disabled={dirty || busy || changed}
+                disabled={
+                  dirty ||
+                  busy ||
+                  changed ||
+                  digest.revision !== baseline.revision
+                }
               >
                 Send digest
               </AlertDialogTrigger>
@@ -374,9 +413,40 @@ export function DigestEditor({
         </p>
       )}
       {changed && (
-        <Button type="button" variant="outline" size="sm" onClick={refresh}>
-          Refresh digest
-        </Button>
+        <div className="space-y-2">
+          <p role="status" className="text-muted-foreground text-sm">
+            This digest changed elsewhere.
+            {dirty && " Your edits are still here."}
+          </p>
+          {serverIsNewer ? (
+            <div className="flex flex-wrap gap-2">
+              {draft && dirty && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => reconcile(true)}
+                >
+                  Keep my edits
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => reconcile(false)}
+              >
+                Load latest version
+              </Button>
+            </div>
+          ) : (
+            <Button type="button" variant="outline" size="sm" onClick={refresh}>
+              Refresh digest
+            </Button>
+          )}
+        </div>
       )}
     </section>
   );

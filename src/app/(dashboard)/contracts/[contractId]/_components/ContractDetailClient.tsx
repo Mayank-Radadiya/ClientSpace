@@ -36,10 +36,12 @@ import Link from "next/link";
 
 interface ContractDetailClientProps {
   contractId: string;
+  canManageContracts: boolean;
 }
 
 export function ContractDetailClient({
   contractId,
+  canManageContracts,
 }: ContractDetailClientProps) {
   const router = useRouter();
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -120,7 +122,7 @@ export function ContractDetailClient({
     );
   }
 
-  if (error || !contract) {
+  if (!contract) {
     return (
       <div
         role="alert"
@@ -147,10 +149,10 @@ export function ContractDetailClient({
     );
   }
 
-  const isDraft = contract.status === "draft";
+  const canEditDraft = canManageContracts && contract.status === "draft";
   const isSent = contract.status === "sent" || contract.status === "viewed";
   const isSigned = contract.status === "signed";
-  const isVoidable = isSent;
+  const isVoidable = canManageContracts && isSent;
 
   const clientLabel =
     contract.client?.companyName ??
@@ -171,7 +173,11 @@ export function ContractDetailClient({
       {/* Top bar */}
       <div className="bg-card grid min-w-0 gap-2 border-b px-4 py-4 sm:px-6">
         <button
-          onClick={() => router.push("/contracts")}
+          onClick={() => {
+            const navigate = () => router.push("/contracts");
+            if (editorRef.current) void editorRef.current.leave(navigate);
+            else navigate();
+          }}
           className="text-link hover:bg-accent-blue-soft focus-visible:outline-ring flex w-fit items-center gap-1.5 rounded-md px-1.5 py-1 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
         >
           <ArrowLeft size={15} />
@@ -195,10 +201,11 @@ export function ContractDetailClient({
       <div className="flex min-w-0 flex-1 flex-col xl:flex-row">
         {/* Left: Editor or read-only HTML */}
         <div className="min-w-0 p-4 sm:p-6 xl:flex-1">
-          {isDraft ? (
+          {canEditDraft ? (
             <ContractEditor
               ref={editorRef}
               readOnly={isSending}
+              key={contractId}
               contractId={contractId}
               initialHtml={sanitizedBodyHtml}
               resolvedData={resolvedData}
@@ -261,7 +268,7 @@ export function ContractDetailClient({
             <p className="text-muted-foreground text-xs font-medium">Actions</p>
 
             {/* Send to client */}
-            {isDraft && (
+            {canEditDraft && (
               <Button
                 id="send-contract-btn"
                 className="w-full gap-2"

@@ -7,13 +7,14 @@ import { ContractDetailClient } from "./ContractDetailClient";
 
 const mocks = vi.hoisted(() => ({
   status: "draft",
+  push: vi.fn(),
   updateContract: vi.fn(),
   sendContract: vi.fn(),
   registerUpdate: vi.fn(),
   setEditable: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("@tiptap/react", () => ({
   EditorContent: () => null,
   useEditorState: () => null,
@@ -71,7 +72,9 @@ beforeEach(async () => {
   document.body.append(container);
   root = createRoot(container);
   await act(() =>
-    root.render(<ContractDetailClient contractId="contract-draft" />),
+    root.render(
+      <ContractDetailClient contractId="contract-draft" canManageContracts />,
+    ),
   );
 });
 
@@ -85,7 +88,9 @@ it.each([
 ])("shows the contract lifecycle at %s", async (status, label) => {
   mocks.status = status;
   await act(() =>
-    root.render(<ContractDetailClient contractId="contract-draft" />),
+    root.render(
+      <ContractDetailClient contractId="contract-draft" canManageContracts />,
+    ),
   );
   expect(
     container.querySelector(
@@ -155,4 +160,80 @@ it("aborts signing delivery when saving the pending draft fails", async () => {
     bodyHtml: "<p>Unsaved changes</p>",
   });
   expect(mocks.sendContract).toHaveBeenCalledOnce();
+});
+
+it("waits for a pending edit before following the Contracts link", async () => {
+  let finish = () => {};
+  mocks.updateContract.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  await act(() => edit("<p>Edited before leaving</p>"));
+  const back = [...container.querySelectorAll("button, a")].find(
+    (element) => element.textContent?.trim() === "Contracts",
+  ) as HTMLElement;
+  await act(() => back.click());
+  expect(mocks.updateContract).toHaveBeenCalledOnce();
+  expect(mocks.push).not.toHaveBeenCalled();
+  await act(finish);
+  expect(mocks.push).toHaveBeenCalledWith("/contracts");
+});
+
+it("warns during reload and lets the editor retry a failed save", async () => {
+  mocks.updateContract.mockRejectedValueOnce(new Error("write failed"));
+  await act(() => edit("<p>Still here</p>"));
+  const unload = () =>
+    window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  expect(unload()).toBe(false);
+  await act(() => vi.advanceTimersByTimeAsync(1500));
+  expect(container.textContent).toContain("Save failed");
+
+  const retry = [...container.querySelectorAll("button")].find(
+    (button) => button.textContent === "Retry save",
+  );
+  expect(retry).toBeDefined();
+  mocks.updateContract.mockResolvedValueOnce(undefined);
+  await act(() => retry?.click());
+  expect(unload()).toBe(true);
+  expect(mocks.updateContract).toHaveBeenLastCalledWith({
+    contractId: "contract-draft",
+    bodyHtml: "<p>Still here</p>",
+  });
+});
+
+it.each(["draft", "sent"])(
+  "shows %s contracts to members without mutation controls",
+  async (status) => {
+    mocks.status = status;
+    const props = { contractId: "contract-draft", canManageContracts: false };
+    await act(() => root.render(<ContractDetailClient {...props} />));
+    expect(container.textContent).toContain("Original draft");
+    expect(container.querySelector("#send-contract-btn")).toBeNull();
+    expect(container.textContent).not.toContain("Void contract");
+  },
+);
+
+it("waits for a failed sidebar save and stays when discard is cancelled", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const link = document.createElement("a");
+  link.href = "/projects";
+  const navigate = vi.fn((event: MouseEvent) => event.preventDefault());
+  link.addEventListener("click", navigate);
+  document.body.append(link);
+  try {
+    mocks.updateContract.mockRejectedValueOnce(new Error("offline"));
+    await act(() => edit("<p>Changed in draft</p>"));
+    await act(() => link.click());
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("discard"));
+    expect(navigate).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Save failed");
+
+    mocks.updateContract.mockResolvedValueOnce(undefined);
+    await act(() => link.click());
+    expect(navigate).toHaveBeenCalledOnce();
+  } finally {
+    link.remove();
+    confirm.mockRestore();
+  }
 });

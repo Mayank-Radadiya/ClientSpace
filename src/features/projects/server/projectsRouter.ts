@@ -17,6 +17,7 @@ import {
   ProjectStatusForbidden,
   ProjectQuotaExceeded,
   ProjectChecklistReassignmentConflict,
+  ProjectDateOrderError,
 } from "./mutations";
 import { projectSchema, updateProjectSchema } from "../schemas";
 import { withRLS } from "@/db/createDrizzleClient";
@@ -112,7 +113,11 @@ export const projectsRouter = createTRPCRouter({
         );
         return updatedProject;
       } catch (error) {
-        if (error instanceof ProjectChecklistReassignmentConflict) throw error;
+        if (
+          error instanceof ProjectChecklistReassignmentConflict ||
+          error instanceof ProjectDateOrderError
+        )
+          throw error;
         if (error instanceof ProjectStatusForbidden) {
           throw new TRPCError({ code: "FORBIDDEN", message: error.message });
         }

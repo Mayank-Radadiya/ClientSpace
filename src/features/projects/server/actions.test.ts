@@ -9,6 +9,7 @@ import {
 
 const { withRLS } = vi.hoisted(() => ({ withRLS: vi.fn() }));
 vi.mock("@/db/createDrizzleClient", () => ({ withRLS }));
+vi.mock("./cache", () => ({ revalidateProjectCache: vi.fn() }));
 vi.mock("@/lib/auth/session", () => ({
   getSessionContext: async () => ({
     orgId: "workspace",
@@ -89,4 +90,61 @@ it.each([
   ).resolves.toEqual({
     error: message,
   });
+});
+
+it("writes explicit clears and leaves omitted project fields alone", async () => {
+  const set = vi.fn().mockReturnValue({
+    where: () => ({ returning: async () => [{ id: projectId }] }),
+  });
+  const tx = {
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          for: async () => [
+            { startDate: "2027-01-01", deadline: "2027-02-01" },
+          ],
+        }),
+      }),
+    }),
+    update: () => ({ set }),
+  };
+  withRLS.mockImplementation((_ctx, run: (scope: typeof tx) => unknown) =>
+    run(tx),
+  );
+  const form = new FormData();
+  for (const field of ["startDate", "budget", "tags"]) form.set(field, "");
+  await expect(updateProjectAction(projectId, {}, form)).resolves.toEqual({
+    success: true,
+  });
+  expect(set).toHaveBeenCalledExactlyOnceWith({
+    startDate: null,
+    budget: null,
+    tags: [],
+    updatedAt: expect.any(Date),
+  });
+});
+
+it("reports a date error when only the deadline changes", async () => {
+  const update = vi.fn();
+  const tx = {
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          for: async () => [
+            { startDate: "2027-02-01", deadline: "2027-03-01" },
+          ],
+        }),
+      }),
+    }),
+    update,
+  };
+  withRLS.mockImplementation((_ctx, run: (scope: typeof tx) => unknown) =>
+    run(tx),
+  );
+  const form = new FormData();
+  form.set("deadline", "2027-01-01");
+  await expect(updateProjectAction(projectId, {}, form)).resolves.toEqual({
+    fieldErrors: { deadline: ["Deadline must be on or after the start date"] },
+  });
+  expect(update).not.toHaveBeenCalled();
 });

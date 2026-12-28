@@ -77,6 +77,7 @@ beforeEach(() => {
   mocks.owner.mockResolvedValue([{ email: "owner@example.test" }]);
   mocks.download.mockResolvedValue({ data: new Blob([pdf]) });
   mocks.send.mockResolvedValue({ error: null });
+  mocks.save.mockReturnValue({ where: async () => undefined });
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -91,7 +92,9 @@ it("skips PDF generation but retries both notification steps with stable, separa
 
   expect(mocks.render).not.toHaveBeenCalled();
   expect(mocks.upload).not.toHaveBeenCalled();
-  expect(mocks.save).not.toHaveBeenCalled();
+  expect(mocks.save).not.toHaveBeenCalledWith(
+    expect.objectContaining({ pdfUrl: expect.anything() }),
+  );
   expect(mocks.download).toHaveBeenCalledTimes(2);
   expect(mocks.download).toHaveBeenCalledWith(key);
 
@@ -159,3 +162,36 @@ it("does not send an agency email when the current owner is unavailable", async 
   expect(mocks.send).toHaveBeenCalledTimes(1);
   expect(mocks.send.mock.calls[0]?.[0].to).toBe("client@example.test");
 });
+
+it.each(["client", "agency"])(
+  "recovers only the %s copy after the other recipient succeeds",
+  async (missing) => {
+    const contract = await mocks.contract();
+    mocks.contract.mockImplementation(async () => ({ ...contract }));
+    mocks.save.mockImplementation((values: object) => ({
+      where: async () => Object.assign(contract, values),
+    }));
+    const missingKey = `contract-signed-${contractId}-${missing}`;
+    let fail = true;
+    mocks.send.mockImplementation(async (_email, { idempotencyKey }) => ({
+      error:
+        fail && idempotencyKey === missingKey
+          ? { message: "provider unavailable" }
+          : null,
+    }));
+    const options: Parameters<typeof run>[0] = {
+      event: { data: { contractId, orgId } },
+      step: { run: async (_name, work) => work() },
+    };
+    await expect(run(options)).rejects.toThrow(/failed to email/i);
+    fail = false;
+    mocks.send.mockClear();
+    await run(options);
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      idempotencyKey: missingKey,
+    });
+    expect(contract.signedClientEmailSentAt).toBeInstanceOf(Date);
+    expect(contract.signedAgencyEmailSentAt).toBeInstanceOf(Date);
+    expect(mocks.render).not.toHaveBeenCalled();
+  },
+);

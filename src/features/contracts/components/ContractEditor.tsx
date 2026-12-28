@@ -18,6 +18,8 @@ import {
   useState,
   type Ref,
 } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { trpc } from "@/trpc/client";
 import { PLACEHOLDERS, resolvePlaceholders } from "../schemas";
 import type { PlaceholderKey } from "../schemas";
@@ -55,12 +57,13 @@ interface ContractEditorProps {
 
 export interface ContractEditorHandle {
   flushPendingEdits: () => Promise<void>;
+  leave: (navigate: () => void) => Promise<void>;
   setEditingLocked: (locked: boolean) => void;
 }
 
 // ─── Save state indicator ─────────────────────────────────────────────────────
 
-type SaveState = "idle" | "saving" | "saved" | "error";
+type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
 const documentStyle = cn(
   styles.document,
@@ -69,6 +72,7 @@ const documentStyle = cn(
 
 const SAVE_INDICATOR: Record<SaveState, { text: string; className: string }> = {
   idle: { text: "", className: "" },
+  dirty: { text: "Unsaved changes", className: "text-muted-foreground" },
   saving: { text: "Saving…", className: "text-muted-foreground" },
   saved: { text: "Saved ✓", className: "text-success" },
   error: { text: "Save failed", className: "text-danger" },
@@ -92,7 +96,17 @@ export function ContractEditor({
 
   const pendingEdit = useRef<{ bodyHtml: string } | null>(null);
   const inFlightSave = useRef<Promise<void> | null>(null);
-  const { mutateAsync: updateContract } = trpc.contracts.update.useMutation();
+  const leaving = useRef(false);
+  const utils = trpc.useUtils();
+  const { mutateAsync: updateContract } = trpc.contracts.update.useMutation({
+    async onSuccess({ bodyHtml }) {
+      if (bodyHtml === undefined) return;
+      await utils.contracts.getById.cancel({ contractId });
+      utils.contracts.getById.setData({ contractId }, (draft) =>
+        draft?.status === "draft" ? { ...draft, bodyHtml } : draft,
+      );
+    },
+  });
 
   const flushPendingEdits = useCallback(async () => {
     clearTimeout(saveTimerRef.current);
@@ -139,9 +153,10 @@ export function ContractEditor({
       },
     },
     onUpdate({ editor }) {
+      if (readOnly) return;
       pendingEdit.current = { bodyHtml: editor.getHTML() };
       clearTimeout(saveTimerRef.current);
-      setSaveState("idle");
+      if (!inFlightSave.current) setSaveState("dirty");
       saveTimerRef.current = setTimeout(() => {
         void flushPendingEdits().catch(() => {
           // Keep the failed edit queued and show the save error.
@@ -150,19 +165,111 @@ export function ContractEditor({
     },
   });
 
+  const leave = useCallback(
+    async (navigate: () => void) => {
+      if (leaving.current) return;
+      leaving.current = true;
+      try {
+        await flushPendingEdits();
+      } catch {
+        if (
+          !window.confirm(
+            "The contract couldn’t be saved. Leave and discard your changes?",
+          )
+        ) {
+          leaving.current = false;
+          return;
+        }
+        clearTimeout(saveTimerRef.current);
+        pendingEdit.current = null;
+      }
+      leaving.current = false;
+      navigate();
+    },
+    [flushPendingEdits],
+  );
+
   useImperativeHandle(
     ref,
     () => ({
       flushPendingEdits,
+      leave,
       setEditingLocked(locked) {
         editor?.setEditable(!locked && !readOnly && !previewMode, false);
       },
     }),
-    [editor, flushPendingEdits, previewMode, readOnly],
+    [editor, flushPendingEdits, leave, previewMode, readOnly],
   );
 
-  // Cleanup timer on unmount
-  useEffect(() => () => clearTimeout(saveTimerRef.current), []);
+  const hasUnsavedChanges =
+    saveState === "dirty" || saveState === "saving" || saveState === "error";
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+
+    function warnOnUnload(event: BeforeUnloadEvent) {
+      if (!pendingEdit.current) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }
+
+    function saveBeforeLink(event: MouseEvent) {
+      if (
+        !pendingEdit.current ||
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      const link =
+        event.target instanceof Element
+          ? event.target.closest<HTMLAnchorElement>("a[href]")
+          : null;
+      if (
+        !link ||
+        (link.target && link.target !== "_self") ||
+        link.hasAttribute("download") ||
+        link.origin !== window.location.origin ||
+        (link.pathname === window.location.pathname &&
+          link.search === window.location.search)
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      // Replay after saving so the owning Link still runs its navigation handlers.
+      void leave(() => link.click());
+    }
+
+    window.addEventListener("beforeunload", warnOnUnload);
+    document.addEventListener("click", saveBeforeLink, true);
+    return () => {
+      window.removeEventListener("beforeunload", warnOnUnload);
+      document.removeEventListener("click", saveBeforeLink, true);
+    };
+  }, [hasUnsavedChanges, leave]);
+
+  useEffect(
+    () => () => {
+      clearTimeout(saveTimerRef.current);
+      if (!pendingEdit.current) return;
+
+      const retryOnFailure = () => {
+        void flushPendingEdits().catch(() => {
+          toast.error("Couldn’t save the contract.", {
+            id: `contract-save-${contractId}`,
+            duration: Infinity,
+            action: { label: "Retry save", onClick: retryOnFailure },
+          });
+        });
+      };
+      // History and programmatic navigation can unmount without clicking a link.
+      retryOnFailure();
+    },
+    [contractId, flushPendingEdits],
+  );
 
   // Reset "Saved" indicator after 3s
   useEffect(() => {
@@ -189,50 +296,48 @@ export function ContractEditor({
   );
 
   const saveIndicator = SAVE_INDICATOR[saveState];
-
-  // ── Preview mode: resolve placeholders and render static HTML ──────────────
-  if (previewMode) {
-    const resolvedHtml = resolvePlaceholders(
-      editor?.getHTML() ?? initialHtml,
-      resolvedData,
-    );
-    return (
-      <div className="bg-card flex min-w-0 flex-col rounded-xl border shadow-(--shadow-panel)">
-        <EditorToolbar
-          editor={null}
-          previewMode={previewMode}
-          onTogglePreview={() => setPreviewMode(false)}
-          onInsertPlaceholder={insertPlaceholder}
-          showPlaceholderMenu={showPlaceholderMenu}
-          onTogglePlaceholderMenu={() => setShowPlaceholderMenu((v) => !v)}
-          readOnly={readOnly}
-        />
-        <div
-          className={documentStyle}
-          dangerouslySetInnerHTML={{ __html: resolvedHtml }}
-        />
-      </div>
-    );
-  }
+  const resolvedHtml = previewMode
+    ? resolvePlaceholders(editor?.getHTML() ?? initialHtml, resolvedData)
+    : "";
 
   return (
     <div className="bg-card flex min-w-0 flex-col rounded-xl border shadow-(--shadow-panel)">
       <EditorToolbar
-        editor={editor}
+        editor={previewMode ? null : editor}
         previewMode={previewMode}
-        onTogglePreview={() => setPreviewMode(true)}
+        onTogglePreview={() => setPreviewMode((current) => !current)}
         onInsertPlaceholder={insertPlaceholder}
         showPlaceholderMenu={showPlaceholderMenu}
         onTogglePlaceholderMenu={() => setShowPlaceholderMenu((v) => !v)}
         readOnly={readOnly}
       />
-      <EditorContent editor={editor} className="min-h-[25rem] min-w-0" />
-      {saveIndicator.text && (
+      {previewMode ? (
         <div
-          role="status"
-          className={cn("border-t px-4 py-2 text-xs", saveIndicator.className)}
-        >
-          {saveIndicator.text}
+          className={documentStyle}
+          dangerouslySetInnerHTML={{ __html: resolvedHtml }}
+        />
+      ) : (
+        <EditorContent editor={editor} className="min-h-[25rem] min-w-0" />
+      )}
+      {saveIndicator.text && (
+        <div className="flex items-center justify-between gap-2 border-t px-4 py-2">
+          <span
+            role="status"
+            className={cn("text-xs", saveIndicator.className)}
+          >
+            {saveIndicator.text}
+          </span>
+          {hasUnsavedChanges && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void flushPendingEdits().catch(() => undefined)}
+              disabled={saveState === "saving" || readOnly}
+            >
+              {saveState === "error" ? "Retry save" : "Save changes"}
+            </Button>
+          )}
         </div>
       )}
     </div>

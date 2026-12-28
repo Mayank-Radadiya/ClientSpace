@@ -72,7 +72,9 @@ export async function signContractAction(input: unknown): Promise<void> {
       ? decodeSignaturePng(signatureDataUrl)
       : null;
   if (tabMode === "draw" && !png)
-    throw new Error("Drawn signatures must be valid PNG images up to 512 KiB.");
+    throw new Error(
+      "Drawn signatures must have visible ink and use a valid PNG up to 512 KiB.",
+    );
 
   const tokenHash = hashSigningToken(token);
   const lookup = and(
