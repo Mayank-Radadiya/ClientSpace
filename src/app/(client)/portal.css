@@ -1,26 +1,29 @@
-.portal-shell {
+:is(.portal-shell, .portal-dialog) {
   --portal-accent: var(--brand-light, var(--primary));
   --portal-accent-dark: var(--brand-dark, var(--primary));
+  --portal-accent-action: var(--brand-light-action, var(--portal-accent));
   --portal-accent-text: var(--brand-light-ink, var(--primary-foreground));
   --portal-accent-light: var(--muted);
 }
 
-.dark .portal-shell {
+.dark :is(.portal-shell, .portal-dialog) {
   --portal-accent: var(--portal-accent-dark);
+  --portal-accent-action: var(--brand-dark-action, var(--portal-accent));
   --portal-accent-text: var(--brand-dark-ink, var(--primary-foreground));
 }
 
 .portal-accent-bg,
-.portal-shell [data-slot="button"][data-variant="default"] {
-  background-color: var(--portal-accent);
+:is(.portal-shell, .portal-dialog)
+  [data-slot="button"][data-variant="default"] {
+  background-color: var(--portal-accent-action, var(--portal-accent));
   color: var(--portal-accent-text);
   box-shadow: var(--shadow-primary);
 }
 
 .portal-accent-bg:hover,
-.portal-shell [data-slot="button"][data-variant="default"]:hover {
+:is(.portal-shell, .portal-dialog)
+  [data-slot="button"][data-variant="default"]:hover {
   box-shadow: var(--shadow-lift);
-  opacity: 0.92;
 }
 
 .portal-accent-border {

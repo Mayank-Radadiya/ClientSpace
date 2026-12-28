@@ -112,7 +112,9 @@ for (const width of [360, 1440]) {
         await expect(record.getByText("Paid", { exact: true })).toBeVisible();
         await expect(record.getByText("$12.00", { exact: true })).toBeVisible();
         await expect(
-          record.getByText("Unavailable", { exact: true }),
+          record.getByRole("button", {
+            name: "Refresh PDF status for invoice 1002",
+          }),
         ).toBeVisible();
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth),
@@ -129,6 +131,80 @@ for (const width of [360, 1440]) {
         );
         await expect(page).toHaveURL(detail!);
         expect(errors).toEqual([]);
+      });
+
+      test("shows client activity, active projects, and a preview fallback", async ({
+        context,
+        page,
+        request,
+        baseURL,
+      }, testInfo) => {
+        const response = await request.get(
+          `http://127.0.0.1:${port + 2}/session`,
+        );
+        const { session, orgId } = fixtureSession.parse(await response.json());
+        await context.addCookies([
+          { name: "sb-127-auth-token", value: session, url: baseURL },
+          { name: "active_org_id", value: orgId, url: baseURL },
+          { name: "has_org", value: "true", url: baseURL },
+        ]);
+        const errors: string[] = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        await page.goto("/portal");
+        await expect(
+          page.getByText("Project created", { exact: true }),
+        ).toBeVisible();
+
+        await page.goto("/portal/projects");
+        await page.getByRole("button", { name: "Active", exact: true }).click();
+        await expect(page.getByRole("link", { name: /Org A/ })).toBeVisible();
+
+        await page.goto(
+          "/portal/projects/10000000-0000-4000-8000-000000000106/files",
+        );
+        await expect(
+          page.getByRole("heading", { name: "Project files" }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Retry preview" }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Download" }),
+        ).toBeVisible();
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(width);
+        expect(errors).toEqual([]);
+        await page.screenshot({
+          path: testInfo.outputPath(`portal-files-${width}-${colorScheme}.png`),
+          style: "nextjs-portal { display: none; }",
+        });
+      });
+
+      test("opens the branded password form from portal settings", async ({
+        context,
+        page,
+        request,
+        baseURL,
+      }) => {
+        const response = await request.get(
+          `http://127.0.0.1:${port + 2}/session`,
+        );
+        const { session, orgId } = fixtureSession.parse(await response.json());
+        await context.addCookies([
+          { name: "sb-127-auth-token", value: session, url: baseURL },
+          { name: "active_org_id", value: orgId, url: baseURL },
+          { name: "has_org", value: "true", url: baseURL },
+        ]);
+        await page.goto("/portal/settings");
+        await page
+          .getByRole("button", { name: "Password", exact: true })
+          .click();
+        await page.getByRole("link", { name: "Change password" }).click();
+        await expect(page).toHaveURL("/portal/update-password");
+        await expect(
+          page.getByRole("heading", { name: "Update password" }),
+        ).toBeVisible();
       });
 
       test("keeps the brand, navigation and sign-out controls clear", async ({

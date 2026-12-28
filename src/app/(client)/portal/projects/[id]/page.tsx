@@ -1,7 +1,9 @@
+import { z } from "zod";
+import { notFoundOnInaccessible } from "@/features/portal/server/route-errors";
 import { connection } from "next/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { format } from "date-fns";
+import { formatPortalDate } from "@/features/portal/lib/calendar";
 import {
   ArrowLeft,
   Calendar,
@@ -39,13 +41,14 @@ export default async function PortalProjectDetailPage({
   params,
 }: ProjectDetailPageProps) {
   const { id } = await params;
+  if (!z.uuid().safeParse(id).success) notFound();
   const caller = await getServerCaller();
 
   if (!caller) redirect("/login");
 
   const project = await caller.portal
     .projectById({ projectId: id })
-    .catch(() => null);
+    .catch(notFoundOnInaccessible);
 
   if (!project) {
     notFound();
@@ -159,7 +162,7 @@ export default async function PortalProjectDetailPage({
               Target deadline
             </p>
             <p className="text-foreground mt-0.5 text-sm font-semibold tabular-nums">
-              {format(new Date(project.deadline), "MMM d, yyyy")}
+              {formatPortalDate(project.deadline)}
             </p>
           </div>
         </div>

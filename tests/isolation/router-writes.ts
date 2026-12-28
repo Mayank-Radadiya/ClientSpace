@@ -20,7 +20,11 @@ export function testRouterWrites(rpc: IsolationCaller) {
     try {
       await expect(
         rpc.portal.bulkApproveForProject({ projectId: a.project }),
-      ).resolves.toEqual({ success: true, approvedCount: 1 });
+      ).resolves.toEqual({
+        success: true,
+        approvedCount: 1,
+        approvedIds: [a.asset],
+      });
       expect(
         await sql`SELECT approval_status FROM assets WHERE id = ${a.asset}`,
       ).toEqual([{ approval_status: "approved" }]);

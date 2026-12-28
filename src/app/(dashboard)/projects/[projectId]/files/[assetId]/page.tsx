@@ -1,3 +1,7 @@
+import { z } from "zod";
+import { getFilePreviewType } from "@/features/files/preview-type";
+import { signProjectFile } from "@/features/files/server/preview";
+import { notFoundOnInaccessible } from "@/features/portal/server/route-errors";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
@@ -14,6 +18,12 @@ type AssetPageProps = {
 export default async function AssetPage({ params }: AssetPageProps) {
   const { projectId, assetId } = await params;
 
+  if (
+    !z.uuid().safeParse(projectId).success ||
+    !z.uuid().safeParse(assetId).success
+  )
+    notFound();
+
   const user = await getUser();
   if (!user) redirect("/login");
 
@@ -21,10 +31,17 @@ export default async function AssetPage({ params }: AssetPageProps) {
   if (!ctx) redirect("/login");
 
   const caller = await getServerCaller();
-  if (!caller) notFound();
+  if (!caller) redirect("/login");
 
-  const asset = await caller.file.getAssetById({ assetId }).catch(() => null);
+  const asset = await caller.file
+    .getAssetById({ assetId })
+    .catch(notFoundOnInaccessible);
   if (!asset || asset.projectId !== projectId) notFound();
+
+  const previewUrl =
+    asset.storagePath && getFilePreviewType(asset.type)
+      ? await signProjectFile(asset.storagePath)
+      : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -46,6 +63,8 @@ export default async function AssetPage({ params }: AssetPageProps) {
           assetName={asset.name}
           approvalStatus={asset.approvalStatus}
           mimeType={asset.type}
+          previewUrl={previewUrl}
+          storagePath={asset.storagePath}
           updatedAt={asset.updatedAt}
           currentUserId={user.id}
           currentUserRole={ctx.role}

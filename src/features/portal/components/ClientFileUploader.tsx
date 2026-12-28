@@ -1,17 +1,14 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useDropzone } from "react-dropzone";
+import { type FileRejection, useDropzone } from "react-dropzone";
 import { Loader2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PLAN_LIMITS, type PlanTier } from "@/config/plans";
-import {
-  getUploadToken,
-  createFileVersion,
-} from "@/features/files/server/actions";
+import { uploadClientFile, type ClientUpload } from "../lib/client-upload";
 
 interface ClientFileUploaderProps {
   projectId: string;
@@ -26,77 +23,44 @@ export function ClientFileUploader({
 }: ClientFileUploaderProps) {
   const router = useRouter();
   const [uploading, setUploading] = useState(false);
-  const maxSize = useMemo(
-    () => PLAN_LIMITS[orgPlan].maxUploadSizeBytes,
-    [orgPlan],
-  );
+  const [failed, setFailed] = useState<ClientUpload[]>([]);
+  const [rejections, setRejections] = useState<FileRejection[]>([]);
+  const busy = useRef(false);
+  const maxSize = PLAN_LIMITS[orgPlan].maxUploadSizeBytes;
 
-  const onDrop = useCallback(
-    async (acceptedFiles: File[]) => {
-      if (acceptedFiles.length === 0) return;
-
+  const runUploads = useCallback(
+    async (entries: ClientUpload[]) => {
+      if (busy.current || entries.length === 0) return;
+      busy.current = true;
       setUploading(true);
       let uploaded = false;
       try {
-        for (const file of acceptedFiles) {
-          const tokenResult = await getUploadToken({
-            projectId,
-            folderId,
-            existingAssetId: null,
-            fileName: file.name,
-            fileType: file.type,
-            fileSize: file.size,
+        for (const entry of entries) {
+          const result = await uploadClientFile({ projectId, folderId }, entry);
+          setFailed((previous) => {
+            const remaining = previous.filter(({ id }) => id !== entry.id);
+            return result ? [...remaining, result] : remaining;
           });
-
-          if (tokenResult.error || !tokenResult.data) {
-            toast.error(tokenResult.error ?? `Failed to upload ${file.name}`);
-            continue;
+          if (!result) {
+            uploaded = true;
+            toast.success(`${entry.file.name} uploaded`);
           }
-
-          const { signedUrl, storagePath, pendingAssetName } =
-            tokenResult.data as {
-              signedUrl: string;
-              storagePath: string;
-              pendingAssetName: string;
-            };
-
-          const putRes = await fetch(signedUrl, {
-            method: "PUT",
-            headers: { "Content-Type": file.type },
-            body: file,
-          });
-
-          if (!putRes.ok) {
-            toast.error(`Failed upload: ${file.name}`);
-            continue;
-          }
-
-          const recordResult = await createFileVersion({
-            projectId,
-            storagePath,
-            fileSize: file.size,
-            fileType: file.type,
-            fileName: pendingAssetName,
-            folderId,
-            existingAssetId: null,
-          });
-
-          if (!recordResult.success) {
-            toast.error(recordResult.error ?? `Failed to record ${file.name}`);
-            continue;
-          }
-
-          uploaded = true;
-          toast.success(`${file.name} uploaded`);
         }
-      } catch {
-        toast.error("Couldn’t finish uploading. Try again.");
       } finally {
         if (uploaded) router.refresh();
+        busy.current = false;
         setUploading(false);
       }
     },
-    [projectId, folderId, router],
+    [folderId, projectId, router],
+  );
+
+  const onDrop = useCallback(
+    (files: File[], rejected: FileRejection[]) => {
+      setRejections(rejected);
+      void runUploads(files.map((file) => ({ id: crypto.randomUUID(), file })));
+    },
+    [runUploads],
   );
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
@@ -155,6 +119,62 @@ export function ClientFileUploader({
           Max file size: {Math.round(maxSize / (1024 * 1024))} MB
         </p>
       </div>
+      {(failed.length > 0 || rejections.length > 0) && (
+        <ul aria-label="Upload issues" className="space-y-2" aria-live="polite">
+          {rejections.map(({ file, errors }, index) => (
+            <li
+              key={`${file.name}:${index}`}
+              className="text-danger text-sm wrap-anywhere"
+            >
+              <span className="font-medium">{file.name}</span>
+              <p>
+                {errors
+                  .map((error) =>
+                    error.code === "file-too-large"
+                      ? `Exceeds the ${Math.round(maxSize / (1024 * 1024))} MB limit.`
+                      : error.message,
+                  )
+                  .join(" ")}
+              </p>
+            </li>
+          ))}
+          {failed.map((entry) => (
+            <li
+              key={entry.id}
+              className="flex flex-wrap items-center justify-between gap-2 text-sm"
+            >
+              <div className="text-danger min-w-0 wrap-anywhere">
+                <p className="font-medium">{entry.file.name}</p>
+                <p>{entry.error}</p>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={uploading}
+                  onClick={() => void runUploads([entry])}
+                >
+                  Retry {entry.stored ? "save" : "upload"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={uploading}
+                  onClick={() =>
+                    setFailed((previous) =>
+                      previous.filter(({ id }) => id !== entry.id),
+                    )
+                  }
+                >
+                  Dismiss
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

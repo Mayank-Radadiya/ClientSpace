@@ -7,7 +7,7 @@
  *   - Framer Motion drag (pointer-event-based; works on iOS/Android touch)
  *   - canvas-confetti burst on confirmed server success
  *   - Keyboard fallback: hold Enter/Space 500 ms to confirm (progress ring shown)
- *   - prefers-reduced-motion: renders a plain button instead of drag UI
+ *   - a tap or click opens a confirmation dialog in all motion modes
  *   - No double-submission: disabled once onApproved() is in flight
  *   - Error path: thumb snaps back, toast shown
  *   - Self-contained — no external CSS file
@@ -16,7 +16,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useTransform, animate } from "motion/react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPopup,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { toast } from "sonner";
 
 // ─── Confetti ─────────────────────────────────────────────────────────────────
@@ -242,6 +252,8 @@ export function SlideToApprove({
   // ── Refs ─────────────────────────────────────────────────────────────────
   const trackRef = useRef<HTMLDivElement>(null);
   const confettiFiredRef = useRef(false);
+  const submitting = useRef(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   // ── State ─────────────────────────────────────────────────────────────────
   const [phase, setPhase] = useState<"idle" | "loading" | "success" | "error">(
@@ -284,7 +296,8 @@ export function SlideToApprove({
 
   // ── Approval execution ────────────────────────────────────────────────────
   const executeApproval = useCallback(async () => {
-    if (isEffectivelyDisabled) return;
+    if (isEffectivelyDisabled || submitting.current) return;
+    submitting.current = true;
     setPhase("loading");
     snapForward();
 
@@ -301,7 +314,7 @@ export function SlideToApprove({
       await onApproved();
 
       // Confetti only fires on confirmed server success, once per session
-      if (!confettiFiredRef.current) {
+      if (!reducedMotion && !confettiFiredRef.current) {
         confettiFiredRef.current = true;
         fireConfetti(trackRef.current);
       }
@@ -316,11 +329,10 @@ export function SlideToApprove({
           ? err.message
           : "Approval failed. Please try again.";
       toast.error(message);
-
-      // Reset to idle after showing error
-      setTimeout(() => setPhase("idle"), 2000);
+    } finally {
+      submitting.current = false;
     }
-  }, [isEffectivelyDisabled, onApproved, snapForward, snapBack]);
+  }, [isEffectivelyDisabled, onApproved, reducedMotion, snapForward, snapBack]);
 
   // ── Drag completion check ─────────────────────────────────────────────────
   const onDragEnd = useCallback(() => {
@@ -407,182 +419,173 @@ export function SlideToApprove({
               borderColor: "var(--destructive)",
             }
           : {
-              background: "var(--portal-accent, var(--primary))",
+              background: "var(--portal-accent-action, var(--primary))",
               color: "var(--portal-accent-text, var(--primary-foreground))",
               borderColor: "transparent",
             };
 
-  // ── Reduced-motion fallback ───────────────────────────────────────────────
-  if (reducedMotion) {
-    return (
-      <div className="space-y-1.5">
-        {sublabel && (
-          <p className="text-muted-foreground text-xs">{sublabel}</p>
-        )}
-        <button
-          type="button"
-          onClick={() => void executeApproval()}
-          disabled={isEffectivelyDisabled}
-          className={cn(
-            "transition-control focus-visible:ring-ring/70 focus-visible:ring-offset-background flex h-14 w-full items-center justify-center gap-2 rounded-full border text-sm font-semibold focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.99]",
-            phase === "success"
-              ? "border-success/50 bg-success-soft text-success"
-              : phase === "loading"
-                ? "border-border bg-muted text-muted-foreground cursor-wait opacity-75"
-                : variant === "destructive"
-                  ? "border-destructive bg-danger-soft text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                  : "portal-accent-bg border-transparent shadow-(--shadow-control)",
-            isEffectivelyDisabled && "cursor-not-allowed opacity-55",
-          )}
-          aria-label={
-            phase === "success" ? "Assets approved" : "Confirm approval"
-          }
-        >
-          {phase === "loading" ? (
-            <Spinner />
-          ) : phase === "success" ? (
-            <>
-              <CheckIcon />
-              Approved
-            </>
-          ) : (
-            label
-          )}
-        </button>
-      </div>
-    );
-  }
-
-  // ── Full drag UI ──────────────────────────────────────────────────────────
   return (
-    <div className="space-y-1.5">
-      {sublabel && (
-        <p className="text-muted-foreground text-center text-xs">{sublabel}</p>
-      )}
-
-      {/* Track */}
-      <div
-        ref={trackRef}
-        role="button"
-        tabIndex={isEffectivelyDisabled ? -1 : 0}
-        aria-label="Slide to approve asset delivery"
-        aria-disabled={isEffectivelyDisabled}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            startKeyHold();
-          }
-        }}
-        onKeyUp={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            cancelKeyHold();
-          }
-        }}
-        onBlur={cancelKeyHold}
-        style={{
-          position: "relative",
-          height: 56,
-          borderRadius: 28,
-          border: "1px solid",
-          overflow: "hidden",
-          userSelect: "none",
-          WebkitUserSelect: "none",
-          transition:
-            "background-color var(--duration-base) var(--ease-out-quart), border-color var(--duration-base) var(--ease-out-quart)",
-          cursor: isEffectivelyDisabled ? "not-allowed" : "default",
-          opacity: disabled ? 0.55 : 1,
-          ...trackStyle,
-        }}
-        className="focus-visible:ring-ring/70 focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-      >
-        {/* Label */}
-        <motion.span
-          style={{ opacity: phase === "success" ? 1 : labelOpacity }}
-          className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm font-medium"
-          aria-hidden
-          transition={{ duration: 0.2 }}
-        >
-          <span
-            style={{
-              color:
-                phase === "success"
-                  ? "var(--success)"
-                  : "var(--muted-foreground)",
-              transition: "color var(--duration-fast) var(--ease-out-quart)",
-              marginLeft: THUMB_SIZE + TRACK_PADDING * 2,
-            }}
-          >
-            {phase === "success" ? "Approved ✓" : label}
-          </span>
-        </motion.span>
-
-        {/* Keyboard progress ring overlay */}
-        {keyProgress > 0 && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div className="bg-background/60 flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-sm">
-              <KeyboardProgressRing progress={keyProgress} />
-            </div>
-          </div>
-        )}
-
-        {/* Draggable thumb */}
-        <motion.div
-          drag={!isEffectivelyDisabled ? "x" : false}
-          dragConstraints={trackRef}
-          dragElastic={0}
-          dragMomentum={false}
-          onDragEnd={onDragEnd}
-          style={{
-            x,
-            position: "absolute",
-            top: TRACK_PADDING,
-            left: TRACK_PADDING,
-            width: THUMB_SIZE,
-            height: THUMB_SIZE,
-            borderRadius: THUMB_SIZE / 2,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            border: "1px solid",
-            cursor: isEffectivelyDisabled
-              ? "not-allowed"
-              : phase === "idle" || phase === "error"
-                ? "grab"
-                : "default",
-            flexShrink: 0,
-            zIndex: 10,
-            boxShadow: "var(--shadow-control)",
-            transition:
-              "background-color var(--duration-fast) var(--ease-out-quart), border-color var(--duration-fast) var(--ease-out-quart)",
-            ...thumbStyle,
+    <div className="space-y-2">
+      {sublabel && <p className="text-muted-foreground text-xs">{sublabel}</p>}
+      {!reducedMotion && (
+        <div
+          ref={trackRef}
+          role="button"
+          tabIndex={isEffectivelyDisabled ? -1 : 0}
+          aria-label="Slide to approve asset delivery"
+          aria-disabled={isEffectivelyDisabled}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              startKeyHold();
+            }
           }}
-          whileDrag={{ scale: 1.04, boxShadow: "var(--shadow-lift)" }}
+          onKeyUp={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              cancelKeyHold();
+            }
+          }}
+          onBlur={cancelKeyHold}
+          style={{
+            position: "relative",
+            height: 56,
+            borderRadius: 28,
+            border: "1px solid",
+            overflow: "hidden",
+            userSelect: "none",
+            WebkitUserSelect: "none",
+            transition:
+              "background-color var(--duration-base) var(--ease-out-quart), border-color var(--duration-base) var(--ease-out-quart)",
+            cursor: isEffectivelyDisabled ? "not-allowed" : "default",
+            opacity: disabled ? 0.55 : 1,
+            ...trackStyle,
+          }}
+          className="focus-visible:ring-ring/70 focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
         >
-          {phase === "loading" ? (
-            <Spinner />
-          ) : phase === "success" ? (
-            <motion.div
-              initial={{ scale: 0, rotate: -45 }}
-              animate={{ scale: 1, rotate: 0 }}
-              transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            >
-              <CheckIcon />
-            </motion.div>
-          ) : (
-            <motion.div
-              animate={phase === "idle" ? { x: [0, 3, 0] } : {}}
-              transition={{
-                repeat: Infinity,
-                repeatDelay: 2,
-                duration: 0.28,
-                ease: "easeInOut",
+          {/* Label */}
+          <motion.span
+            style={{ opacity: phase === "success" ? 1 : labelOpacity }}
+            className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm font-medium"
+            aria-hidden
+            transition={{ duration: 0.2 }}
+          >
+            <span
+              style={{
+                color:
+                  phase === "success"
+                    ? "var(--success)"
+                    : "var(--muted-foreground)",
+                transition: "color var(--duration-fast) var(--ease-out-quart)",
+                marginLeft: THUMB_SIZE + TRACK_PADDING * 2,
               }}
             >
-              <ChevronRightDouble />
-            </motion.div>
+              {phase === "success" ? "Approved ✓" : label}
+            </span>
+          </motion.span>
+
+          {/* Keyboard progress ring overlay */}
+          {keyProgress > 0 && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div className="bg-background/60 flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-sm">
+                <KeyboardProgressRing progress={keyProgress} />
+              </div>
+            </div>
           )}
-        </motion.div>
-      </div>
+
+          {/* Draggable thumb */}
+          <motion.div
+            drag={!isEffectivelyDisabled ? "x" : false}
+            dragConstraints={trackRef}
+            dragElastic={0}
+            dragMomentum={false}
+            onDragEnd={onDragEnd}
+            style={{
+              x,
+              position: "absolute",
+              top: TRACK_PADDING,
+              left: TRACK_PADDING,
+              width: THUMB_SIZE,
+              height: THUMB_SIZE,
+              borderRadius: THUMB_SIZE / 2,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              border: "1px solid",
+              cursor: isEffectivelyDisabled
+                ? "not-allowed"
+                : phase === "idle" || phase === "error"
+                  ? "grab"
+                  : "default",
+              flexShrink: 0,
+              zIndex: 10,
+              boxShadow: "var(--shadow-control)",
+              transition:
+                "background-color var(--duration-fast) var(--ease-out-quart), border-color var(--duration-fast) var(--ease-out-quart)",
+              ...thumbStyle,
+            }}
+            whileDrag={{ scale: 1.04, boxShadow: "var(--shadow-lift)" }}
+          >
+            {phase === "loading" ? (
+              <Spinner />
+            ) : phase === "success" ? (
+              <motion.div
+                initial={{ scale: 0, rotate: -45 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              >
+                <CheckIcon />
+              </motion.div>
+            ) : (
+              <motion.div
+                animate={phase === "idle" ? { x: [0, 3, 0] } : {}}
+                transition={{
+                  repeat: Infinity,
+                  repeatDelay: 2,
+                  duration: 0.28,
+                  ease: "easeInOut",
+                }}
+              >
+                <ChevronRightDouble />
+              </motion.div>
+            )}
+          </motion.div>
+        </div>
+      )}
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogTrigger
+          render={<Button type="button" size="sm" variant="outline" />}
+          disabled={isEffectivelyDisabled}
+        >
+          {phase === "loading"
+            ? "Approving…"
+            : phase === "success"
+              ? "Approved"
+              : "Approve all"}
+        </DialogTrigger>
+        <DialogPopup className="portal-dialog">
+          <DialogHeader>
+            <DialogTitle>Approve all files?</DialogTitle>
+            <DialogDescription>
+              Files awaiting review in this project will be marked as approved.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" />}>
+              Cancel
+            </DialogClose>
+            <Button
+              type="button"
+              disabled={isEffectivelyDisabled}
+              onClick={() => {
+                setConfirmOpen(false);
+                void executeApproval();
+              }}
+            >
+              Approve files
+            </Button>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
     </div>
   );
 }

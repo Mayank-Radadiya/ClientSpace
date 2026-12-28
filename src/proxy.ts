@@ -235,6 +235,17 @@ export async function proxy(request: NextRequest) {
   const isSignupPath =
     pathname.startsWith("/signup") || pathname.startsWith("/sign-up");
 
+  // The shared password action returns to /dashboard. Keep that specific
+  // same-origin navigation within the verified client portal.
+  const referer = request.headers.get("referer");
+  const source = referer && URL.canParse(referer) ? new URL(referer) : null;
+  const portalPasswordReturn =
+    !firstParty &&
+    pathname === "/dashboard" &&
+    source !== null &&
+    normalizeHostname(source.host) === domain &&
+    ["/portal/update-password", "/update-password"].includes(source.pathname);
+
   // ── 0. Custom domain routing ──────────────────────────────────────────────
   if (!firstParty) {
     if (pathname === "/forgot-password") {
@@ -244,7 +255,7 @@ export async function proxy(request: NextRequest) {
     // Admin/dashboard paths on custom domains → redirect to main app
     // Custom domains are portal-only.
     if (
-      pathname.startsWith("/dashboard") ||
+      (pathname.startsWith("/dashboard") && !portalPasswordReturn) ||
       pathname.startsWith("/settings") ||
       isSignupPath
     ) {
@@ -302,16 +313,28 @@ export async function proxy(request: NextRequest) {
 
     const isPortalPath =
       pathname === "/portal" || pathname.startsWith("/portal/");
-    const portalPath = isPortalPath
-      ? pathname
-      : pathname === "/"
-        ? "/portal"
-        : `/portal${pathname}`;
+    const portalPath = portalPasswordReturn
+      ? "/portal/settings"
+      : isPortalPath
+        ? pathname
+        : pathname === "/"
+          ? "/portal"
+          : `/portal${pathname}`;
     if (!user) {
       const login = new URL("/login", request.url);
       login.host = host.trim();
       login.searchParams.set("next", portalPath + request.nextUrl.search);
       const redirect = NextResponse.redirect(login);
+      response.cookies
+        .getAll()
+        .forEach((cookie) => redirect.cookies.set(cookie));
+      return redirect;
+    }
+    if (portalPasswordReturn) {
+      const target = request.nextUrl.clone();
+      target.pathname = portalPath;
+      target.search = "";
+      const redirect = NextResponse.redirect(target);
       response.cookies
         .getAll()
         .forEach((cookie) => redirect.cookies.set(cookie));

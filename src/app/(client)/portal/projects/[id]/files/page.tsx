@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { notFoundOnInaccessible } from "@/features/portal/server/route-errors";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
@@ -17,18 +19,21 @@ export default async function PortalProjectFilesPage({
   params,
 }: ProjectFilesPageProps) {
   const { id: projectId } = await params;
+  if (!z.uuid().safeParse(projectId).success) notFound();
   const caller = await getServerCaller();
   const session = await getSessionContext();
 
   if (!caller || !session) redirect("/login");
 
-  const [project, assets, orgBranding] = await Promise.all([
-    caller.portal.projectById({ projectId }).catch(() => null),
-    caller.portal.projectAssets({ projectId }).catch(() => null),
+  const project = await caller.portal
+    .projectById({ projectId })
+    .catch(notFoundOnInaccessible);
+  const [assets, orgBranding] = await Promise.all([
+    caller.portal.projectAssets({ projectId }).catch(notFoundOnInaccessible),
     caller.portal.orgBranding(),
   ]);
 
-  if (!project || !assets || !orgBranding) {
+  if (!orgBranding) {
     notFound();
   }
 

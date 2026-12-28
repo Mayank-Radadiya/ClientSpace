@@ -237,7 +237,11 @@ describe.runIf(hasPostgres18)("webhooks on disposable PostgreSQL 18", () => {
     try {
       await expect(
         caller.bulkApproveForProject({ projectId: a.project }),
-      ).resolves.toEqual({ success: true, approvedCount: 1 });
+      ).resolves.toEqual({
+        success: true,
+        approvedCount: 1,
+        approvedIds: [a.asset],
+      });
       expect(integrations.send).not.toHaveBeenCalled();
       const [row] =
         await sql`SELECT approval_status FROM assets WHERE id = ${a.asset}`;
