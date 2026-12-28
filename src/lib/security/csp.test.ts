@@ -1,5 +1,35 @@
 import { describe, expect, it } from "vitest";
+import nextConfig from "../../../next.config";
 import { buildContentSecurityPolicy } from "./csp";
+
+describe("global security headers", () => {
+  it("uses supported permissions directives and preserves the other headers", async () => {
+    const rules = await nextConfig.headers?.();
+    const globalRule = rules?.find(({ source }) => source === "/(.*)");
+    const headers = new Map(
+      globalRule?.headers.map(({ key, value }) => [key, value]),
+    );
+
+    expect(headers.get("Permissions-Policy")).not.toContain("interest-cohort");
+    expect(headers.get("Permissions-Policy")).toBe(
+      "camera=(), microphone=(), geolocation=()",
+    );
+    expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(headers.get("Referrer-Policy")).toBe(
+      "strict-origin-when-cross-origin",
+    );
+    expect(headers.get("X-Frame-Options")).toBe("DENY");
+    expect(headers.get("Strict-Transport-Security")).toBe(
+      "max-age=63072000; includeSubDomains; preload",
+    );
+    expect(headers.get("Content-Security-Policy")).toBe(
+      buildContentSecurityPolicy(
+        process.env.NODE_ENV,
+        process.env.NEXT_PUBLIC_SUPABASE_URL,
+      ),
+    );
+  });
+});
 
 describe("content security policy", () => {
   it("restricts production script execution and permits payment resources", () => {

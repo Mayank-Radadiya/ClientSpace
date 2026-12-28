@@ -2,7 +2,10 @@ import type { NextConfig } from "next";
 import { buildContentSecurityPolicy } from "./src/lib/security/csp";
 
 const nextConfig: NextConfig = {
+  // Keep Next's dev server from rewriting the repository's agent instructions.
+  agentRules: false,
   experimental: {
+    agentUpgrade: false,
     optimizePackageImports: [
       "lucide-react",
       "date-fns",
@@ -21,7 +24,7 @@ const nextConfig: NextConfig = {
       },
       {
         key: "Permissions-Policy",
-        value: "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+        value: "camera=(), microphone=(), geolocation=()",
       },
       {
         key: "Content-Security-Policy",
