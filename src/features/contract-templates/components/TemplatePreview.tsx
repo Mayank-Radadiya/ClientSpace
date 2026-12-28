@@ -72,8 +72,15 @@ export function TemplatePreview(source: Source) {
         bodyHtml: liveBody,
         ...selection,
       });
-      if (!result) throw new Error("Couldn’t load the preview.");
-      return result;
+      if (result.status !== "ready") {
+        const message = {
+          invalid: "Check the preview inputs and try again.",
+          unauthorized: "Sign in again to load the preview.",
+          unavailable: "Couldn’t load the preview.",
+        }[result.status];
+        throw new Error(message);
+      }
+      return result.data;
     },
   });
   const preview = templateId ? savedPreview : editingPreview;
@@ -214,7 +221,11 @@ export function TemplatePreview(source: Source) {
         </div>
       ) : preview.isError ? (
         <Retry
-          label="Couldn’t load the preview."
+          label={
+            templateId
+              ? "Couldn’t load the preview."
+              : (editingPreview.error?.message ?? "Couldn’t load the preview.")
+          }
           retry={() => void preview.refetch()}
           pending={preview.isFetching}
         />

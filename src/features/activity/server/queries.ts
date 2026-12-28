@@ -3,7 +3,7 @@ import { findOrgProject, getActiveOrgRole } from "@/db/tenantReferences";
 import { clientAccessCacheTag } from "@/lib/client-access-cache";
 import { createDrizzleClient, withRLS } from "@/db/createDrizzleClient";
 import { unstable_cache } from "next/cache";
-import { and, eq, desc, lt, inArray } from "drizzle-orm";
+import { and, eq, desc, inArray, sql } from "drizzle-orm";
 import { activityLogs, orgMemberships } from "@/db/schema";
 
 /**
@@ -17,7 +17,7 @@ export async function getActivityLogsCached(
   userId: string,
   projectId?: string | null,
   limit = 20,
-  cursor?: string,
+  cursor?: { at: string; id: string },
 ) {
   const ctx = { orgId, userId };
   const role = await withRLS(ctx, async (tx) => {
@@ -42,12 +42,21 @@ export async function getActivityLogsCached(
             ? inArray(activityLogs.eventType, CLIENT_VISIBLE_ACTIVITY_EVENTS)
             : undefined,
           projectId ? eq(activityLogs.projectId, projectId) : undefined,
-          cursor ? lt(activityLogs.createdAt, new Date(cursor)) : undefined,
+          cursor
+            ? sql`(${activityLogs.createdAt}, ${activityLogs.id}) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)`
+            : undefined,
         ];
 
         const rows = await db.query.activityLogs.findMany({
           where: and(...conditions),
-          orderBy: [desc(activityLogs.createdAt)],
+          orderBy: [desc(activityLogs.createdAt), desc(activityLogs.id)],
+          // JavaScript Date drops the microseconds required by the next page.
+          extras: ({ createdAt }) => ({
+            cursorAt:
+              sql<string>`to_char(${createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
+                "cursor_at",
+              ),
+          }),
           limit: limit + 1,
           with: {
             actor: {
@@ -77,25 +86,26 @@ export async function getActivityLogsCached(
           memberships.map((m) => [m.userId, m.role]),
         );
 
-        const logs = items.map((row) => ({
-          ...row,
-          actor: row.actor
-            ? {
-                ...row.actor,
-                role: roleByUserId.get(row.actorId) ?? null,
-              }
-            : null,
-          actorRole: roleByUserId.get(row.actorId) ?? null,
+        const page = items.map(({ cursorAt, ...row }) => ({
+          cursorAt,
+          log: {
+            ...row,
+            actor: row.actor
+              ? {
+                  ...row.actor,
+                  role: roleByUserId.get(row.actorId) ?? null,
+                }
+              : null,
+            actorRole: roleByUserId.get(row.actorId) ?? null,
+          },
         }));
-
-        const nextCursor =
-          hasMore && logs.length > 0
-            ? logs[logs.length - 1]!.createdAt.toISOString()
-            : undefined;
-
+        const lastItem = page.at(-1);
         return {
-          logs,
-          nextCursor,
+          logs: page.map(({ log }) => log),
+          nextCursor:
+            hasMore && lastItem
+              ? { at: lastItem.cursorAt, id: lastItem.log.id }
+              : undefined,
         };
       } catch (error) {
         console.error("[getActivityLogsCached] Database read failed:", error);
@@ -103,13 +113,14 @@ export async function getActivityLogsCached(
       }
     },
     [
-      "activity-logs",
+      "activity-logs-tuple",
       orgId,
       userId,
       role,
       projectId ?? "all",
       String(limit),
-      cursor ?? "",
+      cursor?.at ?? "",
+      cursor?.id ?? "",
     ],
     {
       tags: [`org-${orgId}-activity`, clientAccessCacheTag(orgId)],

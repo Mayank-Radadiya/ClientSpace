@@ -21,6 +21,7 @@ import {
   type AcceptInviteSignInInput,
 } from "../schemas";
 import {
+  CLIENT_INVITE_LEASE_SECONDS,
   reserveInvitationByToken,
   type ClientInvitationReservation,
 } from "./queries";
@@ -35,11 +36,13 @@ async function rollbackInvitationToPending(
   try {
     await pool`
       UPDATE invitations
-      SET status = 'pending'
+      SET status = 'pending', reserved_at = NULL
       WHERE id = ${invitation.id}
         AND org_id = ${invitation.orgId}
         AND xmin::text = ${invitation.reservationVersion}
         AND status = 'in_use'
+        AND accepted_at IS NULL
+        AND expires_at > now()
     `;
   } catch (rollbackError) {
     console.error(
@@ -59,7 +62,7 @@ async function acceptReservedClientInvitation(
   await withSystemRLS(async (tx) => {
     const [reservation] = await tx
       .update(invitations)
-      .set({ status: "accepted", acceptedAt: new Date() })
+      .set({ status: "accepted", acceptedAt: new Date(), reservedAt: null })
       .where(
         and(
           eq(invitations.id, invitation.id),
@@ -70,7 +73,9 @@ async function acceptReservedClientInvitation(
           eq(invitations.type, "client"),
           eq(invitations.status, "in_use"),
           sql`${invitations}.xmin::text = ${invitation.reservationVersion}`,
-          gt(invitations.expiresAt, new Date()),
+          isNull(invitations.acceptedAt),
+          sql`${invitations.expiresAt} > now()`,
+          sql`${invitations.reservedAt} > now() - ${CLIENT_INVITE_LEASE_SECONDS} * interval '1 second'`,
         ),
       )
       .returning({ id: invitations.id });
@@ -233,7 +238,7 @@ export async function inviteClientAction(
             eq(invitations.orgId, ctx.orgId),
             sql`lower(${invitations.email}) = ${email}`,
             eq(invitations.type, "client"),
-            eq(invitations.status, "pending"),
+            inArray(invitations.status, ["pending", "in_use"]),
             gt(invitations.expiresAt, new Date()),
           ),
           columns: { id: true },
@@ -366,13 +371,15 @@ export async function resendInviteAction(
         ) {
           return { error: "Invitation not found." };
         }
-        if (invitation.status !== "pending") {
+        if (invitation.status !== "pending" && invitation.status !== "in_use") {
           return { error: "Only pending invitations can be resent." };
         }
 
         const [updated] = await tx
           .update(invitations)
           .set({
+            status: "pending",
+            reservedAt: null,
             tokenHash: createHash("sha256").update(rawToken).digest("hex"),
             expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000),
           })
@@ -381,7 +388,18 @@ export async function resendInviteAction(
               eq(invitations.id, invitationId),
               eq(invitations.orgId, ctx.orgId),
               eq(invitations.type, "client"),
-              eq(invitations.status, "pending"),
+              isNull(invitations.acceptedAt),
+              or(
+                eq(invitations.status, "pending"),
+                and(
+                  eq(invitations.status, "in_use"),
+                  sql`${invitations.expiresAt} > now()`,
+                  or(
+                    isNull(invitations.reservedAt),
+                    sql`${invitations.reservedAt} <= now() - ${CLIENT_INVITE_LEASE_SECONDS} * interval '1 second'`,
+                  ),
+                ),
+              ),
               eq(invitations.tokenHash, invitation.tokenHash),
             ),
           )

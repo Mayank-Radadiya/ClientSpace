@@ -80,7 +80,7 @@ async function resolveOrgEmailConfig(
     `;
 
     const org = orgRows[0] ?? null;
-    if (!org) return { fromAddress: defaultFrom };
+    if (!org) throw new Error("Workspace email configuration is missing.");
 
     // Fetch the owner's email for Reply-To
     const ownerRows = await pool`
@@ -101,9 +101,9 @@ async function resolveOrgEmailConfig(
       fromAddress: defaultFrom,
       replyTo: owner?.email,
     };
-  } catch (err) {
-    console.error("[send.ts] Failed to resolve org email config:", err);
-    return { fromAddress: defaultFrom };
+  } catch {
+    console.error("[send.ts] Failed to resolve workspace email settings.");
+    throw new Error("Workspace email settings are temporarily unavailable.");
   }
 }
 
@@ -122,9 +122,10 @@ async function hasBounced(email: string): Promise<boolean> {
       LIMIT 1
     `;
     return rows.length > 0;
-  } catch (err) {
-    console.error("[send.ts] Bounce check failed:", err);
-    return false; // fail open — don't block sends on DB error
+  } catch {
+    // Sending without checking suppression can reach a permanently bounced address.
+    console.error("[send.ts] Permanent bounce lookup failed.");
+    throw new Error("Recipient delivery status is temporarily unavailable.");
   }
 }
 
@@ -168,9 +169,7 @@ export async function sendFirstClientAddedEmail(
   const { fromAddress, replyTo } = await resolveOrgEmailConfig(opts.orgId);
 
   if (await hasBounced(opts.to)) {
-    console.warn(
-      `[send.ts] Skipping notification to ${opts.to} — address has bounced previously`,
-    );
+    console.warn("[send.ts] Skipped notification for a permanent bounce.");
     return;
   }
 

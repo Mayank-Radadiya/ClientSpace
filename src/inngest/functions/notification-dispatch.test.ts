@@ -5,8 +5,10 @@ import { invoices } from "@/db/schema";
 import type { NotificationPayload } from "@/inngest/notifications/server";
 
 type NotificationHandler = (args: {
-  event: { data: NotificationPayload };
+  event: { id: string; data: NotificationPayload };
+  runId: string;
   step: {
+    sleep: (name: string, duration: string) => Promise<void>;
     run: (name: string, run: () => Promise<unknown>) => Promise<unknown>;
   };
 }) => Promise<unknown>;
@@ -15,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   sendEmail: vi.fn(),
   sendSlack: vi.fn(),
   insertNotification: vi.fn(),
+  updateNotification: vi.fn(),
   withSystemRLS: vi.fn(),
   loadUser: vi.fn(),
   loadOrg: vi.fn(),
@@ -46,6 +49,11 @@ vi.mock("@/db/createDrizzleClient", () => ({
 }));
 vi.mock("@/db", () => ({
   db: {
+    update: () => ({
+      set: (values: object) => ({
+        where: () => mocks.updateNotification(values),
+      }),
+    }),
     query: {
       users: { findFirst: mocks.loadUser },
       organizations: { findFirst: mocks.loadOrg },
@@ -70,6 +78,7 @@ const payload: NotificationPayload = {
 
 beforeEach(() => {
   vi.stubEnv("RESEND_API_KEY", "re_test_fixture");
+  mocks.updateNotification.mockReset().mockResolvedValue(undefined);
   mocks.sendEmail.mockReset().mockResolvedValue({ error: null });
   mocks.sendSlack.mockReset().mockResolvedValue(undefined);
   mocks.insertNotification
@@ -107,10 +116,25 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
-function deliver(data: NotificationPayload = payload) {
+function deliver(
+  data: NotificationPayload = payload,
+  completedSteps = new Map<string, unknown>(),
+) {
   const handler = mocks.register.mock.calls[0]?.[2];
   if (!handler) throw new Error("Missing notification worker");
-  return handler({ event: { data }, step: { run: (_name, run) => run() } });
+  return handler({
+    runId: "fixture-run",
+    event: { id: "fixture-event", data },
+    step: {
+      async run(name, run) {
+        if (completedSteps.has(name)) return completedSteps.get(name);
+        const result = await run();
+        completedSteps.set(name, result);
+        return result;
+      },
+      sleep: async () => {},
+    },
+  });
 }
 
 describe("Stripe payment failure delivery", () => {
@@ -136,6 +160,7 @@ describe("Stripe payment failure delivery", () => {
         to: "fixture@example.invalid",
         subject: "Payment failed",
       }),
+      { idempotencyKey: expect.stringContaining("fixture-event") },
     );
   });
 
@@ -166,7 +191,7 @@ describe("Stripe payment failure delivery", () => {
     async (invoice) => {
       enableAllChannels();
       mocks.lock.mockResolvedValue([invoice]);
-      await expect(deliver()).resolves.toEqual({
+      await expect(deliver()).resolves.toMatchObject({
         ok: true,
         notificationId: null,
       });
@@ -189,7 +214,7 @@ describe("Stripe payment failure delivery", () => {
 
   it("writes in-app and posts Slack only while the failed intent remains current", async () => {
     enableAllChannels();
-    await expect(deliver()).resolves.toEqual({
+    await expect(deliver()).resolves.toMatchObject({
       ok: true,
       notificationId: "fixture-notification",
     });
@@ -197,6 +222,63 @@ describe("Stripe payment failure delivery", () => {
     expect(mocks.lock).toHaveBeenCalledBefore(mocks.sendSlack);
     expect(mocks.insertNotification).toHaveBeenCalledOnce();
     expect(mocks.sendSlack).toHaveBeenCalledOnce();
+  });
+
+  it("retries Slack independently after email succeeds", async () => {
+    enableAllChannels();
+    mocks.sendSlack.mockRejectedValueOnce(new Error("Slack unavailable"));
+    await expect(deliver()).resolves.toMatchObject({ ok: true });
+    expect(mocks.sendEmail).toHaveBeenCalledOnce();
+    expect(mocks.sendSlack).toHaveBeenCalledTimes(2);
+  });
+
+  it("records terminal Slack failure alongside delivery success", async () => {
+    enableAllChannels();
+    mocks.sendSlack.mockRejectedValue(new Error("private Slack destination"));
+    const steps = new Map<string, unknown>();
+    mocks.updateNotification.mockRejectedValueOnce(
+      new Error("database unavailable"),
+    );
+    await expect(deliver(payload, steps)).rejects.toThrow(
+      "database unavailable",
+    );
+    await expect(deliver(payload, steps)).rejects.toThrow(
+      "slack: Slack delivery request failed",
+    );
+    expect(steps.get("record-delivery-failures")).toMatchObject({
+      email: { status: "delivered" },
+      slack: { status: "failed" },
+    });
+    expect(mocks.sendEmail).toHaveBeenCalledOnce();
+    expect(mocks.sendSlack).toHaveBeenCalledTimes(3);
+    expect(mocks.updateNotification).toHaveBeenCalledWith({
+      deliveryError: expect.stringContaining("slack"),
+    });
+    expect(
+      mocks.updateNotification.mock.calls[0]?.[0].deliveryError,
+    ).not.toContain("private");
+  });
+
+  it("reuses the provider idempotency key when email is rate limited", async () => {
+    mocks.sendEmail.mockResolvedValueOnce({ error: { statusCode: 429 } });
+    await expect(deliver()).resolves.toMatchObject({ ok: true });
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(2);
+    expect(mocks.sendEmail.mock.calls[0]?.[1]).toEqual(
+      mocks.sendEmail.mock.calls[1]?.[1],
+    );
+  });
+
+  it("surfaces permanent email failure when in-app delivery is disabled", async () => {
+    mocks.sendEmail.mockResolvedValue({ error: { statusCode: 422 } });
+    const steps = new Map<string, unknown>();
+    await expect(deliver(payload, steps)).rejects.toThrow(
+      "email: Email provider rejected the notification",
+    );
+    expect(steps.get("record-delivery-failures")).toMatchObject({
+      email: { status: "failed" },
+    });
+    expect(mocks.sendEmail).toHaveBeenCalledOnce();
+    expect(mocks.updateNotification).not.toHaveBeenCalled();
   });
 
   it("skips all channels for malformed payment failure metadata", async () => {
@@ -234,6 +316,7 @@ it("delivers a portal CTA to a client for a queued dashboard link", async () => 
         `href="https://app.example.test/switch-org/open?orgId=${orgId}&next=%2Fportal%2Finvoices"`,
       ),
     }),
+    { idempotencyKey: expect.any(String) },
   );
 });
 

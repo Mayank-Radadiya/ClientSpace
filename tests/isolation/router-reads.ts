@@ -48,6 +48,36 @@ export function testRouterReads(rpc: IsolationCaller) {
     ]);
   });
 
+  it("paginates tied activity and preserves sub-millisecond ordering", async () => {
+    const ids = [
+      "9f1ab394-8221-48ba-a428-2c1173420001",
+      "9f1ab394-8221-48ba-a428-2c1173420002",
+      "9f1ab394-8221-48ba-a428-2c1173420003",
+    ];
+    const at = "2099-01-01T12:00:00.123456Z";
+    await sql`INSERT INTO activity_logs (id, org_id, project_id, actor_id, event_type, metadata, created_at)
+      VALUES (${ids[0]!}, ${a.id}, ${a.project}, ${a.owner}, 'project_created', '{}', '2099-01-01T12:00:00.123455Z'),
+             (${ids[1]!}, ${a.id}, ${a.project}, ${a.owner}, 'project_created', '{}', ${at}),
+             (${ids[2]!}, ${a.id}, ${a.project}, ${a.owner}, 'project_created', '{}', ${at})`;
+    try {
+      become(a.owner, a.id);
+      const first = await rpc.activity.byProject({
+        projectId: a.project,
+        limit: 1,
+      });
+      expect(first.items.map(({ id }) => id)).toEqual([ids[2]]);
+      expect(first.nextCursor).toEqual({ at, id: ids[2] });
+      const second = await rpc.activity.byProject({
+        projectId: a.project,
+        limit: 2,
+        cursor: first.nextCursor,
+      });
+      expect(second.items.map(({ id }) => id)).toEqual([ids[1], ids[0]]);
+    } finally {
+      await sql`DELETE FROM activity_logs WHERE id IN ${sql(ids)}`;
+    }
+  });
+
   it("keeps cached project, file, activity and analytics results separate by user", async () => {
     become(b.owner, b.id);
     await sql`UPDATE invoices SET status = 'paid', paid_at = now() WHERE id = ${b.invoice}`;
