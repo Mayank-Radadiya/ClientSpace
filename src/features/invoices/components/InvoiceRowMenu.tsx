@@ -9,7 +9,6 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
-import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,23 +21,23 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { trpc } from "@/trpc/client";
 import type { getInvoicePdfState } from "../lib/invoice-pdf-state";
-import { deleteInvoices } from "../server/actions";
 
 export function InvoiceRowMenu({
   invoice,
   pdfState,
   onDuplicate,
+  onDelete,
   isDuplicatePending,
   onStatusUpdate,
 }: {
   invoice: { id: string; number: number };
   pdfState: ReturnType<typeof getInvoicePdfState>;
   onDuplicate: () => void;
+  onDelete: () => void;
   isDuplicatePending: boolean;
   onStatusUpdate?: () => void;
 }) {
   const router = useRouter();
-  const [isDeleting, startDeleteTransition] = useTransition();
   const invoiceCode = `INV-${invoice.number}`;
   const regeneratePdfMutation = trpc.invoices.regeneratePdf.useMutation({
     onSuccess: () => {
@@ -122,27 +121,8 @@ export function InvoiceRowMenu({
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          disabled={isDeleting}
-          onClick={(e) => {
-            e.preventDefault();
-            startDeleteTransition(async () => {
-              const result = await deleteInvoices([invoice.id]);
-              if (result.success) {
-                toast.success(`${invoiceCode} deleted.`);
-                onStatusUpdate?.();
-              } else {
-                toast.error(result.error ?? "Failed to delete.");
-              }
-            });
-          }}
-        >
-          {isDeleting ? (
-            <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" />
-          ) : (
-            <Trash2 className="mr-2 h-4 w-4" />
-          )}
+        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+          <Trash2 className="mr-2 h-4 w-4" />
           Delete
         </DropdownMenuItem>
       </DropdownMenuContent>

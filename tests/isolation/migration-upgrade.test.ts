@@ -39,6 +39,10 @@ async function stageUpgrade(index: number) {
     }
     await sql`INSERT INTO contracts (id, org_id, project_id) VALUES (${b.contract}, ${b.id}, ${b.project})`;
   }
+  if (index === 24) {
+    await sql`INSERT INTO invoices (org_id,client_id,number,amount_cents,status,pdf_status)
+      VALUES (${a.id},${a.client},57,100,'sent','generating')`;
+  }
   if (index === 23) {
     const migration = readFileSync(
       new URL(
@@ -65,6 +69,14 @@ describe.runIf(hasPostgres18)("populated historical upgrades", () => {
     30000,
   );
   afterAll(stopIsolationDatabase);
+
+  it("upgrades pre-lease 0023 invoices for reconciliation", async () => {
+    expect(
+      await sql`SELECT pdf_revision,pdf_lease_until,pdf_status FROM invoices WHERE number=57`,
+    ).toEqual([
+      { pdf_revision: 0, pdf_lease_until: null, pdf_status: "generating" },
+    ]);
+  });
 
   it("retains soft deletes and one self-FK after 0003", async () => {
     expect(

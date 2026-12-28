@@ -169,6 +169,13 @@
       "when": 1798432271967,
       "tag": "0023_plan_catalog_invoice_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798433705397,
+      "tag": "0024_invoice_pdf_revision",
+      "breakpoints": true
     }
   ]
 }

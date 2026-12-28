@@ -41,7 +41,7 @@ interface InvoiceToolbarProps {
   hasActiveFilters: boolean;
   onResetFilters: () => void;
   totalCount: number | null;
-  hasRowLimit: boolean;
+  visibleCount: number;
   counts: Record<InvoiceFilterStatus, number>;
   sortBy: InvoiceSortBy;
   sortDir: InvoiceSortDir;
@@ -61,7 +61,7 @@ export function InvoiceToolbar({
   hasActiveFilters,
   onResetFilters,
   totalCount,
-  hasRowLimit,
+  visibleCount,
   counts,
   sortBy,
   sortDir,
@@ -96,8 +96,8 @@ export function InvoiceToolbar({
           <p className="text-muted-foreground mt-1 text-sm tabular-nums">
             {totalCount === null
               ? "Track client billing and payments."
-              : hasRowLimit
-                ? "Showing the latest 100 loaded invoices"
+              : visibleCount < totalCount
+                ? `Showing ${visibleCount} of ${totalCount} matching invoices`
                 : `${totalCount} ${totalCount === 1 ? "invoice" : "invoices"}`}
           </p>
         </div>
@@ -114,12 +114,6 @@ export function InvoiceToolbar({
           {children}
         </div>
       </div>
-
-      {hasRowLimit && (
-        <p className="text-muted-foreground text-sm">
-          Filters and CSV export apply to the latest 100 loaded invoices.
-        </p>
-      )}
 
       {totalCount !== null && (
         <>
@@ -157,6 +151,7 @@ export function InvoiceToolbar({
               <Input
                 nativeInput
                 type="search"
+                maxLength={200}
                 aria-label="Search invoices"
                 placeholder="Search invoices…"
                 value={search}

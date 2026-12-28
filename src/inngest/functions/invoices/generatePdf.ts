@@ -1,247 +1,192 @@
-// src/inngest/functions/invoices/generatePdf.ts
-// Next.js request thread. Triggered by 'invoices/generate.pdf.requested'.
-//
-// Architecture:
-//   Step 1: fetch-invoice-data   → set pdfStatus = 'generating', return invoice payload
-//   Step 2: compile-pdf          → renderToBuffer via @react-pdf/renderer, return Buffer
-//   Step 3: upload-to-storage    → upload to Supabase Storage 'invoices-pdf' bucket
-//   Step 4: update-invoice-record → private bucket/key + pdfGeneratedAt + pdfStatus = 'ready'
-//
-// Security:
-//   - orgId from event is cross-checked against DB invoice.orgId (NonRetriableError on mismatch)
-//   - Storage uploads use SUPABASE_SERVICE_ROLE_KEY (bypasses RLS — correct for background jobs)
-//   - Storage path contains orgId + invoiceId — not easily guessable
-
-import { NonRetriableError } from "inngest";
+import { randomUUID } from "node:crypto";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { and, eq } from "drizzle-orm";
-import { inngest } from "@/inngest/client";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { db } from "@/db";
-import { invoices, invoiceLineItems, organizations } from "@/db/schema";
+import { and, eq, inArray, isNull, lte, ne, or } from "drizzle-orm";
+import { z } from "zod";
+import { withSystemRLS } from "@/db/createDrizzleClient";
+import { invoices, organizations } from "@/db/schema";
 import { InvoicePDF } from "@/features/invoices/components/InvoicePDF";
 import { calculateTotals } from "@/features/invoices/schemas";
-import type { Currency } from "@/features/invoices/schemas";
+import {
+  expireInvoiceCaches,
+  removeInvoicePdf,
+} from "@/features/invoices/server/effects";
+import { inngest } from "@/inngest/client";
+import { createAdminClient } from "@/lib/supabase/admin";
 
-// ─── Types ───────────────────────────────────────────────────────────────────
+const request = z.object({
+  orgId: z.uuid(),
+  invoiceId: z.uuid(),
+  // Older queued messages and recurring issuance request the current pending revision.
+  revision: z.number().int().nonnegative().max(2147483647).optional(),
+});
+type Job = z.infer<typeof request>;
+const bucket = "invoices-pdf";
 
-interface GeneratePdfEvent {
-  name: "invoices/generate.pdf.requested";
-  data: {
-    invoiceId: string;
-    orgId: string;
-  };
+function scope({ orgId, invoiceId, revision }: Job) {
+  return and(
+    eq(invoices.orgId, orgId),
+    eq(invoices.id, invoiceId),
+    revision === undefined ? undefined : eq(invoices.pdfRevision, revision),
+  );
 }
 
-// ─── Function ────────────────────────────────────────────────────────────────
+async function claim(job: Job, leaseId: string) {
+  return withSystemRLS(async (tx) => {
+    const now = new Date();
+    const [claimed] = await tx
+      .update(invoices)
+      .set({
+        pdfStatus: "generating",
+        pdfLeaseUntil: new Date(now.getTime() + 15 * 60_000),
+        pdfLeaseId: leaseId,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          scope(job),
+          ne(invoices.status, "draft"),
+          or(
+            inArray(invoices.pdfStatus, ["pending", "failed"]),
+            and(
+              eq(invoices.pdfStatus, "generating"),
+              or(
+                isNull(invoices.pdfLeaseUntil),
+                lte(invoices.pdfLeaseUntil, now),
+              ),
+            ),
+          ),
+        ),
+      )
+      .returning({ id: invoices.id });
+    if (!claimed) return null;
+
+    // The update holds the same header lock as the editor until all lines are read.
+    const invoice = await tx.query.invoices.findFirst({
+      where: scope(job),
+      columns: {
+        id: true,
+        number: true,
+        status: true,
+        amountCents: true,
+        currency: true,
+        dueDate: true,
+        notes: true,
+        taxRateBasisPoints: true,
+        createdAt: true,
+        pdfRevision: true,
+        pdfStorageKey: true,
+        pdfUrl: true,
+      },
+      with: {
+        client: {
+          columns: { companyName: true, contactName: true, email: true },
+        },
+        lineItems: {
+          columns: { description: true, quantity: true, unitPriceCents: true },
+        },
+      },
+    });
+    const org = await tx.query.organizations.findFirst({
+      where: eq(organizations.id, job.orgId),
+      columns: { name: true, logoUrl: true, accentColor: true },
+    });
+    if (!invoice || !org) throw new Error("Invoice snapshot unavailable");
+    return { invoice, org };
+  });
+}
+
+const clearLease = { pdfLeaseId: null, pdfLeaseUntil: null };
+
+/** Render and publish only while this specific attempt still owns the revision. */
+export async function generatePdf(data: Job) {
+  const job = request.parse(data);
+  const leaseId = randomUUID();
+  const snapshot = await claim(job, leaseId);
+  if (!snapshot) return { skipped: true };
+  const { invoice, org } = snapshot;
+  const { orgId, invoiceId } = job;
+  const key = `${orgId}/${invoiceId}/invoice-${invoice.pdfRevision}-${leaseId}.pdf`;
+  const ownsLease = and(
+    scope({ ...job, revision: invoice.pdfRevision }),
+    eq(invoices.pdfLeaseId, leaseId),
+    eq(invoices.pdfStatus, "generating"),
+  );
+  let uploaded = false;
+  try {
+    const items = invoice.lineItems.map((item) => ({
+      ...item,
+      quantity: Number(item.quantity),
+    }));
+    const totals = calculateTotals(items, invoice.taxRateBasisPoints ?? 0);
+    const buffer = await renderToBuffer(
+      InvoicePDF({
+        invoice,
+        items,
+        totals,
+        client: invoice.client ?? {
+          companyName: null,
+          contactName: null,
+          email: "",
+        },
+        org: { ...org, accentColor: org.accentColor ?? "#3b82f6" },
+      }),
+    );
+    const { error } = await createAdminClient()
+      .storage.from(bucket)
+      .upload(key, buffer, {
+        contentType: "application/pdf",
+        cacheControl: "0",
+        upsert: false,
+      });
+    if (error) throw new Error("Invoice PDF upload failed");
+    uploaded = true;
+    const [published] = await withSystemRLS((tx) =>
+      tx
+        .update(invoices)
+        .set({
+          ...clearLease,
+          pdfStorageBucket: bucket,
+          pdfStorageKey: key,
+          pdfUrl: null,
+          pdfStatus: "ready",
+          pdfGeneratedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(ownsLease)
+        .returning({ id: invoices.id }),
+    );
+    await removeInvoicePdf(
+      orgId,
+      invoiceId,
+      published ? (invoice.pdfStorageKey ?? invoice.pdfUrl) : key,
+    );
+    return { ok: Boolean(published) };
+  } catch (error) {
+    // All stages share this failure path on every attempt, including exhaustion.
+    // A lost commit acknowledgement must never delete an already published PDF.
+    const [failed] = await withSystemRLS((tx) =>
+      tx
+        .update(invoices)
+        .set({ ...clearLease, pdfStatus: "failed", updatedAt: new Date() })
+        .where(ownsLease)
+        .returning({ id: invoices.id }),
+    );
+    if (failed && uploaded) await removeInvoicePdf(orgId, invoiceId, key);
+    throw error;
+  } finally {
+    expireInvoiceCaches(orgId, invoiceId);
+  }
+}
 
 export const generateInvoicePdf = inngest.createFunction(
   {
     id: "invoices-generate-pdf",
     retries: 3,
-    concurrency: {
-      limit: 5,
-      key: "event.data.orgId", // Per-org concurrency limit — prevents one org flooding the queue
-    },
+    concurrency: { limit: 5, key: "event.data.orgId" },
   },
-  { event: "invoices/generate.pdf.requested" as GeneratePdfEvent["name"] },
-  async ({ event, step }) => {
-    const { invoiceId, orgId } = event.data as GeneratePdfEvent["data"];
-
-    // ── Step 1: Fetch Invoice Data ─────────────────────────────────────────
-
-    const invoiceData = await step.run("fetch-invoice-data", async () => {
-      // Use raw drizzle (no RLS) via service role — Inngest runs outside user session context.
-      // We perform our own org isolation check below.
-
-      // Set pdfStatus = 'generating' immediately so the UI shows a spinner
-      await db
-        .update(invoices)
-        .set({ pdfStatus: "generating", updatedAt: new Date() })
-        .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)));
-
-      // Fetch the full invoice with all relations needed for PDF rendering
-      const invoice = await db.query.invoices.findFirst({
-        where: and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)),
-        columns: {
-          id: true,
-          orgId: true,
-          number: true,
-          status: true,
-          currency: true,
-          dueDate: true,
-          notes: true,
-          taxRateBasisPoints: true,
-          createdAt: true,
-        },
-        with: {
-          client: {
-            columns: {
-              id: true,
-              companyName: true,
-              contactName: true,
-              email: true,
-            },
-          },
-        },
-      });
-
-      // Security: hard check — throw NonRetriableError so Inngest does NOT retry on bad data
-      if (!invoice) {
-        throw new NonRetriableError(
-          `Invoice ${invoiceId} not found or does not belong to org ${orgId}`,
-        );
-      }
-
-      // Fetch line items separately (not available via with: {} on the above query shape)
-      const items = await db.query.invoiceLineItems.findMany({
-        where: eq(invoiceLineItems.invoiceId, invoiceId),
-        columns: {
-          description: true,
-          quantity: true,
-          unitPriceCents: true,
-        },
-      });
-
-      // Fetch org branding for the PDF header
-      const org = await db.query.organizations.findFirst({
-        where: eq(organizations.id, orgId),
-        columns: {
-          name: true,
-          logoUrl: true,
-          accentColor: true,
-        },
-      });
-
-      if (!org) {
-        throw new NonRetriableError(`Organization ${orgId} not found`);
-      }
-
-      return { invoice, items, org };
-    });
-
-    // ── Step 2: Compile PDF ────────────────────────────────────────────────
-
-    const compiledPdf = await step.run("compile-pdf", async () => {
-      try {
-        const { invoice, items, org } = invoiceData;
-
-        // Normalize quantity: stored as numeric string in DB
-        const normalizedItems = items.map((item) => ({
-          description: item.description,
-          quantity: parseFloat(item.quantity as string),
-          unitPriceCents: item.unitPriceCents,
-        }));
-
-        const totals = calculateTotals(
-          normalizedItems,
-          invoice.taxRateBasisPoints ?? 0,
-        );
-
-        // Call InvoicePDF as a function (not as JSX) — @react-pdf/renderer's
-        // renderToBuffer expects the Document element returned by the PDF component.
-        // This matches the pattern used in the synchronous API route.
-        const pdfDoc = InvoicePDF({
-          invoice: {
-            id: invoice.id,
-            number: invoice.number,
-            status: invoice.status,
-            currency: invoice.currency as Currency,
-            dueDate: invoice.dueDate,
-            notes: invoice.notes,
-            // Inngest serializes step results as JSON — Date → string. Coerce back.
-            createdAt: new Date(invoice.createdAt as unknown as string),
-          },
-          items: normalizedItems,
-          totals,
-          client: invoice.client
-            ? {
-                companyName: invoice.client.companyName ?? null,
-                contactName: invoice.client.contactName ?? null,
-                email: invoice.client.email,
-              }
-            : { companyName: null, contactName: null, email: "" },
-          org: {
-            name: org.name,
-            logoUrl: org.logoUrl ?? null,
-            accentColor: org.accentColor ?? "#3b82f6",
-          },
-        });
-
-        const buffer = await renderToBuffer(pdfDoc);
-        // Return as Uint8Array — Inngest serializes step results as JSON,
-        // Buffer is not directly JSON-serializable
-        return { data: Array.from(buffer), invoiceNumber: invoice.number };
-      } catch (err) {
-        // Mark as failed in DB so the UI shows "Retry PDF" button
-        await db
-          .update(invoices)
-          .set({ pdfStatus: "failed", updatedAt: new Date() })
-          .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)));
-
-        // Dispatch monitoring event — can be caught by alerts/dashboards
-        await inngest.send({
-          name: "invoices/pdf.generation.failed",
-          data: { invoiceId, orgId, error: String(err) },
-        });
-
-        // Rethrow so Inngest retries (up to retries: 3)
-        throw err;
-      }
-    });
-
-    // ── Step 3: Upload to Supabase Storage ────────────────────────────────
-
-    const object = await step.run("upload-private-invoice", async () => {
-      const { data: bufferArray } = compiledPdf;
-      const buffer = Buffer.from(bufferArray);
-
-      const bucket = "invoices-pdf";
-      const key = `${orgId}/${invoiceId}/invoice.pdf`;
-
-      // Use admin client — service role bypasses RLS for background job uploads
-      const supabase = createAdminClient();
-
-      const { error: uploadError } = await supabase.storage
-        .from(bucket)
-        .upload(key, buffer, {
-          contentType: "application/pdf",
-          cacheControl: "0",
-          upsert: true, // Overwrite on re-generation
-        });
-
-      if (uploadError) {
-        throw new Error(`Storage upload failed: ${uploadError.message}`);
-      }
-
-      return { bucket, key };
-    });
-
-    // ── Step 4: Update Invoice Record ─────────────────────────────────────
-
-    await step.run("save-private-invoice-reference", async () => {
-      await db
-        .update(invoices)
-        .set({
-          pdfUrl: null,
-          pdfStorageBucket: object.bucket,
-          pdfStorageKey: object.key,
-          pdfGeneratedAt: new Date(),
-          pdfStatus: "ready",
-          updatedAt: new Date(),
-        })
-        .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)));
-
-      // Write activity log for audit trail
-      // actorId is required NOT NULL — use a system sentinel UUID for background jobs
-      // We use the org owner but since we don't have it here, we skip activityLog
-      // and rely on the Inngest run history as the audit trail.
-      // (activityLogs.actorId has NOT NULL constraint — background jobs have no user context)
-    });
-
-    return {
-      ok: true,
-      invoiceId,
-    };
-  },
+  { event: "invoices/generate.pdf.requested" },
+  async ({ event, step }) =>
+    step.run("render-and-publish", () =>
+      generatePdf(request.parse(event.data)),
+    ),
 );

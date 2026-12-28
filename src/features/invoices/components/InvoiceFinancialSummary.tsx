@@ -1,7 +1,7 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import type { summarizeInvoiceAmounts } from "../lib/invoice-list";
+import type { InvoiceListResult } from "../lib/invoice-list";
 
-type CurrencySummary = ReturnType<typeof summarizeInvoiceAmounts>[number];
+type CurrencySummary = InvoiceListResult["summaries"][number];
 
 function CurrencyTotals({ summary }: { summary: CurrencySummary }) {
   const formatter = new Intl.NumberFormat("en-US", {
@@ -18,12 +18,12 @@ function CurrencyTotals({ summary }: { summary: CurrencySummary }) {
     {
       label: "Paid",
       cents: summary.paidCents,
-      count: summary.paid.length,
+      count: summary.paidCount,
     },
     {
       label: "Outstanding",
       cents: summary.outstandingCents,
-      count: summary.outstanding.length,
+      count: summary.outstandingCount,
     },
     {
       label: "Overdue",
@@ -55,11 +55,9 @@ function CurrencyTotals({ summary }: { summary: CurrencySummary }) {
 export function InvoiceFinancialSummary({
   summaries = [],
   loading = false,
-  hasRowLimit = false,
 }: {
   summaries?: CurrencySummary[];
   loading?: boolean;
-  hasRowLimit?: boolean;
 }) {
   if (loading) {
     return (
@@ -75,12 +73,6 @@ export function InvoiceFinancialSummary({
 
   return (
     <div className="space-y-3">
-      {hasRowLimit && (
-        <p className="text-muted-foreground text-sm">
-          Currency totals cover the selected dates within the latest 100 loaded
-          invoices.
-        </p>
-      )}
       {summaries.map((summary) => (
         <CurrencyTotals key={summary.currency} summary={summary} />
       ))}

@@ -26,7 +26,10 @@ export const customInvoiceRangeSchema = z
   .object({ from: z.iso.date(), to: z.iso.date() })
   .refine(({ from, to }) => from <= to);
 
-function dateBounds(range: BoundedInvoiceRange, now: Date): [Date, Date] {
+export function dateBounds(
+  range: BoundedInvoiceRange,
+  now: Date,
+): [Date, Date] {
   const year = now.getFullYear();
   const month = now.getMonth();
 

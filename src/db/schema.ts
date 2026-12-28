@@ -567,6 +567,9 @@ export const invoices = pgTable(
     taxRateBasisPoints: integer("tax_rate_basis_points").default(0),
     notes: text("notes"),
     paidAt: timestamp("paid_at", { withTimezone: true }), // Set when status → "paid"; used for revenue chart grouping
+    pdfRevision: integer("pdf_revision").default(0).notNull(),
+    pdfLeaseUntil: timestamp("pdf_lease_until", { withTimezone: true }),
+    pdfLeaseId: uuid("pdf_lease_id"),
     pdfUrl: text("pdf_url"), // Legacy invoice PDF URL
     pdfStorageBucket: text("pdf_storage_bucket"),
     pdfStorageKey: text("pdf_storage_key"),

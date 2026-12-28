@@ -1,64 +1,68 @@
-// src/inngest/functions/invoices/retryFailedPdfs.ts
-// Nightly cron: re-queues PDF generation for all invoices where pdfStatus = 'failed'.
-// Runs at 2am daily. Targets 'sent', 'overdue', and 'paid' invoices only —
-// 'draft' invoices don't need PDFs until they are sent.
-//
-// Security: uses an explicit service role to scan across all orgs for failed PDFs.
-// The re-dispatched event re-validates orgId in the generate-pdf function.
-
-import { eq, inArray, and } from "drizzle-orm";
-import { inngest } from "@/inngest/client";
+import { and, asc, eq, gt, isNull, lte, ne, or } from "drizzle-orm";
 import { withSystemRLS } from "@/db/createDrizzleClient";
 import { invoices } from "@/db/schema";
+import { inngest } from "@/inngest/client";
+
+const pageSize = 100;
+
+/** Find a bounded page of recoverable jobs, including pre-lease generating rows. */
+export async function findPdfRetries(after?: string, now = new Date()) {
+  return withSystemRLS((tx) =>
+    tx
+      .select({
+        invoiceId: invoices.id,
+        orgId: invoices.orgId,
+        revision: invoices.pdfRevision,
+      })
+      .from(invoices)
+      .where(
+        and(
+          ne(invoices.status, "draft"),
+          after ? gt(invoices.id, after) : undefined,
+          or(
+            eq(invoices.pdfStatus, "failed"),
+            and(
+              eq(invoices.pdfStatus, "generating"),
+              or(
+                isNull(invoices.pdfLeaseUntil),
+                lte(invoices.pdfLeaseUntil, now),
+              ),
+            ),
+            and(
+              eq(invoices.pdfStatus, "pending"),
+              lte(invoices.updatedAt, new Date(now.getTime() - 5 * 60_000)),
+            ),
+          ),
+        ),
+      )
+      .orderBy(asc(invoices.id))
+      .limit(pageSize),
+  );
+}
 
 export const retryFailedPdfs = inngest.createFunction(
-  {
-    id: "invoices-retry-failed-pdfs",
-    retries: 0, // Cron job itself should not retry — individual dispatches handle retries
-  },
-  {
-    cron: "0 2 * * *", // 2:00 AM UTC daily
-  },
-  async ({ step }) => {
-    // Find all invoices with failed PDF generation that are in a "send-ready" state
-    const failedInvoices = await step.run("find-failed-pdfs", async () => {
-      return withSystemRLS((tx) =>
-        tx.query.invoices.findMany({
-          where: and(
-            eq(invoices.pdfStatus, "failed"),
-            inArray(invoices.status, ["sent", "overdue", "paid"]),
-          ),
-          columns: {
-            id: true,
-            orgId: true,
-            number: true,
-          },
-          limit: 200, // Safety cap — prevents runaway on large backlogs
-        }),
+  { id: "invoices-retry-failed-pdfs", retries: 2 },
+  { cron: "*/15 * * * *" },
+  async ({ step, event }) => {
+    let cursor: string | undefined;
+    let retried = 0;
+    const now = new Date(event.ts ?? Date.now());
+    do {
+      const after = cursor;
+      const batch = await step.run("recover-" + (after ?? "first"), () =>
+        findPdfRetries(after, now),
       );
-    });
-
-    if (failedInvoices.length === 0) {
-      return { ok: true, retried: 0 };
-    }
-
-    // Re-dispatch PDF generation for each failed invoice
-    await step.run("redispatch-pdf-jobs", async () => {
-      await inngest.send(
-        failedInvoices.map((invoice) => ({
-          name: "invoices/generate.pdf.requested" as const,
-          data: {
-            invoiceId: invoice.id,
-            orgId: invoice.orgId,
-          },
+      if (!batch.length) break;
+      await step.sendEvent(
+        "relay-" + (after ?? "first"),
+        batch.map((data) => ({
+          name: "invoices/generate.pdf.requested",
+          data,
         })),
       );
-    });
-
-    return {
-      ok: true,
-      retried: failedInvoices.length,
-      invoiceIds: failedInvoices.map((i) => i.id),
-    };
+      retried += batch.length;
+      cursor = batch.length === pageSize ? batch.at(-1)?.invoiceId : undefined;
+    } while (cursor);
+    return { retried };
   },
 );

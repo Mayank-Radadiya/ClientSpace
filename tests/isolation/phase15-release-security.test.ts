@@ -104,7 +104,7 @@ const edit = {
   clientId: secondaryClient,
   currency: "EUR" as const,
   taxRateBasisPoints: 2000,
-  dueDate: new Date("2030-12-31"),
+  dueDate: "2030-12-31",
   items: [{ description: "Changed", quantity: 3, unitPriceCents: 2000 }],
 };
 async function invoice(status: "sent" | "paid", number: number) {

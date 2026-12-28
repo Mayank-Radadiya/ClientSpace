@@ -22,6 +22,7 @@ import { getInvoicePdfState } from "../lib/invoice-pdf-state";
 import {
   formatCents,
   calculateTotals,
+  lineTotalCents,
   type Currency,
 } from "@/features/invoices/schemas";
 import { LifecycleRail } from "@/components/ui/lifecycle-rail";
@@ -235,8 +236,9 @@ export function InvoiceDetailPageClient({
                 </thead>
                 <tbody>
                   {lineItems.map((item) => {
-                    const lineTotal = Math.round(
-                      Number(item.quantity) * item.unitPriceCents,
+                    const lineTotal = lineTotalCents(
+                      Number(item.quantity),
+                      item.unitPriceCents,
                     );
                     return (
                       <tr
@@ -279,12 +281,25 @@ export function InvoiceDetailPageClient({
                       </td>
                     </tr>
                   )}
+                  {invoice.amountCents !== totals.total && (
+                    <tr>
+                      <td colSpan={3} className="py-1 pr-4 text-right text-sm">
+                        Recorded adjustment
+                      </td>
+                      <td className="text-right whitespace-nowrap tabular-nums">
+                        {formatCents(
+                          invoice.amountCents - totals.total,
+                          currency,
+                        )}
+                      </td>
+                    </tr>
+                  )}
                   <tr className="text-lg font-semibold">
                     <td colSpan={3} className="py-3 pr-2 text-right sm:pr-4">
                       Total
                     </td>
                     <td className="py-3 text-right whitespace-nowrap tabular-nums">
-                      {formatCents(totals.total, currency)}
+                      {formatCents(invoice.amountCents, currency)}
                     </td>
                   </tr>
                 </tfoot>

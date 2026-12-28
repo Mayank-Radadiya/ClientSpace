@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  calculateTotals,
+  validInvoiceAmounts,
   CURRENCIES,
   invoiceLineItemSchema,
   MAX_INVOICE_LINE_ITEMS,
@@ -59,8 +59,7 @@ export function isSupportedTotal(input: {
   lineItems: z.infer<typeof scheduleLineItems>;
   taxRateBp: number;
 }) {
-  const { total } = calculateTotals(input.lineItems, input.taxRateBp);
-  return total > 0 && total <= maxDbInt;
+  return validInvoiceAmounts(input.lineItems, input.taxRateBp);
 }
 
 const totalError = {

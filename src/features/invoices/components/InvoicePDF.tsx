@@ -3,15 +3,13 @@
 // NO "use client" — this is rendered server-side only.
 // Used by: GET /api/invoices/[invoiceId]/pdf
 
+import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
 import {
-  Document,
-  Page,
-  View,
-  Text,
-  StyleSheet,
-  Font,
-} from "@react-pdf/renderer";
-import { type Currency, formatCents, type InvoiceTotals } from "../schemas";
+  lineTotalCents,
+  type Currency,
+  formatCents,
+  type InvoiceTotals,
+} from "../schemas";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -19,6 +17,7 @@ interface InvoicePDFProps {
   invoice: {
     id: string;
     number: number;
+    amountCents?: number;
     status: string;
     currency: Currency;
     dueDate: string | null;
@@ -236,12 +235,14 @@ export function InvoicePDF({
 
   const billTo = client.companyName ?? client.contactName ?? client.email;
   const createdDate = invoice.createdAt.toLocaleDateString("en-US", {
+    timeZone: "UTC",
     year: "numeric",
     month: "long",
     day: "numeric",
   });
   const dueDate = invoice.dueDate
     ? new Date(invoice.dueDate).toLocaleDateString("en-US", {
+        timeZone: "UTC",
         year: "numeric",
         month: "long",
         day: "numeric",
@@ -308,7 +309,10 @@ export function InvoicePDF({
 
           {/* Table Rows */}
           {items.map((item, idx) => {
-            const lineTotal = Math.round(item.quantity * item.unitPriceCents);
+            const lineTotal = lineTotalCents(
+              item.quantity,
+              item.unitPriceCents,
+            );
             return (
               <View
                 key={idx}
@@ -354,12 +358,27 @@ export function InvoicePDF({
               </Text>
             </View>
           )}
+          {invoice.amountCents !== undefined &&
+            invoice.amountCents !== totals.total && (
+              <View style={baseStyles.totalsRow}>
+                <Text style={baseStyles.totalsLabel}>Recorded adjustment</Text>
+                <Text style={baseStyles.totalsValue}>
+                  {formatCents(
+                    invoice.amountCents - totals.total,
+                    invoice.currency,
+                  )}
+                </Text>
+              </View>
+            )}
           <View style={[baseStyles.totalsRow, baseStyles.totalRowBorder]}>
             <Text style={[baseStyles.totalLabel, { color: accentColor }]}>
               Total
             </Text>
             <Text style={[baseStyles.totalValue, { color: accentColor }]}>
-              {formatCents(totals.total, invoice.currency)}
+              {formatCents(
+                invoice.amountCents ?? totals.total,
+                invoice.currency,
+              )}
             </Text>
           </View>
         </View>

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createTRPCContext } from "@/lib/trpc/init";
 import { InvoicesPageClient } from "@/features/invoices/components/InvoicesPageClient";
 import { InvoiceTableSkeleton } from "@/features/invoices/components/InvoiceTableSkeleton";
-import { getInvoiceList } from "@/features/invoices/server/queries";
+import { getInvoicePage } from "@/features/invoices/server/invoice-page";
 import { PageLayout } from "../_components/PageLayout";
 
 // The route refresh must see the committed invoice before the data cache catches up.
@@ -37,6 +37,6 @@ async function InvoiceListContent({
   userId: string;
   role: string;
 }) {
-  const items = await getInvoiceList(orgId, userId).catch(() => undefined);
-  return <InvoicesPageClient userRole={role} invoices={items ?? null} />;
+  const items = await getInvoicePage(orgId, userId).catch(() => undefined);
+  return <InvoicesPageClient userRole={role} initialPage={items ?? null} />;
 }
