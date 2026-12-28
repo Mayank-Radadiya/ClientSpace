@@ -30,3 +30,24 @@ it.each([false, true])(
     }
   },
 );
+
+it("identifies both password fields as new passwords", () => {
+  vi.mocked(useActionState).mockReturnValue([{}, vi.fn(), false]);
+
+  const html = renderToStaticMarkup(<UpdatePasswordForm />);
+  expect(html.match(/autocomplete="new-password"/gi)).toHaveLength(2);
+});
+
+it("announces a successful password update and lets the user continue", () => {
+  vi.mocked(useActionState).mockReturnValue([
+    { success: true },
+    vi.fn(),
+    false,
+  ]);
+
+  const html = renderToStaticMarkup(<UpdatePasswordForm />);
+  expect(html).toContain('role="status"');
+  expect(html).toContain("Password updated successfully!");
+  expect(html).toContain('href="/dashboard"');
+  expect(html).not.toContain('type="submit"');
+});

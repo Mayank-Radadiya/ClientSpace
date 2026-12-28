@@ -37,7 +37,34 @@ export function Navbar() {
             <a
               key={href}
               href={href}
-              onClick={() => setOpen(false)}
+              onClick={(event) => {
+                if (
+                  !open ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+
+                setOpen(false);
+                // Let the native fragment jump update the URL and scroll before moving focus.
+                requestAnimationFrame(() => {
+                  const heading = document
+                    .getElementById(href.slice(1))
+                    ?.querySelector("h2");
+                  if (!heading) return;
+                  if (!heading.hasAttribute("tabindex")) {
+                    heading.tabIndex = -1;
+                    heading.addEventListener(
+                      "blur",
+                      () => heading.removeAttribute("tabindex"),
+                      { once: true },
+                    );
+                  }
+                  heading.focus({ preventScroll: true });
+                });
+              }}
               className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-md px-3 py-3 text-sm font-medium md:py-2"
             >
               {name}

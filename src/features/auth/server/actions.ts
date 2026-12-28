@@ -239,6 +239,7 @@ export async function resetPasswordAction(
   );
 }
 
+/** Save a new password for the recovery session and confirm it to the form. */
 export async function updatePasswordAction(
   _prevState: AuthState<UpdatePasswordInput>,
   formData: FormData,
@@ -285,9 +286,10 @@ export async function updatePasswordAction(
     metadata: { success: true },
   });
 
-  return redirect("/dashboard");
+  return { success: true };
 }
 
+/** Verify the supplied code for account creation or password recovery. */
 export async function verifyOtpAction(
   _prevState: AuthState<VerifyOtpInput>,
   formData: FormData,
@@ -329,6 +331,7 @@ export async function verifyOtpAction(
   }
 }
 
+/** Request another code for the current verification flow. */
 export async function resendOtpAction(
   _prevState: AuthState<ResendOtpInput>,
   formData: FormData,

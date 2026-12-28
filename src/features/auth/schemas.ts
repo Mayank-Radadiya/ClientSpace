@@ -111,29 +111,19 @@ export const updatePasswordSchema = z
     path: ["confirmPassword"],
   });
 
-/**
- * verifyOtpSchema
- * ----------------
- * Validation rules for the OTP verification form.
- *
- * Rules:
- *  - Token must be exactly 8 characters long
- */
-export const verifyOtpSchema = z.object({
-  token: z.string().length(8, "OTP must be exactly 8 digits."),
-  email: z.email(),
+const verificationFields = {
+  email: z.email().max(254),
   type: z.enum(["signup", "recovery"]),
+};
+
+export const verifyOtpSchema = z.object({
+  ...verificationFields,
+  token: z.string().length(8, "OTP must be exactly 8 digits."),
 });
 
-/**
- * resendOtpSchema
- * ----------------
- * Validation rules for resending OTPs.
- */
-export const resendOtpSchema = z.object({
-  email: z.email(),
-  type: z.enum(["signup", "recovery"]),
-});
+export const resendOtpSchema = z.object(verificationFields);
+
+export const verificationParamsSchema = z.strictObject(verificationFields);
 
 /**
  * Type Aliases

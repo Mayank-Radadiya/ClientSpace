@@ -32,6 +32,17 @@ export default function VerifyOtpForm({ email, type }: VerifyOtpFormProps) {
   const heading =
     type === "recovery" ? "Reset your password" : "Verify your account";
   const tokenError = state.fieldErrors?.token?.[0];
+  const verifyErrors = [
+    state.error,
+    state.fieldErrors?.email?.[0],
+    state.fieldErrors?.type?.[0],
+    tokenError,
+  ].filter(Boolean);
+  const resendErrors = [
+    resendState.error,
+    resendState.fieldErrors?.email?.[0],
+    resendState.fieldErrors?.type?.[0],
+  ].filter(Boolean);
 
   return (
     <section className="bg-card text-card-foreground w-full rounded-xl border p-5 shadow-(--shadow-panel) sm:p-8">
@@ -61,7 +72,7 @@ export default function VerifyOtpForm({ email, type }: VerifyOtpFormProps) {
             onChange={setOtp}
             aria-invalid={!!(state.error || tokenError)}
             aria-describedby={
-              state.error || tokenError ? "verification-error" : undefined
+              verifyErrors.length ? "verification-error" : undefined
             }
           >
             <InputOTPGroup>
@@ -77,7 +88,7 @@ export default function VerifyOtpForm({ email, type }: VerifyOtpFormProps) {
             </InputOTPGroup>
           </InputOTP>
         </div>
-        {(state.error || tokenError) && (
+        {verifyErrors.length > 0 && (
           <div
             id="verification-error"
             role="alert"
@@ -85,8 +96,9 @@ export default function VerifyOtpForm({ email, type }: VerifyOtpFormProps) {
           >
             <AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
             <div>
-              {state.error && <p>{state.error}</p>}
-              {tokenError && <p>{tokenError}</p>}
+              {[...new Set(verifyErrors)].map((error) => (
+                <p key={error}>{error}</p>
+              ))}
             </div>
           </div>
         )}
@@ -118,10 +130,12 @@ export default function VerifyOtpForm({ email, type }: VerifyOtpFormProps) {
         >
           {isResending ? "Resending…" : "Resend code"}
         </Button>
-        {resendState.error && (
-          <p role="alert" className="text-destructive mt-2 text-sm">
-            {resendState.error}
-          </p>
+        {resendErrors.length > 0 && (
+          <div role="alert" className="text-destructive mt-2 text-sm">
+            {[...new Set(resendErrors)].map((error) => (
+              <p key={error}>{error}</p>
+            ))}
+          </div>
         )}
         {resendState.success && (
           <p role="status" className="text-success mt-2 text-sm">

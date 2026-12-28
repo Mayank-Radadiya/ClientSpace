@@ -4,9 +4,9 @@ import { QueryClient } from "@tanstack/react-query";
  * Production QueryClient defaults — aggressive caching strategy.
  *
  * PHILOSOPHY: Data fetches ONCE on first visit, then serves from cache
- * on all subsequent navigations. Cache resets only via:
- *   1. Explicit `utils.<router>.<procedure>.invalidate()` after a mutation
- *   2. Browser hard refresh (full page reload)
+ * on all subsequent navigations. The provider replaces this cache when the
+ * authenticated workspace scope changes. Within a scope, mutations invalidate
+ * affected data explicitly.
  *
  * staleTime: Infinity       — Data is NEVER considered stale automatically.
  *                             Queries only refetch when explicitly invalidated.
@@ -20,7 +20,7 @@ import { QueryClient } from "@tanstack/react-query";
  *                             prevents navigation-triggered re-fetches.
  * retry: 1                  — Retry once on failure (default is 3, too noisy).
  */
-function makeQueryClient() {
+export function getQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
@@ -33,25 +33,4 @@ function makeQueryClient() {
       },
     },
   });
-}
-
-/**
- * Singleton for the browser.
- *
- * This is required for server-side prefetching + hydration to work correctly.
- * If we created a new QueryClient inside useState, we'd get a fresh (empty)
- * client on every render, losing the dehydrated server state.
- */
-let browserQueryClient: QueryClient | undefined = undefined;
-
-export function getQueryClient() {
-  if (typeof window === "undefined") {
-    // Server: always create a new QueryClient per request
-    return makeQueryClient();
-  }
-  // Browser: reuse the singleton so dehydrated state is preserved
-  if (!browserQueryClient) {
-    browserQueryClient = makeQueryClient();
-  }
-  return browserQueryClient;
 }

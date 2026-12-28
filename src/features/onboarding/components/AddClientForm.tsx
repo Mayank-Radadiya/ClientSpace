@@ -56,7 +56,13 @@ function SubmitButton() {
   );
 }
 
-export function AddClientForm() {
+export function AddClientForm({
+  orgId,
+  workspaceName,
+}: {
+  orgId: string;
+  workspaceName: string;
+}) {
   const [state, formAction, pending] = useActionState(
     onboardClientAction,
     initialState,
@@ -90,11 +96,11 @@ export function AddClientForm() {
               Add your first client
             </h1>
             <p className="text-muted-foreground text-sm leading-relaxed">
-              Add a client to start organizing your work. You can always add
-              more later.
+              Add a client to {workspaceName}. You can always add more later.
             </p>
           </header>
           <form action={formAction} aria-busy={pending} className="space-y-4">
+            <input type="hidden" name="orgId" value={orgId} />
             {state.error && (
               <p
                 role="alert"

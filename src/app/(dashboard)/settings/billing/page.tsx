@@ -1,3 +1,5 @@
+import { WorkspaceAccessDenied } from "@/app/(dashboard)/_components/WorkspaceAccessDenied";
+import { canManageWorkspace } from "@/lib/auth/workspace-capabilities";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -44,8 +46,8 @@ async function BillingContent() {
   const ctx = await createTRPCContext();
   if (!ctx) redirect("/login");
 
-  if (ctx.role !== "owner" && ctx.role !== "admin") {
-    redirect("/dashboard");
+  if (!canManageWorkspace(ctx.role)) {
+    return <WorkspaceAccessDenied action="manage billing" />;
   }
 
   // Fail closed without serializing stored IDs or provider errors into the page.

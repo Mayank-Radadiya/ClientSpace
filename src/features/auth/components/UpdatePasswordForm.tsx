@@ -30,115 +30,125 @@ export function UpdatePasswordForm() {
             Update password
           </h1>
           <p className="text-muted-foreground mx-auto max-w-[280px] text-sm leading-relaxed">
-            Enter your new password below to secure your account.
+            {state.success
+              ? "You can continue to your account."
+              : "Enter your new password below to secure your account."}
           </p>
         </header>
         <div className="mt-6 w-full">
-          <form action={formAction} aria-busy={pending} className="space-y-5">
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="password"
-                className="text-foreground text-xs font-medium"
-              >
-                New Password
-              </Label>
-              <PasswordField
-                id="password"
-                aria-invalid={!!state?.fieldErrors?.password}
-                aria-describedby={
-                  state?.fieldErrors?.password ? "password-error" : undefined
-                }
-                name="password"
-                leftIcon={<Lock className="h-4 w-4" />}
-                required
-              />
-              {state?.fieldErrors?.password && (
-                <p
-                  id="password-error"
-                  role="alert"
-                  className="text-destructive mt-1.5 flex items-center gap-1.5 text-xs font-medium"
-                >
-                  <AlertCircle className="h-3.5 w-3.5" />
-                  {state.fieldErrors.password[0]}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="confirmPassword"
-                className="text-foreground text-xs font-medium"
-              >
-                Confirm Password
-              </Label>
-              <PasswordField
-                id="confirmPassword"
-                aria-invalid={!!state?.fieldErrors?.confirmPassword}
-                aria-describedby={
-                  state?.fieldErrors?.confirmPassword
-                    ? "confirm-password-error"
-                    : undefined
-                }
-                name="confirmPassword"
-                leftIcon={<Lock className="h-4 w-4" />}
-                required
-              />
-              {state?.fieldErrors?.confirmPassword && (
-                <p
-                  id="confirm-password-error"
-                  role="alert"
-                  className="text-destructive mt-1.5 flex items-center gap-1.5 text-xs font-medium"
-                >
-                  <AlertCircle className="h-3.5 w-3.5" />
-                  {state.fieldErrors.confirmPassword[0]}
-                </p>
-              )}
-            </div>
-
-            <Button type="submit" disabled={pending} className="h-11 w-full">
-              {pending ? (
-                <>
-                  <Loader className="mr-2 size-4 motion-safe:animate-spin" />
-                  Updating password...
-                </>
-              ) : (
-                "Update password"
-              )}
-            </Button>
-
-            {state?.error && (
-              <div>
-                <Alert
-                  variant="error"
-                  className="border-destructive/25 bg-danger-soft text-destructive flex items-center gap-2 rounded-md"
-                >
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                  <span>{state.error}</span>
-                </Alert>
-              </div>
-            )}
-
-            {state?.success && (
-              <div
+          {state.success ? (
+            <div className="space-y-4">
+              <p
                 role="status"
-                className="bg-success-soft text-success motion-safe:animate-in motion-safe:fade-in border-success/25 flex items-center gap-2.5 rounded-md border p-3 text-sm duration-(--duration-base)"
+                className="bg-success-soft text-success border-success/25 flex items-center gap-2.5 rounded-md border p-3 text-sm"
               >
                 <CheckCircle2 aria-hidden className="size-5 shrink-0" />
-                <span>Password updated successfully!</span>
+                Password updated successfully!
+              </p>
+              <Button asChild className="h-11 w-full">
+                <Link href="/dashboard">Continue to dashboard</Link>
+              </Button>
+            </div>
+          ) : (
+            <form action={formAction} aria-busy={pending} className="space-y-5">
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="password"
+                  className="text-foreground text-xs font-medium"
+                >
+                  New Password
+                </Label>
+                <PasswordField
+                  id="password"
+                  aria-invalid={!!state?.fieldErrors?.password}
+                  aria-describedby={
+                    state?.fieldErrors?.password ? "password-error" : undefined
+                  }
+                  name="password"
+                  autoComplete="new-password"
+                  leftIcon={<Lock className="h-4 w-4" />}
+                  required
+                />
+                {state?.fieldErrors?.password && (
+                  <p
+                    id="password-error"
+                    role="alert"
+                    className="text-destructive mt-1.5 flex items-center gap-1.5 text-xs font-medium"
+                  >
+                    <AlertCircle className="h-3.5 w-3.5" />
+                    {state.fieldErrors.password[0]}
+                  </p>
+                )}
               </div>
-            )}
-          </form>
 
-          {/* Action Buttons */}
-          <div className="mt-5 flex w-full flex-col items-center border-t pt-3">
-            <Link
-              href="/login"
-              className="text-link group inline-flex min-h-8 items-center justify-center gap-2 rounded-md text-sm font-medium underline-offset-4 hover:underline pointer-coarse:min-h-11"
-            >
-              <ArrowLeft className="transition-control h-4 w-4 motion-safe:group-hover:-translate-x-0.5" />
-              <span>Back to login</span>
-            </Link>
-          </div>
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="confirmPassword"
+                  className="text-foreground text-xs font-medium"
+                >
+                  Confirm Password
+                </Label>
+                <PasswordField
+                  id="confirmPassword"
+                  aria-invalid={!!state?.fieldErrors?.confirmPassword}
+                  aria-describedby={
+                    state?.fieldErrors?.confirmPassword
+                      ? "confirm-password-error"
+                      : undefined
+                  }
+                  name="confirmPassword"
+                  autoComplete="new-password"
+                  leftIcon={<Lock className="h-4 w-4" />}
+                  required
+                />
+                {state?.fieldErrors?.confirmPassword && (
+                  <p
+                    id="confirm-password-error"
+                    role="alert"
+                    className="text-destructive mt-1.5 flex items-center gap-1.5 text-xs font-medium"
+                  >
+                    <AlertCircle className="h-3.5 w-3.5" />
+                    {state.fieldErrors.confirmPassword[0]}
+                  </p>
+                )}
+              </div>
+
+              <Button type="submit" disabled={pending} className="h-11 w-full">
+                {pending ? (
+                  <>
+                    <Loader className="mr-2 size-4 motion-safe:animate-spin" />
+                    Updating password...
+                  </>
+                ) : (
+                  "Update password"
+                )}
+              </Button>
+
+              {state?.error && (
+                <div>
+                  <Alert
+                    variant="error"
+                    className="border-destructive/25 bg-danger-soft text-destructive flex items-center gap-2 rounded-md"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>{state.error}</span>
+                  </Alert>
+                </div>
+              )}
+            </form>
+          )}
+
+          {!state.success && (
+            <div className="mt-5 flex w-full flex-col items-center border-t pt-3">
+              <Link
+                href="/login"
+                className="text-link group inline-flex min-h-8 items-center justify-center gap-2 rounded-md text-sm font-medium underline-offset-4 hover:underline pointer-coarse:min-h-11"
+              >
+                <ArrowLeft className="transition-control h-4 w-4 motion-safe:group-hover:-translate-x-0.5" />
+                <span>Back to login</span>
+              </Link>
+            </div>
+          )}
         </div>
       </div>
     </section>

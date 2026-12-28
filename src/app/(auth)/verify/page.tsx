@@ -1,5 +1,7 @@
 import { Link2Off } from "lucide-react";
-import { Metadata } from "next";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { verificationParamsSchema } from "@/features/auth/schemas";
 import VerifyOtpForm from "@/features/auth/components/verify/VerifyOtpForm";
 
 export const metadata: Metadata = {
@@ -8,18 +10,13 @@ export const metadata: Metadata = {
 };
 
 interface VerifyPageProps {
-  searchParams: {
-    type?: string;
-    email?: string;
-  };
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export default async function VerifyPage({ searchParams }: VerifyPageProps) {
-  const params = await searchParams;
-  const type = params?.type;
-  const email = params?.email;
+  const params = verificationParamsSchema.safeParse(await searchParams);
 
-  if (!email || !type) {
+  if (!params.success) {
     return (
       <main className="bg-card w-full space-y-3 rounded-xl border p-5 text-center shadow-(--shadow-panel) sm:p-8">
         <span className="bg-muted text-muted-foreground mx-auto grid size-11 place-items-center rounded-lg">
@@ -29,18 +26,22 @@ export default async function VerifyPage({ searchParams }: VerifyPageProps) {
           Invalid verification request
         </h1>
         <p className="text-muted-foreground text-sm leading-relaxed">
-          Open the verification link from your email to continue.
+          Restart account creation or password recovery to request a new code.
         </p>
+        <div className="text-link flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm underline underline-offset-4">
+          <Link href="/sign-up">Restart sign-up</Link>
+          <Link href="/forgot-password">Restart password recovery</Link>
+          <Link href="/login">Sign in</Link>
+        </div>
       </main>
     );
   }
 
-  // Ensure type is strongly typed to the expected literal union
-  const actionType = type === "recovery" ? "recovery" : "signup";
+  const { email, type } = params.data;
 
   return (
     <main className="w-full">
-      <VerifyOtpForm email={email} type={actionType} />
+      <VerifyOtpForm email={email} type={type} />
     </main>
   );
 }
