@@ -31,7 +31,7 @@ become private.
 
 Use a Supabase database with its Auth and Storage schemas and roles. Keep the
 application offline while installing the schema and grants. Run `bun run db:migrate`
-through `0023_plan_catalog_invoice_integrity.sql` with a migration login.
+through `0024_invoice_pdf_revision.sql` with a migration login.
 Do not glob numbered files. Apply `supabase/rls-policies.sql` once, then apply
 the following files from `supabase/migrations/` with stop-on-error enabled.
 Record the release, target, filename, SHA-256 and successful application time
