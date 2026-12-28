@@ -25,7 +25,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ "x-forwarded-for": "192.0.2.1" }),
+  headers: async () =>
+    new Headers({ "x-forwarded-for": "192.0.2.99, 192.0.2.1" }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
@@ -96,6 +97,9 @@ const user = {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("NODE_ENV", "test");
+  vi.stubEnv("VERCEL", "");
+  vi.stubEnv("TRUSTED_PROXY_IP_HEADER", "");
+  vi.stubEnv("TRUST_PROXY_X_FORWARDED_FOR", "true");
   vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
   mocks.limit.mockResolvedValue({ success: true });
@@ -141,6 +145,20 @@ describe.each([
       ["invite:client@example.com:192.0.2.1"],
       ["client@example.com"],
     ]);
+    expect(mocks.pool).not.toHaveBeenCalled();
+  });
+
+  it("uses the shared unknown bucket when no trusted proxy is configured", async () => {
+    configureRedis();
+    vi.stubEnv("TRUST_PROXY_X_FORWARDED_FOR", "");
+    mocks.limit.mockResolvedValueOnce({ success: false });
+
+    expect((await accept({}, inviteForm())).error).toMatch(
+      /too many attempts/i,
+    );
+    expect(mocks.limit).toHaveBeenCalledWith(
+      "invite:client@example.com:unknown",
+    );
     expect(mocks.pool).not.toHaveBeenCalled();
   });
 });

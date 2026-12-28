@@ -5,6 +5,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { headers } from "next/headers";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { getSessionContext } from "@/lib/auth/session";
+import { getClientIp } from "@/lib/auth/client-ip";
 import { withRLS } from "@/db/createDrizzleClient";
 import { activityLogs, assets, clients, projects, users } from "@/db/schema";
 import {
@@ -88,11 +89,7 @@ export async function updateAssetStatusAction(
       actor?.email?.split("@")[0] ??
       (previewMode ? "Preview User" : "Client User");
 
-    const headersList = await headers();
-    const ipAddress =
-      headersList.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      headersList.get("x-real-ip") ??
-      undefined;
+    const ipAddress = getClientIp(await headers()) ?? undefined;
 
     const eventType =
       status === "approved" ? "file_approved" : "changes_requested";

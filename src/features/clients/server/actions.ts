@@ -9,6 +9,7 @@ import { z } from "zod";
 import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
 import { clients, invitations } from "@/db/schema";
 import { getSessionContext } from "@/lib/auth/session";
+import { getClientIp } from "@/lib/auth/client-ip";
 import { getClientInviteUrl } from "@/lib/app-url";
 import { sendClientInviteEmail } from "@/emails/send";
 import { setActiveOrg } from "@/lib/auth/orgSwitcher";
@@ -128,8 +129,7 @@ type InviteRecipient = Omit<
 async function getRequestMetadata() {
   const requestHeaders = await headers();
   return {
-    ip:
-      requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown",
+    ip: getClientIp(requestHeaders) ?? "unknown",
     userAgent: requestHeaders.get("user-agent") || "unknown",
   };
 }

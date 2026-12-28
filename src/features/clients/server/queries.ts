@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { headers } from "next/headers";
+import { getClientIp } from "@/lib/auth/client-ip";
 import { tokenValidationRateLimitRedis } from "@/lib/rateLimit";
 import { pool } from "@/db/pool";
 
@@ -27,13 +28,7 @@ export type InvitationWithDetails = {
 };
 
 async function getRequestIp() {
-  const requestHeaders = await headers();
-  return (
-    requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    requestHeaders.get("x-real-ip")?.trim() ||
-    requestHeaders.get("cf-connecting-ip")?.trim() ||
-    "unknown"
-  );
+  return getClientIp(await headers()) ?? "unknown";
 }
 
 async function allowInvitationLookup(ip: string) {
