@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { formatRelative, formatCents } from "../utils/formatters";
+import { formatRelative } from "../utils/formatters";
+import { formatCurrencyTotals } from "@/lib/analytics-format";
 import type { ClientListItem } from "../client.types";
 import { ClientAvatar } from "./ClientAvatar";
 import { ClientActionsMenu } from "./ClientActionsMenu";
@@ -220,15 +221,15 @@ export function ClientsList({
                   <td className="px-3 py-3 text-right">
                     <span
                       className={cn(
-                        "text-sm whitespace-nowrap tabular-nums",
-                        client.outstandingAmountCents > 0
+                        "text-sm wrap-anywhere tabular-nums",
+                        client.outstandingByCurrency.some(
+                          ({ amountCents }) => amountCents > 0,
+                        )
                           ? "text-warning"
                           : "text-muted-foreground",
                       )}
                     >
-                      {client.outstandingAmountCents > 0
-                        ? formatCents(client.outstandingAmountCents)
-                        : "—"}
+                      {formatCurrencyTotals(client.outstandingByCurrency)}
                     </span>
                   </td>
 

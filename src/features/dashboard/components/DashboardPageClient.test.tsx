@@ -33,8 +33,11 @@ vi.mock("@/components/global/QueryError", async (importOriginal) => {
 
 it("retries failed dashboard metrics and renders the recovered values", async () => {
   const recoveredStats = {
-    revenueTotalCents: 123_456,
-    outstandingCents: 0,
+    revenueByCurrency: [
+      { currency: "EUR", amountCents: 10_000 },
+      { currency: "USD", amountCents: 123_456 },
+    ],
+    outstandingByCurrency: [],
     activeProjects: 3,
     activeClients: 2,
   };
@@ -53,7 +56,7 @@ it("retries failed dashboard metrics and renders the recovered values", async ()
 
   useStatsQuery.mockReturnValue({ ...failed, refetch });
   const render = () =>
-    renderToStaticMarkup(<DashboardPageClient userName="Test" />);
+    renderToStaticMarkup(<DashboardPageClient userName="Test" role="owner" />);
 
   expect(render()).toContain("Unable to load dashboard metrics.");
   expect(render()).toContain("Try again");
@@ -69,3 +72,34 @@ it("retries failed dashboard metrics and renders the recovered values", async ()
   expect(recovered).toContain("Draft and sent invoice amount");
   expect(recovered).not.toContain("Unable to load dashboard metrics.");
 });
+
+it.each([
+  [
+    "owner",
+    "/clients?new=1",
+    "Add client",
+    "/invoices/create",
+    "Create invoice",
+  ],
+  [
+    "admin",
+    "/clients?new=1",
+    "Add client",
+    "/invoices/create",
+    "Create invoice",
+  ],
+  ["member", "/clients", "Browse clients", "/invoices", "Browse invoices"],
+])(
+  "shows quick actions matching %s permissions",
+  (role, clients, clientLabel, invoices, invoiceLabel) => {
+    useStatsQuery.mockReturnValue({ isLoading: true });
+    const html = renderToStaticMarkup(
+      <DashboardPageClient userName="Test" role={role} />,
+    );
+    expect(html).toContain(`href="${clients}"`);
+    expect(html).toContain(clientLabel);
+    expect(html).toContain(`href="${invoices}"`);
+    expect(html).toContain(invoiceLabel);
+    expect(html).toContain('href="/projects?new=1"');
+  },
+);

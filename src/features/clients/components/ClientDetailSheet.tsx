@@ -5,7 +5,11 @@ import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import type { ClientListItem } from "../client.types";
 import { STATUS_DOT, CUBIC_BEZIER } from "../constants";
-import { statusLabel, formatCents, formatRelative } from "../utils/formatters";
+import { statusLabel, formatRelative } from "../utils/formatters";
+import {
+  formatCurrencyAmount,
+  formatCurrencyTotals,
+} from "@/lib/analytics-format";
 import { AnimatedCounter } from "./AnimatedCounter";
 import { trpc, type RouterOutputs } from "@/trpc/client";
 
@@ -135,8 +139,8 @@ export function ClientDetailSheet({
                   <p className="text-muted-foreground mb-1.5 text-xs font-medium">
                     Outstanding
                   </p>
-                  <p className="text-accent-blue text-2xl leading-none font-semibold tabular-nums">
-                    {formatCents(selectedClient.outstandingAmountCents)}
+                  <p className="text-accent-blue text-2xl leading-none font-semibold wrap-anywhere tabular-nums">
+                    {formatCurrencyTotals(selectedClient.outstandingByCurrency)}
                   </p>
                 </div>
                 <div className="border-border bg-card rounded-(--radius-panel) border p-4 shadow-(--shadow-panel)">
@@ -238,8 +242,10 @@ export function ClientDetailSheet({
                         <p className="text-muted-foreground mb-1.5 text-xs font-medium">
                           Total revenue
                         </p>
-                        <p className="text-foreground text-xl font-semibold tabular-nums">
-                          {formatCents(selectedClient.totalRevenueCents)}
+                        <p className="text-foreground text-xl font-semibold wrap-anywhere tabular-nums">
+                          {formatCurrencyTotals(
+                            selectedClient.revenueByCurrency,
+                          )}
                         </p>
                       </div>
                     </div>
@@ -378,7 +384,10 @@ export function ClientDetailSheet({
                               INV-{invoice.number}
                             </p>
                             <p className="text-accent-blue mt-1 text-base font-semibold tabular-nums">
-                              {formatCents(invoice.amountCents)}
+                              {formatCurrencyAmount(
+                                invoice.amountCents,
+                                invoice.currency,
+                              )}
                             </p>
                           </div>
                           <Badge variant="outline" className="capitalize">

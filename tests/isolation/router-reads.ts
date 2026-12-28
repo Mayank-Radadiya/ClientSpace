@@ -19,7 +19,7 @@ export function testRouterReads(rpc: IsolationCaller) {
     become(dualMember, a.id);
     await expect(rpc.auth.me()).resolves.toMatchObject({ id: dualMember });
     await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
-      outstandingCents: 1200,
+      outstandingByCurrency: [{ currency: "USD", amountCents: 1200 }],
       activeProjects: 1,
     });
     await expect(rpc.analytics.getRevenueChart()).resolves.toEqual([]);
@@ -40,7 +40,7 @@ export function testRouterReads(rpc: IsolationCaller) {
 
     become(dualMember, b.id);
     await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
-      outstandingCents: 4400,
+      outstandingByCurrency: [{ currency: "USD", amountCents: 4400 }],
       activeProjects: 1,
     });
     expect((await rpc.activity.getActivityLogs({})).logs).toEqual([
@@ -191,7 +191,7 @@ export function testRouterReads(rpc: IsolationCaller) {
       await expect(rpc.activity.dashboard({})).resolves.toEqual([]);
       await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
         activeProjects: 1,
-        revenueTotalCents: 1200,
+        revenueByCurrency: [{ currency: "USD", amountCents: 1200 }],
       });
       await expect(rpc.analytics.getRevenueChart()).resolves.toMatchObject([
         { amountCents: 1200 },
@@ -211,8 +211,8 @@ export function testRouterReads(rpc: IsolationCaller) {
       await expect(rpc.analytics.getDashboardStats()).resolves.toEqual({
         activeClients: 0,
         activeProjects: 0,
-        outstandingCents: 0,
-        revenueTotalCents: 0,
+        outstandingByCurrency: [],
+        revenueByCurrency: [],
       });
       await expect(rpc.analytics.getRevenueChart()).resolves.toEqual([]);
     } finally {
@@ -287,8 +287,8 @@ export function testRouterReads(rpc: IsolationCaller) {
       await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
         activeProjects: 1,
         activeClients: 2,
-        revenueTotalCents: 2900,
-        outstandingCents: 800,
+        revenueByCurrency: [{ currency: "USD", amountCents: 2900 }],
+        outstandingByCurrency: [{ currency: "USD", amountCents: 800 }],
       });
       await expect(rpc.analytics.getRevenueChart()).resolves.toMatchObject([
         { amountCents: 2900 },
@@ -300,8 +300,8 @@ export function testRouterReads(rpc: IsolationCaller) {
       await expect(rpc.analytics.getDashboardStats()).resolves.toMatchObject({
         activeProjects: 1,
         activeClients: 1,
-        revenueTotalCents: 1200,
-        outstandingCents: 0,
+        revenueByCurrency: [{ currency: "USD", amountCents: 1200 }],
+        outstandingByCurrency: [],
       });
       await expect(rpc.analytics.getRevenueChart()).resolves.toMatchObject([
         { amountCents: 1200 },

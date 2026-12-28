@@ -1,5 +1,8 @@
 import { BriefcaseBusiness, CircleDollarSign, Users } from "lucide-react";
-import { formatCents } from "../utils/formatters";
+import {
+  formatCurrencyTotals,
+  type CurrencyAmount,
+} from "@/lib/analytics-format";
 
 export function ClientsPremiumStats({
   stats,
@@ -9,7 +12,7 @@ export function ClientsPremiumStats({
   stats: {
     totalClients: number;
     activeProjects: number;
-    outstandingInvoicesCents: number;
+    outstandingByCurrency: CurrencyAmount[];
   };
   statFilter: string;
   setStatFilter: (filter: "all" | "has_projects" | "has_outstanding") => void;
@@ -30,7 +33,7 @@ export function ClientsPremiumStats({
     {
       id: "has_outstanding",
       label: "Outstanding",
-      value: formatCents(stats.outstandingInvoicesCents),
+      value: formatCurrencyTotals(stats.outstandingByCurrency),
       icon: CircleDollarSign,
     },
   ] as const;

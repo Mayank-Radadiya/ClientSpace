@@ -1,19 +1,22 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
   type CSSProperties,
   type FormEvent,
 } from "react";
+import { useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import { useTheme } from "next-themes";
 import { MessageSquare, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/trpc/client";
-import type { MessagingWorkspace } from "../schemas";
+import { threadId, type MessagingWorkspace } from "../schemas";
 import { NewThreadDialog } from "./NewThreadDialog";
 import { ThreadList } from "./ThreadList";
 import { ThreadView } from "./ThreadView";
@@ -63,13 +66,23 @@ export function MessagesInbox({
   initialThread?: string;
   workspace: MessagingWorkspace;
 }) {
-  const [active, setActive] = useState(initialThread);
+  const searchParams = useSearchParams();
+  const requested = searchParams?.getAll("thread") ?? [];
+  const active = threadId.safeParse(
+    searchParams
+      ? requested.length === 1
+        ? requested[0]
+        : undefined
+      : initialThread,
+  ).data;
+  const hasInvalidThread = requested.length > 0 && !active;
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const [creating, setCreating] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const threadHeading = useRef<HTMLHeadingElement>(null);
+  const hadActiveThread = useRef(false);
   const returnFocus = useRef<HTMLElement | null>(null);
   const utils = trpc.useUtils();
   const list = trpc.messages.listThreads.useInfiniteQuery(
@@ -94,14 +107,52 @@ export function MessagesInbox({
     ? ({ "--message-brand-accent": brand } as CSSProperties)
     : undefined;
 
+  const clearUnavailableThread = useCallback((id?: string) => {
+    const url = new URL(window.location.href);
+    const values = url.searchParams.getAll("thread");
+    const matches = id
+      ? values.length === 1 && values[0] === id
+      : values.length > 0 &&
+        (values.length > 1 || !threadId.safeParse(values[0]).success);
+    if (!matches) return;
+
+    url.searchParams.delete("thread");
+    window.history.replaceState(null, "", url);
+    toast.error("This conversation is unavailable.");
+    searchInput.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (hasInvalidThread) clearUnavailableThread();
+  }, [clearUnavailableThread, hasInvalidThread, searchParams]);
+
+  useEffect(() => {
+    if (!active && !hadActiveThread.current) return;
+    if (active) hadActiveThread.current = true;
+    const frame = requestAnimationFrame(() => {
+      if (active) threadHeading.current?.focus();
+      else {
+        hadActiveThread.current = false;
+        searchInput.current?.focus();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active]);
+
   function selectThread(id: string) {
-    setActive(id);
-    requestAnimationFrame(() => threadHeading.current?.focus());
+    if (id === active) {
+      threadHeading.current?.focus();
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set("thread", id);
+    window.history.pushState(null, "", url);
   }
 
   function closeThread() {
-    setActive(undefined);
-    requestAnimationFrame(() => searchInput.current?.focus());
+    const url = new URL(window.location.href);
+    url.searchParams.delete("thread");
+    window.history.pushState(null, "", url);
   }
 
   function startConversation() {
@@ -216,6 +267,7 @@ export function MessagesInbox({
               workspace={workspace}
               heading={threadHeading}
               onBack={closeThread}
+              onUnavailable={clearUnavailableThread}
             />
           ) : (
             <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm">

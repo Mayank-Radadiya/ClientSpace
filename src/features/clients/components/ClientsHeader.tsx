@@ -2,7 +2,10 @@
 
 import { Download, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatCents } from "../utils/formatters";
+import {
+  formatCurrencyTotals,
+  type CurrencyAmount,
+} from "@/lib/analytics-format";
 
 export function ClientsHeader({
   onAddClient,
@@ -20,7 +23,7 @@ export function ClientsHeader({
   stats: {
     totalClients: number;
     activeClients: number;
-    outstandingInvoicesCents: number;
+    outstandingByCurrency: CurrencyAmount[];
   };
 }) {
   return (
@@ -29,8 +32,13 @@ export function ClientsHeader({
         <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
         <p className="text-muted-foreground mt-1 text-sm tabular-nums">
           {stats.totalClients} {stats.totalClients === 1 ? "client" : "clients"}{" "}
-          · {stats.activeClients} active ·{" "}
-          {formatCents(stats.outstandingInvoicesCents)} outstanding
+          · {stats.activeClients} active
+          {stats.outstandingByCurrency.length > 0 && (
+            <>
+              {" "}
+              · {formatCurrencyTotals(stats.outstandingByCurrency)} outstanding
+            </>
+          )}
         </p>
       </div>
       {canManage && (
@@ -52,6 +60,7 @@ export function ClientsHeader({
           <Button
             className="pointer-coarse:min-h-11"
             id="add-client-btn"
+            aria-haspopup="dialog"
             aria-label="Add Client"
             onClick={onAddClient}
           >

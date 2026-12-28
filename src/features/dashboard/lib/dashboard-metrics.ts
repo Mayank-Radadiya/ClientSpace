@@ -1,5 +1,5 @@
 import {
-  formatInvoiceAggregate,
+  formatCurrencyTotals,
   type AnalyticsStats,
 } from "@/lib/analytics-format";
 
@@ -8,14 +8,14 @@ export function getDashboardMetrics(stats: AnalyticsStats) {
     {
       key: "paid",
       label: "Paid invoice amount",
-      value: formatInvoiceAggregate(stats.revenueTotalCents),
-      sub: "All currencies, unconverted",
+      value: formatCurrencyTotals(stats.revenueByCurrency),
+      sub: "By invoice currency",
     },
     {
       key: "outstanding",
       label: "Draft and sent invoice amount",
-      value: formatInvoiceAggregate(stats.outstandingCents),
-      sub: "All currencies, unconverted",
+      value: formatCurrencyTotals(stats.outstandingByCurrency),
+      sub: "By invoice currency",
     },
     {
       key: "projects",

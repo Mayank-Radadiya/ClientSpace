@@ -33,6 +33,7 @@ it.each([1, 2, 12])("uses capsule bars for %i recorded months", (months) => {
         monthKey: `2026-${month}`,
         month,
         amountCents: (index + 1) * 5000,
+        currency: "USD",
       };
     }),
   });

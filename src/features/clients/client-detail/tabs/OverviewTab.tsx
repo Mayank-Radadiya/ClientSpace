@@ -1,6 +1,11 @@
 "use client";
 
-import { formatCents, formatRelative } from "../../utils/formatters";
+import { formatRelative } from "../../utils/formatters";
+import {
+  formatCurrencyAmount,
+  formatCurrencyTotals,
+  type CurrencyAmount,
+} from "@/lib/analytics-format";
 import { ClientQueryError } from "../../components/ClientQueryError";
 import { cn } from "@/lib/utils";
 import { FolderOpen, Receipt, Activity, type LucideIcon } from "lucide-react";
@@ -18,6 +23,7 @@ type Invoice = {
   id: string;
   number: number;
   amountCents: number;
+  currency: string;
   status: string;
   dueDate: Date | string | null;
 };
@@ -47,8 +53,8 @@ type OverviewTabProps = {
     email: string;
     displayStatus: string;
     activeProjectCount: number;
-    outstandingAmountCents: number;
-    totalRevenueCents: number;
+    outstandingByCurrency: CurrencyAmount[];
+    revenueByCurrency: CurrencyAmount[];
     lastActivityAt: string | null;
     invitedAt: string | null;
     pendingInvite: boolean;
@@ -153,13 +159,13 @@ export function OverviewTab({
               label: "Invited",
               value: formatRelative(client.invitedAt),
             },
-            { label: "Revenue", value: formatCents(client.totalRevenueCents) },
+            {
+              label: "Revenue",
+              value: formatCurrencyTotals(client.revenueByCurrency),
+            },
             {
               label: "Outstanding",
-              value:
-                client.outstandingAmountCents > 0
-                  ? formatCents(client.outstandingAmountCents)
-                  : "—",
+              value: formatCurrencyTotals(client.outstandingByCurrency),
             },
             {
               label: "Status",
@@ -295,7 +301,7 @@ export function OverviewTab({
                       INV-{String(inv.number).padStart(4, "0")}
                     </span>
                     <span className="text-muted-foreground ml-2 text-xs tabular-nums">
-                      {formatCents(inv.amountCents)}
+                      {formatCurrencyAmount(inv.amountCents, inv.currency)}
                     </span>
                   </div>
                   <span

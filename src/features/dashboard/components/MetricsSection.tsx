@@ -6,33 +6,13 @@
 import { DollarSign, FolderKanban, FileText, Upload } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+import { formatCurrencyTotals } from "@/lib/analytics-format";
+import type { RouterOutputs } from "@/trpc/client";
 
 interface MetricsSectionProps {
-  metrics: {
-    revenue: {
-      total: number;
-      formatted: string;
-      period: string;
-    };
-    projects: {
-      total: number;
-      active: number;
-    };
-    invoices: {
-      pendingCount: number;
-      pendingAmount: number;
-      pendingAmountFormatted: string;
-    };
-    files: {
-      total: number;
-      thisMonth: number;
-    };
-  };
+  metrics: RouterOutputs["dashboard"]["getMetrics"];
   loading?: boolean;
 }
-
-// ─── Component ────────────────────────────────────────────────────────────────
 
 export function MetricsSection({
   metrics,
@@ -42,7 +22,7 @@ export function MetricsSection({
     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
       <StatCard
         title="Revenue"
-        value={metrics.revenue.formatted}
+        value={formatCurrencyTotals(metrics.revenue.byCurrency)}
         description="Current month"
         icon={DollarSign}
         loading={loading}
@@ -59,7 +39,7 @@ export function MetricsSection({
       <StatCard
         title="Pending Invoices"
         value={metrics.invoices.pendingCount}
-        description={metrics.invoices.pendingAmountFormatted}
+        description={formatCurrencyTotals(metrics.invoices.pendingByCurrency)}
         trend={metrics.invoices.pendingCount > 0 ? "neutral" : "up"}
         icon={FileText}
         loading={loading}

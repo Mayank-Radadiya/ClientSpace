@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CreateProjectDialog } from "@/features/projects/components/createProject/CreateProjectDialog";
 import { ClientQueryError } from "../components/ClientQueryError";
-import { formatCents } from "../utils/formatters";
+import { formatCurrencyTotals } from "@/lib/analytics-format";
 import { clientIdSchema } from "../schemas";
 import { useState } from "react";
 
@@ -161,7 +161,7 @@ export function ClientDetailPage({
   // Health alert computation
   const healthAlert = client
     ? computeHealthAlert({
-        outstandingAmountCents: client.outstandingAmountCents,
+        outstandingByCurrency: client.outstandingByCurrency,
         lastActivityAt: client.lastActivityAt,
         activeProjectCount: client.activeProjectCount,
         invitedAt: client.invitedAt,
@@ -297,17 +297,15 @@ export function ClientDetailPage({
               />
               <MetricSep />
               <MetricBlock
-                value={
-                  client.outstandingAmountCents > 0
-                    ? formatCents(client.outstandingAmountCents)
-                    : "—"
-                }
+                value={formatCurrencyTotals(client.outstandingByCurrency)}
                 label="Outstanding"
-                highlight={client.outstandingAmountCents > 0}
+                highlight={client.outstandingByCurrency.some(
+                  ({ amountCents }) => amountCents > 0,
+                )}
               />
               <MetricSep />
               <MetricBlock
-                value={formatCents(client.totalRevenueCents)}
+                value={formatCurrencyTotals(client.revenueByCurrency)}
                 label="Revenue"
               />
             </div>
