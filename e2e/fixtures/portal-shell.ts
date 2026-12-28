@@ -48,7 +48,7 @@ function fixtureAccount(id: string) {
   const token = [
     encode({ alg: "HS256", typ: "JWT" }),
     encode({ sub: id, exp: expires, role: identity.role }),
-    "portal-fixture",
+    Buffer.from("fixture-signature").toString("base64url"),
   ].join(".");
   const session = `base64-${encode({
     user: identity,
