@@ -8,8 +8,11 @@ describe("getDashboardMetrics", () => {
   it("uses current inputs and neutral labels when no historical comparison is available", () => {
     expect(
       getDashboardMetrics({
-        revenueTotalCents: 123_456,
-        outstandingCents: 0,
+        revenueByCurrency: [
+          { currency: "EUR", amountCents: 10_000 },
+          { currency: "USD", amountCents: 123_456 },
+        ],
+        outstandingByCurrency: [],
         activeProjects: 3,
         activeClients: 2,
       }).map(({ key, ...display }) => [key, display]),
@@ -18,16 +21,16 @@ describe("getDashboardMetrics", () => {
         "paid",
         {
           label: "Paid invoice amount",
-          value: "1,234.56",
-          sub: "All currencies, unconverted",
+          value: "EUR\u00a0100.00 · USD\u00a01,234.56",
+          sub: "By invoice currency",
         },
       ],
       [
         "outstanding",
         {
           label: "Draft and sent invoice amount",
-          value: "0.00",
-          sub: "All currencies, unconverted",
+          value: "—",
+          sub: "By invoice currency",
         },
       ],
       [

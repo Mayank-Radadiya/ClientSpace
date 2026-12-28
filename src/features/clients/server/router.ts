@@ -1,9 +1,10 @@
 import { revalidateTag } from "next/cache";
 import { clientAccessCacheTag } from "@/lib/client-access-cache";
-import { and, desc, eq, gt, inArray, max, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, max, sql, sum } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "@/lib/trpc/init";
 import { withRLS } from "@/db/createDrizzleClient";
+import { toCurrencyAmounts } from "@/lib/analytics-format";
 import {
   CLIENT_VISIBLE_ACTIVITY_EVENTS,
   requireActivityTeam,
@@ -33,12 +34,26 @@ export type ClientLifecycleStatus =
   | "churned"
   | "archived";
 
+function groupClientInvoiceAmounts(
+  rows: { clientId: string; currency: string; amountCents: string | null }[],
+) {
+  const byClient = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const group = byClient.get(row.clientId);
+    if (group) group.push(row);
+    else byClient.set(row.clientId, [row]);
+  }
+  return new Map(
+    Array.from(byClient, ([id, group]) => [id, toCurrencyAmounts(group)]),
+  );
+}
+
 function deriveDisplayStatus(input: {
   dbStatus: "active" | "revoked";
   pendingInvite: boolean;
   hasAccount: boolean;
   activeProjectCount: number;
-  outstandingAmountCents: number;
+  hasOutstanding: boolean;
   lastActivityAt: Date | null;
 }): ClientDisplayStatus {
   if (input.dbStatus === "revoked") return "archived";
@@ -52,7 +67,7 @@ function deriveDisplayStatus(input: {
 
   if (
     input.activeProjectCount === 0 &&
-    input.outstandingAmountCents === 0 &&
+    !input.hasOutstanding &&
     isInactiveByActivity
   ) {
     return "inactive";
@@ -84,7 +99,7 @@ export const clientRouter = createTRPCRouter({
           totalClients: 0,
           activeClients: 0,
           activeProjects: 0,
-          outstandingInvoicesCents: 0,
+          outstandingByCurrency: [],
         };
         return { clients: [] as ClientListItem[], stats: emptyStats };
       }
@@ -133,7 +148,8 @@ export const clientRouter = createTRPCRouter({
         tx
           .select({
             clientId: invoices.clientId,
-            amount: sql<number>`coalesce(sum(${invoices.amountCents}), 0)`,
+            currency: invoices.currency,
+            amountCents: sum(invoices.amountCents),
           })
           .from(invoices)
           .where(
@@ -143,12 +159,13 @@ export const clientRouter = createTRPCRouter({
               inArray(invoices.status, ["sent", "overdue"]),
             ),
           )
-          .groupBy(invoices.clientId),
+          .groupBy(invoices.clientId, invoices.currency),
 
         tx
           .select({
             clientId: invoices.clientId,
-            amount: sql<number>`coalesce(sum(${invoices.amountCents}), 0)`,
+            currency: invoices.currency,
+            amountCents: sum(invoices.amountCents),
           })
           .from(invoices)
           .where(
@@ -158,7 +175,7 @@ export const clientRouter = createTRPCRouter({
               eq(invoices.status, "paid"),
             ),
           )
-          .groupBy(invoices.clientId),
+          .groupBy(invoices.clientId, invoices.currency),
 
         tx
           .select({
@@ -171,7 +188,10 @@ export const clientRouter = createTRPCRouter({
             and(
               eq(activityLogs.orgId, ctx.orgId),
               ctx.role === "client"
-                ? inArray(activityLogs.eventType, CLIENT_VISIBLE_ACTIVITY_EVENTS)
+                ? inArray(
+                    activityLogs.eventType,
+                    CLIENT_VISIBLE_ACTIVITY_EVENTS,
+                  )
                 : undefined,
               inArray(projects.clientId, clientIds),
             ),
@@ -194,7 +214,8 @@ export const clientRouter = createTRPCRouter({
             ),
           tx
             .select({
-              amount: sql<number>`coalesce(sum(${invoices.amountCents}), 0)`,
+              currency: invoices.currency,
+              amountCents: sum(invoices.amountCents),
             })
             .from(invoices)
             .where(
@@ -202,7 +223,8 @@ export const clientRouter = createTRPCRouter({
                 eq(invoices.orgId, ctx.orgId),
                 inArray(invoices.status, ["sent", "overdue"]),
               ),
-            ),
+            )
+            .groupBy(invoices.currency),
         ]),
       ]);
 
@@ -210,20 +232,16 @@ export const clientRouter = createTRPCRouter({
       const projectMap = new Map(
         projectAgg.map((x) => [x.clientId, Number(x.count)]),
       );
-      const outstandingMap = new Map(
-        outstandingAgg.map((x) => [x.clientId, Number(x.amount)]),
-      );
-      const revenueMap = new Map(
-        revenueAgg.map((x) => [x.clientId, Number(x.amount)]),
-      );
+      const outstandingMap = groupClientInvoiceAmounts(outstandingAgg);
+      const revenueMap = groupClientInvoiceAmounts(revenueAgg);
       const activityMap = new Map(
         activityAgg.map((x) => [x.clientId, x.lastAt ?? null]),
       );
 
       const list: ClientListItem[] = clientRows.map((row) => {
         const activeProjectCount = projectMap.get(row.id) ?? 0;
-        const outstandingAmountCents = outstandingMap.get(row.id) ?? 0;
-        const totalRevenueCents = revenueMap.get(row.id) ?? 0;
+        const outstandingByCurrency = outstandingMap.get(row.id) ?? [];
+        const revenueByCurrency = revenueMap.get(row.id) ?? [];
         const pendingInvite = pendingSet.has(row.id);
         const lastActivityAt = activityMap.get(row.id) ?? null;
 
@@ -232,7 +250,9 @@ export const clientRouter = createTRPCRouter({
           pendingInvite,
           hasAccount: row.userId !== null,
           activeProjectCount,
-          outstandingAmountCents,
+          hasOutstanding: outstandingByCurrency.some(
+            ({ amountCents }) => amountCents !== 0,
+          ),
           lastActivityAt,
         });
 
@@ -245,8 +265,8 @@ export const clientRouter = createTRPCRouter({
           displayStatus,
           invitedAt: row.invitedAt?.toISOString() ?? null,
           activeProjectCount,
-          outstandingAmountCents,
-          totalRevenueCents,
+          outstandingByCurrency,
+          revenueByCurrency,
           pendingInvite,
           lastActivityAt: lastActivityAt?.toISOString() ?? null,
         };
@@ -260,7 +280,7 @@ export const clientRouter = createTRPCRouter({
         totalClients: list.length,
         activeClients,
         activeProjects: Number(orgStats[0][0]?.count ?? 0),
-        outstandingInvoicesCents: Number(orgStats[1][0]?.amount ?? 0),
+        outstandingByCurrency: toCurrencyAmounts(orgStats[1]),
       };
 
       return { clients: list, stats };
@@ -300,6 +320,7 @@ export const clientRouter = createTRPCRouter({
             number: invoices.number,
             status: invoices.status,
             amountCents: invoices.amountCents,
+            currency: invoices.currency,
             dueDate: invoices.dueDate,
             updatedAt: invoices.updatedAt,
           })
@@ -490,67 +511,107 @@ export const clientRouter = createTRPCRouter({
         });
 
         if (!row) {
-          throw new TRPCError({ code: "NOT_FOUND", message: "Client not found." });
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Client not found.",
+          });
         }
 
         const now = new Date();
-        const [pendingInvites, projectAgg, outstandingAgg, revenueAgg, activityAgg] =
-          await Promise.all([
-            tx.select({ clientId: invitations.clientId })
-              .from(invitations)
-              .where(and(
+        const [
+          pendingInvites,
+          projectAgg,
+          outstandingAgg,
+          revenueAgg,
+          activityAgg,
+        ] = await Promise.all([
+          tx
+            .select({ clientId: invitations.clientId })
+            .from(invitations)
+            .where(
+              and(
                 eq(invitations.orgId, ctx.orgId),
                 eq(invitations.clientId, row.id),
                 eq(invitations.status, "pending"),
                 gt(invitations.expiresAt, now),
-              )),
-            tx.select({ count: sql<number>`count(*)` })
-              .from(projects)
-              .where(and(
+              ),
+            ),
+          tx
+            .select({ count: sql<number>`count(*)` })
+            .from(projects)
+            .where(
+              and(
                 eq(projects.orgId, ctx.orgId),
                 eq(projects.clientId, row.id),
-                inArray(projects.status, ["not_started", "in_progress", "review"]),
-              )),
-            tx.select({ amount: sql<number>`coalesce(sum(${invoices.amountCents}), 0)` })
-              .from(invoices)
-              .where(and(
+                inArray(projects.status, [
+                  "not_started",
+                  "in_progress",
+                  "review",
+                ]),
+              ),
+            ),
+          tx
+            .select({
+              currency: invoices.currency,
+              amountCents: sum(invoices.amountCents),
+            })
+            .from(invoices)
+            .where(
+              and(
                 eq(invoices.orgId, ctx.orgId),
                 eq(invoices.clientId, row.id),
                 inArray(invoices.status, ["sent", "overdue"]),
-              )),
-            tx.select({ amount: sql<number>`coalesce(sum(${invoices.amountCents}), 0)` })
-              .from(invoices)
-              .where(and(
+              ),
+            )
+            .groupBy(invoices.currency),
+          tx
+            .select({
+              currency: invoices.currency,
+              amountCents: sum(invoices.amountCents),
+            })
+            .from(invoices)
+            .where(
+              and(
                 eq(invoices.orgId, ctx.orgId),
                 eq(invoices.clientId, row.id),
                 eq(invoices.status, "paid"),
-              )),
-            tx.select({ lastAt: max(activityLogs.createdAt) })
-              .from(activityLogs)
-              .innerJoin(projects, eq(activityLogs.projectId, projects.id))
-              .where(and(
+              ),
+            )
+            .groupBy(invoices.currency),
+          tx
+            .select({ lastAt: max(activityLogs.createdAt) })
+            .from(activityLogs)
+            .innerJoin(projects, eq(activityLogs.projectId, projects.id))
+            .where(
+              and(
                 eq(activityLogs.orgId, ctx.orgId),
                 ctx.role === "client"
-                  ? inArray(activityLogs.eventType, CLIENT_VISIBLE_ACTIVITY_EVENTS)
+                  ? inArray(
+                      activityLogs.eventType,
+                      CLIENT_VISIBLE_ACTIVITY_EVENTS,
+                    )
                   : undefined,
                 eq(projects.clientId, row.id),
-              )),
-          ]);
+              ),
+            ),
+        ]);
 
         const pendingInvite = pendingInvites.length > 0;
         const activeProjectCount = Number(projectAgg[0]?.count ?? 0);
-        const outstandingAmountCents = Number(outstandingAgg[0]?.amount ?? 0);
-        const totalRevenueCents = Number(revenueAgg[0]?.amount ?? 0);
+        const outstandingByCurrency = toCurrencyAmounts(outstandingAgg);
+        const revenueByCurrency = toCurrencyAmounts(revenueAgg);
         const lastActivityAt = activityAgg[0]?.lastAt ?? null;
 
-        const displayStatus = (() => {
-          if (row.status === "revoked") return "archived" as const;
-          if (pendingInvite) return "pending" as const;
-          if (!row.userId) return "inactive" as const;
-          const sixtyDaysAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
-          if (activeProjectCount === 0 && outstandingAmountCents === 0 && (!lastActivityAt || lastActivityAt < sixtyDaysAgo)) return "inactive" as const;
-          return "active" as const;
-        })();
+        const displayStatus = deriveDisplayStatus({
+          dbStatus: row.status,
+          pendingInvite,
+          hasAccount: Boolean(row.userId),
+          activeProjectCount,
+          hasOutstanding: outstandingByCurrency.some(
+            ({ amountCents }) => amountCents !== 0,
+          ),
+          lastActivityAt,
+        });
 
         return {
           id: row.id,
@@ -562,8 +623,8 @@ export const clientRouter = createTRPCRouter({
           lifecycleStatus: row.lifecycleStatus,
           invitedAt: row.invitedAt?.toISOString() ?? null,
           activeProjectCount,
-          outstandingAmountCents,
-          totalRevenueCents,
+          outstandingByCurrency,
+          revenueByCurrency,
           pendingInvite,
           lastActivityAt: lastActivityAt?.toISOString() ?? null,
         };

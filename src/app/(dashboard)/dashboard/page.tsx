@@ -17,7 +17,7 @@ export default async function DashboardPage() {
 
   return (
     <PageLayout bleed>
-      <DashboardPageClient userName={userName} />
+      <DashboardPageClient userName={userName} role={ctx.role} />
     </PageLayout>
   );
 }

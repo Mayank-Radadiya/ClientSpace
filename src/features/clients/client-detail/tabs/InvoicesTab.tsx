@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { formatCents } from "../../utils/formatters";
+import { formatCurrencyAmount } from "@/lib/analytics-format";
 
 const STATUS_COLOR: Record<string, { text: string; bg: string }> = {
   draft: { text: "text-muted-foreground", bg: "bg-muted" },
@@ -15,6 +15,7 @@ type Invoice = {
   id: string;
   number: number;
   amountCents: number;
+  currency: string;
   status: string;
   dueDate: Date | string | null;
 };
@@ -104,7 +105,7 @@ export function InvoicesTab({ query }: InvoicesTabProps) {
                   </span>
                 </td>
                 <td className="text-foreground px-5 py-3 text-right text-sm font-medium tabular-nums">
-                  {formatCents(inv.amountCents)}
+                  {formatCurrencyAmount(inv.amountCents, inv.currency)}
                 </td>
                 <td className="text-muted-foreground px-5 py-3 text-xs tabular-nums">
                   {dueDateStr}

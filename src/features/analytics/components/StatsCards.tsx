@@ -5,8 +5,7 @@ import { trpc } from "@/trpc/client";
 import { StatCard, StatCardSkeleton } from "@/components/ui/stat-card";
 import {
   analyticsStatsSchema,
-  formatInvoiceAggregate,
-  invoiceAggregateNote,
+  formatCurrencyTotals,
 } from "@/lib/analytics-format";
 import { QueryError } from "@/components/global/QueryError";
 
@@ -39,18 +38,15 @@ export function StatsCards() {
 
   return (
     <section aria-label="Workspace metrics" className="space-y-2">
-      <p className="text-muted-foreground text-sm">{invoiceAggregateNote}</p>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard
           title="Paid invoice amount"
-          value={formatInvoiceAggregate(stats.data.revenueTotalCents)}
-          description="Unconverted"
+          value={formatCurrencyTotals(stats.data.revenueByCurrency)}
           icon={Wallet}
         />
         <StatCard
           title="Draft and sent invoice amount"
-          value={formatInvoiceAggregate(stats.data.outstandingCents)}
-          description="Unconverted"
+          value={formatCurrencyTotals(stats.data.outstandingByCurrency)}
           icon={ReceiptText}
         />
         <StatCard

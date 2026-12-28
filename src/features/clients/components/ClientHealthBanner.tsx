@@ -10,7 +10,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { formatCents } from "../utils/formatters";
+import {
+  formatCurrencyTotals,
+  type CurrencyAmount,
+} from "@/lib/analytics-format";
 import { getOldestOverdueDays } from "../utils/overdue-days";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -34,19 +37,21 @@ interface ClientHealthBannerProps {
 
 /** Compute alert from client data — call this in the parent and pass the result as `alert`. */
 export function computeHealthAlert(client: {
-  outstandingAmountCents: number;
+  outstandingByCurrency: CurrencyAmount[];
   lastActivityAt: string | null;
   activeProjectCount: number;
   invitedAt: string | null;
   lifecycleStatus?: string;
-  invoices?: Parameters<typeof getOldestOverdueDays>[0];
+  invoices?: (Parameters<typeof getOldestOverdueDays>[0][number] & {
+    currency: string;
+  })[];
   onSendReminder?: () => void;
   onCreateProject?: () => void;
   onAddNote?: () => void;
   onViewInvoice?: () => void;
 }): ClientHealthAlert | null {
   const {
-    outstandingAmountCents,
+    outstandingByCurrency,
     lastActivityAt,
     activeProjectCount,
     invitedAt,
@@ -54,14 +59,18 @@ export function computeHealthAlert(client: {
     invoices = [],
   } = client;
 
-  const oldestOverdueDays = getOldestOverdueDays(invoices);
-
-  // CRITICAL: overdue invoice > 30 days AND amount > $500
-  if (oldestOverdueDays > 30 && outstandingAmountCents > 50_000) {
+  // The existing $500 threshold applies to USD balances and overdue USD invoices.
+  const outstandingUSD = outstandingByCurrency.find(
+    ({ currency }) => currency === "USD",
+  );
+  const oldestOverdueDays = getOldestOverdueDays(
+    invoices.filter(({ currency }) => currency === "USD"),
+  );
+  if (oldestOverdueDays > 30 && (outstandingUSD?.amountCents ?? 0) > 50_000) {
     return {
       severity: "critical",
       alertType: "overdue_invoice",
-      message: `Oldest overdue invoice is ${oldestOverdueDays} days late. ${formatCents(outstandingAmountCents)} total outstanding.`,
+      message: `Oldest overdue invoice is ${oldestOverdueDays} days late. ${formatCurrencyTotals(outstandingByCurrency)} total outstanding.`,
       actions: [
         client.onSendReminder && {
           label: "Send reminder",

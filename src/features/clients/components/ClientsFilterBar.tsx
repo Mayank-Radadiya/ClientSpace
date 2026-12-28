@@ -30,6 +30,9 @@ export function ClientsFilterBar({
   totalFiltered,
   sort,
   setSort,
+  sortCurrency,
+  sortCurrencies,
+  setSortCurrency,
   search,
   setSearch,
   view,
@@ -41,6 +44,9 @@ export function ClientsFilterBar({
   totalFiltered: number;
   sort: ClientSortOption;
   setSort: (sort: ClientSortOption) => void;
+  sortCurrency?: string;
+  sortCurrencies: string[];
+  setSortCurrency: (currency: string) => void;
   search: string;
   setSearch: (value: string) => void;
   view: "grid" | "list";
@@ -99,6 +105,28 @@ export function ClientsFilterBar({
             ))}
           </SelectContent>
         </Select>
+        {sortCurrencies.length > 1 && (
+          <Select
+            value={sortCurrency}
+            onValueChange={(currency) => {
+              if (currency) setSortCurrency(currency);
+            }}
+          >
+            <SelectTrigger
+              aria-label="Currency for sorting clients"
+              className="border-control bg-background w-auto pointer-coarse:min-h-11"
+            >
+              {sortCurrency}
+            </SelectTrigger>
+            <SelectContent>
+              {sortCurrencies.map((currency) => (
+                <SelectItem key={currency} value={currency}>
+                  {currency}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <div
           role="group"
           aria-label="Client view"

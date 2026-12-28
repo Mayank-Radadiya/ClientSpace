@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,7 +46,7 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
     totalClients: 0,
     activeClients: 0,
     activeProjects: 0,
-    outstandingInvoicesCents: 0,
+    outstandingByCurrency: [],
   };
 
   const {
@@ -59,6 +60,9 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
     setStatFilter,
     sort,
     setSort,
+    sortCurrency,
+    sortCurrencies,
+    setSortCurrency,
     counts,
     totalFiltered,
     filteredClients,
@@ -73,6 +77,16 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
 
   // ── Modal state ────────────────────────────────────────────────────────────
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const openFromUrl = useSearchParams().get("new") === "1";
+
+  function closeAddModal() {
+    setAddModalOpen(false);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("new") === "1") {
+      url.searchParams.delete("new");
+      window.history.replaceState(null, "", url);
+    }
+  }
   const [editModalClient, setEditModalClient] = useState<ClientListItem | null>(
     null,
   );
@@ -190,50 +204,62 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
     },
   );
 
+  const addModal = (
+    <AddClientModal
+      open={canManage && (addModalOpen || openFromUrl)}
+      onClose={closeAddModal}
+      onSuccess={invalidate}
+    />
+  );
+
   if (isLoading) {
     return (
-      <div
-        className="mx-auto max-w-7xl space-y-4"
-        role="status"
-        aria-label="Loading clients"
-      >
+      <>
+        {addModal}
         <div
-          className="flex flex-wrap justify-between gap-3"
-          aria-hidden="true"
+          className="mx-auto max-w-7xl space-y-4"
+          role="status"
+          aria-label="Loading clients"
         >
-          <div className="space-y-2">
-            <Skeleton className="h-8 w-24" />
-            <Skeleton className="h-5 w-60" />
+          <div
+            className="flex flex-wrap justify-between gap-3"
+            aria-hidden="true"
+          >
+            <div className="space-y-2">
+              <Skeleton className="h-8 w-24" />
+              <Skeleton className="h-5 w-60" />
+            </div>
+            <Skeleton className="h-9 w-52" />
           </div>
-          <Skeleton className="h-9 w-52" />
+          <div
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3"
+            aria-hidden="true"
+          >
+            {[1, 2, 3].map((id) => (
+              <Skeleton
+                key={id}
+                className="h-[70px] rounded-(--radius-panel) last:col-span-full sm:last:col-span-1"
+              />
+            ))}
+          </div>
+          <Skeleton className="h-52 rounded-(--radius-panel) sm:h-32 lg:h-[117px] pointer-coarse:h-[265px]" />
+          <div
+            className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3"
+            aria-hidden="true"
+          >
+            {[1, 2, 3].map((id) => (
+              <Skeleton key={id} className="h-56 rounded-(--radius-panel)" />
+            ))}
+          </div>
         </div>
-        <div
-          className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3"
-          aria-hidden="true"
-        >
-          {[1, 2, 3].map((id) => (
-            <Skeleton
-              key={id}
-              className="h-[70px] rounded-(--radius-panel) last:col-span-full sm:last:col-span-1"
-            />
-          ))}
-        </div>
-        <Skeleton className="h-52 rounded-(--radius-panel) sm:h-32 lg:h-[117px] pointer-coarse:h-[265px]" />
-        <div
-          className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3"
-          aria-hidden="true"
-        >
-          {[1, 2, 3].map((id) => (
-            <Skeleton key={id} className="h-56 rounded-(--radius-panel)" />
-          ))}
-        </div>
-      </div>
+      </>
     );
   }
 
   if (isError) {
     return (
       <div className="mx-auto max-w-7xl space-y-4">
+        {addModal}
         <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
         <ClientQueryError
           message="Could not load clients."
@@ -259,7 +285,7 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
         stats={{
           totalClients: stats.totalClients,
           activeProjects: stats.activeProjects,
-          outstandingInvoicesCents: stats.outstandingInvoicesCents,
+          outstandingByCurrency: stats.outstandingByCurrency,
         }}
         statFilter={statFilter}
         setStatFilter={setStatFilter}
@@ -276,6 +302,9 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
         totalFiltered={totalFiltered}
         sort={sort}
         setSort={setSort}
+        sortCurrency={sortCurrency}
+        sortCurrencies={sortCurrencies}
+        setSortCurrency={setSortCurrency}
       />
 
       {/* Content */}
@@ -342,11 +371,7 @@ export function ClientsPageClient({ role }: ClientsPageClientProps) {
       />
 
       {/* Modals */}
-      <AddClientModal
-        open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
-        onSuccess={invalidate}
-      />
+      {addModal}
 
       <EditClientModal
         open={!!editModalClient}

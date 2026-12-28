@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { projectListRefetchOptions } from "../lib/project-list-query";
 import {
   useState,
@@ -81,6 +82,17 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
     }
   };
   const [createOpen, setCreateOpen] = useState(false);
+  const openFromUrl = useSearchParams().get("new") === "1";
+
+  function changeCreateOpen(open: boolean) {
+    setCreateOpen(open);
+    if (open) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("new") === "1") {
+      url.searchParams.delete("new");
+      window.history.replaceState(null, "", url);
+    }
+  }
 
   const [exporting, setExporting] = useState(false);
   const utils = trpc.useUtils();
@@ -148,6 +160,7 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
     }
   }
 
+  const canCreate = userRole !== "client" && !clientQuery.isError;
   const counts = clientQuery.data?.counts;
   const stats = counts && {
     total: counts.total,
@@ -175,11 +188,7 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
         statusCounts={counts?.statusCounts}
         onExportClick={exportProjects}
         exportDisabled={exporting || projects.length === 0 || isError}
-        onCreateClick={
-          userRole === "client" || clientQuery.isError
-            ? undefined
-            : () => setCreateOpen(true)
-        }
+        onCreateClick={canCreate ? () => setCreateOpen(true) : undefined}
       />
 
       {clientQuery.isError && projects.length > 0 && (
@@ -207,8 +216,8 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
       {/* Create dialog */}
       <CreateProjectDialog
         clients={clientQuery.data?.clients ?? []}
-        open={createOpen}
-        onOpenChange={setCreateOpen}
+        open={canCreate && (createOpen || openFromUrl)}
+        onOpenChange={changeCreateOpen}
       />
 
       {/* Stats */}
@@ -293,9 +302,7 @@ export function ProjectList({ bootstrap, userRole }: ProjectListProps) {
         <EmptyProjects
           isFiltered={!!isFiltering}
           onCreateClick={
-            !isFiltering && userRole !== "client" && !clientQuery.isError
-              ? () => setCreateOpen(true)
-              : undefined
+            !isFiltering && canCreate ? () => setCreateOpen(true) : undefined
           }
           onClearFilters={
             isFiltering

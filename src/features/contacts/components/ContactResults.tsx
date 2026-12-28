@@ -1,4 +1,5 @@
 import {
+  Copy,
   Link2,
   Mail,
   MoreHorizontal,
@@ -6,6 +7,7 @@ import {
   Phone,
   Trash2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -91,6 +93,50 @@ function linkedClientName(contact: Contact) {
   );
 }
 
+function ContactEmail({
+  contact,
+  showIcon,
+}: {
+  contact: Contact;
+  showIcon?: boolean;
+}) {
+  async function copyEmail() {
+    try {
+      await navigator.clipboard.writeText(contact.email);
+      toast.success("Email copied.");
+    } catch {
+      toast.error("Could not copy email.");
+    }
+  }
+
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <a
+        className="text-link flex min-w-0 items-center gap-2 rounded-sm hover:underline pointer-coarse:min-h-11"
+        href={`mailto:${contact.email}`}
+      >
+        {showIcon && (
+          <Mail
+            className="text-muted-foreground size-3.5 shrink-0"
+            aria-hidden="true"
+          />
+        )}
+        <span className="min-w-0 wrap-anywhere">{contact.email}</span>
+      </a>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground shrink-0 pointer-coarse:size-11"
+        aria-label={`Copy email for ${contact.name}`}
+        onClick={() => void copyEmail()}
+      >
+        <Copy aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
 export function ContactResults({
   contacts,
   view,
@@ -144,21 +190,14 @@ export function ContactResults({
               {contact.client && (
                 <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
                   <Link2 className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{linkedClientName(contact)}</span>
+                  <span className="min-w-0 wrap-anywhere">
+                    {linkedClientName(contact)}
+                  </span>
                 </span>
               )}
             </div>
             <div className="border-border mt-3 space-y-1 border-t pt-2 text-sm">
-              <a
-                className="text-link flex min-w-0 items-center gap-2 rounded-sm hover:underline pointer-coarse:min-h-11"
-                href={`mailto:${contact.email}`}
-              >
-                <Mail
-                  className="text-muted-foreground size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="truncate">{contact.email}</span>
-              </a>
+              <ContactEmail contact={contact} showIcon />
               {contact.phone && (
                 <a
                   className="text-link flex items-center gap-2 rounded-sm tabular-nums hover:underline pointer-coarse:min-h-11"
@@ -211,13 +250,8 @@ export function ContactResults({
                   <td className="text-muted-foreground max-w-44 px-3 py-2.5 break-words">
                     {contact.company || "—"}
                   </td>
-                  <td className="max-w-56 px-3 py-2.5 break-all">
-                    <a
-                      className="text-link rounded-sm hover:underline"
-                      href={`mailto:${contact.email}`}
-                    >
-                      {contact.email}
-                    </a>
+                  <td className="max-w-56 px-3 py-2.5">
+                    <ContactEmail contact={contact} />
                   </td>
                   <td className="text-muted-foreground px-3 py-2.5 whitespace-nowrap tabular-nums">
                     {contact.phone || "—"}
@@ -225,7 +259,7 @@ export function ContactResults({
                   <td className="px-3 py-2.5">
                     <CategoryBadge category={contact.category} />
                   </td>
-                  <td className="text-muted-foreground max-w-44 px-3 py-2.5 break-words">
+                  <td className="text-muted-foreground max-w-44 px-3 py-2.5 wrap-anywhere">
                     {linkedClientName(contact) || "—"}
                   </td>
                   <td className="px-3 py-2.5">

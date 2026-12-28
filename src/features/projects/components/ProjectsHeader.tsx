@@ -169,7 +169,12 @@ export function ProjectsHeader({
             <Download /> Export
           </Button>
           {onCreateClick && (
-            <Button type="button" id="new-project-btn" onClick={onCreateClick}>
+            <Button
+              type="button"
+              id="new-project-btn"
+              aria-haspopup="dialog"
+              onClick={onCreateClick}
+            >
               <Plus /> New project
             </Button>
           )}
