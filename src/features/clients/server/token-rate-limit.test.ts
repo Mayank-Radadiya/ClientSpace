@@ -51,3 +51,14 @@ it("stamps new leases and makes interrupted pre-lease claims recoverable", async
   expect(statement).toContain("invitation.expires_at > now()");
   expect(statement).toContain("invitation.xmin::text");
 });
+
+it("joins client details only when the invitation matches their tenant and email", async () => {
+  mocks.limit.mockResolvedValue(true);
+
+  await getInvitationByToken("token");
+
+  const statement = mocks.pool.mock.calls[0]?.[0].join("?");
+  expect(statement).toMatch(
+    /INNER JOIN clients c ON i\.client_id = c\.id\s+AND c\.org_id = i\.org_id\s+AND lower\(c\.email\) = lower\(i\.email\)/,
+  );
+});

@@ -80,6 +80,8 @@ export async function getInvitationByToken(
       FROM invitations i
       INNER JOIN organizations o ON i.org_id = o.id
       INNER JOIN clients c ON i.client_id = c.id
+        AND c.org_id = i.org_id
+        AND lower(c.email) = lower(i.email)
       WHERE i.token_hash = ${tokenHash}
         AND i.type = 'client'
         AND (

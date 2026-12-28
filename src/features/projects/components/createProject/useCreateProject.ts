@@ -32,7 +32,7 @@ export function useCreateProject(onSuccess?: () => void) {
     } else if (!state.success) {
       hasProcessedRef.current = false;
     }
-  }, [state.success, utils.project.getAll, onSuccess]);
+  }, [state.success, utils, onSuccess]);
 
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<string | null>(

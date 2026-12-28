@@ -185,7 +185,13 @@ function unreadMessages(ctx: TRPCContext) {
       .orderBy(desc(messageThreads.lastMessageAt), desc(messageThreads.id))
       .limit(previewSize + 1);
     return {
-      ...preview(rows.map(({ totalUnread: _total, ...thread }) => thread)),
+      ...preview(
+        rows.map(({ id, subject, unreadCount }) => ({
+          id,
+          subject,
+          unreadCount,
+        })),
+      ),
       unreadCount: rows[0]?.totalUnread ?? 0,
     };
   });
