@@ -107,10 +107,10 @@ const edit = {
   dueDate: new Date("2030-12-31"),
   items: [{ description: "Changed", quantity: 3, unitPriceCents: 2000 }],
 };
-async function invoice(status: "sent" | "paid") {
+async function invoice(status: "sent" | "paid", number: number) {
   const id = randomUUID();
   await sql`INSERT INTO invoices (id, org_id, client_id, number, status, amount_cents, currency, tax_rate_basis_points, due_date, paid_at)
-    VALUES (${id}, ${b.id}, ${b.client}, 100, ${status}, 1200, 'USD', 0, '2030-01-01', ${status === "paid" ? new Date().toISOString() : null})`;
+    VALUES (${id}, ${b.id}, ${b.client}, ${number}, ${status}, 1200, 'USD', 0, '2030-01-01', ${status === "paid" ? new Date().toISOString() : null})`;
   await sql`INSERT INTO invoice_line_items (invoice_id, description, quantity, unit_price_cents) VALUES (${id}, 'Original', 1, 1200)`;
   return id;
 }
@@ -357,7 +357,7 @@ describe.runIf(hasPostgres18)("Phase 15 release security", () => {
   );
 
   it("rejects manually paid invoice edits without changing financial terms or lines", async () => {
-    const id = await invoice("paid");
+    const id = await invoice("paid", 100);
     const before = await snapshot(id);
     become(b.owner, b.id);
     await expect(updateInvoiceInDb(b.id, id, edit)).rejects.toThrow(
@@ -367,7 +367,7 @@ describe.runIf(hasPostgres18)("Phase 15 release security", () => {
   });
 
   it("rejects an edit after waiting for concurrent settlement to commit paid", async () => {
-    const id = await invoice("sent");
+    const id = await invoice("sent", 101);
     const original = await snapshot(id);
     become(b.owner, b.id);
     const { pending, before } = await sql.begin(async (gate) => {

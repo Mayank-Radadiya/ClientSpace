@@ -17,7 +17,7 @@
 --   "Index Scan" or "Bitmap Index Scan", not "Seq Scan".
 -- ─────────────────────────────────────────────────────────────────────────────
 
-BEGIN;
+-- Drizzle owns the transaction for the entire pending journal.
 
 -- ── INDEX 1: invoices ────────────────────────────────────────────────────────
 -- Supports: Agency revenue dashboard query
@@ -53,8 +53,6 @@ CREATE INDEX IF NOT EXISTS "invoices_org_status_paid_idx"
 CREATE INDEX IF NOT EXISTS "assets_project_deleted_updated_idx"
   ON "assets"
   USING btree ("project_id", "deleted_at", "updated_at");
-
-COMMIT;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- VERIFICATION (run after applying in staging/production)

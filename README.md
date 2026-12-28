@@ -172,14 +172,15 @@ Set the app URL, database connection, Supabase credentials, and the Upstash Redi
 
 ### 4. Set Up the Database
 
-Run `bun run db:migrate` to apply the committed Drizzle journal through `0022_phase4_features.sql`. On a fresh database, apply the previously deployed base policies and supplemental migrations in their original order. Then apply the following SQL from `supabase/migrations/` in order. See the [database migration guide](drizzle/README.md) for the full sequence and cutover details.
+**Fresh Supabase database.** Run `bun run db:migrate` through `0023_plan_catalog_invoice_integrity.sql`. Apply `supabase/rls-policies.sql`, then the supplemental SQL in `supabase/migrations/` in numerical order (5, 7, 8, 9, 10, 11, 12, 13, 14, 15). Install Phase 13 before starting Phase 4 workers. Deploy the explicit organization column lists before Phase 14 and the service-only onboarding and Connect changes before `phase15-release-security-hardening.sql`. Keep traffic off until you verify the policies and grants.
 
-1. `phase11-v2-rls-completeness.sql`
-2. `phase12-lock-project-files-uploads.sql`
-3. `phase13-p4-features-rls.sql` after Drizzle 0022 and before deploying the Phase 4 application workers
-4. `phase14-security-polish-rls.sql` **after deploying the app version that uses explicit organization column lists for reads and inserts**
+**Existing database.** Rehearse on a staging copy. Follow the [migration guide](drizzle/README.md) to compare journal hashes, preflight legacy contracts and duplicate invoice numbers, then apply only pending entries and missing supplemental phases. Record each phase separately. Verify invoice constraints, plan rows and Phase 15 privileges on the target. Run `REQUIRE_ISOLATION_DB=1 bun run test tests/isolation` with local PostgreSQL 18 to exercise fresh and populated upgrades independently.
 
-To load sample data into a development database, run `bun run db:seed`.
+**Local demo.** Run `bun run db:seed` against a migrated loopback database. It restores missing catalog entries and creates one synthetic workspace. It does not create a Supabase Auth login. Existing configured quotas survive both migration and seed. Review uncapped defaults before release.
+
+Application tables are typed in `src/db/schema.ts` and accessed through Drizzle with RLS. The hand-maintained Supabase client type covers Auth, Storage and Realtime use and excludes direct PostgREST access. Running `db:types` would overwrite that boundary.
+
+`GET /api/health` returns 200 when both PostgreSQL and Redis respond successfully within one second. A failure or timeout returns 503. Check `checks.database` and `checks.redis` for individual results.
 
 ### 5. Start the Development Server
 
@@ -252,7 +253,21 @@ clientspace/
 
 Install Chromium with `bunx playwright install chromium` and run `bun run build` before running Playwright locally.
 
-CI runs on pushes to `v2.0.0` and pull requests targeting `v2.0.0` using Node 24, Bun, PostgreSQL 18 with `REQUIRE_ISOLATION_DB=1`, and Playwright Chromium. The workflow runs typechecking, the ESLint error baseline gate, Vitest, the production build, and Playwright. See the [CI workflow](.github/workflows/ci.yml).
+CI runs on pushes and pull requests targeting `main` or `v2.1.0` using Node 24, Bun, PostgreSQL 18 with `REQUIRE_ISOLATION_DB=1`, and Playwright Chromium. The workflow runs typechecking, the ESLint error baseline gate, Vitest, the production build, and Playwright. See the [CI workflow](.github/workflows/ci.yml).
+
+### Separate design fixture suite
+
+The dashboard and invoice list design tests skip when the fixture URLs are absent, including in the default CI job. After building, start the local seeded fixture in one terminal and run the spec from a second terminal. Stop the fixture with Ctrl+C when finished.
+
+```bash
+bun --no-env-file e2e/fixtures/portal-shell.ts 3170 3171 --design-demo
+```
+
+```bash
+DESIGN_FIXTURE_APP_URL=http://127.0.0.1:3170 \
+DESIGN_FIXTURE_AUTH_URL=http://127.0.0.1:3171 \
+bun run test:e2e e2e/dashboard-invoice-list-design.spec.ts
+```
 
 ---
 
