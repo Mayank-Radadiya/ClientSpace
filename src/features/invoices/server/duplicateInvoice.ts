@@ -1,5 +1,5 @@
 import { and, eq, ne, sql } from "drizzle-orm";
-import { revalidateTag } from "next/cache";
+import { expireInvoiceCaches } from "./effects";
 import { TRPCError } from "@trpc/server";
 import { withRLS } from "@/db/createDrizzleClient";
 import {
@@ -10,7 +10,11 @@ import {
   projects,
 } from "@/db/schema";
 import { getActiveOrgRole } from "@/db/tenantReferences";
-import { calculateTotals } from "../schemas";
+import {
+  calculateTotals,
+  invoiceLineItemSchema,
+  validInvoiceAmounts,
+} from "../schemas";
 import { claimInvoiceNumber, lockInvoiceNumbering } from "./invoiceNumber";
 
 const DAY_MS = 86_400_000;
@@ -113,17 +117,20 @@ export async function duplicateInvoice(
       .from(invoiceLineItems)
       .innerJoin(invoices, eq(invoices.id, invoiceLineItems.invoiceId))
       .where(and(eq(invoices.id, sourceId), eq(invoices.orgId, orgId)));
-    const { total } = calculateTotals(
-      items.map((item) => ({ ...item, quantity: Number(item.quantity) })),
-      source.taxRateBasisPoints ?? 0,
-    );
-    if (!Number.isInteger(total) || total < 0 || total > 2_147_483_647) {
+    const lines = invoiceLineItemSchema
+      .array()
+      .safeParse(
+        items.map((item) => ({ ...item, quantity: Number(item.quantity) })),
+      );
+    const rate = source.taxRateBasisPoints ?? 0;
+    if (!lines.success || !validInvoiceAmounts(lines.data, rate)) {
       throw new TRPCError({
         code: "CONFLICT",
         message: "Adjust the source invoice line items before duplicating it.",
       });
     }
 
+    const { total } = calculateTotals(lines.data, rate);
     const number = await claimInvoiceNumber(tx, orgId);
     const issuedAt = new Date();
     const [copy] = await tx
@@ -175,11 +182,6 @@ export async function duplicateInvoice(
     return copy;
   });
 
-  try {
-    revalidateTag(`org-${orgId}-invoices`, { expire: 0 });
-    revalidateTag(`org-${orgId}-activity`, { expire: 0 });
-  } catch {
-    console.error("[duplicateInvoice] Could not invalidate invoice caches");
-  }
+  expireInvoiceCaches(orgId, result.id);
   return result;
 }

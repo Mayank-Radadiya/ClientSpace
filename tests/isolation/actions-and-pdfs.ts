@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { GET as invoicePdf } from "@/app/api/invoices/[invoiceId]/pdf/route";
 import { GET as contractPdf } from "@/app/api/contracts/[contractId]/pdf/route";
 import {
@@ -75,6 +75,7 @@ const logoForm = () => {
 
 export function testActionAndPdfIsolation() {
   it("rejects foreign invite, comment, invoice and project actions", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
     become(dualMember, a.id);
     await expect(resendInviteAction(b.invite)).resolves.toEqual({
       error: "Invitation not found.",

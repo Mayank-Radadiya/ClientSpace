@@ -15,6 +15,8 @@ const { withRLS, resolveRequestContext, select, update, retrieve, cancel } =
     retrieve: vi.fn(),
     cancel: vi.fn(),
   }));
+vi.mock("@/inngest/client", () => ({ inngest: { send: vi.fn() } }));
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
 vi.mock("@/db/createDrizzleClient", () => ({ withRLS }));
 vi.mock("@/db/requestContext", () => ({ resolveRequestContext }));
 vi.mock("@/lib/stripe/server", () => ({
@@ -29,6 +31,7 @@ const invoice = {
   currency: "USD",
   stripePaymentIntentId: "pi_fixture",
   status: "sent",
+  pdfRevision: 0,
 };
 const input = {
   clientId: invoice.clientId,

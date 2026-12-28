@@ -180,7 +180,10 @@ export const organizations = pgTable(
       .notNull(), // true once Resend verifies the domain
     customEmailDomainId: text("custom_email_domain_id"), // Resend's domain ID for verify/delete calls
     // ─────────────────────────────────────────────────────────────────────────
-    plan: planEnum("plan").default("starter").notNull(),
+    plan: planEnum("plan")
+      .default("starter")
+      .notNull()
+      .references(() => planLimits.plan),
     ownerId: uuid("owner_id")
       .references(() => users.id)
       .notNull(),
@@ -564,6 +567,9 @@ export const invoices = pgTable(
     taxRateBasisPoints: integer("tax_rate_basis_points").default(0),
     notes: text("notes"),
     paidAt: timestamp("paid_at", { withTimezone: true }), // Set when status → "paid"; used for revenue chart grouping
+    pdfRevision: integer("pdf_revision").default(0).notNull(),
+    pdfLeaseUntil: timestamp("pdf_lease_until", { withTimezone: true }),
+    pdfLeaseId: uuid("pdf_lease_id"),
     pdfUrl: text("pdf_url"), // Legacy invoice PDF URL
     pdfStorageBucket: text("pdf_storage_bucket"),
     pdfStorageKey: text("pdf_storage_key"),
@@ -582,9 +588,9 @@ export const invoices = pgTable(
   },
   (t) => [
     unique("invoices_org_id_id_key").on(t.orgId, t.id),
+    unique("invoices_org_number_key").on(t.orgId, t.number),
     index("invoices_org_client_idx").on(t.orgId, t.clientId), // Invoice list
     index("invoices_overdue_idx").on(t.orgId, t.status, t.dueDate), // Overdue cron hot path
-    index("invoices_org_status_due_date_idx").on(t.orgId, t.status, t.dueDate),
     // Agency revenue dashboard: WHERE org_id = $1 AND status IN ('paid','overdue') ORDER BY paid_at DESC LIMIT 50
     // With this index, Postgres can satisfy the entire query from the index (index-only scan),
     // eliminating the full table scan over all org invoices.

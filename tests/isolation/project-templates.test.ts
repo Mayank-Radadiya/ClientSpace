@@ -368,9 +368,24 @@ describe.runIf(hasPostgres18)(
       ]);
     });
 
+    it("fails closed when the catalog is hidden from the authenticated role", async () => {
+      become(a.owner);
+      await sql`ALTER POLICY "Authenticated users read plan limits" ON plan_limits USING (false)`;
+      try {
+        await expect(
+          rpc.projects.create({ ...projectInput, clientId: a.client }),
+        ).rejects.toMatchObject({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Failed to create project.",
+        });
+      } finally {
+        await sql`ALTER POLICY "Authenticated users read plan limits" ON plan_limits USING (true)`;
+      }
+    });
+
     it("honors the workspace plan project cap", async () => {
       become(a.owner);
-      await sql`INSERT INTO plan_limits (plan, max_projects, max_clients, max_storage_gb, max_members) VALUES ('starter', 1, 1, 1, 1)`;
+      await sql`UPDATE plan_limits SET max_projects = 1 WHERE plan = 'starter'`;
       try {
         await expect(
           rpc.projectTemplates.instantiateProjectFromTemplate({
@@ -381,7 +396,7 @@ describe.runIf(hasPostgres18)(
           }),
         ).rejects.toMatchObject({ code: "FORBIDDEN" });
       } finally {
-        await sql`DELETE FROM plan_limits WHERE plan = 'starter'`;
+        await sql`UPDATE plan_limits SET max_projects = 0 WHERE plan = 'starter'`;
       }
     });
 
@@ -392,8 +407,7 @@ describe.runIf(hasPostgres18)(
       const [usage] = await sql<{ count: number }[]>`
         SELECT count(*)::int AS count FROM projects WHERE org_id = ${a.id}`;
       await sql`
-        INSERT INTO plan_limits (plan, max_projects, max_clients, max_storage_gb, max_members)
-        VALUES ('starter', ${usage!.count + 1}, 1, 1, 1)`;
+        UPDATE plan_limits SET max_projects = ${usage!.count + 1} WHERE plan = 'starter'`;
       const gate = await sql.reserve();
       const gateKey = 480805;
       try {
@@ -464,13 +478,13 @@ describe.runIf(hasPostgres18)(
         await sql.unsafe(
           "DROP TRIGGER IF EXISTS hold_template_race ON projects; DROP FUNCTION IF EXISTS hold_template_race()",
         );
-        await sql`DELETE FROM plan_limits WHERE plan = 'starter'`;
+        await sql`UPDATE plan_limits SET max_projects = 0 WHERE plan = 'starter'`;
       }
     });
 
     it("counts unassigned projects when a member creates a regular project", async () => {
       become(a.member);
-      await sql`INSERT INTO plan_limits (plan, max_projects, max_clients, max_storage_gb, max_members) VALUES ('starter', 2, 1, 1, 1)`;
+      await sql`UPDATE plan_limits SET max_projects = 2 WHERE plan = 'starter'`;
       try {
         await expect(
           rpc.projects.create({ ...projectInput, clientId: a.client }),
@@ -479,7 +493,7 @@ describe.runIf(hasPostgres18)(
           message: "This workspace has reached its project limit.",
         });
       } finally {
-        await sql`DELETE FROM plan_limits WHERE plan = 'starter'`;
+        await sql`UPDATE plan_limits SET max_projects = 0 WHERE plan = 'starter'`;
       }
     });
 

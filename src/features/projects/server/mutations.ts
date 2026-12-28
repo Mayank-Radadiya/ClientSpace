@@ -1,5 +1,5 @@
 import { withRLS, withSystemRLS } from "@/db/createDrizzleClient";
-import { and, count, eq, exists, inArray, sql } from "drizzle-orm";
+import { and, count, eq, exists, inArray, max, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import type { SessionContext, TransactionScope } from "@/db/rls";
 import {
@@ -46,11 +46,19 @@ export async function assertProjectQuota(
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${`project-creation:${ctx.orgId}`}, 0))`,
   );
+  // An ungrouped aggregate always yields one row. NULL means no visible
+  // catalog entry, distinct from an explicitly uncapped workspace.
   const [plan] = await tx
-    .select({ limit: planLimits.maxProjects })
+    .select({ limit: max(planLimits.maxProjects) })
     .from(organizations)
     .innerJoin(planLimits, eq(organizations.plan, planLimits.plan))
     .where(eq(organizations.id, ctx.orgId));
+  if (plan?.limit === null) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Workspace plan limits are unavailable.",
+    });
+  }
   if (!plan || plan.limit <= 0) return;
 
   const role = await getActiveOrgRole(tx, ctx);

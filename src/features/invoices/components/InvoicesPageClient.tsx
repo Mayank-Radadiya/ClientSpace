@@ -4,16 +4,17 @@ import Link from "next/link";
 import { trpc } from "@/trpc/client";
 import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ListedInvoice } from "../lib/invoice-list";
+import type { InvoiceListResult } from "../lib/invoice-list";
 import { InvoiceCollection } from "./InvoiceCollection";
 
 export function InvoicesPageClient({
   userRole,
-  invoices,
+  initialPage,
 }: {
   userRole: string;
-  invoices: ListedInvoice[] | null;
+  initialPage: InvoiceListResult | null;
 }) {
+  const invoices = initialPage?.items ?? null;
   const projects = trpc.projects.list.useQuery(
     { limit: 100 },
     { enabled: !!invoices?.some(({ projectId }) => projectId) },
@@ -27,6 +28,7 @@ export function InvoicesPageClient({
     <InvoiceCollection
       userRole={userRole}
       invoices={invoices}
+      initialPage={initialPage}
       projectNames={projectNames}
     >
       {canCreate && (

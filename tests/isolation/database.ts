@@ -113,7 +113,8 @@ async function applySql(path: string) {
 
 let started = false;
 
-export async function startIsolationDatabase({ releaseHardening = true } = {}) {
+/** Start a private socket-only cluster with the Supabase prerequisites. */
+export async function startIsolationCluster() {
   if (!hasPostgres18 || !bin || !dataDir || !directory) {
     throw new Error("The isolation suite needs local PostgreSQL 18 binaries.");
   }
@@ -168,15 +169,26 @@ export async function startIsolationDatabase({ releaseHardening = true } = {}) {
     GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
     GRANT SELECT, INSERT, DELETE ON storage.objects TO authenticated, service_role;
   `);
-  const commentBackfill = "0003_comments_soft_delete";
-  for (const { tag } of journal.entries) {
-    // Both migrations add the same column and constraint. The older one is
-    // idempotent, so apply it after the generated migration in fresh fixtures.
-    if (tag !== commentBackfill) await applySql(`drizzle/${tag}.sql`);
-    if (tag === "0004_funny_thena") {
-      await applySql(`drizzle/${commentBackfill}.sql`);
-    }
+}
+
+/** Replay journal files in order, optionally staging historical data before an entry. */
+export async function startIsolationDatabase({
+  releaseHardening = true,
+  beforeMigration,
+}: {
+  releaseHardening?: boolean;
+  beforeMigration?: (index: number) => Promise<void>;
+} = {}) {
+  await startIsolationCluster();
+  for (const { idx, tag } of journal.entries) {
+    await beforeMigration?.(idx);
+    await applySql(`drizzle/${tag}.sql`);
   }
+  await installIsolationPolicies(releaseHardening);
+}
+
+/** Apply Supabase grants and policies after the application schema exists. */
+export async function installIsolationPolicies(releaseHardening = true) {
   await isolationPool.unsafe(`
     GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated, service_role;
     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated, service_role;

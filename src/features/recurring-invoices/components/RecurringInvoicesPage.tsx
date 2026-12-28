@@ -101,7 +101,6 @@ export function RecurringInvoicesPage({ scope }: { scope: string }) {
   const [historyPage, setHistoryPage] = useState(0);
   const [editing, setEditing] = useState<Schedule | null>();
   const [action, setAction] = useState<Action | null>(null);
-  const actionDialog = useRef<HTMLDialogElement>(null);
   const utils = trpc.useUtils();
   const schedules = trpc.recurringInvoices.listSchedules.useQuery({
     scope,
@@ -122,38 +121,6 @@ export function RecurringInvoicesPage({ scope }: { scope: string }) {
       refreshSchedules(active ? "Schedule resumed" : "Schedule paused"),
     onError: (error) => toast.error(error.message),
   });
-  const remove = trpc.recurringInvoices.deleteSchedule.useMutation({
-    onSuccess: () => {
-      actionDialog.current?.close();
-      if (schedules.data?.schedules.length === 1)
-        setSchedulePage(Math.max(0, schedulePage - 1));
-      refreshSchedules("Schedule deleted");
-    },
-  });
-  const preview = trpc.recurringInvoices.runNow.useMutation();
-  const run = trpc.recurringInvoices.runNow.useMutation({
-    onSuccess: () => {
-      actionDialog.current?.close();
-      refreshSchedules("Invoice queued");
-    },
-  });
-
-  useEffect(() => {
-    if (action && !actionDialog.current?.open)
-      actionDialog.current?.showModal();
-  }, [action]);
-
-  function showPreview(schedule: Schedule) {
-    run.reset();
-    setAction({ type: "preview", schedule });
-    preview.mutate({
-      scope,
-      id: schedule.id,
-      nextRunAt: schedule.nextRunAt,
-      preview: true,
-    });
-  }
-
   return (
     <div className="space-y-6 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11">
       <header className="space-y-3">
@@ -194,12 +161,11 @@ export function RecurringInvoicesPage({ scope }: { scope: string }) {
             schedules={schedules.data.schedules}
             busy={toggle.isPending}
             onEdit={setEditing}
-            onPreview={showPreview}
+            onPreview={(schedule) => setAction({ type: "preview", schedule })}
             onToggle={({ id, active }) =>
               toggle.mutate({ scope, id, active: !active })
             }
             onDelete={(schedule) => {
-              remove.reset();
               setAction({ type: "delete", schedule });
             }}
           />
@@ -293,104 +259,167 @@ export function RecurringInvoicesPage({ scope }: { scope: string }) {
         />
       )}
       {action && (
-        <dialog
-          ref={actionDialog}
-          aria-labelledby="billing-action-title"
-          onClose={() => setAction(null)}
-          className={`max-w-md ${billingDialogClass}`}
-        >
-          <h1 id="billing-action-title" className="text-lg font-semibold">
-            {action.type === "delete" ? "Delete schedule?" : "Invoice preview"}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm break-words">
-            {action.schedule.title}
-          </p>
-          {action.type === "preview" && (
-            <div className="mt-4 space-y-2 text-sm">
-              {preview.isPending && <p role="status">Loading preview…</p>}
-              {preview.error && (
-                <div role="alert" className="space-y-2">
-                  <p className="text-destructive">{preview.error.message}</p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => showPreview(action.schedule)}
-                  >
-                    Retry
-                  </Button>
-                </div>
-              )}
-              {preview.data && (
-                <>
-                  <dl className="[&_dt]:text-muted-foreground grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 tabular-nums [&_dd]:text-right">
-                    <dt>Total</dt>
-                    <dd>
-                      {new Intl.NumberFormat("en", {
-                        style: "currency",
-                        currency: preview.data.currency,
-                      }).format(preview.data.total / 100)}
-                    </dd>
-                    <dt>Due date if run today</dt>
-                    <dd>{preview.data.dueDate}</dd>
-                  </dl>
-                  {!preview.data.canRun && (
-                    <p className="text-muted-foreground">
-                      Run now is available when the schedule is active and due.
-                    </p>
-                  )}
-                  {preview.data.canRun && action.schedule.autoSend && (
-                    <p className="text-muted-foreground">
-                      This schedule can email the invoice automatically.
-                    </p>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-          {action.type === "delete" && (
-            <p className="mt-4 text-sm">
-              Future invoices from this schedule will stop.
-            </p>
-          )}
-          {(action.type === "delete" ? remove.error : run.error) && (
-            <p role="alert" className="text-destructive mt-2 text-sm">
-              {(action.type === "delete" ? remove.error : run.error)?.message}
-            </p>
-          )}
-          <div className="mt-5 flex justify-end gap-2">
-            <Button
-              autoFocus
-              variant="outline"
-              onClick={() => actionDialog.current?.close()}
-            >
-              {action.type === "delete" ? "Cancel" : "Close"}
-            </Button>
-            {action.type === "delete" ? (
-              <Button
-                variant="destructive"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate({ scope, id: action.schedule.id })}
-              >
-                {remove.isPending ? "Deleting…" : "Delete schedule"}
-              </Button>
-            ) : (
-              <Button
-                disabled={!preview.data?.canRun || run.isPending}
-                onClick={() =>
-                  run.mutate({
-                    scope,
-                    id: action.schedule.id,
-                    nextRunAt: action.schedule.nextRunAt,
-                    preview: false,
-                  })
-                }
-              >
-                {run.isPending ? "Queuing…" : "Run now"}
-              </Button>
-            )}
-          </div>
-        </dialog>
+        <ScheduleActionDialog
+          key={action.type + action.schedule.id}
+          scope={scope}
+          action={action}
+          refreshSchedules={refreshSchedules}
+          onClose={() =>
+            setAction((current) => (current === action ? null : current))
+          }
+          onDeleted={() => {
+            if (schedules.data?.schedules.length === 1)
+              setSchedulePage(Math.max(0, schedulePage - 1));
+          }}
+        />
       )}
     </div>
+  );
+}
+
+function ScheduleActionDialog({
+  scope,
+  action,
+  onClose,
+  refreshSchedules,
+  onDeleted,
+}: {
+  scope: string;
+  action: Action;
+  onClose: () => void;
+  refreshSchedules: (message: string) => void;
+  onDeleted: () => void;
+}) {
+  // Each mounted action owns its mutation observers and dialog reference.
+  const actionDialog = useRef<HTMLDialogElement>(null);
+  const remove = trpc.recurringInvoices.deleteSchedule.useMutation({
+    onSuccess: () => {
+      actionDialog.current?.close();
+      if (actionDialog.current) onDeleted();
+      refreshSchedules("Schedule deleted");
+    },
+  });
+  const preview = trpc.recurringInvoices.runNow.useMutation();
+  const run = trpc.recurringInvoices.runNow.useMutation({
+    onSuccess: () => {
+      actionDialog.current?.close();
+      refreshSchedules("Invoice queued");
+    },
+  });
+
+  const { mutate: requestPreview } = preview;
+  const schedule = action.schedule;
+  const loadPreview = () =>
+    requestPreview({
+      scope,
+      id: schedule.id,
+      nextRunAt: schedule.nextRunAt,
+      preview: true,
+    });
+  useEffect(() => {
+    if (actionDialog.current?.open) return;
+    actionDialog.current?.showModal();
+    if (action.type === "preview")
+      requestPreview({
+        scope,
+        id: schedule.id,
+        nextRunAt: schedule.nextRunAt,
+        preview: true,
+      });
+  }, [action.type, scope, schedule, requestPreview]);
+  return (
+    <dialog
+      ref={actionDialog}
+      aria-labelledby="billing-action-title"
+      onClose={onClose}
+      className={`max-w-md ${billingDialogClass}`}
+    >
+      <h1 id="billing-action-title" className="text-lg font-semibold">
+        {action.type === "delete" ? "Delete schedule?" : "Invoice preview"}
+      </h1>
+      <p className="text-muted-foreground mt-1 text-sm break-words">
+        {action.schedule.title}
+      </p>
+      {action.type === "preview" && (
+        <div className="mt-4 space-y-2 text-sm">
+          {preview.isPending && <p role="status">Loading preview…</p>}
+          {preview.error && (
+            <div role="alert" className="space-y-2">
+              <p className="text-destructive">{preview.error.message}</p>
+              <Button size="sm" variant="outline" onClick={loadPreview}>
+                Retry
+              </Button>
+            </div>
+          )}
+          {preview.data && (
+            <>
+              <dl className="[&_dt]:text-muted-foreground grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 tabular-nums [&_dd]:text-right">
+                <dt>Total</dt>
+                <dd>
+                  {new Intl.NumberFormat("en", {
+                    style: "currency",
+                    currency: preview.data.currency,
+                  }).format(preview.data.total / 100)}
+                </dd>
+                <dt>Due date if run today</dt>
+                <dd>{preview.data.dueDate}</dd>
+              </dl>
+              {!preview.data.canRun && (
+                <p className="text-muted-foreground">
+                  Run now is available when the schedule is active and due.
+                </p>
+              )}
+              {preview.data.canRun && action.schedule.autoSend && (
+                <p className="text-muted-foreground">
+                  This schedule can email the invoice automatically.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {action.type === "delete" && (
+        <p className="mt-4 text-sm">
+          Future invoices from this schedule will stop.
+        </p>
+      )}
+      {(action.type === "delete" ? remove.error : run.error) && (
+        <p role="alert" className="text-destructive mt-2 text-sm">
+          {(action.type === "delete" ? remove.error : run.error)?.message}
+        </p>
+      )}
+      <div className="mt-5 flex justify-end gap-2">
+        <Button
+          autoFocus
+          variant="outline"
+          onClick={() => actionDialog.current?.close()}
+        >
+          {action.type === "delete" ? "Cancel" : "Close"}
+        </Button>
+        {action.type === "delete" ? (
+          <Button
+            variant="destructive"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate({ scope, id: action.schedule.id })}
+          >
+            {remove.isPending ? "Deleting…" : "Delete schedule"}
+          </Button>
+        ) : (
+          <Button
+            disabled={!preview.data?.canRun || run.isPending}
+            onClick={() =>
+              run.mutate({
+                scope,
+                id: action.schedule.id,
+                nextRunAt: action.schedule.nextRunAt,
+                preview: false,
+              })
+            }
+          >
+            {run.isPending ? "Queuing…" : "Run now"}
+          </Button>
+        )}
+      </div>
+    </dialog>
   );
 }

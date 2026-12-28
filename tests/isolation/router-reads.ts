@@ -144,20 +144,27 @@ export function testRouterReads(rpc: IsolationCaller) {
     ).resolves.toMatchObject({ totalBilled: 0 });
   });
 
-  it("keys invoice detail by the requesting user even when both users can read the invoice", async () => {
-    for (const [userId, role] of [
-      [b.owner, "owner"],
-      [b.clientUser, "client"],
-    ] as const) {
-      become(userId, b.id);
-      await expect(rpc.invoices.byId({ id: b.invoice })).resolves.toMatchObject(
-        { id: b.invoice },
-      );
-      expect(
-        integrations.cache.has(
-          JSON.stringify(["invoice-detail", b.id, userId, role, b.invoice]),
-        ),
-      ).toBe(true);
+  it("reads live invoice detail under each requesting user's access scope", async () => {
+    try {
+      for (const userId of [b.owner, b.clientUser]) {
+        become(userId, b.id);
+        const read = () => rpc.invoices.byId({ id: b.invoice });
+        await sql`UPDATE invoices SET pdf_status='pending' WHERE id=${b.invoice}`;
+        await expect(read()).resolves.toMatchObject({
+          id: b.invoice,
+          pdfStatus: "pending",
+        });
+        await sql`UPDATE invoices SET pdf_status='ready' WHERE id=${b.invoice}`;
+        await expect(read()).resolves.toMatchObject({
+          id: b.invoice,
+          pdfStatus: "ready",
+        });
+        await expect(
+          rpc.invoices.byId({ id: a.invoice }),
+        ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      }
+    } finally {
+      await sql`UPDATE invoices SET pdf_status='ready' WHERE id=${b.invoice}`;
     }
   });
 

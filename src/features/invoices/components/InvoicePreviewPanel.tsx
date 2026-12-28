@@ -22,7 +22,7 @@ export function InvoicePreviewPanel({
 }: InvoicePreviewPanelProps) {
   const { data: invoice, isLoading } = trpc.invoice.getById.useQuery(
     { id: invoiceId || "" },
-    { enabled: !!invoiceId },
+    { enabled: !!invoiceId, staleTime: 15_000 },
   );
 
   return (

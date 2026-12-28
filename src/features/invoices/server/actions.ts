@@ -1,12 +1,15 @@
 "use server";
 
-import { revalidateTag } from "next/cache";
-import { and, count, eq, gte } from "drizzle-orm";
+import { and, count, eq, gte, inArray } from "drizzle-orm";
 import { invoices, organizations, clients, projects } from "@/db/schema";
 import { withRLS } from "@/db/createDrizzleClient";
 import { getSessionContext } from "@/lib/auth/session";
 import { InvoicePaymentConflict } from "@/lib/stripe/payment-intents";
-import { inngest } from "@/inngest/client";
+import {
+  checkSharedRateLimit,
+  RATE_LIMIT_UNAVAILABLE,
+} from "@/lib/rate-limit-availability";
+import { z } from "zod";
 import {
   canTransition,
   createInvoiceSchema,
@@ -26,6 +29,16 @@ import {
   deleteInvoicesInDb,
   InvoiceMutationConflict,
 } from "./mutations";
+
+async function mutationError(userId: string) {
+  try {
+    const { getMutationRateLimiter } = await import("@/lib/redis");
+    if (!(await checkSharedRateLimit(getMutationRateLimiter, userId)))
+      return "Too many attempts. Try again shortly.";
+  } catch {
+    return RATE_LIMIT_UNAVAILABLE;
+  }
+}
 
 export type ActionState<T = undefined> = {
   success?: boolean;
@@ -106,6 +119,8 @@ export async function createInvoice(
       >,
     };
   }
+  const limit = await mutationError(ctx.userId);
+  if (limit) return { error: limit };
   const data = parsed.data;
 
   // Plan limit check & FK check
@@ -166,15 +181,12 @@ export async function createInvoice(
     const newInvoice = await createInvoiceInDb(ctx.orgId, {
       clientId: data.clientId,
       projectId: data.projectId,
-      dueDate: data.dueDate ? new Date(data.dueDate) : undefined,
+      dueDate: data.dueDate,
       currency: data.currency,
       taxRateBasisPoints: data.taxRateBasisPoints,
       notes: data.notes,
       items: data.items,
     });
-
-    // Invalidate list queries
-    revalidateTag(`org-${ctx.orgId}-invoices`, "max");
 
     return {
       success: true,
@@ -224,6 +236,8 @@ export async function updateInvoice(
       >,
     };
   }
+  const limit = await mutationError(ctx.userId);
+  if (limit) return { error: limit };
   const data = parsed.data;
 
   // Verify invoice existence and client/project ownership
@@ -258,34 +272,16 @@ export async function updateInvoice(
     return { error: checkResult.error };
   }
 
-  const existingInvoiceStatus = checkResult.status;
-
   try {
     const updated = await updateInvoiceInDb(ctx.orgId, data.id, {
       clientId: data.clientId,
       projectId: data.projectId,
-      dueDate: data.dueDate ? new Date(data.dueDate) : undefined,
+      dueDate: data.dueDate,
       currency: data.currency,
       taxRateBasisPoints: data.taxRateBasisPoints,
       notes: data.notes,
       items: data.items,
     });
-
-    // If already sent or paid, trigger PDF regeneration
-    if (
-      existingInvoiceStatus === "sent" ||
-      existingInvoiceStatus === "paid" ||
-      existingInvoiceStatus === "overdue"
-    ) {
-      await inngest.send({
-        name: "invoices/generate.pdf.requested",
-        data: { invoiceId: data.id, orgId: ctx.orgId },
-      });
-    }
-
-    // Invalidate list & detail cache
-    revalidateTag(`org-${ctx.orgId}-invoices`, "max");
-    revalidateTag(`org-${ctx.orgId}-invoice-${data.id}`, "max");
 
     return {
       success: true,
@@ -325,40 +321,17 @@ export async function updateInvoiceStatus(
   }
   const { invoiceId, status: newStatus } = parsed.data;
 
-  // Validate state machine
-  const validation = await withRLS(ctx, async (tx) => {
-    const invoice = await tx.query.invoices.findFirst({
+  const limit = await mutationError(ctx.userId);
+  if (limit) return { error: limit };
+  const invoice = await withRLS(ctx, (tx) =>
+    tx.query.invoices.findFirst({
       where: and(eq(invoices.id, invoiceId), eq(invoices.orgId, ctx.orgId)),
-      columns: { id: true, status: true, pdfUrl: true, number: true },
-    });
-    if (!invoice) return { error: "Invoice not found." };
-    if (!canTransition(invoice.status as InvoiceStatus, newStatus)) {
-      return {
-        error: `Cannot transition invoice from "${invoice.status}" to "${newStatus}".`,
-      };
-    }
-    return { invoice };
-  });
-
-  if (validation.error || !validation.invoice) {
-    return { error: validation.error };
-  }
-
+      columns: { id: true },
+    }),
+  );
+  if (!invoice) return { error: "Invoice not found." };
   try {
     await updateInvoiceStatusInDb(ctx.orgId, invoiceId, newStatus);
-
-    // Trigger async PDF generation when invoice is sent — Inngest handles this
-    // in the background without blocking the request thread.
-    if (newStatus === "sent") {
-      await inngest.send({
-        name: "invoices/generate.pdf.requested",
-        data: { invoiceId, orgId: ctx.orgId },
-      });
-    }
-
-    // Revalidate list & detail cache
-    revalidateTag(`org-${ctx.orgId}-invoices`, "max");
-    revalidateTag(`org-${ctx.orgId}-invoice-${invoiceId}`, "max");
 
     return { success: true };
   } catch (error) {
@@ -373,26 +346,67 @@ export async function updateInvoiceStatus(
   }
 }
 
-export async function bulkUpdateInvoiceStatus(input: {
-  invoiceIds: string[];
-  status: "sent" | "paid";
-}): Promise<ActionState> {
-  const { invoiceIds, status } = input;
-  if (!invoiceIds.length) return { success: true };
+const bulkStatusSchema = z.strictObject({
+  ...deleteInvoicesSchema.shape,
+  status: updateInvoiceStatusSchema.shape.status,
+});
+type BulkFailure = { id: string; number: number | null; reason: string };
 
-  let allSuccess = true;
-  for (const id of invoiceIds) {
-    const res = await updateInvoiceStatus({ invoiceId: id, status });
-    if (!res.success) {
-      allSuccess = false;
-      console.error("[bulkUpdateInvoiceStatus] Invoice update failed");
+/** Validate once and report each independent transaction, including partial success. */
+export async function bulkUpdateInvoiceStatus(
+  input: z.infer<typeof bulkStatusSchema>,
+) {
+  const updatedIds: string[] = [];
+  const failed: BulkFailure[] = [];
+  const parsed = bulkStatusSchema.safeParse(input);
+  const ctx = await getSessionContext();
+  if (!parsed.success || !ctx || (ctx.role !== "admin" && ctx.role !== "owner"))
+    return {
+      updatedIds,
+      failed,
+      error: "Invalid or unauthorized invoice selection.",
+    };
+  const limit = await mutationError(ctx.userId);
+  if (limit) return { updatedIds, failed, error: limit };
+  const { invoiceIds, status } = parsed.data;
+  const ids = [...new Set(invoiceIds)];
+  const rows = await withRLS(ctx, (tx) =>
+    tx
+      .select({
+        id: invoices.id,
+        number: invoices.number,
+        status: invoices.status,
+      })
+      .from(invoices)
+      .where(and(eq(invoices.orgId, ctx.orgId), inArray(invoices.id, ids))),
+  );
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  for (const id of ids) {
+    const row = byId.get(id);
+    if (!row) {
+      failed.push({ id, number: null, reason: "Invoice not found." });
+      continue;
+    }
+    if (!canTransition(row.status, status)) {
+      failed.push({
+        id,
+        number: row.number,
+        reason: "Cannot mark a " + row.status + " invoice as " + status + ".",
+      });
+      continue;
+    }
+    try {
+      await updateInvoiceStatusInDb(ctx.orgId, id, status);
+      updatedIds.push(id);
+    } catch (error) {
+      failed.push({
+        id,
+        number: row.number,
+        reason: publicInvoiceError(error, "Could not update invoice.", status),
+      });
     }
   }
-
-  if (!allSuccess) {
-    return { error: "Some invoices could not be updated." };
-  }
-  return { success: true };
+  return { updatedIds, failed, error: undefined };
 }
 
 /**
@@ -413,14 +427,10 @@ export async function deleteInvoices(
     return { error: "Only Admins and Owners can delete invoices." };
   }
 
+  const limit = await mutationError(ctx.userId);
+  if (limit) return { error: limit };
   try {
     await deleteInvoicesInDb(ctx.orgId, parsed.data.invoiceIds);
-
-    // Revalidate lists & detail caches
-    revalidateTag(`org-${ctx.orgId}-invoices`, "max");
-    for (const id of parsed.data.invoiceIds) {
-      revalidateTag(`org-${ctx.orgId}-invoice-${id}`, "max");
-    }
 
     return { success: true };
   } catch (error) {

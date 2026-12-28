@@ -1,3 +1,5 @@
+-- HISTORICAL ONLY. Do not apply this alternative alongside the journal.
+-- It discards legacy evidence. Use 0011_purple_sasquatch.sql for upgrades.
 -- ──────────────────────────────────────────────────────────────────────────────
 -- Migration 0011: Contracts E-Signing System
 -- Replaces the Phase 2 stub contracts table with the full e-signing schema.

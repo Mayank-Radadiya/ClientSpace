@@ -23,6 +23,9 @@ const input = {
   items: [{ description: "Consulting", quantity: 1, unitPriceCents: 100 }],
 };
 
+vi.mock("@/lib/redis", () => ({
+  getMutationRateLimiter: () => ({ limit: async () => ({ success: true }) }),
+}));
 vi.mock("@/lib/auth/session", () => ({ getSessionContext: vi.fn() }));
 vi.mock("@/db/createDrizzleClient", () => ({
   withRLS: async (

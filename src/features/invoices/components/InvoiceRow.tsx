@@ -36,6 +36,7 @@ interface InvoiceRowProps {
   invoice: InvoiceListDisplayData & { pdfStatus: string | null };
   canManage: boolean;
   onDuplicate: () => void;
+  onDelete: () => void;
   isDuplicatePending: boolean;
   isSelected?: boolean;
   onSelectChange?: (selected: boolean) => void;
@@ -89,6 +90,7 @@ export function InvoiceRow({
   invoice,
   canManage,
   onDuplicate,
+  onDelete,
   isDuplicatePending,
   isSelected,
   onSelectChange,
@@ -244,7 +246,7 @@ export function InvoiceRow({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-end gap-0.5">
-          {(!primaryAction.next || canManage) && (
+          {(primaryAction.next ? canManage : pdfState === "ready") && (
             <Button
               size="icon-sm"
               variant="ghost"
@@ -267,6 +269,7 @@ export function InvoiceRow({
               invoice={invoice}
               pdfState={pdfState}
               onDuplicate={onDuplicate}
+              onDelete={onDelete}
               isDuplicatePending={isDuplicatePending}
               onStatusUpdate={onStatusUpdate}
             />

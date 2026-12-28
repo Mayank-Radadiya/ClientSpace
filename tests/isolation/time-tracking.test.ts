@@ -280,7 +280,13 @@ describe.runIf(hasPostgres18)("time tracking with PostgreSQL 18 RLS", () => {
     expect(await getPortalInvoice(session, draft.id)).toEqual({
       invoice: undefined,
     });
-    expect(await rpc.invoices.list({ status: "draft" })).toEqual({ items: [] });
+    expect(await rpc.invoices.list({ status: "draft" })).toMatchObject({
+      items: [],
+      counts: { all: 1, draft: 0 },
+      totalCount: 0,
+      nextCursor: null,
+      summaries: [],
+    });
     expect(await rpc.invoice.getByProject({ projectId: a.project })).toEqual([
       expect.objectContaining({ id: a.invoice }),
     ]);

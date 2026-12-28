@@ -81,6 +81,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     storage: {
       from: () => ({
         createSignedUploadUrl: state.signUpload,
+        upload: state.upload,
         createSignedUrl: state.signDownload,
         info: state.objectInfo,
         remove: state.remove,

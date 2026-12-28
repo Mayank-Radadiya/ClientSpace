@@ -1,3 +1,4 @@
+import { expireInvoiceCaches } from "@/features/invoices/server/effects";
 import { and, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { withSystemRLS } from "@/db/createDrizzleClient";
@@ -60,7 +61,7 @@ function paymentNotification(
 /** Reconcile and apply a Stripe payment outcome with its activity and receipt. */
 export async function applyPaymentEvent(event: PaymentEvent) {
   const { eventId, invoiceId, paymentIntentId, stripeAccountId } = event.data;
-  return withSystemRLS(async (tx) => {
+  const result = await withSystemRLS(async (tx) => {
     const receipt = eventId
       ? await lockStripeReceipt(tx, eventId, `payment_intent.${event.outcome}`)
       : undefined;
@@ -175,19 +176,15 @@ export async function applyPaymentEvent(event: PaymentEvent) {
 
     const now = new Date();
     // A failed attempt on an already-sent invoice is still a recordable event.
-    if (event.outcome === "succeeded" || invoice.status === "overdue") {
+    if (event.outcome === "succeeded") {
       const [transition] = await tx
         .update(invoices)
-        .set(
-          event.outcome === "succeeded"
-            ? {
-                status: "paid",
-                paidAt: now,
-                paymentMethod: event.data.paymentMethod,
-                updatedAt: now,
-              }
-            : { status: "sent", updatedAt: now },
-        )
+        .set({
+          status: "paid",
+          paidAt: now,
+          paymentMethod: event.data.paymentMethod,
+          updatedAt: now,
+        })
         .where(
           and(
             eq(invoices.id, invoice.id),
@@ -232,6 +229,9 @@ export async function applyPaymentEvent(event: PaymentEvent) {
       notification: paymentNotification(event, invoice, org.ownerId),
     };
   });
+  if (result.notification)
+    expireInvoiceCaches(result.notification.orgId, result.invoiceId);
+  return result;
 }
 
 /** Clear the durable notification marker after Inngest acknowledges the send. */
