@@ -211,6 +211,7 @@ export async function installIsolationPolicies(releaseHardening = true) {
       "phase13-p4-features-rls.sql",
       "phase14-security-polish-rls.sql",
       "phase15-release-security-hardening.sql",
+      "phase16-security-audit-hardening.sql",
     ])
       await applySql(`supabase/migrations/${migration}`);
   }

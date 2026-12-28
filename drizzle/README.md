@@ -51,6 +51,10 @@ for each supplemental file separately from the Drizzle journal.
     using service-only organization onboarding and serialized Connect binding,
     live billing membership checks, and portal reads without Stripe IDs before
     applying this migration. It is serialized and safe to apply twice.
+11. `phase16-security-audit-hardening.sql` after deploying the contract router
+    that checks signing tokens through the service role. Run this phase last,
+    including after replaying older policies that restore invite acceptance or
+    client visibility. The migration is transactional and safe to repeat.
 
 ## Existing database
 
@@ -101,7 +105,7 @@ supplemental files in the order above, observing the app deployment points.
 ## Release verification
 
 On each target confirm the latest journal entry, the supplemental release log
-through Phase 15, and the following checks using the migration login.
+through Phase 16, and the following checks using the migration login.
 
 ```sql
 SELECT plan, max_projects, max_clients, max_storage_gb, max_members
@@ -114,11 +118,16 @@ SELECT has_column_privilege('authenticated', 'public.organizations', 'name', 'SE
        has_column_privilege('authenticated', 'public.organizations', 'stripe_account_id', 'SELECT') AS account_read,
        has_column_privilege('authenticated', 'public.organizations', 'stripe_customer_id', 'SELECT') AS customer_read,
        has_column_privilege('authenticated', 'public.organizations', 'plan', 'UPDATE') AS plan_write;
+
+SELECT has_table_privilege('anon', 'public.activity_logs', 'INSERT') AS public_log_write,
+       has_function_privilege('anon', 'public.get_project_org(uuid)', 'EXECUTE') AS public_project_lookup,
+       has_column_privilege('authenticated', 'public.contracts', 'signing_token', 'SELECT') AS token_read;
 ```
 
 Expect Starter, Pro, Growth and Business, a unique key on `(org_id, number)`,
 only the retained due-date index from the earlier check, and privileges
-`true, false, false, false`. 0023 preserves existing plan rows. For missing
+`true, false, false, false`. All three Phase 16 checks must return false.
+0023 preserves existing plan rows. For missing
 tiers zero denotes no configured cap. The repository specifies per-file
 upload sizes only. Confirm workspace quotas with the product owner before
 release. The organization FK requires a catalog row for each active tier.
